@@ -15,7 +15,9 @@ if (Get-Process | Where-Object { $_.ProcessName -like 'Godot*' -and $_.MainWindo
 $log = Join-Path $proj 'level\lightmap\bake.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 
-& $console --headless --path $proj --script (Join-Path $PSScriptRoot 'make_bake_scene.gd') | Select-String 'BAKE SCENE|ERROR'
+$ErrorActionPreference = 'Continue'   # Godot's warnings on stderr (an out-of-date bake says so) aren't failures
+& $console --headless --path $proj --script (Join-Path $PSScriptRoot 'make_bake_scene.gd') 2>&1 | Select-String 'BAKE SCENE|ERROR'
+$ErrorActionPreference = 'Stop'
 
 $pg = Join-Path $proj 'project.godot'
 $orig = [IO.File]::ReadAllText($pg)
