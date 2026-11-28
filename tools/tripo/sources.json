@@ -1,0 +1,470 @@
+[
+ {
+  "name": "Walnut Grandfather Clock",
+  "room": "hall",
+  "slot": "Grandfather clock",
+  "file": "art_source/tripo/hall/Walnut Grandfather Clock.glb",
+  "bytes": 9304224,
+  "tripo": "https://studio.tripo3d.ai/3d-model/grandfather-clock-with-ornate-wooden-case-brass-dial-and-visible-wei-f9c1f8e5-63b4-45dc-9b8b-469f9da87b4d",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Black Grandfather Clock",
+  "room": "hall",
+  "slot": "Grandfather clock",
+  "file": "art_source/tripo/hall/Black Grandfather Clock.glb",
+  "bytes": 61129876,
+  "tripo": "https://studio.tripo3d.ai/3d-model/tall-freestanding-grandfather-clock-with-pendulum-dark-wood-case-bra-79c7569a-4640-4000-a068-a4ae39e9f93c",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Palm in Terracotta Pot",
+  "room": "hall",
+  "slot": "Potted palms",
+  "file": "art_source/tripo/hall/Palm in Terracotta Pot.glb",
+  "bytes": 59418932,
+  "tripo": "https://studio.tripo3d.ai/3d-model/potted-palm-tree-with-brown-trunk-and-green-fronds-a1d5a54f-f60b-4fe0-9186-5fc0cc25bb9b",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Palm in Grey Planter",
+  "room": "hall",
+  "slot": "Potted palms",
+  "file": "art_source/tripo/hall/Palm in Grey Planter.glb",
+  "bytes": 51083408,
+  "tripo": "https://studio.tripo3d.ai/3d-model/i-want-the-flowerpot-with-the-plant-completely-straight-nothing-more-e982b0fb-6919-41b3-b8cb-ddfdd891cb91",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Fan Palm in Clay Pot",
+  "room": "hall",
+  "slot": "Potted palms",
+  "file": "art_source/tripo/hall/Fan Palm in Clay Pot.glb",
+  "bytes": 30037692,
+  "tripo": "https://studio.tripo3d.ai/3d-model/potted-palm-plant-with-brown-decorative-pot-and-soil-e40436ca-df4b-419b-a1bb-71b47d112c1d",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Green Marble Console",
+  "room": "hall",
+  "slot": "Console table",
+  "file": "art_source/tripo/hall/Green Marble Console.glb",
+  "bytes": 24524048,
+  "tripo": "https://studio.tripo3d.ai/3d-model/green-textured-panel-console-table-with-metal-frame-and-glass-top-253fccca-e06c-4e02-b9ea-d38adaada502",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "White Arched Console",
+  "room": "hall",
+  "slot": "Console table",
+  "file": "art_source/tripo/hall/White Arched Console.glb",
+  "bytes": 44149724,
+  "tripo": "https://studio.tripo3d.ai/3d-model/black-three-drawer-console-table-with-arched-supports-and-gold-tipped-d2e64eb8-0b53-4cca-9cc9-95681863e347",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "White Classical Bust",
+  "room": "hall",
+  "slot": "Sculpture on a plinth",
+  "file": "art_source/tripo/hall/White Classical Bust.glb",
+  "bytes": 55575876,
+  "tripo": "https://studio.tripo3d.ai/3d-model/white-bust-sculpture-of-male-head-and-shoulders-with-smooth-surface-f88fedff-4057-4b1d-ac54-4c9c06dbc4ba",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Stone Head with Curls",
+  "room": "hall",
+  "slot": "Sculpture on a plinth",
+  "file": "art_source/tripo/hall/Stone Head with Curls.glb",
+  "bytes": 57905848,
+  "tripo": "https://studio.tripo3d.ai/3d-model/grayscale-bust-sculpture-with-curly-hair-bf573b75-731e-437a-932f-9eb12941e5e8",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Walnut Island Marble Top",
+  "room": "kitchen",
+  "slot": "Kitchen counter",
+  "file": "art_source/tripo/kitchen/Walnut Island Marble Top.glb",
+  "bytes": 57773376,
+  "tripo": "https://studio.tripo3d.ai/3d-model/dark-wood-kitchen-island-with-marble-countertop-built-in-stove-open-2e1aca5c-1f4c-4244-a88e-f754a8457a2a",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Oak Island Brass Tap",
+  "room": "kitchen",
+  "slot": "Kitchen counter",
+  "file": "art_source/tripo/kitchen/Oak Island Brass Tap.glb",
+  "bytes": 8781408,
+  "tripo": "https://studio.tripo3d.ai/3d-model/wooden-kitchen-island-with-marble-top-brass-faucet-cabinet-doors-and-2d5dbb90-1543-4818-949f-701efe4e1c42",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Black Stool Caned Back",
+  "room": "kitchen",
+  "slot": "Stools",
+  "file": "art_source/tripo/kitchen/Black Stool Caned Back.glb",
+  "bytes": 65700516,
+  "tripo": "https://studio.tripo3d.ai/3d-model/bar-stool-with-black-metal-frame-caned-back-round-padded-seat-and-c-944cfdb0-e6c2-49d2-901d-bea87450ab96",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Black Stool White Seat",
+  "room": "kitchen",
+  "slot": "Stools",
+  "file": "art_source/tripo/kitchen/Black Stool White Seat.glb",
+  "bytes": 29571560,
+  "tripo": "https://studio.tripo3d.ai/3d-model/bar-stool-with-metal-frame-and-cushioned-seat-black-frame-and-white-c-a7322fb8-7661-4893-89a9-306f69e12e1f",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Steel Side-by-Side Fridge",
+  "room": "kitchen",
+  "slot": "Fridge",
+  "file": "art_source/tripo/kitchen/Steel Side-by-Side Fridge.glb",
+  "bytes": 60594424,
+  "tripo": "https://studio.tripo3d.ai/3d-model/stainless-steel-side-by-side-refrigerator-with-built-in-water-dispense-6512c701-4fba-4ba1-aa76-7bd77eeddabc",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "White French-Door Fridge",
+  "room": "kitchen",
+  "slot": "Fridge",
+  "file": "art_source/tripo/kitchen/White French-Door Fridge.glb",
+  "bytes": 59709112,
+  "tripo": "https://studio.tripo3d.ai/3d-model/refrigerator-with-four-doors-stainless-steel-finish-kitchen-applianc-476eddbc-46c4-46c4-a0e1-6eb1846fde9a",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Sage Range Cooker",
+  "room": "kitchen",
+  "slot": "Cooker",
+  "file": "art_source/tripo/kitchen/Sage Range Cooker.glb",
+  "bytes": 63733732,
+  "tripo": "https://studio.tripo3d.ai/3d-model/gas-stove-with-four-burners-and-oven-door-gray-metal-surface-knobs-a-9c2c4ad8-67f9-430f-a020-15f17d4f593f",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Black Six-Burner Range",
+  "room": "kitchen",
+  "slot": "Cooker",
+  "file": "art_source/tripo/kitchen/Black Six-Burner Range.glb",
+  "bytes": 55922400,
+  "tripo": "https://studio.tripo3d.ai/3d-model/gas-stove-with-oven-stainless-steel-kitchen-appliance-featuring-six-b-f1cc007f-7136-4c0d-81c0-0e3391b05584",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Wood-Top Pedestal Table",
+  "room": "bar",
+  "slot": "Tables",
+  "file": "art_source/tripo/bar/Wood-Top Pedestal Table.glb",
+  "bytes": 55938032,
+  "tripo": "https://studio.tripo3d.ai/3d-model/round-beige-tabletop-on-pedestal-base-with-black-outline-f7bc61ae-eca0-481c-ad5c-25671994d6b3",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Tan Leather Sofa",
+  "room": "bar",
+  "slot": "Lounge sofa",
+  "file": "art_source/tripo/bar/Tan Leather Sofa.glb",
+  "bytes": 62901080,
+  "tripo": "https://studio.tripo3d.ai/3d-model/a-large-three-seater-leather-sofa-with-plush-cushions-and-a-smooth-tan-67d442f6-cdf8-47d6-b12a-08a55b0b0748",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Brown Leather Sofa",
+  "room": "bar",
+  "slot": "Lounge sofa",
+  "file": "art_source/tripo/bar/Brown Leather Sofa.glb",
+  "bytes": 60202020,
+  "tripo": "https://studio.tripo3d.ai/3d-model/a-three-seater-leather-sofa-with-padded-armrests-high-back-cushions-9b999d87-c07b-4f5c-a8a3-f36770a642ff",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "White Glass Pendant",
+  "room": "bar",
+  "slot": "Pendants",
+  "file": "art_source/tripo/bar/White Glass Pendant.glb",
+  "bytes": 62659700,
+  "tripo": "https://studio.tripo3d.ai/3d-model/pendant-lamp-with-white-glass-shade-and-black-cord-928b5b9a-e26d-4f8e-b1e7-aa45e03bc50f",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Wooden Back Bar Brass",
+  "room": "bar",
+  "slot": "Back bar",
+  "file": "art_source/tripo/bar/Wooden Back Bar Brass.glb",
+  "bytes": 64313880,
+  "tripo": "https://studio.tripo3d.ai/3d-model/wooden-bar-counter-with-shelves-brass-fixtures-and-warm-lighting-c732286f-c332-42c4-ac86-c2e5b068f0ce",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Dark Bar Counter",
+  "room": "bar",
+  "slot": "Back bar",
+  "file": "art_source/tripo/bar/Dark Bar Counter.glb",
+  "bytes": 60743096,
+  "tripo": "https://studio.tripo3d.ai/3d-model/coffee-bar-counter-in-a-modern-cafe-interior-with-espresso-machine-di-a77cbc52-152b-471e-8788-a27fcaf598cf",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Wooden Wine Rack",
+  "room": "bar",
+  "slot": "Wine racks",
+  "file": "art_source/tripo/bar/Wooden Wine Rack.glb",
+  "bytes": 62460188,
+  "tripo": "https://studio.tripo3d.ai/3d-model/wooden-wine-rack-with-multiple-bottle-slots-and-natural-wood-grain-ru-52cf53d7-daee-4573-850b-f05bfb18744c",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Brass Wall Wine Rack",
+  "room": "bar",
+  "slot": "Wine racks",
+  "file": "art_source/tripo/bar/Brass Wall Wine Rack.glb",
+  "bytes": 62982948,
+  "tripo": "https://studio.tripo3d.ai/3d-model/wall-mounted-brass-wine-rack-with-three-curved-rails-a-few-dusty-wine-de93a378-312e-4200-9f21-214ccf63d46f",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Bench with Rack",
+  "room": "gym",
+  "slot": "Weight bench",
+  "file": "art_source/tripo/gym/Bench with Rack.glb",
+  "bytes": 62038592,
+  "tripo": "https://studio.tripo3d.ai/3d-model/weight-bench-with-incline-back-pad-and-rack-black-and-red-upholstery-a8f99797-1ca8-45f8-ba39-5c9daa9882a5",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Adjustable Bench",
+  "room": "gym",
+  "slot": "Weight bench",
+  "file": "art_source/tripo/gym/Adjustable Bench.glb",
+  "bytes": 14359472,
+  "tripo": "https://studio.tripo3d.ai/3d-model/adjustable-weight-bench-with-padded-backrest-and-leg-pad-on-a-compact-a21d30c6-a9ac-4910-884d-bee8dd616692",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Three-Tier Dumbbell Rack",
+  "room": "gym",
+  "slot": "Dumbbell rack",
+  "file": "art_source/tripo/gym/Three-Tier Dumbbell Rack.glb",
+  "bytes": 62278048,
+  "tripo": "https://studio.tripo3d.ai/3d-model/dumbbell-rack-with-multiple-rubber-coated-weights-in-black-and-metalli-9327e2de-7588-4e97-b3c5-71c5ec9bd655",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Plate and Dumbbell Rack",
+  "room": "gym",
+  "slot": "Dumbbell rack",
+  "file": "art_source/tripo/gym/Plate and Dumbbell Rack.glb",
+  "bytes": 64255860,
+  "tripo": "https://studio.tripo3d.ai/3d-model/two-tier-dumbbell-rack-with-chrome-dumbbells-luxury-cruise-ship-inter-7d20756d-c684-40a7-b9fc-f75babefc6b1",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Red Punching Bag",
+  "room": "gym",
+  "slot": "Punching bag",
+  "file": "art_source/tripo/gym/Red Punching Bag.glb",
+  "bytes": 54972580,
+  "tripo": "https://studio.tripo3d.ai/3d-model/red-punching-bag-with-black-trim-and-top-drawstring-9d52027a-f5a5-41be-a0d8-194285cd8282",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Punching Bag on Stand",
+  "room": "gym",
+  "slot": "Punching bag",
+  "file": "art_source/tripo/gym/Punching Bag on Stand.glb",
+  "bytes": 46847568,
+  "tripo": "https://studio.tripo3d.ai/3d-model/freestanding-leather-punching-bag-on-wooden-stand-with-dark-brown-stra-26021483-ded0-4e8c-a968-19d85f3ec613",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Treadmill with Console",
+  "room": "gym",
+  "slot": "Treadmill",
+  "file": "art_source/tripo/gym/Treadmill with Console.glb",
+  "bytes": 62998476,
+  "tripo": "https://studio.tripo3d.ai/3d-model/can-you-make-me-a-treadmill-stud-for-my-roblox-games-169ef545-79cb-49fc-9caa-b86f95fa404c",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Low Black Treadmill",
+  "room": "gym",
+  "slot": "Treadmill",
+  "file": "art_source/tripo/gym/Low Black Treadmill.glb",
+  "bytes": 62003772,
+  "tripo": "https://studio.tripo3d.ai/3d-model/treadmill-with-front-console-and-belt-black-metal-frame-impulse-aed71db9-46e5-41d0-b020-c5d22756d5c6",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Oak Bed Linen Headboard",
+  "room": "master",
+  "slot": "Bed",
+  "file": "art_source/tripo/master/Oak Bed Linen Headboard.glb",
+  "bytes": 53853244,
+  "tripo": "https://studio.tripo3d.ai/3d-model/modern-double-bed-1600-mm-wide-2000-mm-long-900-mm-tall-at-the-head-0982f27d-d634-407e-bff4-d166ca659f6d",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Upholstered Bed",
+  "room": "master",
+  "slot": "Bed",
+  "file": "art_source/tripo/master/Upholstered Bed.glb",
+  "bytes": 5159728,
+  "tripo": "https://studio.tripo3d.ai/3d-model/modern-minimalist-upholstered-double-bed-with-a-large-fabric-headboard-29aaacef-b20c-44e1-a694-a17d5f94eacf",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Walnut Chest of Drawers",
+  "room": "master",
+  "slot": "Dresser",
+  "file": "art_source/tripo/master/Walnut Chest of Drawers.glb",
+  "bytes": 63646968,
+  "tripo": "https://studio.tripo3d.ai/3d-model/wooden-dresser-with-five-drawers-brown-wood-brass-handles-0fa71bb5-9437-4ab1-a943-5e98fb773feb",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Cream Carved Chest",
+  "room": "master",
+  "slot": "Dresser",
+  "file": "art_source/tripo/master/Cream Carved Chest.glb",
+  "bytes": 66964420,
+  "tripo": "https://studio.tripo3d.ai/3d-model/ornate-wooden-dresser-with-five-drawers-carved-trim-and-metal-handles-972f13e5-6507-4db0-b818-d6060d079561",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Mahogany Nightstand",
+  "room": "master",
+  "slot": "Bedside tables",
+  "file": "art_source/tripo/master/Mahogany Nightstand.glb",
+  "bytes": 62607100,
+  "tripo": "https://studio.tripo3d.ai/3d-model/a-rectangular-wooden-nightstand-with-two-drawers-featuring-brass-color-b6f2f1e3-bb72-4658-b1c3-024dc73d8169",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Rustic Oak Nightstand",
+  "room": "master",
+  "slot": "Bedside tables",
+  "file": "art_source/tripo/master/Rustic Oak Nightstand.glb",
+  "bytes": 70524432,
+  "tripo": "https://studio.tripo3d.ai/3d-model/rustic-wooden-nightstand-with-single-drawer-and-lower-shelf-dark-meta-69097e2f-d11d-4225-b23b-608e9b2ee592",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Grey Armchair",
+  "room": "master",
+  "slot": "Armchair",
+  "file": "art_source/tripo/master/Grey Armchair.glb",
+  "bytes": 63350424,
+  "tripo": "https://studio.tripo3d.ai/3d-model/gray-fabric-upholstered-armchair-with-wooden-tapered-legs-4e310792-c73d-46ba-bbf2-f965064e990c",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Black Leather Chesterfield",
+  "room": "master",
+  "slot": "Armchair",
+  "file": "art_source/tripo/master/Black Leather Chesterfield.glb",
+  "bytes": 57219448,
+  "tripo": "https://studio.tripo3d.ai/3d-model/tufted-leather-armchair-with-button-tufted-back-rolled-arms-and-rich-95c05ca3-ccd0-4c50-82cb-973b3f3d3c4a",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Oak Tree",
+  "room": "outside",
+  "slot": "Trees",
+  "file": "art_source/tripo/outside/Oak Tree.glb",
+  "bytes": 62452012,
+  "tripo": "https://studio.tripo3d.ai/3d-model/an-oak-tree-f5a9d174-07b0-43c5-b1d6-ccf340debc07",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Spreading Oak",
+  "room": "outside",
+  "slot": "Trees",
+  "file": "art_source/tripo/outside/Spreading Oak.glb",
+  "bytes": 69362244,
+  "tripo": "https://studio.tripo3d.ai/3d-model/big-oak-tree-1746b215-9425-41d7-85e0-0e12d7531aa8",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Mature Oak",
+  "room": "outside",
+  "slot": "Trees",
+  "file": "art_source/tripo/outside/Mature Oak.glb",
+  "bytes": 68236844,
+  "tripo": "https://studio.tripo3d.ai/3d-model/a-large-mature-oak-tree-with-a-thick-textured-trunk-spreading-heavy-b-c6e57d68-4891-46eb-b7e5-9a185bf2bc88",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Italian Cypress",
+  "room": "outside",
+  "slot": "Cypress",
+  "file": "art_source/tripo/outside/Italian Cypress.glb",
+  "bytes": 67565044,
+  "tripo": "https://studio.tripo3d.ai/3d-model/tall-coniferous-cypress-tree-with-dense-foliage-in-a-rural-field-744652d7-fd6d-4f9b-9c22-d0ba9a98e537",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Dark Cypress",
+  "room": "outside",
+  "slot": "Cypress",
+  "file": "art_source/tripo/outside/Dark Cypress.glb",
+  "bytes": 70968716,
+  "tripo": "https://studio.tripo3d.ai/3d-model/tall-stylized-cypress-tree-with-dense-dark-green-leaves-and-textured-b-5cde519d-609c-467f-a5a4-cc578fd3ed65",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Box Hedge",
+  "room": "outside",
+  "slot": "Clipped hedges",
+  "file": "art_source/tripo/outside/Box Hedge.glb",
+  "bytes": 61429160,
+  "tripo": "https://studio.tripo3d.ai/3d-model/dense-evergreen-box-hedge-with-trimmed-rectangular-shape-and-vibrant-f-ff0d1c31-bdb7-4302-acdd-d58a6ff8d911",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Dense Leafy Hedge",
+  "room": "outside",
+  "slot": "Clipped hedges",
+  "file": "art_source/tripo/outside/Dense Leafy Hedge.glb",
+  "bytes": 58137932,
+  "tripo": "https://studio.tripo3d.ai/3d-model/hedge-block-with-dense-green-leaves-and-textured-foliage-74f5136f-65da-4c84-ab4b-71cc64ecce90",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Long Box Hedge",
+  "room": "outside",
+  "slot": "Clipped hedges",
+  "file": "art_source/tripo/outside/Long Box Hedge.glb",
+  "bytes": 68959280,
+  "tripo": "https://studio.tripo3d.ai/3d-model/a-long-rectangular-shaped-green-hedge-composed-of-dense-lush-foliage-4b39865c-9d78-41ea-9b85-0dee85966e99",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Spiral Topiary",
+  "room": "outside",
+  "slot": "Topiary",
+  "file": "art_source/tripo/outside/Spiral Topiary.glb",
+  "bytes": 15653200,
+  "tripo": "https://studio.tripo3d.ai/3d-model/spiral-topiary-tree-with-dense-green-leaves-and-brown-trunk-2646519f-4749-4dde-899f-acf6e1b72d13",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Ball Topiary",
+  "room": "outside",
+  "slot": "Topiary",
+  "file": "art_source/tripo/outside/Ball Topiary.glb",
+  "bytes": 14116428,
+  "tripo": "https://studio.tripo3d.ai/3d-model/spherical-green-leaf-topiary-with-dense-foliage-and-smooth-round-shape-570647cf-d5b5-48a3-8a45-5482c04660a7",
+  "exported": "2026-11-28"
+ },
+ {
+  "name": "Spiral Topiary",
+  "room": "outside",
+  "slot": "Topiary (duplicate export)",
+  "file": "art_source/tripo/outside/Spiral Topiary 2.glb",
+  "bytes": 15653200,
+  "tripo": "https://studio.tripo3d.ai/3d-model/spiral-topiary-tree-with-dense-green-leaves-and-brown-trunk-2646519f-4749-4dde-899f-acf6e1b72d13",
+  "exported": "2026-11-28"
+ }
+]

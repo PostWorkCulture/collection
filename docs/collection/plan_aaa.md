@@ -1,6 +1,6 @@
 # Collection: plan to AAA
 
-**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): a picture shortlist of 51 Tripo gallery models for the vertical slice and the grounds is waiting for Pete's picks (28 Nov); nothing exported or imported yet.
+**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; the frame-rate gate isn't met yet (kitchen and bar about 10 fps down).
 
 **Goal:** the same game, which is still DESIGN.md (Collection mode, 8 players, The Mansion, 10 stars), made to look, sound and feel like a premium shooter all the way through.
 
@@ -180,6 +180,16 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Frame rate (High, same conditions):** hall 105 → 131, library 113 → 127, study 116 → 161, gallery 132 → 166; master bedroom, ballroom and lawns about the same. All headless checks pass.
 - **Pictures:** `docs/screenshots/aaa_phase3_bake/` (before on the left).
 - **Phase 3 is then complete** apart from Pete's walk-through: light shafts and wear dropped, trees and hedges moved to phase 4 (Pete, 28 Nov).
+
+### Phase 4 · Props and set dressing, first part (28 Nov 2026)
+
+- **Bought:** all 51 models on the shortlist (Pete: "take all of them"), 260 Tripo credits. Raw exports stay on the PC (`art_source/tripo/`, gitignored, listed in `tools/tripo/sources.json`); the game's copies are baked by `tools/tripo/bake_all.ps1` (Blender) into `collection/props/`.
+- **In the game** (`level/mansion_props.gd`): the slice rooms' clock, sculptures, palms, island, fridge, cooker, stools, back bar, wine rack, sofas, tables, pendants, treadmills, bench, weights rack, punching bags, bed, bedside tables, chest of drawers and armchairs; the ten lawn hedges; topiary in the five lawn urns; oaks and cypresses beyond the boundary hedge. Colliders, hit points, smashing, growing back and loose things are unchanged (each model sits in the old piece's look node). The second choice for each spot is listed beside it.
+- **Not placed:** the two console tables (no spot for them in the hall) and the second choices.
+- **Lighting** re-baked for the new furniture. All headless checks pass.
+- **Frame rate:** not yet within the gate. The props cost about 10 fps in the kitchen and bar and about 5 on the front lawn (DESIGN.md Known issues).
+- **Pictures:** `docs/screenshots/aaa_phase4/` (before on the left; `c_*` close-ups of each spot, `01`–`07` the reference spots, plus both lawns looking out).
+- **Next in phase 4:** Pete's walk-through and picks, the frame-rate fix, then the rest of the house's rooms and the physics and breakage items.
 
 ## How progress is tracked
 

@@ -9,6 +9,7 @@ extends Node3D
 ## portal_swirl) for level/mansion_features.gd to animate.
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
+const MansionProps := preload("res://level/mansion_props.gd")
 
 var layout: Dictionary = {}
 var ladders: Array[AABB] = []
@@ -26,6 +27,7 @@ var spawns: Array = []
 var house: Dictionary = {}
 var shop_pos := Vector3.ZERO
 var edits := {}                  # mansion_edits.gd's result: {scope (the telescope's pivot), ...}
+var dressed_props := {}          # mansion_props.gd's result: {placed, grounds, missing}
 var _removed: Node3D
 
 var _grid_tex: ImageTexture
@@ -66,6 +68,7 @@ func build() -> void:
 		windows.append({"body": body, "ax": bool(w.ax), "at": float(w.at), "a": float(w.a), "b": float(w.b), "s0": float(w.s0), "s1": float(w.s1)})
 	_add_shop()
 	edits = MansionEdits.apply(self)
+	dressed_props = MansionProps.apply(self)
 	_make_loose()
 	if dressed:
 		_add_skirting()

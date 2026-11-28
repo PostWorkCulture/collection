@@ -39,11 +39,15 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
                            portals, pool, ball pit, ballroom, windows, hot tubs, Hall of Fame, star ceiling, telescope),
                            mansion_edits.gd (Pete's room changes on top of the export), hall_of_fame/ (its posters),
-                           mansion_lights.gd (each room's lights), water/caustics/sky shaders
+                           mansion_lights.gd (each room's lights), mansion_props.gd (the Tripo props in place of web furniture,
+                           hedges, urn topiary and the trees outside), water/caustics/sky shaders
+/collection/props/         Tripo props baked for the game, one folder per room (made by tools/tripo/bake_all.ps1)
 /collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
 /collection/<feature>/     new features get their own folder
 /docs/screenshots/         preview images for Pete, one folder per phase
-/tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run)
+/tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run;
+                           tripo: file_export.ps1 files a Tripo download into art_source/tripo/ (raw exports, gitignored, on the PC
+                           only) and sources.json, bake_all.ps1 / bake_prop.py make the game's copies in collection/props/ with Blender)
 ```
 Update DESIGN.md → "Build status" when a part moves forward.
 

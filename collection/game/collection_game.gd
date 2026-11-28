@@ -822,7 +822,9 @@ func _break_prop(pr: Dictionary, pos: Vector3, dir: Vector3) -> void:
 	var node: Node3D = pr.node
 	if node:
 		var mi := _first_mesh(node)
-		if mi and mi.mesh and mi.mesh.get_surface_count() > 0:
+		if node.has_meta("debris_color"):   # a Tripo piece (mansion_props.gd): the old look's colour
+			col = node.get_meta("debris_color")
+		elif mi and mi.mesh and mi.mesh.get_surface_count() > 0:
 			var m := mi.get_active_material(0) as BaseMaterial3D
 			if m:
 				col = m.albedo_color

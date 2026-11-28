@@ -34,3 +34,6 @@ tools/characters/mixamo/*.fbx
 collection/level/lightmap/*.scn
 collection/level/lightmap/bake.log
 collection/level/lightmap/bake_result.txt
+
+# Raw Tripo exports stay on the PC (tools/tripo/sources.json lists them)
+art_source/
