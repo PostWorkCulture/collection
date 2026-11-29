@@ -556,6 +556,7 @@ func _add_shop() -> void:
 		sign_lbl.pixel_size = 0.006
 		sign_lbl.position = Vector3(0, 3.6, SHOP_SIZE.z * 0.5 + 0.02)
 		look.add_child(sign_lbl)
+	_merge_look(look)
 	for i in SHOP_SPOTS.size():
 		var pos: Vector3 = SHOP_SPOTS[i]
 		var face := Vector3(0, 0, 1) if pos.z < 0.0 else Vector3(0, 0, -1)   # towards the house
@@ -574,3 +575,96 @@ func _add_shop() -> void:
 		add_child(body)
 		body.global_position = pos + Vector3(0, SHOP_SIZE.y * 0.5, 0)
 		shop_spots.append({"pos": pos, "face": face, "name": SHOP_NAMES[i], "look": copy})
+
+## the kiosk's 159 pieces become two meshes, one surface per material: the big pieces (casting shadows) and the small
+## ones (no shadows, gone past 45 m as before); see-through pieces stay as they are. Each piece is lit by the
+## lightmap's probes, which Godot updates every frame per surface: the four shops' 636 pieces cost about 0.7 ms in
+## the kitchen and on the lawns (DESIGN.md, 29 Nov)
+func _merge_look(look: Node3D) -> void:
+	var inv := look.global_transform.affine_inverse()
+	var groups := [{}, {}]   # [big, small]: material -> {v, n, t, uv, uv2, idx}
+	for n in look.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.get_child_count() > 0 or not mi.visible:
+			continue
+		var ok := true
+		for si in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(si) as BaseMaterial3D
+			if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mi.mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				ok = false
+		if not ok:
+			continue
+		var g: Dictionary = groups[1 if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0]
+		var xf := inv * mi.global_transform
+		var nb := xf.basis.inverse().transposed()
+		for si in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(si)
+			if not g.has(m):
+				g[m] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedFloat32Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "idx": PackedInt32Array()}
+			var d: Dictionary = g[m]
+			var a := mi.mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var nr: PackedVector3Array = a[Mesh.ARRAY_NORMAL] if a[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			var tg: PackedFloat32Array = a[Mesh.ARRAY_TANGENT] if a[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+			var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+			var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var dv: PackedVector3Array = d.v
+			var dn: PackedVector3Array = d.n
+			var dt: PackedFloat32Array = d.t
+			var duv: PackedVector2Array = d.uv
+			var duv2: PackedVector2Array = d.uv2
+			var di: PackedInt32Array = d.idx
+			var base := dv.size()
+			var flip := xf.basis.determinant() < 0.0   # a mirrored piece: keep its faces pointing out
+			for k in v.size():
+				dv.append(xf * v[k])
+				dn.append((nb * nr[k]).normalized() if k < nr.size() else Vector3.UP)
+				if tg.size() >= (k + 1) * 4:
+					var t := (xf.basis * Vector3(tg[k * 4], tg[k * 4 + 1], tg[k * 4 + 2])).normalized()
+					dt.append_array([t.x, t.y, t.z, -tg[k * 4 + 3] if flip else tg[k * 4 + 3]])
+				else:
+					dt.append_array([1.0, 0.0, 0.0, 1.0])
+				duv.append(uv[k] if k < uv.size() else Vector2.ZERO)
+				duv2.append(uv2[k] if k < uv2.size() else Vector2.ZERO)
+			if idx.is_empty():
+				for k in v.size():
+					idx.append(k)
+			for k in range(0, idx.size() - 2, 3):
+				di.append(base + idx[k])
+				di.append(base + idx[k + 2 if flip else k + 1])
+				di.append(base + idx[k + 1 if flip else k + 2])
+			d.v = dv
+			d.n = dn
+			d.t = dt
+			d.uv = duv
+			d.uv2 = duv2
+			d.idx = di
+		mi.get_parent().remove_child(mi)
+		mi.free()
+	for gi in 2:
+		var g: Dictionary = groups[gi]
+		if g.is_empty():
+			continue
+		var am := ArrayMesh.new()
+		for m in g:
+			var d: Dictionary = g[m]
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = d.v
+			arr[Mesh.ARRAY_NORMAL] = d.n
+			arr[Mesh.ARRAY_TANGENT] = d.t
+			arr[Mesh.ARRAY_TEX_UV] = d.uv
+			arr[Mesh.ARRAY_TEX_UV2] = d.uv2
+			arr[Mesh.ARRAY_INDEX] = d.idx
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.surface_set_material(am.get_surface_count() - 1, m)
+		var out := MeshInstance3D.new()
+		out.name = "KioskSmall" if gi == 1 else "Kiosk"
+		out.mesh = am
+		if gi == 1:
+			out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			out.visibility_range_end = 45.0
+			out.visibility_range_end_margin = 4.0
+			out.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		look.add_child(out)
