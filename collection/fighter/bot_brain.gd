@@ -9,8 +9,10 @@ extends Node
 ##   2. an enemy in its face (under 7 m with fists or a bat, under 13 m with a gun) → fight
 ##   3. the nearest known star or weapon (distance = across + 3 × up/down; weapons count 4 m closer when it's
 ##      unarmed; no gun pickups while armed, no bat if it has one)
-##   4. something it heard → go and look
-##   5. nothing → explore the house: a random indoor spot 8–32 m away, re-picked after 10–16 s or on arrival
+##   4. a roof check is due (every 40–70 s) → up a roof zip to a random roof spot
+##   5. something it heard → go and look
+##   6. nothing → explore the house: a random indoor spot 8–32 m away (a roof spot 30% of the time, up a roof zip;
+##      40% once on the roof), re-picked after 10–16 s or on arrival
 ## It keeps shooting at anyone further off while moving. Targets: nearest and visible first, then whoever just hurt
 ## it, downed players (to finish), its current target, revenge (not on Easy), plus a lean of 1.5 × stars towards the
 ## leader. Difficulty numbers (reaction, aim error, headshot chance, turn speed, firing rhythm, damage) are the web
@@ -38,6 +40,9 @@ const SEE_FAR := 60.0          # how far it can spot another player
 const MELEE_FIGHT := 7.0
 const GUN_FIGHT := 13.0
 const GUN_REACH := 32.0        # shoots at players this close while doing something else
+const ROOF_EXPLORE := 0.3      # chance an explore spot is on the roof (from inside or the lawns)
+const ROOF_STAY := 0.4         # chance of another roof spot once up there
+const ROOF_EVERY := [40.0, 70.0]   # seconds between roof checks (the first after 15–45 s)
 
 var difficulty := "normal"
 var style := "duelist"
@@ -45,7 +50,7 @@ var game: Node = null
 
 var f: CharacterBody3D             # the fighter it drives
 var agent: NavigationAgent3D
-var state := "explore"             # shop / fight / item / listen / explore
+var state := "explore"             # shop / fight / item / roof / listen / explore
 var goal := Vector3.INF
 var target: Node = null
 var seen := {}                     # item → where it was when seen
@@ -56,6 +61,9 @@ var _s: Dictionary
 var _think_t := 0.0
 var _gadget_t := 2.0
 var _explore_t := 0.0
+var _roof_t := 0.0                 # time to the next roof check
+var _roof_goal := Vector3.INF      # the roof spot of the check under way
+var _roof_left := 0.0
 var _heard := Vector3.INF
 var _heard_t := 0.0
 var _last_seen := {}               # foe → [position, time]
@@ -90,6 +98,7 @@ func _ready() -> void:
 	f.add_child.call_deferred(agent)
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_think_t = randf() * THINK
+	_roof_t = randf_range(15.0, 45.0)
 	if game:
 		game.noise.connect(_on_noise)
 	f.died.connect(func(src): killer = src; seen.clear())
@@ -221,6 +230,9 @@ func _think() -> void:
 				_last_seen.clear()
 			"explore":
 				_explore_t = 0.0
+			"roof":
+				_roof_left = 0.0
+	_roof_t -= THINK
 	_perceive()
 	_pick_target()
 	var tdist := INF
@@ -235,6 +247,8 @@ func _think() -> void:
 		var it: Variant = _best_item()
 		if it != null:
 			_set_state("item", it.global_position)
+		elif _roof_trip():
+			_set_state("roof", _roof_goal)
 		elif style == "hunter" and _hunt_spot() != Vector3.INF:
 			_set_state("listen", _hunt_spot())
 		elif _heard_t > 0.0:
@@ -244,9 +258,27 @@ func _think() -> void:
 			if state != "explore" or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
 				_explore_t = randf_range(10.0, 16.0)
 				var spot: Variant = _explore_spot()
+				if spot != null and spot.y > 10.0 and f.global_position.y < 10.0:
+					_explore_t = randf_range(20.0, 28.0)   # a trip up to the roof takes longer
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
+
+## a check of the roof for stars and weapons every 40–70 s (Pete, 29 Nov: bots use the roof more): when nothing it
+## knows of is worth fetching, it heads up a roof zip to a random roof spot; done on arrival or after 28 s
+func _roof_trip() -> bool:
+	if _roof_goal != Vector3.INF:
+		_roof_left -= THINK
+		if _roof_left > 0.0 and f.global_position.distance_to(_roof_goal) > 2.0:
+			return true
+		_roof_goal = Vector3.INF
+		_roof_t = randf_range(ROOF_EVERY[0], ROOF_EVERY[1])
+		return false
+	if _roof_t > 0.0 or game.cand_roof.is_empty() or f.global_position.y > 10.0:
+		return false
+	_roof_goal = game.cand_roof[randi() % game.cand_roof.size()]
+	_roof_left = 28.0
+	return true
 
 ## hunters keep heading for where they last saw someone, for 6 s
 func _hunt_spot() -> Vector3:
@@ -284,12 +316,20 @@ func _best_item() -> Variant:
 
 func _explore_spot() -> Variant:
 	var list: Array[Vector3] = game.cand_in
+	var far := 32.0
+	# the roof too (Pete, 29 Nov: use the roof more): from inside or the lawns a roof spot 30% of the time, any
+	# distance (it's a ride up a zip); once up there, another roof spot 40% of the time, else back down and inside
+	var on_roof: bool = f.global_position.y > 10.0
+	if not game.cand_roof.is_empty() and randf() < (ROOF_STAY if on_roof else ROOF_EXPLORE):
+		list = game.cand_roof
+		if not on_roof:
+			far = INF
 	if list.is_empty():
 		return null
 	for t in 30:
 		var p: Vector3 = list[randi() % list.size()]
 		var d := p.distance_to(f.global_position)
-		if d >= 8.0 and d <= 32.0:
+		if d >= 8.0 and d <= far:
 			return p
 	return list[randi() % list.size()]
 
@@ -369,7 +409,7 @@ func _physics_process(dt: float) -> void:
 			var td: float = target.global_position.distance_to(f.global_position)
 			if td > 5.0 and td < 15.0 and randf() < 0.5:
 				f.use_stun()
-		elif f.has_mine and state in ["explore", "item", "listen"] and randf() < 0.25:
+		elif f.has_mine and state in ["explore", "item", "roof", "listen"] and randf() < 0.25:
 			f.use_mine()
 	# movement relative to where it's facing (so it can strafe while aiming)
 	var fw: Vector3 = f.forward()
@@ -514,6 +554,8 @@ func _unstick(dt: float, move_dir: Vector3) -> void:
 		_wiggle_t = 1.0
 		seen.erase(_goal_item())
 		_explore_t = 0.0
+		if state == "roof":
+			_roof_left = 0.0
 		state = "stuck"
 		goal = Vector3.INF
 
