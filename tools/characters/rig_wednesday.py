@@ -1,9 +1,11 @@
 """Rig a six-part imok character (torso, head, armL, armR, legL, legR) as one skinned humanoid.
 
 Run with Blender's Python (bpy):  python3 rig_wednesday.py <in.glb> <out.glb> [out.blend]
-- Puts the arms in a T-pose (rotated about each shoulder pivot), joins the parts into one mesh.
-- Builds a 22-bone humanoid skeleton with Mixamo's bone names (no prefix), fitted to the parts' sizes.
-- Weights each part to its own bones with smooth blends at the shoulders, elbows, wrists, hips, knees, ankles and spine.
+- Builds a humanoid skeleton with Mixamo's bone names (no prefix) in the T-pose (arms turned out about each shoulder
+  pivot), fitted to the parts' sizes.
+- The body: the parts as authored (arms hanging) welded back into one skin along their cuts (29 Nov), weighted with
+  the arms out, bone heat round the shoulders; bound with the arms hanging (writes <out>_bind.json for reskin.py).
+  A model whose cuts don't close falls back to the parts turned into the T-pose with closed cores.
 Game axes: Y up, +Z forward. Blender: Z up, -Y forward. The part at game +x is the character's LEFT (it faces +Z).
 """
 import sys, math
@@ -21,6 +23,14 @@ assert set(parts) >= {'torso', 'head', 'armL', 'armR', 'legL', 'legR'}, list(par
 
 # pivots (each part's own origin) in Blender coords
 piv = {n: o.matrix_world.translation.copy() for n, o in parts.items()}
+# the parts as authored (arms hanging): the 1v1 parts are one Tripo mesh cut along jagged lines, so welded back
+# together in this pose they make one closed skin (29 Nov: the shoulder tears came from turning each arm part out to
+# a T-pose on its own, which opened the cut before any weighting)
+_auth = {}
+for _n, _o in parts.items():
+    _m = _o.data.copy()
+    _m.transform(_o.matrix_world)
+    _auth[_n] = _m
 
 def side_of(n):  # game armR / legR sit at +x = character's left
     return 'Left' if piv[n].x > 0 else 'Right'
@@ -536,25 +546,7 @@ for s in chain_info:
     bone(s + 'Chain', J[s + 'Chain'], J[s + 'ChainEnd'], s + 'UpLeg')
 bpy.ops.object.mode_set(mode='OBJECT')
 
-# ---------------------------------------------------------------- join + weights
-bpy.ops.object.select_all(action='DESELECT')
-for o in parts.values():
-    o.select_set(True)
-bpy.context.view_layer.objects.active = parts['torso']
-bpy.ops.object.join()
-body = bpy.context.view_layer.objects.active
-body.name = 'Body'
-me = body.data
-co = np.array([v.co[:] for v in me.vertices])
-nv = len(co)
-part_of = np.empty(nv, dtype=object)
-for g in body.vertex_groups:
-    if g.name.startswith('part_'):
-        for v in me.vertices:
-            for ge in v.groups:
-                if ge.group == g.index and ge.weight > 0.5:
-                    part_of[v.index] = g.name[5:]
-
+# ---------------------------------------------------------------- weights
 def ss(x):  # smoothstep 0..1
     x = np.clip(x, 0.0, 1.0)
     return x * x * (3 - 2 * x)
@@ -570,111 +562,493 @@ def chain(param, cuts, names, widths):
     w[names[-1]] += prev
     return w
 
-W = {}
-def add(names_w, mask):
-    for n, arr in names_w.items():
-        W.setdefault(n, np.zeros(nv))
-        W[n][mask] += arr[mask] if hasattr(arr, '__len__') else arr
+def part_weights(co, part_of):
+    """each part on its own bones, from positions with the arms out in the T-pose (co)"""
+    nv = len(co)
+    W = {}
+    def add(names_w, mask):
+        for n, arr in names_w.items():
+            W.setdefault(n, np.zeros(nv))
+            W[n][mask] += arr[mask] if hasattr(arr, '__len__') else arr
+    z = co[:, 2]
+    # head: rigid, a little neck at the very bottom
+    add(chain(z, [J['Head'].z + 0.04], ['Neck', 'Head'], [0.06]), part_of == 'head')
+    # torso: spine chain by height
+    add(chain(z, [J['Spine'].z, J['Spine1'].z, J['Spine2'].z, J['Neck'].z + 0.02],
+              ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck'], [0.06, 0.08, 0.08, 0.04]), part_of == 'torso')
+    # arms: along the T-pose
+    for s, n in arms.items():
+        ai = arm_info[s]
+        t = (co[:, 0] - ai['t0']) * ai['sx']
+        add(chain(t, [0.06, ai['elbow'], ai['wrist']], [s + 'Shoulder', s + 'Arm', s + 'ForeArm', s + 'Hand'],
+                  [0.08, 0.09, 0.035]), part_of == n)
+    # legs: by height, toes by how far forward
+    for s, n in legs.items():
+        li = leg_info[s]
+        w = chain(-z, [-(li['top'] - 0.05), -li['knee'], -li['ankle']], ['Hips', s + 'UpLeg', s + 'Leg', s + 'Foot'],
+                  [0.06, 0.09, 0.05])
+        toe = ss((li['toe_y'] + 0.04 - co[:, 1]) / 0.08) * (z < li['ankle'])
+        w[s + 'ToeBase'] = w[s + 'Foot'] * toe
+        w[s + 'Foot'] = w[s + 'Foot'] * (1 - toe)
+        add(w, part_of == n)
+    return W
 
-# head: rigid, a little neck at the very bottom
-m = part_of == 'head'
-z = co[:, 2]
-add(chain(z, [J['Head'].z + 0.04], ['Neck', 'Head'], [0.06]), m)
-# torso: spine chain by height
-m = part_of == 'torso'
-add(chain(z, [J['Spine'].z, J['Spine1'].z, J['Spine2'].z, J['Neck'].z + 0.02],
-          ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck'], [0.06, 0.08, 0.08, 0.04]), m)
-# arms: along the T-pose
-for s, n in arms.items():
-    ai = arm_info[s]
-    m = part_of == n
-    t = (co[:, 0] - ai['t0']) * ai['sx']
-    add(chain(t, [0.06, ai['elbow'], ai['wrist']], [s + 'Shoulder', s + 'Arm', s + 'ForeArm', s + 'Hand'],
-              [0.08, 0.09, 0.035]), m)
-# legs: by height, toes by how far forward
-for s, n in legs.items():
-    li = leg_info[s]
-    m = part_of == n
-    w = chain(-z, [-(li['top'] - 0.05), -li['knee'], -li['ankle']], ['Hips', s + 'UpLeg', s + 'Leg', s + 'Foot'],
-              [0.06, 0.09, 0.05])
-    # split the foot into foot / toes along the forward axis
-    toe = ss((li['toe_y'] + 0.04 - co[:, 1]) / 0.08) * (z < li['ankle'])
-    w[s + 'ToeBase'] = w[s + 'Foot'] * toe
-    w[s + 'Foot'] = w[s + 'Foot'] * (1 - toe)
-    add(w, m)
+def hair_weights(W, co, part_of):
+    """hair: low and out at the sides and back of the head (27 Nov review: nothing on top sways: hats, hoods, ears)"""
+    m = part_of == 'head'
+    u = np.abs(co[:, 0] - hcx) / max(0.01, (hx1 - hx0) * 0.5)
+    v = (co[:, 1] - hcy) / max(0.01, (hy1 - hy0) * 0.5)         # + = back
+    hgt = (co[:, 2] - hz0) / max(0.01, hz1 - hz0)
+    rho = np.maximum(u, np.abs(v))
+    low_out = ss((0.6 - hgt) / 0.35) * ss((rho - 0.62) / 0.25) * np.where(v < -0.25, ss((u - 0.82) / 0.12), 1.0)
+    hw = np.clip(low_out * 0.85, 0.0, 0.85) * m
+    W['Hair'] = W['Head'] * hw
+    W['Head'] = W['Head'] * (1 - hw)
 
-# shoulders (27 Nov review: jackets opened and cloth flapped at the shoulder). The 1v1 parts overlap there in
-# pieces (bits of sleeve in the torso part, bits of jacket in the arm part), so part-by-part weights tore them apart
-# as soon as the arm moved. Round each shoulder joint every vertex, whichever part it came from, is weighted by
-# where it is: chest on the body side of the joint, arm on the arm side, a smooth blend across it. Overlapping
-# pieces then move together like one skin.
-for s, n in arms.items():
-    ja = np.array(J[s + 'Arm'][:])
-    d = np.linalg.norm(co - ja, axis=1)
-    sx = arm_info[s]['sx']
-    side = ((part_of == 'torso') | (part_of == n)) & (co[:, 0] * sx > 0.12)
-    r = ss((0.6 - d) / 0.2) * side                   # how far into the shoulder region (wider since round 4: tears)
-    t = (co[:, 0] - ja[0]) * sx                      # along the arm from the joint
-    a = ss((t + 0.2) / 0.45)                         # 0 body side .. 1 arm side, spread so no strip of cloth stretches hard
-    T = {'Spine2': (1 - a) * 0.7, s + 'Shoulder': 0.3 - 0.15 * a, s + 'Arm': 0.85 * a}
-    for k in list(W.keys()):
-        W[k] = W[k] * (1 - r)
-    for k, v in T.items():
-        W.setdefault(k, np.zeros(nv))
-        W[k] = W[k] + v * r
+def chain_weights(W, co, part_of, grey):
+    """chains: the grey links on the front of the thigh (grey[s]: which vertices are those links), pinned at the top"""
+    for s, ci in chain_info.items():
+        m = part_of == legs[s]
+        sel = (co[:, 0] > ci['x0']) & (co[:, 0] < ci['x1']) & (co[:, 2] > ci['bot'] - 0.02) & (co[:, 2] < ci['top'] + 0.02) & (co[:, 1] < ci['y1']) & m & grey[s]
+        cw = sel.astype(float) * ss((ci['top'] - co[:, 2]) / 0.12)
+        for k in list(W.keys()):
+            W[k] = W[k] * (1 - cw)
+        W[s + 'Chain'] = cw
 
-# hair: low and out at the sides and back, or up off the top
-m = part_of == 'head'
-u = np.abs(co[:, 0] - hcx) / max(0.01, (hx1 - hx0) * 0.5)
-v = (co[:, 1] - hcy) / max(0.01, (hy1 - hy0) * 0.5)         # + = back
-hgt = (co[:, 2] - hz0) / max(0.01, hz1 - hz0)
-rho = np.maximum(u, np.abs(v))
-low_out = ss((0.6 - hgt) / 0.35) * ss((rho - 0.62) / 0.25) * np.where(v < -0.25, ss((u - 0.82) / 0.12), 1.0)
-# (27 Nov review: nothing on top of the head sways any more: hats, hoods and their ears stayed jelly-like)
-hw = np.clip(low_out * 0.85, 0.0, 0.85) * m
-W['Hair'] = W['Head'] * hw
-W['Head'] = W['Head'] * (1 - hw)
-# chains: the grey links on the front of the thigh
-for s, ci in chain_info.items():
-    n = legs[s]
-    m = part_of == n
-    sel = (co[:, 0] > ci['x0']) & (co[:, 0] < ci['x1']) & (co[:, 2] > ci['bot'] - 0.02) & (co[:, 2] < ci['top'] + 0.02) & (co[:, 1] < ci['y1']) & m
-    # only the grey links (by colour), not the cloth round them
-    idx = np.nonzero(m)[0]
-    g = ci['g']
-    local = np.zeros(nv, dtype=bool)
-    if len(idx) == len(g):   # the join keeps each part's vertex order
-        local[idx] = g
-        sel = sel & local
-    cw = sel.astype(float) * ss((ci['top'] - co[:, 2]) / 0.12)   # pinned at the top, free below
-    for k in list(W.keys()):
-        W[k] = W[k] * (1 - cw)
-    W[s + 'Chain'] = cw
+def tail_weights(W, co, tail_idx):
+    """long tails: all on the head and their own bone (not the back), free below their roots"""
+    for k, ti in tail_info.items():
+        idx = tail_idx.get(k)
+        if idx is None or not len(idx):
+            continue
+        w = ss((ti['top'] - co[idx, 2]) / 0.35)   # one ramp from the very top of the tail (head and body halves alike)
+        for kk in list(W.keys()):
+            W[kk][idx] = 0.0
+        W['Head'][idx] = 1.0 - w
+        W['Hair' + k] = np.zeros(len(co))
+        W['Hair' + k][idx] = w
+        print('RIG tail', k, len(idx), 'verts, length', round((ti['root'] - ti['end']).length, 2))
 
-# long tails: all on the head and their own bone (not the back), free below their roots
-for k, ti in tail_info.items():
-    g = body.vertex_groups.get('tail_' + k)
-    if not g:
-        continue
-    idx = np.array([v.index for v in me.vertices if any(e.group == g.index and e.weight > 0.5 for e in v.groups)], dtype=int)
-    if not len(idx):
-        continue
-    w = ss((ti['top'] - co[idx, 2]) / 0.35)   # one ramp from the very top of the tail (head and body halves alike)
-    for kk in list(W.keys()):
-        W[kk][idx] = 0.0
-    W['Head'][idx] = 1.0 - w
-    W['Hair' + k] = np.zeros(nv)
-    W['Hair' + k][idx] = w
-    print('RIG tail', k, len(idx), 'verts, length', round((ti['root'] - ti['end']).length, 2))
+def write_groups(body, W, most=None):
+    names = list(W.keys())
+    M = np.stack([W[n] for n in names], 1)
+    if most:   # the strongest few per vertex (what the game skins with), then normalised
+        cut = np.sort(M, 1)[:, -most][:, None]
+        M = np.where(M >= cut, M, 0.0)
+    M = np.where(M > 0.002, M, 0.0)
+    M = M / np.maximum(M.sum(1), 1e-9)[:, None]
+    for j, n in enumerate(names):
+        vg = body.vertex_groups.get(n) or body.vertex_groups.new(name=n)
+        for i in np.nonzero(M[:, j] > 0)[0]:
+            vg.add([int(i)], float(M[i, j]), 'REPLACE')
 
-for n, arr in W.items():
-    vg = body.vertex_groups.get(n) or body.vertex_groups.new(name=n)
-    for i in np.nonzero(arr > 0.002)[0]:
-        vg.add([int(i)], float(arr[i]), 'REPLACE')
-for g in list(body.vertex_groups):
-    if g.name.startswith('part_') or g.name.startswith('tail_'):
-        body.vertex_groups.remove(g)
+def split_body():
+    """the parts as turned into the T-pose, joined (Wednesday: her parts don't weld into one skin)"""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts.values():
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts['torso']
+    bpy.ops.object.join()
+    body = bpy.context.view_layer.objects.active
+    me = body.data
+    co = np.array([v.co[:] for v in me.vertices])
+    nv = len(co)
+    part_of = np.empty(nv, dtype=object)
+    for g in body.vertex_groups:
+        if g.name.startswith('part_'):
+            for v in me.vertices:
+                for ge in v.groups:
+                    if ge.group == g.index and ge.weight > 0.5:
+                        part_of[v.index] = g.name[5:]
+    W = part_weights(co, part_of)
+    # shoulders (27 Nov review): round each shoulder joint every vertex, whichever part it came from, is weighted by
+    # where it is: chest on the body side of the joint, arm on the arm side, a smooth blend across it
+    for s, n in arms.items():
+        ja = np.array(J[s + 'Arm'][:])
+        d = np.linalg.norm(co - ja, axis=1)
+        sx = arm_info[s]['sx']
+        side = ((part_of == 'torso') | (part_of == n)) & (co[:, 0] * sx > 0.12)
+        r = ss((0.6 - d) / 0.2) * side
+        t = (co[:, 0] - ja[0]) * sx
+        a = ss((t + 0.2) / 0.45)
+        T = {'Spine2': (1 - a) * 0.7, s + 'Shoulder': 0.3 - 0.15 * a, s + 'Arm': 0.85 * a}
+        for k in list(W.keys()):
+            W[k] = W[k] * (1 - r)
+        for k, v in T.items():
+            W.setdefault(k, np.zeros(nv))
+            W[k] = W[k] + v * r
+    hair_weights(W, co, part_of)
+    grey = {}
+    for s, ci in chain_info.items():
+        idx = np.nonzero(part_of == legs[s])[0]
+        g = np.ones(nv, dtype=bool)
+        if len(idx) == len(ci['g']):   # the join keeps each part's vertex order
+            g = np.zeros(nv, dtype=bool)
+            g[idx] = ci['g']
+        grey[s] = g
+    chain_weights(W, co, part_of, grey)
+    tidx = {}
+    for k in tail_info:
+        g = body.vertex_groups.get('tail_' + k)
+        if g:
+            tidx[k] = np.array([v.index for v in me.vertices if any(e.group == g.index and e.weight > 0.5 for e in v.groups)], dtype=int)
+    tail_weights(W, co, tidx)
+    write_groups(body, W)
+    for g in list(body.vertex_groups):
+        if g.name.startswith('part_') or g.name.startswith('tail_'):
+            body.vertex_groups.remove(g)
+    return body, W, part_of
 
+def geodesic(co, E, seeds, limit):
+    """distance over the surface from the seed vertices, up to limit"""
+    import heapq
+    nv = len(co)
+    L = np.linalg.norm(co[E[:, 0]] - co[E[:, 1]], axis=1)
+    adj = [[] for _ in range(nv)]
+    for (i, j), l in zip(E.tolist(), L.tolist()):
+        adj[i].append((j, l)); adj[j].append((i, l))
+    d = np.full(nv, np.inf)
+    h = [(0.0, int(s)) for s in seeds]
+    for _, s in h:
+        d[s] = 0.0
+    heapq.heapify(h)
+    while h:
+        dd, i = heapq.heappop(h)
+        if dd > d[i] or dd > limit:
+            continue
+        for j, l in adj[i]:
+            nd = dd + l
+            if nd < d[j]:
+                d[j] = nd
+                heapq.heappush(h, (nd, j))
+    return d
+
+def relax(W, E, zone, iters):
+    """smooth the weights over the surface inside zone (the rest held), so they blend like one skin"""
+    names = list(W.keys())
+    M = np.stack([W[n] for n in names], 1)
+    ez = zone[E[:, 0]] | zone[E[:, 1]]
+    Ez = E[ez]
+    deg = np.bincount(Ez.ravel(), minlength=len(M)).astype(float)
+    zi = np.nonzero(zone)[0]
+    for _ in range(iters):
+        S = np.zeros_like(M)
+        np.add.at(S, Ez[:, 0], M[Ez[:, 1]])
+        np.add.at(S, Ez[:, 1], M[Ez[:, 0]])
+        M[zi] = (S[zi] + M[zi]) / (deg[zi] + 1)[:, None]
+    for j, n in enumerate(names):
+        W[n] = M[:, j]
+
+def heat_weights(body, keep=None):
+    """Blender's bone heat weights for the welded body (arms hanging), from a copy of the skeleton with each arm's
+    bones turned down the hanging arm. {bone: weights}, empty if Blender found no solution."""
+    ba = rig.copy()
+    ba.data = rig.data.copy()
+    bpy.context.scene.collection.objects.link(ba)
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = ba
+    bpy.ops.object.mode_set(mode='EDIT')
+    for s, n in arms.items():
+        M = _tpose[n].inverted()
+        for b in (s + 'Arm', s + 'ForeArm', s + 'Hand'):
+            eb = ba.data.edit_bones[b]
+            eb.head, eb.tail = M @ eb.head, M @ eb.tail
+    bpy.ops.object.mode_set(mode='OBJECT')
+    nv = len(body.data.vertices)
+    tm = body.data.copy()
+    at = tm.attributes.new('hid', 'INT', 'POINT')
+    at.data.foreach_set('value', np.arange(nv, dtype=np.int32))
+    if keep is not None:   # only the trunk and arms: hair hanging loose made Blender's solve fail (North West)
+        bm = bmesh.new(); bm.from_mesh(tm)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keep[v.index]], context='VERTS')
+        bm.to_mesh(tm); bm.free()
+    tmp = bpy.data.objects.new('heat', tm)
+    bpy.context.scene.collection.objects.link(tmp)
+    tmp.vertex_groups.clear()
+    bpy.ops.object.select_all(action='DESELECT')
+    tmp.select_set(True); ba.select_set(True)
+    bpy.context.view_layer.objects.active = ba
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    hid = np.zeros(len(tm.vertices), dtype=np.int32)
+    tm.attributes['hid'].data.foreach_get('value', hid)
+    H = {}
+    for g in tmp.vertex_groups:
+        a = np.zeros(nv)
+        for v in tmp.data.vertices:
+            for e in v.groups:
+                if e.group == g.index:
+                    a[hid[v.index]] = e.weight
+        if a.any():
+            H[g.name] = a
+    me_t = tmp.data
+    bpy.data.objects.remove(tmp); bpy.data.meshes.remove(me_t)
+    arm_d = ba.data
+    bpy.data.objects.remove(ba); bpy.data.armatures.remove(arm_d)
+    print('RIG bone heat', len(H), 'bones')
+    return H
+
+WELD_TOL = 0.0002   # the cut's two sides are the same points
+SHOULDER_BLEND = 0.14   # over the surface either side of the cut round each shoulder (m)
+
+def welded_body():
+    """the parts as authored (arms hanging), welded along the cuts into one skin, weighted in that pose.
+    Returns None when the cut doesn't close (the parts weren't cut from one mesh)."""
+    objs, lab, coT, grey_l, tail_l = [], [], [], [], []
+    k0 = 0
+    for n in ('torso', 'head', 'armL', 'armR', 'legL', 'legR'):
+        me = _auth[n]
+        A = np.array([v.co[:] for v in me.vertices])
+        N = len(A)
+        L = np.array([n] * N, dtype=object)
+        T = A.copy()   # where each vertex is with the arms out in the T-pose (what the weights are measured on)
+        if n in ('armL', 'armR'):
+            M = np.array(_tpose[n])
+            T = A @ M[:3, :3].T + M[:3, 3]
+            if to_trunk.get(n):
+                idx = np.array(to_trunk[n], dtype=int)
+                L[idx] = 'torso'
+                T[idx] = A[idx]
+        if n == 'torso':
+            for m in ('armL', 'armR'):
+                if to_arm.get(m):
+                    M = np.array(_tpose[m])
+                    idx = np.array(to_arm[m], dtype=int)
+                    L[idx] = m
+                    T[idx] = A[idx] @ M[:3, :3].T + M[:3, 3]
+        tl = np.array([''] * N, dtype=object)
+        if n in ('torso', 'head'):
+            for k in ('L', 'R'):
+                g = parts[n].vertex_groups.get('tail_' + k)
+                if g:
+                    for v in parts[n].data.vertices:
+                        if v.index < N and any(e.group == g.index and e.weight > 0.5 for e in v.groups):
+                            tl[v.index] = k
+        gr = {s: np.zeros(N, dtype=bool) for s in chain_info}
+        for s, ci in chain_info.items():
+            if legs[s] == n and len(ci['g']) == N:
+                gr[s] = ci['g'].copy()
+        o = bpy.data.objects.new('w_' + n, me)
+        bpy.context.scene.collection.objects.link(o)
+        at = me.attributes.new('oid', 'INT', 'POINT')
+        at.data.foreach_set('value', np.arange(k0, k0 + N, dtype=np.int32))
+        objs.append(o); lab.append(L); coT.append(T); grey_l.append(gr); tail_l.append(tl)
+        k0 += N
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    body = bpy.context.view_layer.objects.active
+    me = body.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    n0 = len(bm.verts)
+    # weld only parts that really join: the trunk to each arm, the head and each leg; long tails (North West) only to
+    # each other and the head. Where a hood (Emo Bunny) or a tail lies against a sleeve or the back, Tripo fused the
+    # surfaces; welded there they stretched into sheets as the arm or head moved
+    lay = bm.verts.layers.int.get('oid')
+    grp = np.concatenate(lab).astype(object)
+    grp[np.concatenate(tail_l) != ''] = 'tail'
+    for pair in (('torso', 'armL'), ('torso', 'armR'), ('torso', 'head'), ('torso', 'legL'), ('torso', 'legR'),
+                 ('head', 'tail')):
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if grp[v[lay]] in pair], dist=WELD_TOL)
+    # where such a fused join was left apart, each side is now open: close both (a sleeve with hair grown out of it
+    # showed its inside, North West's arms raised), the cap taking the colours round its rim
+    from mathutils.kdtree import KDTree
+    bnd = [e for e in bm.edges if e.is_boundary]
+    bv = list({v for e in bnd for v in e.verts})
+    kd = KDTree(len(bv))
+    for i, v in enumerate(bv):
+        kd.insert(v.co, i)
+    kd.balance()
+    split = set()
+    for v in bv:
+        if any(bv[j] is not v and grp[bv[j][lay]] != grp[v[lay]] for (_, j, _) in kd.find_range(v.co, WELD_TOL)):
+            split.add(v)
+    seam = [e for e in bnd if e.verts[0] in split and e.verts[1] in split]
+    capped = bmesh.ops.holes_fill(bm, edges=seam, sides=0)['faces'] if seam else []
+    if capped:
+        uvl = bm.loops.layers.uv.active
+        for f in capped:   # facing the same way as the surface round it (a cap shares each rim edge, run backwards)
+            for lp in f.loops:
+                nb = [l for l in lp.edge.link_loops if l.face is not f and l.face not in capped]
+                if nb:
+                    if nb[0].vert is lp.vert:
+                        f.normal_flip()
+                    break
+        for f in capped:
+            for lp in f.loops:
+                other = [l for l in lp.vert.link_loops if l.face not in capped]
+                if other:
+                    lp[uvl].uv = other[0][uvl].uv.copy()
+        bmesh.ops.triangulate(bm, faces=capped)
+    print('RIG fused joins left apart:', len(seam), 'open edges,', len(capped), 'caps')
+    bm.to_mesh(me)
+    bm.free()
+    nv = len(me.vertices)
+    oid = np.zeros(nv, dtype=np.int32)
+    me.attributes['oid'].data.foreach_get('value', oid)
+    part_of = np.concatenate(lab)[oid]
+    cT = np.concatenate(coT)[oid]
+    tails_of = np.concatenate(tail_l)[oid]
+    grey = {s: np.concatenate([g[s] for g in grey_l])[oid] for s in chain_info}
+    co = np.array([v.co[:] for v in me.vertices])
+    E = np.array([e.vertices[:] for e in me.edges], dtype=int)
+    # does the cut close? open edges round the shoulders
+    bm = bmesh.new(); bm.from_mesh(me)
+    open_sh = {n: 0 for n in ('armL', 'armR')}
+    for e in bm.edges:
+        if e.is_boundary:
+            for n in open_sh:
+                if min((v.co - piv[n]).length for v in e.verts) < 0.45:
+                    open_sh[n] += 1
+    bm.free()
+    print('RIG welded', n0, '->', nv, 'verts; open edges round the shoulders', open_sh)
+    if max(open_sh.values()) > 30:
+        bpy.data.objects.remove(body)
+        return None
+    # round each shoulder the 1v1 cut is no guide (North West's runs halfway down the arm, so her shoulder and upper
+    # sleeve were in the torso part, followed the chest and turned inside out with the arms up): which vertices are
+    # arm comes from Blender's bone heat on the welded skin with the arms' bones lying down the hanging arms, and near
+    # the shoulders the weights are the heat's too. Heat follows the surface, so the side of the body under a hanging
+    # arm stays with the body.
+    H = heat_weights(body)
+    if not H:
+        H = heat_weights(body, ((part_of == 'torso') | (part_of == 'armL') | (part_of == 'armR')) & (tails_of == ''))
+    trunk = (part_of == 'torso') | (part_of == 'armL') | (part_of == 'armR')
+    for s, n in arms.items():
+        ha = sum(H.get(s + k, 0) for k in ('Arm', 'ForeArm', 'Hand'))
+        if not hasattr(ha, '__len__'):
+            continue
+        hs = sum(H.get(k, 0) for k in ('Spine', 'Spine1', 'Spine2', 'Hips', 'Neck'))
+        # only the upper arm by the shoulder: lower down, jacket fronts and hood strings hanging by the hands take
+        # the forearm's heat (Emo Bunny) and must stay with the body
+        jb = np.array((_tpose[n].inverted() @ J[s + 'Arm'])[:])
+        near = np.linalg.norm(co - jb, axis=1) < 0.6
+        to_a = trunk & (part_of != n) & (tails_of == '') & near & (ha > 0.5)
+        to_t = (part_of == n) & (ha < 0.2) & (hs > 0.6)
+        M = np.array(_tpose[n])
+        part_of[to_a] = n
+        cT[to_a] = co[to_a] @ M[:3, :3].T + M[:3, 3]
+        part_of[to_t] = 'torso'
+        cT[to_t] = co[to_t]
+        print('RIG by bone heat', n, int(to_a.sum()), 'verts to the arm,', int(to_t.sum()), 'to the trunk')
+    # stray bits the 1v1 cut left in the wrong part (a patch of Raven's coat in the arm part tore out of the coat as
+    # the arm swung; chips of Emo Bunny's hood in the arm part, wisps of North West's hair in the trunk floated off):
+    # any patch of a part not joined to that part's main piece takes the part round it, or if it is a loose piece,
+    # the part of whatever is nearest
+    key = np.array([p + '|' + t for p, t in zip(part_of, tails_of)], dtype=object)
+    par = np.arange(nv)
+    def find(i):
+        while par[i] != i:
+            par[i] = par[par[i]]
+            i = par[i]
+        return i
+    same = key[E[:, 0]] == key[E[:, 1]]
+    for i, j in E[same]:
+        a_, b_ = find(i), find(j)
+        if a_ != b_:
+            par[a_] = b_
+    root = np.array([find(i) for i in range(nv)])
+    biggest = {}
+    for r_, c_ in zip(*np.unique(root, return_counts=True)):
+        k = key[r_]
+        if c_ > biggest.get(k, (0, -1))[0]:
+            biggest[k] = (c_, r_)
+    from mathutils.kdtree import KDTree
+    kd = KDTree(nv)
+    for i in range(nv):
+        kd.insert(co[i], i)
+    kd.balance()
+    moved = 0
+    cross = E[~same]
+    for r_ in np.unique(root):
+        k = key[r_]
+        if k.split('|')[1]:
+            continue   # long tails keep what they are
+        if biggest[k][1] == r_:
+            continue
+        idx = np.nonzero(root == r_)[0]
+        inside = np.zeros(nv, dtype=bool); inside[idx] = True
+        nb = np.concatenate([cross[inside[cross[:, 0]], 1], cross[inside[cross[:, 1]], 0]])
+        if len(nb):
+            votes = key[nb]
+        else:
+            votes = []
+            for i in idx[::max(1, len(idx) // 20)]:
+                for (_, j, _) in kd.find_n(co[i], 12):
+                    if not inside[j]:
+                        votes.append(key[j]); break
+        if not len(votes):
+            continue
+        vals, cnt = np.unique(np.array(votes, dtype=object), return_counts=True)
+        new = vals[np.argmax(cnt)]
+        if new == k:
+            continue
+        p_new, t_new = new.split('|')
+        part_of[idx] = p_new
+        tails_of[idx] = t_new
+        if p_new in ('armL', 'armR'):
+            M = np.array(_tpose[p_new])
+            cT[idx] = co[idx] @ M[:3, :3].T + M[:3, 3]
+        else:
+            cT[idx] = co[idx]
+        moved += len(idx)
+    print('RIG stray bits moved to the part round them:', moved, 'verts')
+    W = part_weights(cT, part_of)
+    hair_weights(W, cT, part_of)
+    chain_weights(W, cT, part_of, grey)
+    tail_weights(W, cT, {k: np.nonzero(tails_of == k)[0] for k in tail_info})
+    upper = [b for b in H if b.startswith('Spine') or b == 'Neck' or any(b == s + k for s in ('Left', 'Right')
+                                                                         for k in ('Shoulder', 'Arm', 'ForeArm'))]
+    if upper:
+        Hm = np.stack([H[b] for b in upper], 1)
+        tot = Hm.sum(1)
+        own = ((part_of == 'torso') | (part_of == 'armL') | (part_of == 'armR')) & (tails_of == '') & (tot > 0.5)
+        r = np.zeros(nv)
+        for s, n in arms.items():
+            jb = np.array((_tpose[n].inverted() @ J[s + 'Arm'])[:])   # the shoulder joint, arm hanging
+            r = np.maximum(r, ss((0.55 - np.linalg.norm(co - jb, axis=1)) / 0.2))
+        r = r * own
+        Hm = Hm / np.maximum(tot, 1e-9)[:, None]
+        for k in list(W.keys()):
+            W[k] = W[k] * (1 - r)
+        for j, b in enumerate(upper):
+            W.setdefault(b, np.zeros(nv))
+            W[b] = W[b] + Hm[:, j] * r
+        print('RIG bone heat round the shoulders on', int((r > 0.01).sum()), 'verts')
+    # the shoulders: across the cut round each arm the weights are smoothed over the surface, so the chest, the top
+    # of the shoulder and the sleeve stretch as one skin (the arm's own side stays the arm's further out)
+    is_arm = (part_of == 'armL') | (part_of == 'armR')
+    is_tor = part_of == 'torso'
+    cut = (is_arm[E[:, 0]] & is_tor[E[:, 1]]) | (is_tor[E[:, 0]] & is_arm[E[:, 1]])
+    seeds = np.unique(E[cut].ravel())
+    zone = geodesic(co, E, seeds, SHOULDER_BLEND) <= SHOULDER_BLEND
+    relax(W, E, zone, 300)
+    # the other cuts (neck, hips, a piece moved to another part) where the weights still jump from one side to the
+    # other: a narrow blend so nothing there can open either (only across a cut: the chains hang free on purpose)
+    names = list(W.keys())
+    M = np.stack([W[k] for k in names], 1)
+    jump = (np.abs(M[E[:, 0]] - M[E[:, 1]]).sum(1) > 0.3) & (part_of[E[:, 0]] != part_of[E[:, 1]])
+    seeds2 = np.unique(E[jump].ravel())
+    zone2 = (geodesic(co, E, seeds2, 0.05) <= 0.05) & ~zone if len(seeds2) else np.zeros(nv, dtype=bool)
+    if zone2.any():
+        relax(W, E, zone2, 60)
+    print('RIG shoulder blend', int(zone.sum()), 'verts from', len(seeds), 'on the cut; other seams', int(zone2.sum()), 'verts')
+    write_groups(body, W, most=4)
+    if me.attributes.get('oid'):
+        me.attributes.remove(me.attributes['oid'])
+    for o in parts.values():
+        bpy.data.objects.remove(o)
+    return body, W, part_of
+
+made = welded_body()
+welded = made is not None
+body, W, part_of = made if welded else split_body()
+body.name = 'Body'
+me = body.data
+nv = len(me.vertices)
 body.parent = rig
 mod = body.modifiers.new('Armature', 'ARMATURE')
 mod.object = rig
@@ -683,12 +1057,23 @@ mod.object = rig
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.vertex_group_normalize_all(lock_active=False)
 
-missing = [n for n in range(nv) if part_of[n] is None]
-print('RIG verts', nv, 'unassigned', len(missing), 'bones', len(arm_data.bones))
+print('RIG verts', nv, 'welded', welded, 'bones', len(arm_data.bones))
 print('RIG joints', {k: tuple(round(c, 3) for c in v) for k, v in J.items()})
 print('RIG arms', arm_info)
 print('RIG legs', leg_info)
 print('RIG hair verts', int((W['Hair'] > 0.05).sum()), 'chains', {s: int((W[s + 'Chain'] > 0.05).sum()) for s in chain_info})
+
+# the bind pose: welded, the mesh keeps its arms hanging as authored while the skeleton's rest stays the T-pose the
+# clips were made on, so each arm's bones are bound turned back down by the same turn (reskin.py puts this into the
+# game file's inverse bind matrices; Blender's own preview of the .blend is wrong at the arms for a welded body)
+import json
+bind = {'welded': welded, 'arms': {}}
+if welded:
+    for s, n in arms.items():
+        bind['arms'][s] = {'bones': [s + 'Arm', s + 'ForeArm', s + 'Hand'],
+                           'tpose': [list(r) for r in _tpose[n]]}   # Blender coords: authored -> T-pose
+with open(dst[:-4] + '_bind.json', 'w') as f:
+    json.dump(bind, f, indent=1)
 
 bpy.ops.wm.save_as_mainfile(filepath=blend_out)
 bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_skins=True, export_animations=False,

@@ -38,3 +38,5 @@ python3 "$HERE/retarget.py" "$OUT/${ID}_rig.blend" "$OUT/$ID.glb" \
   "$M/dance_step.fbx=dance_step:inplace,loop" "$M/dance_twist.fbx=dance_twist:inplace,loop" "$M/dance_salsa.fbx=dance_salsa:inplace,loop" \
   "$M/dance_side_to_side.fbx=dance_side_to_side:inplace,loop" "$M/pose_hand_hip.fbx=pose_hand_hip:inplace,loop" \
   "$M/pose_happy_idle.fbx=pose_happy_idle:inplace,loop" "$M/pose_bored.fbx=pose_bored:inplace,loop" "$M/pose_bboy.fbx=pose_bboy:inplace"
+# the welded body is bound with its arms hanging (as authored), not in the T-pose: fix the arms' bind matrices
+python3 "$HERE/reskin.py" "$OUT/$ID.glb" "$OUT/${ID}_rig_bind.json" "$OUT/$ID.glb" "$OUT/$ID.glb"
