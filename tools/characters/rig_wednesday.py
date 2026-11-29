@@ -5,7 +5,8 @@ Run with Blender's Python (bpy):  python3 rig_wednesday.py <in.glb> <out.glb> [o
   pivot), fitted to the parts' sizes.
 - The body: the parts as authored (arms hanging) welded back into one skin along their cuts (29 Nov), weighted with
   the arms out, bone heat round the shoulders; bound with the arms hanging (writes <out>_bind.json for reskin.py).
-  A model whose cuts don't close falls back to the parts turned into the T-pose with closed cores.
+  A model whose cuts don't close (Wednesday: separate shells overlapping at the joins) is bound the same way, with
+  its shells tied together for the weights where they overlap and a closed core inside the open trunk.
 Game axes: Y up, +Z forward. Blender: Z up, -Y forward. The part at game +x is the character's LEFT (it faces +Z).
 """
 import sys, math
@@ -247,6 +248,8 @@ def find_tails():
     return {k: np.vstack([T[v]] + ([Hh[hout[k]]] if hout.get(k) else [])) for k, v in out.items() if v}
 tails = find_tails()
 
+_cores = {}   # part -> (first, end) of its core's vertices in the part's mesh
+
 def add_core(n, sel, axis_of, colour_at):
     """a closed hull of the part's vertices `sel`, pulled 4 cm inside its surface along lines out from `axis_of(p)`,
     textured with the commonest colour of the part's outermost cloth, joined into the part (`colour_at` is unused)"""
@@ -335,6 +338,7 @@ def add_core(n, sel, axis_of, colour_at):
     n0 = len(me.vertices)
     bpy.ops.object.join()
     o.vertex_groups['part_' + n].add(list(range(n0, len(o.data.vertices))), 1.0, 'REPLACE')
+    _cores[n] = (n0, len(o.data.vertices))
     print('CORE', n, len(o.data.vertices) - n0, 'verts, uv', tuple(uv) if uv is not None else None)
 
 _tg = [parts['torso'].vertex_groups[g].index for g in ('tail_L', 'tail_R') if parts['torso'].vertex_groups.get(g)]
@@ -642,63 +646,6 @@ def write_groups(body, W, most=None):
         for i in np.nonzero(M[:, j] > 0)[0]:
             vg.add([int(i)], float(M[i, j]), 'REPLACE')
 
-def split_body():
-    """the parts as turned into the T-pose, joined (Wednesday: her parts don't weld into one skin)"""
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in parts.values():
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = parts['torso']
-    bpy.ops.object.join()
-    body = bpy.context.view_layer.objects.active
-    me = body.data
-    co = np.array([v.co[:] for v in me.vertices])
-    nv = len(co)
-    part_of = np.empty(nv, dtype=object)
-    for g in body.vertex_groups:
-        if g.name.startswith('part_'):
-            for v in me.vertices:
-                for ge in v.groups:
-                    if ge.group == g.index and ge.weight > 0.5:
-                        part_of[v.index] = g.name[5:]
-    W = part_weights(co, part_of)
-    # shoulders (27 Nov review): round each shoulder joint every vertex, whichever part it came from, is weighted by
-    # where it is: chest on the body side of the joint, arm on the arm side, a smooth blend across it
-    for s, n in arms.items():
-        ja = np.array(J[s + 'Arm'][:])
-        d = np.linalg.norm(co - ja, axis=1)
-        sx = arm_info[s]['sx']
-        side = ((part_of == 'torso') | (part_of == n)) & (co[:, 0] * sx > 0.12)
-        r = ss((0.6 - d) / 0.2) * side
-        t = (co[:, 0] - ja[0]) * sx
-        a = ss((t + 0.2) / 0.45)
-        T = {'Spine2': (1 - a) * 0.7, s + 'Shoulder': 0.3 - 0.15 * a, s + 'Arm': 0.85 * a}
-        for k in list(W.keys()):
-            W[k] = W[k] * (1 - r)
-        for k, v in T.items():
-            W.setdefault(k, np.zeros(nv))
-            W[k] = W[k] + v * r
-    hair_weights(W, co, part_of)
-    grey = {}
-    for s, ci in chain_info.items():
-        idx = np.nonzero(part_of == legs[s])[0]
-        g = np.ones(nv, dtype=bool)
-        if len(idx) == len(ci['g']):   # the join keeps each part's vertex order
-            g = np.zeros(nv, dtype=bool)
-            g[idx] = ci['g']
-        grey[s] = g
-    chain_weights(W, co, part_of, grey)
-    tidx = {}
-    for k in tail_info:
-        g = body.vertex_groups.get('tail_' + k)
-        if g:
-            tidx[k] = np.array([v.index for v in me.vertices if any(e.group == g.index and e.weight > 0.5 for e in v.groups)], dtype=int)
-    tail_weights(W, co, tidx)
-    write_groups(body, W)
-    for g in list(body.vertex_groups):
-        if g.name.startswith('part_') or g.name.startswith('tail_'):
-            body.vertex_groups.remove(g)
-    return body, W, part_of
-
 def geodesic(co, E, seeds, limit):
     """distance over the surface from the seed vertices, up to limit"""
     import heapq
@@ -787,12 +734,37 @@ def heat_weights(body, keep=None):
     print('RIG bone heat', len(H), 'bones')
     return H
 
+OVERLAP = 0.08   # an unwelded body's shells closer than this at a join are tied together for the weights (m)
+
+def overlap_edges(co, part_of, tails_of):
+    """pairs of vertices on two parts that join (trunk to each arm, the head and each leg) lying within OVERLAP of
+    each other: up to four per vertex, the nearest first"""
+    from mathutils.kdtree import KDTree
+    joins = {('torso', 'armL'), ('torso', 'armR'), ('torso', 'head'), ('torso', 'legL'), ('torso', 'legR')}
+    joins |= {(b, a) for a, b in joins}
+    kd = KDTree(len(co))
+    for i, c in enumerate(co):
+        kd.insert(c, i)
+    kd.balance()
+    out = []
+    for i in range(len(co)):
+        if tails_of[i]:
+            continue
+        k = 0
+        for (_, j, d) in kd.find_n(co[i], 24):
+            if d > OVERLAP or k >= 4:
+                break
+            if j > i and not tails_of[j] and (part_of[i], part_of[j]) in joins:
+                out.append((i, j)); k += 1
+    print('RIG shells tied where they overlap:', len(out), 'pairs')
+    return np.array(out, dtype=int).reshape(-1, 2)
+
 WELD_TOL = 0.0002   # the cut's two sides are the same points
 SHOULDER_BLEND = 0.14   # over the surface either side of the cut round each shoulder (m)
 
 def welded_body():
     """the parts as authored (arms hanging), welded along the cuts into one skin, weighted in that pose.
-    Returns None when the cut doesn't close (the parts weren't cut from one mesh)."""
+    Returns (body, weights, part of each vertex, whether the cuts closed into one skin)."""
     objs, lab, coT, grey_l, tail_l = [], [], [], [], []
     k0 = 0
     for n in ('torso', 'head', 'armL', 'armR', 'legL', 'legR'):
@@ -886,15 +858,6 @@ def welded_body():
     print('RIG fused joins left apart:', len(seam), 'open edges,', len(capped), 'caps')
     bm.to_mesh(me)
     bm.free()
-    nv = len(me.vertices)
-    oid = np.zeros(nv, dtype=np.int32)
-    me.attributes['oid'].data.foreach_get('value', oid)
-    part_of = np.concatenate(lab)[oid]
-    cT = np.concatenate(coT)[oid]
-    tails_of = np.concatenate(tail_l)[oid]
-    grey = {s: np.concatenate([g[s] for g in grey_l])[oid] for s in chain_info}
-    co = np.array([v.co[:] for v in me.vertices])
-    E = np.array([e.vertices[:] for e in me.edges], dtype=int)
     # does the cut close? open edges round the shoulders
     bm = bmesh.new(); bm.from_mesh(me)
     open_sh = {n: 0 for n in ('armL', 'armR')}
@@ -904,10 +867,46 @@ def welded_body():
                 if min((v.co - piv[n]).length for v in e.verts) < 0.45:
                     open_sh[n] += 1
     bm.free()
-    print('RIG welded', n0, '->', nv, 'verts; open edges round the shoulders', open_sh)
-    if max(open_sh.values()) > 30:
-        bpy.data.objects.remove(body)
-        return None
+    print('RIG welded', n0, '->', len(me.vertices), 'verts; open edges round the shoulders', open_sh)
+    closed = max(open_sh.values()) <= 30
+    if not closed and 'torso' in _cores:
+        # not one skin (Wednesday): her trunk is an open shell, so the closed core made for it above goes inside it
+        # (as in the old T-pose rig): between the trouser legs and under the arms a gap shows cloth, not the inside
+        c0, c1 = _cores['torso']
+        cm = parts['torso'].data.copy()
+        bmc = bmesh.new(); bmc.from_mesh(cm); bmc.verts.ensure_lookup_table()
+        bmesh.ops.delete(bmc, geom=[v for v in bmc.verts if not (c0 <= v.index < c1)], context='VERTS')
+        bmc.to_mesh(cm); bmc.free()
+        N = len(cm.vertices)
+        cm.attributes.new('oid', 'INT', 'POINT').data.foreach_set('value', np.arange(k0, k0 + N, dtype=np.int32))
+        lab.append(np.array(['torso'] * N, dtype=object))
+        coT.append(np.array([v.co[:] for v in cm.vertices]))
+        tail_l.append(np.array([''] * N, dtype=object))
+        grey_l.append({s: np.zeros(N, dtype=bool) for s in chain_info})
+        k0 += N
+        co_o = bpy.data.objects.new('core', cm)
+        bpy.context.scene.collection.objects.link(co_o)
+        bpy.ops.object.select_all(action='DESELECT')
+        co_o.select_set(True); body.select_set(True)
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.join()
+        me = body.data
+        print('RIG the trunk core inside the open shell:', N, 'verts')
+    nv = len(me.vertices)
+    oid = np.zeros(nv, dtype=np.int32)
+    me.attributes['oid'].data.foreach_get('value', oid)
+    part_of = np.concatenate(lab)[oid]
+    cT = np.concatenate(coT)[oid]
+    tails_of = np.concatenate(tail_l)[oid]
+    grey = {s: np.concatenate([g[s] for g in grey_l])[oid] for s in chain_info}
+    co = np.array([v.co[:] for v in me.vertices])
+    E = np.array([e.vertices[:] for e in me.edges], dtype=int)
+    if not closed:
+        # the cut doesn't close (Wednesday, 29 Nov: her parts are separate shells that overlap at the shoulders, waist
+        # and neck, not one mesh cut up): still bound with the arms hanging, where the shells sit as modelled, and for
+        # the weights each vertex is tied to the nearest few of the part it overlaps, so the overlapping shells blend
+        # (and move) as one skin
+        E = np.vstack([E, overlap_edges(co, part_of, tails_of)])
     # round each shoulder the 1v1 cut is no guide (North West's runs halfway down the arm, so her shoulder and upper
     # sleeve were in the torso part, followed the chest and turned inside out with the arms up): which vertices are
     # arm comes from Blender's bone heat on the welded skin with the arms' bones lying down the hanging arms, and near
@@ -963,8 +962,8 @@ def welded_body():
     kd.balance()
     moved = 0
     cross = E[~same]
-    for r_ in np.unique(root):
-        k = key[r_]
+    for r_ in (np.unique(root) if closed else []):   # a body of separate shells (Wednesday): each shell is a piece
+        k = key[r_]                                   # of its own on purpose (and the trunk's core too)
         if k.split('|')[1]:
             continue   # long tails keep what they are
         if biggest[k][1] == r_:
@@ -1041,11 +1040,9 @@ def welded_body():
         me.attributes.remove(me.attributes['oid'])
     for o in parts.values():
         bpy.data.objects.remove(o)
-    return body, W, part_of
+    return body, W, part_of, closed
 
-made = welded_body()
-welded = made is not None
-body, W, part_of = made if welded else split_body()
+body, W, part_of, welded = welded_body()
 body.name = 'Body'
 me = body.data
 nv = len(me.vertices)
@@ -1067,8 +1064,8 @@ print('RIG hair verts', int((W['Hair'] > 0.05).sum()), 'chains', {s: int((W[s + 
 # clips were made on, so each arm's bones are bound turned back down by the same turn (reskin.py puts this into the
 # game file's inverse bind matrices; Blender's own preview of the .blend is wrong at the arms for a welded body)
 import json
-bind = {'welded': welded, 'arms': {}}
-if welded:
+bind = {'welded': welded, 'hanging': True, 'arms': {}}
+if True:
     for s, n in arms.items():
         bind['arms'][s] = {'bones': [s + 'Arm', s + 'ForeArm', s + 'Hand'],
                            'tpose': [list(r) for r in _tpose[n]]}   # Blender coords: authored -> T-pose

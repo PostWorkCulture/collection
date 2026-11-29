@@ -10,7 +10,9 @@ Needs Python 3 with `bpy` (Blender as a module, 5.x) and `numpy`.
    what is arm and blends it into the chest, and the weights are smoothed over the surface across each cut. It also
    writes `<out_rig>_bind.json`: the body is bound with its arms hanging, not in the T-pose, so no cut is ever
    opened. (Blender's own preview of the .blend is wrong at the arms for that reason; check the game file.) A model
-   whose cuts don't close (Wednesday) falls back to the old way: arms turned out as separate parts, closed cores.
+   whose cuts don't close (Wednesday: separate shells overlapping at the shoulders, waist and neck) is bound the same
+   way; its shells are tied together for the weights wherever they lie within 8 cm, and a closed core fills the open
+   trunk.
 2. **Clips** — download from Mixamo (FBX Binary, Without Skin, 30 fps, no keyframe reduction, In Place for
    locomotion) one at a time into `mixamo/`, and note each in `mixamo/mixamo.json`. The FBX files stay on Pete's PC
    (Mixamo's terms allow them in games, not re-sharing the library); they aren't committed.

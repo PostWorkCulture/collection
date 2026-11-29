@@ -113,7 +113,7 @@ def main(mesh_p, bind_p, anim_p, out_p):
     for k, n in enumerate(namesB):   # mesh.glb's binds are the T-pose rest (rig_wednesday.py exports it that way)
         ibm[namesA.index(n)] = ibmB[k]
     C = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]], float)   # Blender -> glTF axes
-    if bind.get('welded'):
+    if bind.get('hanging', bind.get('welded')):   # bound with the arms hanging (every body since 29 Nov)
         for s, arm in bind['arms'].items():
             Tg = C @ np.array(arm['tpose'], float) @ np.linalg.inv(C)   # authored -> T-pose, glTF axes
             for bone in arm['bones']:
