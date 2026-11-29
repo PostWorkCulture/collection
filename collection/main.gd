@@ -26,6 +26,8 @@ const CAST := [
 const PLAYER_CHARACTER := "wednesday"   # who you play until character select exists (AAA phase 1: Wednesday is the first rigged character)
 const Hud := preload("res://ui/hud.gd")
 const Menu := preload("res://ui/menu.gd")
+const MenuBackdrop := preload("res://ui/menu_backdrop.gd")
+const LoadingScreen := preload("res://ui/loading_screen.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -51,6 +53,8 @@ var dummies: Array = []
 var bots: Array = []
 var hud: CanvasLayer
 var menu: CanvasLayer
+var backdrop: Node3D        # the start screen's slow camera through the house (ui/menu_backdrop.gd)
+var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
 var music: AudioStreamPlayer
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -60,18 +64,25 @@ var _key_defaults := {}
 
 var _t_start := 0
 var load_ms := 0
+var load_steps: PackedStringArray = []
 var _test_no_pause := false   # set while the scripted checks run (after the menu checks)
 
 func _ready() -> void:
 	_t_start = Time.get_ticks_msec()
+	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
+	loading = LoadingScreen.new()
+	add_child(loading)
+	await loading.shown()
 	_inputs()
 	Sfx.setup()
 	_environment()
 	_apply_display()
+	await loading.step(0.06, "Building the house")
 	level = LevelBuilder.new()
 	level.name = "Level"
 	add_child(level)
 	level.build()
+	await loading.step(0.55, "Lighting the rooms")
 	if level.dressed and level.layout.has("rooms"):
 		_add_lightmap()
 		lights = MansionLights.new()
@@ -93,6 +104,7 @@ func _ready() -> void:
 	ziplines.name = "Ziplines"
 	add_child(ziplines)
 	ziplines.setup(game, level)
+	await loading.step(0.68, "Bringing in the players")
 	player = Fighter.new()
 	player.name = "Player"
 	player.character = PLAYER_CHARACTER
@@ -132,6 +144,10 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
+	backdrop = MenuBackdrop.new()
+	backdrop.name = "MenuBackdrop"
+	add_child(backdrop)
+	await loading.step(0.8, "Hiding the stars")
 	game.won.connect(func(f):
 		_music("matchend")
 		# the winner celebrates, then dances on the spot through the results
@@ -143,6 +159,10 @@ func _ready() -> void:
 	_lawn_spawns()
 	_add_probes()
 	load_ms = Time.get_ticks_msec() - _t_start   # everything built and the nav ready
+	load_steps = loading.times
+	if not skip_menu:
+		backdrop.start()
+	loading.finish()
 	if testing:
 		if not skip_menu:
 			hud.visible = false
@@ -157,6 +177,8 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _on_play() -> void:
+	backdrop.stop()
+	player.cam.current = true
 	hud.visible = true
 	music.stop()
 	game.begin_countdown()
@@ -507,7 +529,7 @@ func _house_lights() -> void:
 			x += 9.0
 
 func _unhandled_input(e: InputEvent) -> void:
-	if menu.visible:
+	if menu == null or game == null or menu.visible:   # (still loading, or a menu is open)
 		return
 	if _test_no_pause and e.is_action_pressed("pause"):
 		return   # the checks are running: a key pressed on the PC mustn't freeze them
@@ -550,7 +572,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("menu", false):
 		await _menu_checks()
 	_test_no_pause = true
-	_log("AUTOTEST load: %d ms from start to playable" % load_ms)
+	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s)" % [load_ms, _t_start, ", ".join(load_steps)])
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
@@ -1780,8 +1802,20 @@ func _press(key: int) -> void:
 	await get_tree().process_frame
 
 func _menu_checks() -> void:
-	_log("AUTOTEST menu: start screen shown=%s state=%s" % [menu.visible and menu.screen == "start", game.state])
+	_log("AUTOTEST menu: start screen shown=%s state=%s backdrop=%s" % [menu.visible and menu.screen == "start", game.state, backdrop.running and backdrop.cam.current])
 	await _snap("p5_01_start_menu.png")
+	# the loading screen, put up again for a picture (it's gone by the time the checks start)
+	var ls := LoadingScreen.new()
+	add_child(ls)
+	await ls.shown()
+	await ls.step(0.55, "Lighting the rooms")
+	await _snap("p6_00_loading.png")
+	ls.queue_free()
+	# each of the backdrop's shots, half way through
+	for i in MenuBackdrop.SHOTS.size():
+		backdrop.jump(i, 0.5)
+		await _wait(0.4)
+		await _snap("p6_01_start_shot_%d.png" % i)
 	menu.hide_menu()   # what the PLAY button does before it signals
 	menu.play.emit()
 	await get_tree().process_frame

@@ -1,17 +1,19 @@
 extends CanvasLayer
 ## Menus (Pete, 27 Nov: "professional menus with all the options you'd typically find in an FPS shooting game, 1v1's
-## menus as the foundation"), laid out like 1v1's and drawn in Collection's monochrome look (black cards, thin grey
-## edges, white Arial, gold as the one accent):
-## - Start: the title and blurb, bot difficulty, PLAY, Settings, Controls, Quit; beside it how a match plays and
-##   your main keys.
-## - Pause (Esc / Start): what's going on (time, your stars, where the shop is), Resume, Settings, Controls, Quit to
-##   menu; beside it the standings and what you're carrying (1v1's score and loadout cards).
-## - Settings (1v1's layout): tabs down the left (Graphics, Display, Sound, Mouse & controller, Crosshair & hits,
-##   Gameplay), Controls and Reset all settings under them, the options on the right, Back / Resume at the bottom.
-## - Controls: every action with its key or mouse button in groups; click one and press the new key (Esc cancels);
-##   a key already in use swaps over; Reset keys. The controller's buttons are listed beside them.
-## Works with mouse, keyboard or a controller (D-pad / stick to move, A to choose, B to go back), and runs while the
-## game is paused. Every option is saved at once (autoload/settings.gd) and applied by main.gd (settings_changed).
+## menus as the foundation"; AAA phase 6, Pete 29 Nov: full screen with no card, and a premium typeface). 1v1's screens
+## and options, in Collection's monochrome look with gold as the one accent: Barlow Condensed for titles and items,
+## Inter for the rest (ui/ui_style.gd).
+## - Start: over a slow camera through the Mansion (ui/menu_backdrop.gd, run by main.gd): the title and blurb, PLAY,
+##   bot difficulty, Settings, Controls, Quit; on the right how a match plays and your main keys.
+## - Pause (Esc / Start, and again to resume): the match blurred behind; what's going on (time, your stars, where the
+##   shop is), Resume, Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
+## - Settings: tabs down the left (Graphics, Display, Sound, Mouse & controller, Crosshair & hits, Gameplay), Controls
+##   and Reset all settings under them, the options on the right, Back / Resume at the bottom.
+## - Controls: every action with its key or mouse button in groups; click one and press the new key (Esc cancels); a
+##   key already in use swaps over; Reset keys. The controller's buttons are listed beside them.
+## Along the bottom, the keys for Select and Back (the controller's buttons when one is plugged in). Works with mouse,
+## keyboard or a controller, and runs while the game is paused. Every option is saved at once (autoload/settings.gd)
+## and applied by main.gd (settings_changed).
 
 signal play
 signal resume
@@ -20,14 +22,17 @@ signal settings_changed(what: String)
 
 const Crosshair := preload("res://ui/crosshair.gd")
 const Weapons := preload("res://weapons/weapons.gd")
+const UI := preload("res://ui/ui_style.gd")
+const BLUR := preload("res://ui/menu_blur.gdshader")
 
-const WHITE := Color(1, 1, 1)
-const GREY := Color(0.62, 0.62, 0.62)
-const DIM := Color(0.42, 0.42, 0.42)
-const EDGE := Color(0.32, 0.32, 0.32)
-const GOLD := Color("#ffc83a")
-const BLUE := Color(0.35, 0.62, 1.0)
-const BLACK := Color(0, 0, 0)
+const WHITE := UI.WHITE
+const GREY := UI.GREY
+const DIM := UI.DIM
+const EDGE := UI.EDGE
+const GOLD := UI.GOLD
+const BLUE := UI.BLUE
+const BLACK := UI.BLACK
+const ITEM_DIM := 0.55   # menu items not in focus
 
 ## actions you can rebind, by group, with their names
 const GROUPS := [
@@ -45,11 +50,15 @@ var player: Node = null
 var screen := ""
 var in_game := false      # pause menu vs start screen
 var tab := "gfx"
-var _font: SystemFont
-var _bold: SystemFont
-var _dim: ColorRect
-var _card: PanelContainer
-var _root: Control        # the current screen inside the card
+var _blur: ColorRect      # the match (or the start camera) blurred behind pause and settings
+var _blur_mat: ShaderMaterial
+var _scrim: TextureRect   # dark on the left, where the text is
+var _floor: TextureRect   # dark along the bottom, under the key hints
+var _margin: MarginContainer
+var _holder: MarginContainer   # holds the current screen
+var _footer: HBoxContainer     # Select / Back hints
+var _root: Control        # the current screen
+var _tw: Tween
 var _waiting := ""        # action waiting for a new key
 var _wait_btn: Button
 var _back_to := ""
@@ -57,55 +66,114 @@ var _first: Control       # what gets focus when a screen opens
 var _preview: Control     # the crosshair preview (Crosshair & hits)
 var _key_msg: Label
 var _keys_from_settings := false
+var _grab: Texture2D
+var _grab_hi: Texture2D
 
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_font = SystemFont.new()
-	_font.font_names = PackedStringArray(["Arial", "Helvetica", "Liberation Sans"])
-	_bold = SystemFont.new()
-	_bold.font_names = _font.font_names
-	_bold.font_weight = 700
-	_dim = ColorRect.new()
-	_dim.color = Color(0, 0, 0, 0.55)
-	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_dim)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	_card = PanelContainer.new()
-	_card.add_theme_stylebox_override("panel", _box(Color(0.02, 0.02, 0.025, 0.86), EDGE, 32))
-	_card.custom_minimum_size = Vector2(1080, 620)
-	center.add_child(_card)
+	_blur = ColorRect.new()
+	_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_blur_mat = ShaderMaterial.new()
+	_blur_mat.shader = BLUR
+	_blur.material = _blur_mat
+	add_child(_blur)
+	_scrim = TextureRect.new()
+	_scrim.texture = UI.gradient([[0.0, Color(0, 0, 0, 0.86)], [0.38, Color(0, 0, 0, 0.6)], [0.72, Color(0, 0, 0, 0.12)], [1.0, Color(0, 0, 0, 0.28)]])
+	_full(_scrim)
+	add_child(_scrim)
+	_floor = TextureRect.new()
+	_floor.texture = UI.gradient([[0.0, Color(0, 0, 0, 0)], [0.78, Color(0, 0, 0, 0)], [1.0, Color(0, 0, 0, 0.7)]], false)
+	_full(_floor)
+	add_child(_floor)
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.add_theme_constant_override("margin_left", 96)
+	_margin.add_theme_constant_override("margin_right", 96)
+	_margin.add_theme_constant_override("margin_top", 64)
+	_margin.add_theme_constant_override("margin_bottom", 34)
+	add_child(_margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 22)
+	_margin.add_child(col)
+	_holder = MarginContainer.new()
+	_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(_holder)
+	_footer = HBoxContainer.new()
+	_footer.add_theme_constant_override("separation", 30)
+	col.add_child(_footer)
+	_grab = UI.dot(16, WHITE)
+	_grab_hi = UI.dot(16, GOLD)
+	Input.joy_connection_changed.connect(func(_d: int, _c: bool):
+		if visible:
+			_hints())
 	hide_menu()
+
+func _full(t: TextureRect) -> void:
+	t.set_anchors_preset(Control.PRESET_FULL_RECT)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func hide_menu() -> void:
 	screen = ""
 	visible = false
 
+## show the menu as `kind` and set what's behind it: the start screen sees the camera clearly; pause blurs the match a
+## little; settings and controls blur and darken more, so the options read cleanly
+func _open(kind: String) -> void:
+	visible = true
+	screen = kind
+	match kind:
+		"start":
+			_blur.visible = false
+			_scrim.visible = true
+		"pause":
+			_blur.visible = true
+			_blur_mat.set_shader_parameter("lod", 2.2)
+			_blur_mat.set_shader_parameter("darken", 0.2)
+			_scrim.visible = true
+		_:
+			_blur.visible = true
+			_blur_mat.set_shader_parameter("lod", 3.0)
+			_blur_mat.set_shader_parameter("darken", 0.62)
+			_scrim.visible = false
+
 # ---------------------------------------------------------------- building blocks
 
-func _box(bg: Color, edge: Color, pad: float, radius := 4) -> StyleBoxFlat:
+func _box(bg: Color, edge: Color, pad: float, radius := 3) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
 	st.bg_color = bg
 	st.border_color = edge
 	st.set_border_width_all(1)
 	st.set_corner_radius_all(radius)
 	st.set_content_margin_all(pad)
+	st.anti_aliasing = true
 	return st
 
-func _set_screen(root: Control) -> void:
-	for c in _card.get_children():
-		_card.remove_child(c)
+## a new screen: the old one goes, the new one fades in and slides a little from the left (when it's a different screen)
+func _set_screen(root: Control, animate := true) -> void:
+	for c in _holder.get_children():
+		_holder.remove_child(c)
 		c.queue_free()
 	_root = root
 	_first = null
-	_card.add_child(root)
+	_holder.add_child(root)
+	if _tw:
+		_tw.kill()
+	if not animate:
+		root.modulate.a = 1.0
+		_margin.add_theme_constant_override("margin_left", 96)
+		return
+	root.modulate.a = 0.0
+	_tw = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tw.tween_property(root, "modulate:a", 1.0, 0.24)
+	_tw.tween_method(func(v: float): _margin.add_theme_constant_override("margin_left", int(v)), 74.0, 96.0, 0.3)
 
-func _label(parent: Node, text: String, size: int, col: Color, bold := false, wraps := false) -> Label:
+func _label(parent: Node, text: String, size: int, col: Color, font: Font = null, wraps := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", _bold if bold else _font)
+	l.add_theme_font_override("font", font if font else UI.text(400))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wraps else TextServer.AUTOWRAP_OFF
@@ -114,54 +182,154 @@ func _label(parent: Node, text: String, size: int, col: Color, bold := false, wr
 	return l
 
 func _eyebrow(parent: Node, text: String, col := GREY) -> Label:
-	return _label(parent, text.to_upper(), 12, col, true)
+	return _label(parent, text.to_upper(), 13, col, UI.spaced(UI.text(600), 3))
+
+func _title(parent: Node, text: String, size := 112) -> Label:
+	return _label(parent, text.to_upper(), size, WHITE, UI.tight(UI.title(), -roundi(size * 0.18), -roundi(size * 0.14)))
 
 ## a short gold line under a title (1v1's rule)
 func _rule(parent: Node) -> void:
 	var r := ColorRect.new()
 	r.color = GOLD
-	r.custom_minimum_size = Vector2(56, 2)
+	r.custom_minimum_size = Vector2(64, 3)
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(r)
 
-func _style_button(b: Button, primary := false, size := 16) -> void:
-	b.add_theme_font_override("font", _bold if primary else _font)
-	b.add_theme_font_size_override("font_size", size)
-	var fill := WHITE if primary else Color(0, 0, 0, 0)
-	for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-		var bg := fill
-		if not primary and state != "normal":
-			bg = Color(1, 1, 1, 0.1)
-		elif primary and state in ["hover", "pressed", "hover_pressed"]:
-			bg = Color(0.88, 0.88, 0.88)
-		var edge := WHITE if state != "normal" or primary else EDGE
-		if primary and state == "focus":
-			edge = GOLD
-		var s := _box(bg, edge, 10, 3)
-		if state == "focus":
-			s.set_border_width_all(2)
-		s.content_margin_left = 16
-		s.content_margin_right = 16
-		b.add_theme_stylebox_override(state, s)
-	var ink := BLACK if primary else WHITE
-	for k in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(k, ink)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if not primary else HORIZONTAL_ALIGNMENT_CENTER
+func _gap(parent: Node, h: int) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	parent.add_child(c)
 
-func _button(parent: Node, text: String, cb: Callable, primary := false, size := 16) -> Button:
+func _ink(b: Button, col: Color) -> void:
+	for k in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, col)
+
+## a menu item: big condensed capitals, dimmed until it has focus (the mouse over it gives it focus), when it turns
+## white, steps right and shows a gold bar on its left
+func _item(parent: Node, text: String, cb: Callable, size := 34) -> Button:
 	var b := Button.new()
-	b.text = text
-	_style_button(b, primary, size)
+	b.text = text.to_upper()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.focus_mode = Control.FOCUS_ALL
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.add_theme_font_override("font", UI.tight(UI.title(), -roundi(size * 0.1), -roundi(size * 0.08)))
+	b.add_theme_font_size_override("font_size", size)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = Color(GOLD, 0.0)
+	sb.border_width_left = 4
+	sb.content_margin_left = 0
+	sb.content_margin_right = 26
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.set_meta("k", 0.0)
+	b.set_meta("base", ITEM_DIM)
+	_ink(b, Color(1, 1, 1, ITEM_DIM))
+	b.mouse_entered.connect(b.grab_focus)
+	b.focus_entered.connect(func(): _glide(b, sb, 1.0))
+	b.focus_exited.connect(func(): _glide(b, sb, 0.0))
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	if _first == null:
 		_first = b
 	return b
 
+## an item that stays white when it isn't in focus (the open settings tab)
+func _keep_lit(b: Button) -> void:
+	b.set_meta("base", 1.0)
+	_ink(b, WHITE)
+
+func _glide(b: Button, sb: StyleBoxFlat, to: float) -> void:
+	if not is_instance_valid(b) or not b.is_inside_tree():
+		return
+	var from: float = b.get_meta("k", 0.0)
+	var tw := b.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(k: float):
+		if not is_instance_valid(b):
+			return
+		b.set_meta("k", k)
+		sb.content_margin_left = 22.0 * k
+		sb.border_color = Color(GOLD, k)
+		var base: float = b.get_meta("base", ITEM_DIM)
+		_ink(b, Color(1, 1, 1, lerpf(base, 1.0, k)))
+		b.update_minimum_size(), from, to, 0.16)
+
+## an item that picks one of a few values: BOTS  ‹ NORMAL ›; Enter or a click moves on, left and right step through
+func _choice(parent: Node, title: String, options: Array, prop: String, what: String) -> Button:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var at := [0]
+	for i in options.size():
+		if str(options[i][0]) == str(Settings.get(prop)):
+			at[0] = i
+	var val := Label.new()
+	var setv := func(i: int) -> void:
+		at[0] = wrapi(i, 0, options.size())
+		val.text = String(options[at[0]][1]).to_upper()
+		_changed(prop, options[at[0]][0], what)
+	var b := _item(row, title, func(): setv.call(at[0] + 1))
+	b.gui_input.connect(func(e: InputEvent):
+		if e.is_action_pressed("ui_left"):
+			setv.call(at[0] - 1)
+			b.accept_event()
+		elif e.is_action_pressed("ui_right"):
+			setv.call(at[0] + 1)
+			b.accept_event())
+	var arrow := func(t: String, d: int) -> Button:
+		var a := Button.new()
+		a.text = t
+		a.flat = true
+		a.focus_mode = Control.FOCUS_NONE
+		a.add_theme_font_override("font", UI.title())
+		a.add_theme_font_size_override("font_size", 30)
+		for k in ["font_color", "font_focus_color"]:
+			a.add_theme_color_override(k, DIM)
+		for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			a.add_theme_color_override(k, GOLD)
+		a.pressed.connect(func(): setv.call(at[0] + d))
+		return a
+	row.add_child(arrow.call("‹", -1))
+	val.text = String(options[at[0]][1]).to_upper()
+	val.add_theme_font_override("font", UI.title())
+	val.add_theme_font_size_override("font_size", 30)
+	val.add_theme_color_override("font_color", WHITE)
+	val.custom_minimum_size.x = 96
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(val)
+	row.add_child(arrow.call("›", 1))
+	return b
+
+## a chip for choices and key bindings: outlined, white when chosen, gold edge when it has focus
+func _chip(b: Button, on_fill := true) -> void:
+	b.add_theme_font_override("font", UI.text(500))
+	b.add_theme_font_size_override("font_size", 14)
+	for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+		var on: bool = on_fill and state in ["pressed", "hover_pressed"]
+		var bg := WHITE if on else (Color(1, 1, 1, 0.09) if state == "hover" else Color(0, 0, 0, 0))
+		var edge := GOLD if state == "focus" else (WHITE if on else EDGE)
+		var s := _box(bg, edge, 7)
+		if state == "focus":
+			s.bg_color = Color(0, 0, 0, 0)
+			s.set_border_width_all(2)
+			s.draw_center = false
+		s.content_margin_left = 14
+		s.content_margin_right = 14
+		b.add_theme_stylebox_override(state, s)
+	for k in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(k, Color(1, 1, 1, 0.82))
+	b.add_theme_color_override("font_hover_color", WHITE)
+	b.add_theme_color_override("font_pressed_color", BLACK if on_fill else WHITE)
+	b.add_theme_color_override("font_hover_pressed_color", BLACK if on_fill else WHITE)
+
 ## a segmented choice (1v1's .seg): the chosen one is filled white
 func _seg(options: Array, current: Variant, cb: Callable) -> HBoxContainer:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 0)
+	h.add_theme_constant_override("separation", 6)
 	var group := ButtonGroup.new()
 	for o in options:
 		var b := Button.new()
@@ -169,18 +337,7 @@ func _seg(options: Array, current: Variant, cb: Callable) -> HBoxContainer:
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = str(o[0]) == str(current)
-		b.add_theme_font_override("font", _font)
-		b.add_theme_font_size_override("font_size", 14)
-		for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
-			var on: bool = state in ["pressed", "hover_pressed"]
-			var s := _box(WHITE if on else (Color(1, 1, 1, 0.1) if state in ["hover", "focus"] else Color(0, 0, 0, 0)), WHITE if state == "focus" else EDGE, 7, 0)
-			s.content_margin_left = 12
-			s.content_margin_right = 12
-			b.add_theme_stylebox_override(state, s)
-		for k in ["font_color", "font_hover_color", "font_focus_color"]:
-			b.add_theme_color_override(k, WHITE)
-		b.add_theme_color_override("font_pressed_color", BLACK)
-		b.add_theme_color_override("font_hover_pressed_color", BLACK)
+		_chip(b)
 		var v: Variant = o[0]
 		b.pressed.connect(func(): cb.call(v))
 		h.add_child(b)
@@ -191,19 +348,21 @@ func _seg(options: Array, current: Variant, cb: Callable) -> HBoxContainer:
 ## an options row: the name (and a short grey note under it) on the left, the control on the right
 func _row(parent: Node, title: String, note: String, ctrl: Control) -> void:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 16)
+	h.add_theme_constant_override("separation", 24)
+	h.custom_minimum_size.y = 60
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 0)
+	left.add_theme_constant_override("separation", 2)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(left, title, 15, WHITE)
+	_label(left, title, 16, WHITE, UI.text(500))
 	if note != "":
-		_label(left, note, 12, DIM, false, true)
+		_label(left, note, 13, DIM, UI.text(400), true)
 	h.add_child(left)
 	ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(ctrl)
 	parent.add_child(h)
 	var line := ColorRect.new()
-	line.color = Color(1, 1, 1, 0.06)
+	line.color = UI.LINE
 	line.custom_minimum_size.y = 1
 	parent.add_child(line)
 
@@ -225,14 +384,28 @@ func _onoff(parent: Node, title: String, note: String, prop: String, what := "")
 ## a slider bound to a setting, its value shown beside it (shown = how to write it)
 func _slide(parent: Node, title: String, note: String, prop: String, lo: float, hi: float, step: float, shown: Callable, what := "") -> void:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 12)
+	h.add_theme_constant_override("separation", 16)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
 	s.value = float(Settings.get(prop))
-	s.custom_minimum_size = Vector2(230, 24)
-	var val := _label(null, shown.call(s.value), 15, WHITE)
+	s.custom_minimum_size = Vector2(250, 24)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.16)
+	track.content_margin_top = 1.5
+	track.content_margin_bottom = 1.5
+	var filled := track.duplicate() as StyleBoxFlat
+	filled.bg_color = WHITE
+	var filled_hi := track.duplicate() as StyleBoxFlat
+	filled_hi.bg_color = GOLD
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", filled)
+	s.add_theme_stylebox_override("grabber_area_highlight", filled_hi)
+	s.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	s.add_theme_icon_override("grabber", _grab)
+	s.add_theme_icon_override("grabber_highlight", _grab_hi)
+	var val := _label(null, shown.call(s.value), 15, WHITE, UI.text(500))
 	val.custom_minimum_size.x = 56
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var whole := step >= 1.0
@@ -254,104 +427,167 @@ func _vbox(sep := 10) -> VBoxContainer:
 	v.add_theme_constant_override("separation", sep)
 	return v
 
-func _side_card(parent: Node, title: String) -> VBoxContainer:
+## a dark glass panel for the side cards (how it plays, keys, standings, what you carry)
+func _panel(parent: Node, title: String, width := 470) -> VBoxContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.03), EDGE, 18))
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.015, 0.015, 0.02, 0.66)
+	st.border_color = Color(1, 1, 1, 0.08)
+	st.border_width_top = 1
+	st.set_corner_radius_all(3)
+	st.set_content_margin_all(24)
+	pc.add_theme_stylebox_override("panel", st)
+	pc.custom_minimum_size.x = width
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_END
 	parent.add_child(pc)
-	var v := _vbox(6)
+	var v := _vbox(12)
 	pc.add_child(v)
 	_eyebrow(v, title)
 	return v
 
-## two-column lines: a dim key on the left, the text on the right
-func _pairs(parent: Node, pairs: Array, key_w := 120) -> void:
+## two-column lines: a grey key on the left, the text on the right
+func _pairs(parent: Node, pairs: Array, key_w := 110) -> void:
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 14)
-	g.add_theme_constant_override("v_separation", 5)
+	g.add_theme_constant_override("h_separation", 16)
+	g.add_theme_constant_override("v_separation", 7)
 	for p in pairs:
-		var k := _label(g, String(p[0]), 14, GREY)
+		var k := _label(g, String(p[0]), 14, GREY, UI.text(600))
 		k.custom_minimum_size.x = key_w
-		_label(g, String(p[1]), 14, WHITE, false, true).custom_minimum_size.x = 300
+		_label(g, String(p[1]), 14, Color(1, 1, 1, 0.88), UI.text(400), true).custom_minimum_size.x = 290
 	parent.add_child(g)
+
+## a key or button as a small outlined cap
+func _cap(parent: Node, text: String, round_cap := false) -> void:
+	var pc := PanelContainer.new()
+	var st := _box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.5), 0, 11 if round_cap else 4)
+	st.content_margin_left = 6 if round_cap else 8
+	st.content_margin_right = 6 if round_cap else 8
+	st.content_margin_top = 2
+	st.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", st)
+	pc.custom_minimum_size = Vector2(22, 22)
+	var l := _label(pc, text, 12, WHITE, UI.text(600))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(pc)
+
+## the key hints along the bottom, for the keyboard or (when one is plugged in) the controller
+func _hints() -> void:
+	for c in _footer.get_children():
+		_footer.remove_child(c)
+		c.queue_free()
+	var pad := not Input.get_connected_joypads().is_empty()
+	var list: Array = []
+	if pad:
+		list = [["D-pad", "Navigate", false], ["A", "Select", true]]
+		if screen == "pause":
+			list.append(["B", "Resume", true])
+		elif screen != "start":
+			list.append(["B", "Back", true])
+	else:
+		list = [["↑ ↓", "Navigate", false], ["Enter", "Select", false]]
+		if screen == "pause":
+			list.append(["Esc", "Resume", false])
+		elif screen in ["settings", "keys"]:
+			list.append(["Esc", "Back", false])
+		if screen in ["start", "settings"]:
+			list.append(["← →", "Change", false])
+	for h in list:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 9)
+		_cap(row, String(h[0]), bool(h[2]))
+		var l := _label(row, String(h[1]).to_upper(), 12, Color(1, 1, 1, 0.62), UI.spaced(UI.text(600), 2))
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_footer.add_child(row)
 
 # ---------------------------------------------------------------- start
 
 func show_start() -> void:
 	in_game = false
-	visible = true
-	screen = "start"
-	_dim.color = Color(0, 0, 0, 0.45)
+	var animate := screen != "start"
+	_open("start")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 40)
-	_set_screen(h)
-	var left := _vbox(10)
-	left.custom_minimum_size.x = 470
+	_set_screen(h, animate)
+	var left := _vbox(0)
+	left.custom_minimum_size.x = 560
 	h.add_child(left)
 	_eyebrow(left, "imok", GOLD)
-	_label(left, "Collection", 56, WHITE, true)
+	_gap(left, 10)
+	_title(left, "Collection", 124)
+	_gap(left, 6)
 	_rule(left)
-	_label(left, "8 players · The Mansion", 16, GREY)
-	_label(left, "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins.", 14, GREY, false, true)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 6
-	left.add_child(gap)
-	_eyebrow(left, "Bots")
-	left.add_child(_seg([["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], Settings.bots, func(v): _changed("bots", v, "bots")))
-	var gap2 := Control.new()
-	gap2.custom_minimum_size.y = 6
-	left.add_child(gap2)
+	_gap(left, 18)
+	_label(left, "8 PLAYERS · THE MANSION", 15, GREY, UI.spaced(UI.text(500), 2))
+	_gap(left, 10)
+	var blurb := _label(left, "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins.", 16, Color(1, 1, 1, 0.74), UI.text(400), true)
+	blurb.custom_minimum_size.x = 500
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(fill)
+	var items := _vbox(4)
+	left.add_child(items)
 	_first = null
-	var p := _button(left, "PLAY", func(): hide_menu(); play.emit(), true, 20)
-	p.custom_minimum_size.y = 52
-	_button(left, "Settings  ›", func(): show_settings("start"))
-	_button(left, "Controls  ›", func(): show_keys("start"))
-	_button(left, "Quit", func(): get_tree().quit())
-	var right := _vbox(14)
+	var p := _item(items, "Play", func(): hide_menu(); play.emit(), 60)
+	_gap(items, 6)
+	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots")
+	_item(items, "Settings", func(): show_settings("start"))
+	_item(items, "Controls", func(): show_keys("start"))
+	_item(items, "Quit", func(): get_tree().quit())
+	_first = p
+	var right := _vbox(16)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(right)
-	var how := _side_card(right, "How it plays")
+	var how := _panel(right, "How it plays")
 	_pairs(how, [["Stars", "10 are hidden around the house and on the roof"], ["Cash in", "Hold 10 and stand at the open shop on a lawn corner; it moves every minute"],
 		["Lose them", "Go down and you drop 2; die and you drop them all"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
 		["Weapons", "Everyone has a bat; SMGs, a crossbow, mines, stuns and speed boosts lie around"]])
-	var keys := _side_card(right, "Your keys")
+	var keys := _panel(right, "Your keys")
 	_pairs(keys, [[_short("move_forward") + _short("move_left") + _short("move_back") + _short("move_right"), "Move"], [_short("jump"), "Jump"],
 		[key_name("fire"), "Attack"], [key_name("aim"), "Aim, or use your item"], [_short("weapon_melee") + " / " + _short("weapon_gun"), "Bat / gun"],
 		[_short("interact"), "Swap gun"], ["Esc", "Pause"]])
+	_hints()
 	_focus()
 
 # ---------------------------------------------------------------- pause
 
 func show_pause() -> void:
 	in_game = true
-	visible = true
-	screen = "pause"
-	_dim.color = Color(0, 0, 0, 0.55)
+	var animate := screen != "pause"
+	_open("pause")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 40)
-	_set_screen(h)
-	var left := _vbox(10)
-	left.custom_minimum_size.x = 430
+	_set_screen(h, animate)
+	var left := _vbox(0)
+	left.custom_minimum_size.x = 520
 	h.add_child(left)
 	_eyebrow(left, "Collection · The Mansion", GOLD)
-	_label(left, "Paused", 48, WHITE, true)
+	_gap(left, 10)
+	_title(left, "Paused", 112)
+	_gap(left, 6)
 	_rule(left)
-	_label(left, _pause_meta(), 15, GREY, false, true)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 10
-	left.add_child(gap)
+	_gap(left, 18)
+	_label(left, _pause_meta(), 15, GREY, UI.spaced(UI.text(500), 1), true)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(fill)
+	var items := _vbox(4)
+	left.add_child(items)
 	_first = null
-	var r := _button(left, "Resume        Esc", func(): hide_menu(); resume.emit(), true, 18)
-	r.custom_minimum_size.y = 48
-	_button(left, "Settings  ›", func(): show_settings("pause"))
-	_button(left, "Controls  ›", func(): show_keys("pause"))
-	_button(left, "Quit to menu", func(): hide_menu(); quit_to_menu.emit())
-	_label(left, "Esc (or Start) pauses and resumes", 12, DIM)
-	var right := _vbox(14)
+	var r := _item(items, "Resume", func(): hide_menu(); resume.emit(), 60)
+	_gap(items, 6)
+	_item(items, "Settings", func(): show_settings("pause"))
+	_item(items, "Controls", func(): show_keys("pause"))
+	_item(items, "Quit to menu", func(): hide_menu(); quit_to_menu.emit())
+	_first = r
+	var right := _vbox(16)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(right)
 	_score_card(right)
 	_loadout_card(right)
+	_hints()
 	_focus()
 
 func _pause_meta() -> String:
@@ -362,29 +598,29 @@ func _pause_meta() -> String:
 	if game.level and game.level.get("shop_spots") and game.shop_i >= 0 and game.shop_i < game.level.shop_spots.size():
 		bits.append("Shop: %s lawn, %s" % Array(String(game.level.shop_spots[game.shop_i].name).split(" ")))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
-	return "  ·  ".join(bits)
+	return "   ·   ".join(bits)
 
 func _score_card(parent: Node) -> void:
-	var v := _side_card(parent, "Standings")
+	var v := _panel(parent, "Standings")
 	if game == null:
 		return
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 26)
-	g.add_theme_constant_override("v_separation", 3)
+	g.add_theme_constant_override("v_separation", 5)
 	for t in ["Player", "★", "K", "D"]:
-		_label(g, t, 12, DIM, true)
+		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
-		var col: Color = BLUE if f == player else (Color(0.55, 0.55, 0.55) if not f.alive else WHITE)
-		var n := _label(g, String(f.display_name), 14, col, f == player)
-		n.custom_minimum_size.x = 210
-		_label(g, str(f.stars), 14, GOLD if f.stars >= 8 else col)
-		_label(g, str(f.kills), 14, col)
-		_label(g, str(f.deaths), 14, col)
+		var col: Color = BLUE if f == player else (Color(1, 1, 1, 0.4) if not f.alive else Color(1, 1, 1, 0.9))
+		var n := _label(g, String(f.display_name), 14, col, UI.text(600 if f == player else 400))
+		n.custom_minimum_size.x = 250
+		_label(g, str(f.stars), 14, GOLD if f.stars >= 8 else col, UI.text(600))
+		_label(g, str(f.kills), 14, col, UI.text(400))
+		_label(g, str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)
 
 func _loadout_card(parent: Node) -> void:
-	var v := _side_card(parent, "You're carrying")
+	var v := _panel(parent, "You're carrying")
 	if player == null:
 		return
 	var gun := "—"
@@ -407,79 +643,66 @@ func show_settings(back: String, which := "") -> void:
 		_back_to = back
 	if which != "":
 		tab = which
-	visible = true
-	screen = "settings"
+	var animate := screen != "settings"
+	_open("settings")
 	_preview = null
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 30)
-	_set_screen(h)
+	h.add_theme_constant_override("separation", 72)
+	_set_screen(h, animate)
 	# the rail: title, tabs, Controls, Reset all
-	var rail := _vbox(4)
-	rail.custom_minimum_size.x = 230
+	var rail := _vbox(2)
+	rail.custom_minimum_size.x = 300
 	h.add_child(rail)
-	var title := HBoxContainer.new()
-	title.add_theme_constant_override("separation", 10)
-	var bk := Button.new()
-	bk.text = "‹"
-	_style_button(bk, false, 18)
-	bk.pressed.connect(_go_back)
-	title.add_child(bk)
-	_label(title, "Settings", 26, WHITE, true)
-	rail.add_child(title)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 10
-	rail.add_child(gap)
+	_eyebrow(rail, "Paused" if in_game else "imok · Collection", GOLD)
+	_gap(rail, 10)
+	_title(rail, "Settings", 76)
+	_gap(rail, 6)
+	_rule(rail)
+	_gap(rail, 26)
 	var tab_btn: Button = null
 	for t in TABS:
 		var id: String = t[0]
-		var b := Button.new()
-		b.text = String(t[1])
-		_style_button(b, false, 15)
-		if id == tab:   # the open tab: white bar on the left, bold
-			var on := _box(Color(1, 1, 1, 0.1), WHITE, 10, 3)
-			on.content_margin_left = 16
-			b.add_theme_stylebox_override("normal", on)
-			b.add_theme_font_override("font", _bold)
+		var b := _item(rail, String(t[1]), func(): show_settings("", id), 27)
+		if id == tab:
+			_keep_lit(b)
 			tab_btn = b
-		b.pressed.connect(func(): show_settings("", id))
-		rail.add_child(b)
-	var gap2 := Control.new()
-	gap2.custom_minimum_size.y = 8
-	rail.add_child(gap2)
-	var ctl := Button.new()
-	ctl.text = "Controls  ›"
-	_style_button(ctl, false, 14)
-	ctl.pressed.connect(func(): show_keys(_back_to))
-	rail.add_child(ctl)
+	_gap(rail, 22)
+	_item(rail, "Controls  ›", func(): show_keys(_back_to), 22)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rail.add_child(fill)
-	var rst := Button.new()
-	rst.text = "Reset all settings"
-	_style_button(rst, false, 13)
-	rst.tooltip_text = "Everything on this menu, and your keys"
-	rst.pressed.connect(func():
+	var rst := _item(rail, "Reset all settings", func():
 		Settings.reset_all()
 		for act in defaults:
 			_bind(act, defaults[act], false)
 		settings_changed.emit("all")
-		show_settings("", tab))
-	rail.add_child(rst)
+		show_settings("", tab), 20)
+	rst.tooltip_text = "Everything on this menu, and your keys"
 	# the body: heading, options, Back / Resume
-	var body := _vbox(8)
+	var body := _vbox(10)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(body)
+	_gap(body, 32)
 	for t in TABS:
 		if t[0] == tab:
 			_eyebrow(body, String(t[1]))
+	var line := ColorRect.new()
+	line.color = EDGE
+	line.custom_minimum_size.y = 1
+	body.add_child(line)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size.y = 470
+	sc.custom_minimum_size.y = 440
+	_thin_scroll(sc)
 	body.add_child(sc)
-	var rows := _vbox(9)
+	var gutter := MarginContainer.new()   # room for the scroll bar beside the options
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", 18)
+	sc.add_child(gutter)
+	var rows := _vbox(0)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(rows)
+	gutter.add_child(rows)
 	_first = null
 	match tab:
 		"gfx": _tab_graphics(rows)
@@ -489,15 +712,34 @@ func show_settings(back: String, which := "") -> void:
 		"xh": _tab_crosshair(rows)
 		"game": _tab_game(rows)
 	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 10)
+	foot.add_theme_constant_override("separation", 12)
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	body.add_child(foot)
 	var first := _first
-	_button(foot, "‹  Back", _go_back)
+	_item(foot, "‹  Back", _go_back, 26)
 	if in_game:
-		_button(foot, "Resume", func(): hide_menu(); resume.emit(), true)
+		_item(foot, "Resume", func(): hide_menu(); resume.emit(), 26)
 	_first = tab_btn if tab_btn else first
+	_hints()
 	_focus()
+
+func _thin_scroll(sc: ScrollContainer) -> void:
+	var bar := sc.get_v_scroll_bar()
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.04)
+	track.content_margin_left = 2
+	track.content_margin_right = 2
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(1, 1, 1, 0.28)
+	grab.set_corner_radius_all(2)
+	grab.content_margin_left = 2
+	grab.content_margin_right = 2
+	var grab_hi := grab.duplicate() as StyleBoxFlat
+	grab_hi.bg_color = Color(1, 1, 1, 0.5)
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("grabber", grab)
+	bar.add_theme_stylebox_override("grabber_highlight", grab_hi)
+	bar.add_theme_stylebox_override("grabber_pressed", grab_hi)
 
 func _pct(v: float) -> String:
 	return "%d%%" % roundi(v)
@@ -555,6 +797,7 @@ func _tab_crosshair(p: Node) -> void:
 		if Settings.hit_marker:
 			Crosshair.draw_hit(pv, Vector2(w * 1.5, pv.size.y * 0.5), Settings, 0.8, false, false))
 	p.add_child(pv)
+	_gap(p, 8)
 	_preview = pv
 	var cols: Array = []
 	for c in Crosshair.COLOURS:
@@ -595,59 +838,80 @@ func show_keys(back := "") -> void:
 		_keys_from_settings = false
 	if back != "":
 		_back_to = back
-	visible = true
-	screen = "keys"
-	var v := _vbox(10)
-	_set_screen(v)
+	var animate := screen != "keys"
+	_open("keys")
+	var v := _vbox(14)
+	_set_screen(v, animate)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	v.add_child(head)
+	var tv := _vbox(0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tv)
+	_eyebrow(tv, "Paused" if in_game else "imok · Collection", GOLD)
+	_gap(tv, 10)
+	_title(tv, "Controls", 76)
+	_gap(tv, 6)
+	_rule(tv)
 	_first = null
-	_button(head, "‹  Back", _keys_back)
-	var t := _label(head, "Controls", 26, WHITE, true)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(head, "Reset keys", func():
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 8)
+	acts.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(acts)
+	_item(acts, "Reset keys", func():
 		Settings.keys = {}
 		Settings.save()
 		for act in defaults:
 			_bind(act, defaults[act], false)
-		show_keys())
-	_eyebrow(v, "Keys · click one, then press the new key or mouse button (Esc cancels)")
+		show_keys(), 22)
+	_item(acts, "‹  Back", _keys_back, 22)
+	_gap(v, 4)
+	_eyebrow(v, "Click one, then press the new key or mouse button · Esc cancels", DIM)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 36)
+	cols.add_theme_constant_override("separation", 56)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(cols)
-	var keys_col := _vbox(6)
-	keys_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(keys_col)
+	# two columns of keys: Move with Items and view, then Fight
+	var key_cols := [_vbox(6), _vbox(6)]
+	for kc in key_cols:
+		kc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(kc)
 	var first_key: Button = null
-	for g in GROUPS:
+	for gi in GROUPS.size():
+		var g: Array = GROUPS[gi]
+		var keys_col: VBoxContainer = key_cols[1 if gi == 1 else 0]
+		_gap(keys_col, 8)
 		_eyebrow(keys_col, String(g[0]), GOLD)
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 18)
-		grid.add_theme_constant_override("v_separation", 4)
+		grid.add_theme_constant_override("v_separation", 5)
 		for a in g[1]:
 			var act: String = a[0]
-			var l := _label(grid, String(a[1]), 14, WHITE)
-			l.custom_minimum_size.x = 260
+			var l := _label(grid, String(a[1]), 15, WHITE, UI.text(400))
+			l.custom_minimum_size.x = 230
 			var b := Button.new()
-			_style_button(b, false, 14)
+			_chip(b, false)
+			b.add_theme_font_override("font", UI.text(600))
 			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.custom_minimum_size.x = 170
+			b.custom_minimum_size.x = 150
 			b.text = key_name(act)
 			b.pressed.connect(func():
 				_waiting = act
 				_wait_btn = b
-				b.text = "Press a key…")
+				b.text = "Press a key…"
+				b.add_theme_color_override("font_color", GOLD)
+				b.add_theme_color_override("font_focus_color", GOLD))
 			grid.add_child(b)
 			if first_key == null:
 				first_key = b
 		keys_col.add_child(grid)
-	var pad_col := _side_card(cols, "Controller")
-	pad_col.custom_minimum_size.x = 330
+	var pad_col := _panel(cols, "Controller", 380)
+	pad_col.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_pairs(pad_col, PAD, 110)
-	_key_msg = _label(v, "Picking a key that's already used by something else swaps the two.", 12, DIM)
+	_key_msg = _label(v, "Picking a key that's already used by something else swaps the two.", 13, DIM)
 	_first = first_key
+	_hints()
 	_focus()
 
 ## the first keyboard key or mouse button bound to an action, as text
@@ -700,7 +964,13 @@ func _set_event(action: String, ev: InputEvent, save: bool) -> void:
 
 func _input(e: InputEvent) -> void:
 	if _waiting == "":
-		if visible and e.is_action_pressed("ui_cancel") and screen in ["settings", "keys"]:
+		if not visible:
+			return
+		if screen == "pause" and (e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel")):
+			get_viewport().set_input_as_handled()   # Esc / Start (or B) again resumes
+			hide_menu()
+			resume.emit()
+		elif e.is_action_pressed("ui_cancel") and screen in ["settings", "keys"]:
 			get_viewport().set_input_as_handled()
 			if screen == "keys":
 				_keys_back()

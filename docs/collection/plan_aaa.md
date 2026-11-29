@@ -1,6 +1,6 @@
 # Collection: plan to AAA
 
-**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and next the bat in third person (Pete, 29 Nov). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov.
+**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and next the bat in third person (Pete, 29 Nov). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov. Phase 5 (sound) being done in another session (29 Nov). Phase 6 (front end) started 29 Nov: the menus (full screen, new typeface) and a loading screen built and waiting for Pete; character select, podium, kill card, results, HUD, tutorial and settings extras still to do.
 
 **Goal:** the same game, which is still DESIGN.md (Collection mode, 8 players, The Mansion, 10 stars), made to look, sound and feel like a premium shooter all the way through.
 
@@ -190,6 +190,15 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Frame rate:** fixed 29 Nov. The cost was Godot updating every probe-lit mesh each frame, surface by surface; the multi-colour pieces (stools, pendants, armchairs) now take the sky's ambient light instead. With and without the props the seven reference spots now match within ±4 fps (High, three alternating runs; DESIGN.md Decision log).
 - **Pictures:** `docs/screenshots/aaa_phase4/` (before on the left; `c_*` close-ups of each spot, `01`–`07` the reference spots, plus both lawns looking out).
 - **Next in phase 4:** Pete's walk-through and picks, then the rest of the house's rooms and the physics and breakage items.
+
+### Phase 6 · Front end and moments, first part (29 Nov 2026)
+
+- **Pete's calls:** full screen with no card, a premium bundled typeface (Barlow Condensed and Inter, both OFL), menus and the loading screen first.
+- **Menus:** the start, pause, settings and controls screens redrawn full screen with the same options: big condensed items down the left that light up with a gold bar, dark glass panels on the right, key hints along the bottom (controller buttons when one is plugged in), a short fade and slide between screens.
+- **Behind them:** the start screen has a slow camera through seven spots (front lawn, grand hall, pool, ballroom, bar, conservatory, back lawn); pause blurs the match; settings and controls blur and darken it more.
+- **Loading screen:** from launch, black, the title and loading lines, a gold line that fills as the game is built, then a fade into the menu.
+- **Pictures:** `docs/screenshots/aaa_phase6/` (the old menus are in `docs/screenshots/phase5/`).
+- **Next in phase 6:** Pete's look at the menus, then character select with the 3D line-up.
 
 ## How progress is tracked
 
