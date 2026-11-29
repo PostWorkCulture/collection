@@ -3,6 +3,10 @@ extends Node3D
 ## reach coming in through the front door. Step onto a zipline's pad and jump to grab the handle: it whisks you up
 ## over the hall at 11 m/s and you smash through the big glass skylight pane above, out onto the roof. The pane
 ## rebuilds 5 s after it breaks, so most people who ride get to smash it.
+## Four fast vertical zips up to the roof (Pete, 29 Nov) in place of the ladders that went up there: the two at the
+## front, the one at the back and the terrace's. Stand on the yellow ring at the foot of the wall and jump to grab the
+## handle: it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
+## the gap in the parapet onto the roof. They only go up; the way down is jumping off (there's no fall damage).
 ## The rider is moved here (fighter.gd's zip_ride skips its own movement); the handle slides back down afterwards.
 
 const Sfx := preload("res://audio/sfx.gd")
@@ -11,6 +15,13 @@ const SPEED := 11.0
 const HANG := 2.15            # from the handle down to the rider's feet
 const PAD_R := 1.0
 const GLASS_BACK := 5.0       # (Pete, 26 Nov)
+## the roof zips: the rider hangs this far out from the middle of the old ladder (0.72 m clear of the wall face, so
+## the body doesn't touch the bricks); the cable runs a little nearer the wall, just in front of the rider's chest
+const ROOF_OUT := 0.6
+const ROOF_CABLE := 0.25
+const ROOF_PAD_R := 0.7
+const ROOF_OVER := 0.5        # the rider's feet end this far above the roof, then step in through the gap
+const STEP_OVER := 0.3        # seconds for that step, onto the roof 1 m in from the old ladder's middle
 ## per side: the pad (feet) at the top of the stairs, the handle's start and end, and the skylight pane it goes through
 const LINES := [
 	{"pad": Vector3(-3.0, 5.8, 7.5), "end": Vector3(-1.6, 13.55, -6.0), "pane": Vector3(-1.6, 11.18, -1.9)},
@@ -19,9 +30,20 @@ const LINES := [
 
 var game: Node = null
 var level: Node3D = null
-var lines: Array = []          # {a (handle start), b (handle end), pad, pane (its glass body), handle (Node3D), t (handle along the line), rider}
+var lines: Array = []          # {a (handle start), b (handle end), pad, pad_r, off (rider from the handle, across),
+                               #  yaw (rider's facing), exit (velocity on letting go at the top), pane (its glass body,
+                               #  hall lines only), pane_at, handle (Node3D), t (handle along the line), rider, roof}
 var rides := 0
 var _look_t := 0.0
+var _steel: StandardMaterial3D
+var _dark: StandardMaterial3D
+var _yellow: StandardMaterial3D
+
+## where a roof zip's rider stands to grab it (bot_brain.gd heads here): out from the old ladder's middle, on its floor
+static func roof_pad(z: Dictionary) -> Vector3:
+	var box: AABB = z.box
+	var c := box.get_center()
+	return Vector3(c.x, box.position.y, c.z) + (z.n as Vector3) * ROOF_OUT
 
 func setup(g: Node, lv: Node3D) -> void:
 	game = g
@@ -37,10 +59,16 @@ func setup(g: Node, lv: Node3D) -> void:
 	var yellow := StandardMaterial3D.new()   # the pad: a ring on the floor like the pole's and the trampoline's
 	yellow.albedo_color = Color("#f4c22b")
 	yellow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_steel = steel
+	_dark = dark
+	_yellow = yellow
 	for L in LINES:
 		var a: Vector3 = (L.pad as Vector3) + Vector3.UP * HANG
 		var b: Vector3 = L.end
-		var line := {"a": a, "b": b, "pad": L.pad, "pane": null, "pane_at": L.pane, "handle": null, "t": 0.0, "rider": null}
+		var d: Vector3 = b - a
+		var line := {"a": a, "b": b, "pad": L.pad, "pad_r": PAD_R, "off": Vector3.ZERO, "yaw": atan2(d.x, d.z),
+				"exit": Vector3(d.x, 0, d.z).normalized() * 4.0 + Vector3.UP * 2.0, "pane": null, "pane_at": L.pane,
+				"handle": null, "t": 0.0, "rider": null, "roof": false}
 		# the cable, a post at the bottom with its arm out over the pad, and a block at the top on the roof
 		_rod(a + Vector3.UP * 0.05, b + Vector3.UP * 0.05, 0.014, steel)
 		var post_at: Vector3 = (L.pad as Vector3) + Vector3(0, 0, 0.9)
@@ -98,6 +126,86 @@ func setup(g: Node, lv: Node3D) -> void:
 	# the two skylight panes the lines go through: they come back 5 s after breaking
 	for line in lines:
 		line.pane = _pane_near(line.pane_at)
+	if level != null and "roof_zips" in level:
+		for z in level.roof_zips:
+			_add_roof_zip(z)
+
+## a vertical zip where a roof ladder was (Pete, 29 Nov): a steel davit on the roof beside the parapet gap holds a
+## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the yellow ring
+## and the handle waiting at grabbing height
+func _add_roof_zip(z: Dictionary) -> void:
+	var box: AABB = z.box
+	var n: Vector3 = z.n                       # out from the wall
+	var side := Vector3(n.z, 0, -n.x)          # along the wall
+	var c := box.get_center()
+	var floor_y := box.position.y
+	var roof_y := box.end.y
+	var pad := roof_pad(z)
+	var cable := Vector3(c.x, 0, c.z) + n * ROOF_CABLE
+	var a := Vector3(cable.x, floor_y + HANG, cable.z)
+	var b := Vector3(cable.x, roof_y + ROOF_OVER + HANG, cable.z)
+	var line := {"a": a, "b": b, "pad": pad, "pad_r": ROOF_PAD_R, "off": n * (ROOF_OUT - ROOF_CABLE),
+			"yaw": atan2(-n.x, -n.z), "exit": Vector3.ZERO, "pane": null, "pane_at": null,
+			"handle": null, "t": 0.0, "rider": null, "roof": true, "s": 0.0,
+			"over": Vector3(c.x, roof_y + 0.02, c.z) - n * 1.0}
+	# cable, anchor plate at the foot, davit (post on the roof behind the parapet, arm out over the wall) and pulley
+	var top := b + Vector3.UP * 0.45
+	_rod(Vector3(cable.x, floor_y + 0.12, cable.z), top, 0.014, _steel)
+	_box(Vector3(cable.x, floor_y + 0.04, cable.z) - n * 0.05, Vector3(0.3, 0.08, 0.3), _dark)
+	var post := Vector3(c.x, 0, c.z) - n * 0.64 + side * 1.2   # just inside the parapet, beside the gap
+	_rod(Vector3(post.x, roof_y, post.z), Vector3(post.x, top.y + 0.15, post.z), 0.07, _dark)
+	_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
+	_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = ROOF_PAD_R - 0.13
+	tm.outer_radius = ROOF_PAD_R
+	ring.mesh = tm
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.material_override = _yellow
+	add_child(ring)
+	ring.global_position = pad + Vector3.UP * 0.03
+	var sign_lbl := Label3D.new()
+	sign_lbl.text = "ZIP TO THE ROOF\nJUMP TO GRAB"
+	sign_lbl.font_size = 64
+	sign_lbl.pixel_size = 0.004
+	sign_lbl.modulate = Color("#f4c22b")
+	sign_lbl.outline_size = 8
+	sign_lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	add_child(sign_lbl)
+	sign_lbl.global_position = pad + side * 1.1 + Vector3.UP * (HANG + 0.75)
+	# the handle: a clamp on the cable with a bar to hold
+	var h := Node3D.new()
+	add_child(h)
+	var cl := MeshInstance3D.new()
+	var clb := BoxMesh.new()
+	clb.size = Vector3(0.12, 0.3, 0.14)
+	cl.mesh = clb
+	cl.material_override = _dark
+	h.add_child(cl)
+	var bar := MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 0.022
+	bc.bottom_radius = 0.022
+	bc.height = 0.55
+	bar.mesh = bc
+	bar.rotation.z = PI * 0.5
+	bar.position = Vector3(0, -0.3, 0)
+	bar.material_override = _yellow
+	h.add_child(bar)
+	_rod_local(h, Vector3(0, -0.12, 0), Vector3(0, -0.3, 0), 0.012, _steel)
+	line.handle = h
+	lines.append(line)
+	_place_handle(line)
+
+func _box(at: Vector3, size: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = at
 
 func _pane_near(at: Vector3) -> StaticBody3D:
 	if level == null:
@@ -150,8 +258,7 @@ func _hook(line: Dictionary) -> Vector3:
 func _place_handle(line: Dictionary) -> void:
 	var h: Node3D = line.handle
 	h.global_position = _hook(line)
-	var d: Vector3 = (line.b as Vector3) - (line.a as Vector3)
-	h.rotation.y = atan2(d.x, d.z)
+	h.rotation.y = float(line.yaw)
 
 func _physics_process(dt: float) -> void:
 	if game == null:
@@ -164,16 +271,27 @@ func _physics_process(dt: float) -> void:
 			if not is_instance_valid(f) or not f.alive or f.downed:
 				_let_go(line, false)
 				continue
-			line.t = minf(1.0, float(line.t) + SPEED * dt / length)
 			var hook := _hook(line)
-			f.global_position = hook - Vector3.UP * HANG
+			if line.roof and float(line.t) >= 1.0:
+				# at the top of a roof zip: step in over the wall through the parapet gap (a quick hop, 0.3 s), then let go
+				line.s = minf(1.0, float(line.s) + dt / STEP_OVER)
+				var from: Vector3 = hook + (line.off as Vector3) - Vector3.UP * HANG
+				var s: float = line.s
+				f.global_position = from.lerp(line.over, s) + Vector3.UP * sin(s * PI) * 0.35
+				f.zip_handle = hook
+				if s >= 1.0:
+					_let_go(line, false)
+				continue
+			line.t = minf(1.0, float(line.t) + SPEED * dt / length)
+			hook = _hook(line)
+			f.global_position = hook + (line.off as Vector3) - Vector3.UP * HANG
 			f.zip_handle = hook
 			# through the skylight
 			var pane: StaticBody3D = line.pane
-			if pane and is_instance_valid(pane) and not pane.is_queued_for_deletion() and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
+			if line.pane_at != null and pane and is_instance_valid(pane) and not pane.is_queued_for_deletion() and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
 				game.break_glass(pane, line.pane_at)
 				line.pane = null
-			if float(line.t) >= 1.0:
+			if float(line.t) >= 1.0 and not line.roof:
 				_let_go(line, true)
 		else:
 			# the handle slides back down to the pad once it's been ridden
@@ -184,10 +302,10 @@ func _physics_process(dt: float) -> void:
 					if not o.alive or o.downed or o.zip_ride or not o.in_jump:
 						continue
 					var d: Vector3 = o.global_position - (line.pad as Vector3)
-					if Vector2(d.x, d.z).length() < PAD_R and absf(d.y) < 0.8:
+					if Vector2(d.x, d.z).length() < float(line.pad_r) and absf(d.y) < 0.8:
 						_grab(line, o)
 						break
-			if line.pane == null:   # it rebuilds 5 s after breaking: look for the new one now and then
+			if line.pane == null and line.pane_at != null:   # it rebuilds 5 s after breaking: look for the new one now and then
 				_look_t -= dt
 				if _look_t <= 0.0:
 					_look_t = 0.5
@@ -197,10 +315,10 @@ func _physics_process(dt: float) -> void:
 func _grab(line: Dictionary, f: Node) -> void:
 	line.rider = f
 	line.t = 0.0
+	line.s = 0.0
 	f.zip_ride = true
 	f.velocity = Vector3.ZERO
-	var d: Vector3 = (line.b as Vector3) - (line.a as Vector3)
-	f.yaw = atan2(d.x, d.z)
+	f.yaw = float(line.yaw)
 	rides += 1
 	Sfx.play(self, "fistwhoosh", f.global_position + Vector3.UP * 2.0, 0.0, 0.5, 20.0)
 
@@ -211,6 +329,5 @@ func _let_go(line: Dictionary, at_top: bool) -> void:
 		return
 	f.zip_ride = false
 	f.zip_handle = Vector3.INF
-	if at_top:   # off at the top: a little forward onto the roof
-		var d: Vector3 = (line.b as Vector3) - (line.a as Vector3)
-		f.velocity = Vector3(d.x, 0, d.z).normalized() * 4.0 + Vector3.UP * 2.0
+	if at_top:   # off at the top: a little forward onto the roof (in through the parapet gap for a roof zip)
+		f.velocity = line.exit

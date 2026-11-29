@@ -17,6 +17,7 @@ extends Node
 ## game's. Styles come from the web game's Rumble pool and are picked at random each match, hidden.
 
 const Weapons := preload("res://weapons/weapons.gd")
+const Ziplines := preload("res://ziplines/ziplines.gd")
 
 const DIFF := {
 	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7},
@@ -423,6 +424,17 @@ func _path_dir() -> Vector3:
 				and Vector2(f.global_position.x - a.x, f.global_position.z - a.z).length() < 3.0 and absf(f.global_position.y - a.y) < 1.0:
 			nxt = Vector3(w.t[0], a.y, w.t[1])
 			break
+	# taking a roof zip up (Pete, 29 Nov): from its foot, stand on the ring and jump to grab the handle
+	for z in game.level.roof_zips:
+		var box: AABB = z.box
+		var pad := Ziplines.roof_pad(z)
+		if nxt.y > box.end.y - 1.0 and Vector2(nxt.x - pad.x, nxt.z - pad.z).length() < 3.0 \
+				and absf(f.global_position.y - pad.y) < 1.0 and Vector2(f.global_position.x - pad.x, f.global_position.z - pad.z).length() < 3.0:
+			var to := Vector3(pad.x - f.global_position.x, 0, pad.z - f.global_position.z)
+			if to.length() < 0.35:
+				f.in_jump = f.is_on_floor()
+				return Vector3.ZERO
+			return to.normalized()
 	var d := nxt - f.global_position
 	d.y = 0
 	if d.length() < 0.3:

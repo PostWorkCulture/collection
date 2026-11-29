@@ -15,6 +15,7 @@ var layout: Dictionary = {}
 var ladders: Array[AABB] = []
 var ladder_normals: Array[Vector3] = []   # per ladder: out from the wall, towards whoever climbs it
 var lifts: Array = []            # the 2 lifts and the fireman's pole: {box, nx, nz, rung}; ridden, not climbed
+var roof_zips: Array = []        # the ladders up to the roof, now fast vertical zips (Pete, 29 Nov; ziplines.gd): {box, n (out from the wall)}
 var dressed := false             # mansion.glb loaded
 var dressing: Node3D = null
 var parts := {}                  # name -> Array of the GLB's named moving parts
@@ -483,6 +484,9 @@ func _add_ladder(l: Dictionary) -> void:
 	var box := AABB(Vector3(a[0], a[1], a[2]), Vector3(a[3] - a[0], a[4] - a[1], a[5] - a[2]))
 	if l.get("lift", false):
 		lifts.append({"box": box, "nx": float(l.nx), "nz": float(l.nz), "rung": float(l.rung)})
+		return
+	if box.end.y > 11.0:   # up to the roof: a vertical zip now, not a ladder (its white ladder goes: mansion_edits.gd)
+		roof_zips.append({"box": box, "n": -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))})
 		return
 	ladders.append(box)
 	ladder_normals.append(-Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0))))   # out from the wall (the layout's nx/nz point up and over, into it)

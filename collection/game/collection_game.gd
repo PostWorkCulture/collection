@@ -447,7 +447,8 @@ func _add_room_echo() -> void:
 # ---------------------------------------------------------------- navigation
 
 ## bake a navigation mesh from the Mansion's own collision boxes (both floors, the stairs, the lawns and the roof),
-## with a link up every ladder (bots climb up; coming down they drop off the edge, as there's no fall damage)
+## with a link up every roof zip (where the roof ladders were: bots ride up, bot_brain._path_dir; coming down they
+## drop off the edge through the parapet gap, as there's no fall damage) and every lift
 func _bake_nav() -> void:
 	var bd: Dictionary = level.layout.get("bounds", {"x0": -60, "x1": 60, "z0": -45, "z1": 45})
 	var nm := NavigationMesh.new()
@@ -475,7 +476,8 @@ func _bake_nav() -> void:
 		await get_tree().physics_frame
 		if NavigationServer3D.map_get_iteration_id(map) > 0 and NavigationServer3D.map_get_closest_point(map, probe) != Vector3.ZERO:
 			break
-	# ladder links: the foot on the floor in front of the ladder, the top on the floor past its top edge
+	# zip and lift links (the layout still lists the roof zips as ladders): the foot on the floor in front of it, the
+	# top on the floor past its top edge
 	# (stepping further out until there's walkable floor to land on)
 	for l in level.layout.get("ladders", []):
 		var a: Array = l.b

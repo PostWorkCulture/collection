@@ -551,7 +551,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _menu_checks()
 	_test_no_pause = true
 	_log("AUTOTEST load: %d ms from start to playable" % load_ms)
-	_log("AUTOTEST boxes=%d ladders=%d lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
+	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
 	if cfg.get("character", false):
@@ -663,39 +663,40 @@ func _movement_checks(cfg: Dictionary) -> void:
 			py = player.global_position.y
 		Input.action_release("move_forward")
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
-	await _ladder_checks()
+	await _roof_zip_checks()
 
-## ladders (Pete, 26 Nov): locked on and straight while climbing (strafing doesn't move you off the middle), a jump
-## pushes you off, and climbing on at the top steps you over onto the floor
-func _ladder_checks() -> void:
-	player.place(Vector3(-24, 0.05, -29.3), 0.0)   # the front ladder, from the lawn
-	await _wait(0.4)
-	Input.action_press("move_forward")
-	await _wait(1.2)
-	Input.action_press("move_right")
-	var drift := 0.0
-	for i in 40:
-		await get_tree().physics_frame
-		drift = maxf(drift, absf(player.global_position.x + 24.0))
-	Input.action_release("move_right")
-	var y: float = player.global_position.y
-	var out: float = -27.32 - player.global_position.z   # out from the rungs (the middle of the zone)
-	_log("AUTOTEST ladder lock: at y %.1f, climbing=%s, off the middle at most %.2f m while strafing, %.2f m out from the rungs, body turn %.0f deg" % [y, player.on_ladder, drift, out, rad_to_deg(wrapf(player.model.body_yaw, -PI, PI)) if player.model else 0.0])
-	Input.action_press("jump")
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	Input.action_release("jump")
-	await _wait(0.5)
-	_log("AUTOTEST ladder jump off: now %.1f m out from the wall, on ladder=%s" % [-27.0 - player.global_position.z, player.on_ladder])
-	Input.action_release("move_forward")
-	await _wait(2.0)
-	player.place(Vector3(-24, 0.05, -29.3), 0.0)
-	await _wait(0.4)
-	Input.action_press("move_forward")
-	await _wait(7.5)   # 11.35 m at 2 m/s (27 Nov)
-	Input.action_release("move_forward")
-	await _wait(0.5)
-	_log("AUTOTEST ladder to the top: ended at %v (top 11.35), on floor=%s" % [player.global_position, player.is_on_floor()])
+## the roof zips (Pete, 29 Nov, in place of the roof ladders): stand on the ring, jump, and it pulls you up the wall
+## and puts you on the roof (or the terrace's onto the roof) in about a second
+func _roof_zip_checks() -> void:
+	for line in ziplines.lines:
+		if not line.roof:
+			continue
+		player.place(line.pad + Vector3(0, 0.05, 0), float(line.yaw))
+		await _wait(0.4)
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		var rode: bool = player.zip_ride
+		var t0 := Time.get_ticks_msec()
+		var gap := 9.0   # nearest the body came to the wall face on the way up
+		while player.zip_ride and Time.get_ticks_msec() - t0 < 4000:
+			await get_tree().physics_frame
+			if float(line.t) < 1.0:   # going up (not the step in over the wall at the top)
+				var n: Vector3 = (line.pad - line.a)
+				n.y = 0
+				gap = minf(gap, (player.global_position - line.a).dot(n.normalized()) + 0.25 + 0.12 - 0.45)
+		var secs := (Time.get_ticks_msec() - t0) / 1000.0
+		await _wait(0.8)
+		_log("AUTOTEST roof zip at %v: grabbed=%s, ride %.2f s, body at least %.2f m clear of the wall, ended at %v on floor=%s (roof 11.35)" % [line.pad, rode, secs, gap, player.global_position, player.is_on_floor()])
+		if line.pad.y < 1.0 and line.pad.x < 0.0 and line.pad.z < 0.0 and DisplayServer.get_name() != "headless":
+			player.place(line.pad + Vector3(0, 0.05, 0), float(line.yaw))   # a picture half way up (front left)
+			await _wait(0.4)
+			Input.action_press("jump")
+			await _wait(0.15)
+			Input.action_release("jump")
+			await _wait(0.35)
+			await _snap("p6_14_roof_zip_third.png")
+			await _wait(1.5)
 
 # ---------------- phase 6 Mansion feature checks ----------------
 func _hold(action: String, secs: float) -> void:
@@ -1703,7 +1704,7 @@ func _star_checks() -> void:
 func _bots_match(cfg: Dictionary) -> void:
 	var limit: float = cfg.get("match_secs", 300.0)
 	Engine.time_scale = float(cfg.get("speed", 1.0))
-	_log("AUTOTEST nav: %d ladder and lift links of %d, %d short cuts of %d" % [game.ladder_links, level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size()])
+	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size()])
 	_log("AUTOTEST bots: difficulty %s, styles %s" % [Settings.bots, ", ".join(game.fighters.map(func(f): return "%s=%s" % [f.display_name, _brain(f).style]))])
 	var t0: float = game.clock
 	var next_report := 15.0
@@ -1754,7 +1755,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	for f in game.standings():
 		_log("AUTOTEST   %s: %d stars, %d kills, %d deaths" % [f.display_name, f.stars, f.kills, f.deaths])
 	_log("AUTOTEST props broken in the match: %d" % game.props_broken)
-	_log("AUTOTEST Mansion features used: %s" % str(features.uses) + ", lift and pole rides " + str(game.fighters.reduce(func(a, f): return a + f.rides, 0)))
+	_log("AUTOTEST Mansion features used: %s" % str(features.uses) + ", lift and pole rides " + str(game.fighters.reduce(func(a, f): return a + f.rides, 0)) + ", zip rides " + str(ziplines.rides))
 	if game.state == "won" and cfg.has("end_shot"):
 		await _wait(3.2)
 		await _snap(cfg.end_shot)

@@ -11,6 +11,8 @@ extends RefCounted
 ## - Hot tubs (27 Nov): you walk in and out without jumping. The web's rim was 0.55 m above the deck, exactly the most a
 ##   step can climb, so it always needed a jump. Now a low stone step runs round the outside and a seat round the inside,
 ##   both 0.28 m, and the rim's collider matches the white stone you see.
+## - Roof ladders (29 Nov): the four white ladders up to the roof are taken out; fast vertical zips stand in their
+##   place (ziplines.gd).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -82,11 +84,12 @@ static func move_scope_box(b: Dictionary) -> Dictionary:
 
 ## the look: tub moved and scaled, telescope on a pivot (CollectionGame-free: level only)
 static func apply(level: Node3D) -> Dictionary:
-	var out := {"scope": null, "hidden": 0, "tub_meshes": 0}
+	var out := {"scope": null, "hidden": 0, "tub_meshes": 0, "ladders": []}
 	_tub_steps(level)
 	if not level.dressed:
 		return out
 	var meshes: Array = level.dressing.find_children("*", "MeshInstance3D", true, false)
+	out.ladders = _take_out_ladders(level, meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)
@@ -116,6 +119,44 @@ static func apply(level: Node3D) -> Dictionary:
 			out.scope = pivot
 			break
 	return out
+
+## the white ladders up to the roof (29 Nov): vertical zips replace them (ziplines.gd), so their look is parked with
+## the other things taken out. A mesh goes only if every one of its points lies on a roof ladder (a little round it,
+## and up to the hoops above the roof), so nothing else in the export can be caught. Returns the names taken out.
+static func _take_out_ladders(level: Node3D, meshes: Array) -> Array:
+	var zones: Array[AABB] = []
+	for z in level.roof_zips:
+		var b: AABB = z.box
+		zones.append(AABB(b.position - Vector3(0.15, 0.1, 0.15), b.size + Vector3(0.3, 1.4, 0.3)))
+	var gone := []
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		var near := false
+		for z in zones:
+			near = near or z.intersects(ab)
+		if not near:
+			continue
+		var all_in := true
+		for si in mi.mesh.get_surface_count():
+			for v in (mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				var w: Vector3 = mi.global_transform * v
+				var inside := false
+				for z in zones:
+					if z.has_point(w):
+						inside = true
+						break
+				if not inside:
+					all_in = false
+					break
+			if not all_in:
+				break
+		if all_in:
+			gone.append(String(mi.name))
+			mi.reparent(level._removed, true)
+	return gone
 
 ## the tubs' step, rim and seat (see the top): the web's rim blocks stop colliding and three rings take over
 static func _tub_steps(level: Node3D) -> void:
