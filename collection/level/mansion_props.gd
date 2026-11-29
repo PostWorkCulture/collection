@@ -199,6 +199,11 @@ static func _swap(level: Node3D, node: Node3D, e: Dictionary, ps: PackedScene) -
 	for n in holder.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		var sz := (mi.global_transform * mi.get_aabb()).size
+		# pieces made of several flat colours (stools, pendants, armchairs) take the sky's ambient light instead of the
+		# lightmap's probes: Godot updates a probe-lit mesh every frame, surface by surface, and these cost 5-15 fps
+		# in the kitchen and bar (the textured, one-surface pieces stay probe-lit; level/lightmap.gd leaves these as they are)
+		if mi.mesh.get_surface_count() > 1:
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if maxf(sz.x, maxf(sz.y, sz.z)) < SMALL:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return true

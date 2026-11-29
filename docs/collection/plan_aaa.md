@@ -1,6 +1,6 @@
 # Collection: plan to AAA
 
-**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; the frame-rate gate isn't met yet (kitchen and bar about 10 fps down).
+**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov.
 
 **Goal:** the same game, which is still DESIGN.md (Collection mode, 8 players, The Mansion, 10 stars), made to look, sound and feel like a premium shooter all the way through.
 
@@ -187,9 +187,9 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **In the game** (`level/mansion_props.gd`): the slice rooms' clock, sculptures, palms, island, fridge, cooker, stools, back bar, wine rack, sofas, tables, pendants, treadmills, bench, weights rack, punching bags, bed, bedside tables, chest of drawers and armchairs; the ten lawn hedges; topiary in the five lawn urns; oaks and cypresses beyond the boundary hedge. Colliders, hit points, smashing, growing back and loose things are unchanged (each model sits in the old piece's look node). The second choice for each spot is listed beside it.
 - **Not placed:** the two console tables (no spot for them in the hall) and the second choices.
 - **Lighting** re-baked for the new furniture. All headless checks pass.
-- **Frame rate:** not yet within the gate. The props cost about 10 fps in the kitchen and bar and about 5 on the front lawn (DESIGN.md Known issues).
+- **Frame rate:** fixed 29 Nov. The cost was Godot updating every probe-lit mesh each frame, surface by surface; the multi-colour pieces (stools, pendants, armchairs) now take the sky's ambient light instead. With and without the props the seven reference spots now match within ±4 fps (High, three alternating runs; DESIGN.md Decision log).
 - **Pictures:** `docs/screenshots/aaa_phase4/` (before on the left; `c_*` close-ups of each spot, `01`–`07` the reference spots, plus both lawns looking out).
-- **Next in phase 4:** Pete's walk-through and picks, the frame-rate fix, then the rest of the house's rooms and the physics and breakage items.
+- **Next in phase 4:** Pete's walk-through and picks, then the rest of the house's rooms and the physics and breakage items.
 
 ## How progress is tracked
 
