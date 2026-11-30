@@ -246,6 +246,14 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pictures:** `docs/screenshots/aaa_phase6/24_hud_ten_stars.png` to `27_hud_cashing_in.png`.
 - **Next in phase 6:** the first-run tutorial.
 
+### Phase 6 · First-run tutorial (30 Nov 2026)
+
+- **Pete:** said to start the tutorial (HUD polish on GitHub in `8cafd6d`).
+- **How it works:** tips through your first match rather than a separate practice level: four steps in order (Move, Your bat, Find the stars, Cash in), each going once you've done it, and a tip for each thing that happens the first time (a gun, a mine, a stun grenade, going down, coming back after dying, someone marked, you marked, ten stars). It turns itself off afterwards; Settings → Gameplay → Tutorial tips brings it back.
+- **Code:** `ui/tutorial.gd`; the checks' `"tutorial": true` walks it.
+- **Pictures:** `docs/screenshots/aaa_phase6/28_tutorial_move.png` to `33_tutorial_marked.png`.
+- **Next in phase 6:** the settings extras (graphics presets, colour-blind-safe markers, subtitles, a controller pass).
+
 ## How progress is tracked
 
 - **This file:** each phase gets a results section, as `plan.md` did.

@@ -34,6 +34,7 @@ const Podium := preload("res://ui/podium.gd")
 const WinScreen := preload("res://ui/win_screen.gd")
 const DeathCard := preload("res://ui/death_card.gd")
 const MatchStats := preload("res://game/match_stats.gd")
+const Tutorial := preload("res://ui/tutorial.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -65,6 +66,7 @@ var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), unt
 var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
 var win_screen: CanvasLayer
 var stats: Node             # the match's numbers for the results screen (game/match_stats.gd)
+var tutorial: CanvasLayer   # the first-run tutorial's tips (ui/tutorial.gd), in your first match only
 const PODIUM_AFTER := 2.2   # seconds of the winner's moment in the house before the cut to the podium
 var music: AudioStreamPlayer
 var _env: Environment
@@ -152,6 +154,12 @@ func _ready() -> void:
 	add_child(stats)
 	stats.setup(game)
 	hud.death_card = dc
+	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
+	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
+		tutorial = Tutorial.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.setup(player, game)
 	menu = Menu.new()
 	menu.defaults = _key_defaults
 	menu.game = game
@@ -690,6 +698,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
+	if cfg.get("tutorial", false):   # first, while the match is fresh
+		await _tutorial_checks()
 	if cfg.get("character", false):
 		await _character_preview(cfg)
 	if cfg.get("movement", true):
@@ -1764,6 +1774,86 @@ func _gadget_checks() -> void:
 # ---------------- phase 3 Collection rules checks ----------------
 func _active_stars() -> Array:
 	return game.stars.filter(func(st): return st.active)
+
+## the first-run tutorial (AAA phase 6): each step shows and goes once you've done it, a tip for something that just
+## happened comes in between and the step carries on after it, and when the four steps are done it turns itself off
+func _tutorial_checks() -> void:
+	if tutorial == null:
+		_log("AUTOTEST tutorial: not made")
+		return
+	var tips_before: bool = Settings.tips
+	# a clean start (the menu checks before this hand you a gun and items): just the bat, and a fresh tutorial
+	player.gun_id = ""
+	player.has_mine = false
+	player.has_stun = false
+	player.select_slot("melee")
+	tutorial.queue_free()
+	tutorial = Tutorial.new()
+	tutorial.name = "Tutorial2"
+	add_child(tutorial)
+	tutorial.setup(player, game)
+	var t: Node = tutorial
+	player.invulnerable = true
+	player.place(Vector3(-6, 0.05, -36), 0.0)
+	await _wait(1.4)
+	_log("AUTOTEST tutorial move: on=%s card=%s" % [t.current, t._box.visible])
+	await _snap("p6_40_tutorial_move.png")
+	Input.action_press("move_forward")
+	await _wait(0.9)
+	Input.action_press("jump")
+	await _wait(0.15)
+	Input.action_release("jump")
+	await _wait(0.5)
+	Input.action_release("move_forward")
+	player.place(Vector3(-6, 0.05, -36), 0.0)   # back where the view of the house is clear
+	await _wait(1.6)
+	_log("AUTOTEST tutorial bat: after %.1f m and a jump, on=%s" % [t._moved, t.current])
+	await _snap("p6_41_tutorial_bat.png")
+	player.force_input = true
+	Input.action_press("fire")
+	await _wait(0.15)
+	Input.action_release("fire")
+	player.force_input = false
+	await _wait(1.6)
+	_log("AUTOTEST tutorial stars: after a swing, on=%s" % t.current)
+	await _snap("p6_42_tutorial_stars.png")
+	player.give_gun("ump")   # a gun mid-step: its tip first
+	await _wait(1.6)
+	var gun_tip: String = t.current
+	await _snap("p6_43_tutorial_gun.png")
+	game.add_stars(player, 1)   # (a star found while the gun's tip is up: the stars step is skipped after it)
+	t._cur_t = 99.0
+	await _wait(1.6)
+	_log("AUTOTEST tutorial gun: tip=%s, then on=%s (stars step skipped=%s)" % [gun_tip, t.current, "stars" not in t.shown.slice(t.shown.find("gun"))])
+	await _snap("p6_44_tutorial_cash_in.png")
+	t._cur_t = 99.0
+	await _wait(1.2)
+	_log("AUTOTEST tutorial finished: steps done=%d, tips now %s (saved off)" % [t.core_i, Settings.tips])
+	var other: Node = null
+	for f in game.fighters:
+		if f != player and f.alive:
+			other = f
+			break
+	if other:
+		game.add_stars(other, 8)
+		await _wait(1.4)
+		_log("AUTOTEST tutorial marked: on=%s title=%s" % [t.current, t._title.text])
+		await _snap("p6_45_tutorial_marked.png")
+		other.stars = 0
+		game._update_mark(other, 8)
+	_log("AUTOTEST tutorial order: %s" % str(t.shown))
+	# back as it was for the other checks
+	player.stars = 0
+	game._update_mark(player, 1)
+	player.gun_id = ""
+	player.select_slot("melee")
+	player.invulnerable = false
+	player.place(Vector3(-6, 0.05, -36), 0.0)
+	Settings.tips = tips_before
+	Settings.save()
+	t.queue_free()
+	tutorial = null
+	await _wait(0.5)
 
 func _star_checks() -> void:
 	player.force_input = true

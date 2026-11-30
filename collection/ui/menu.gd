@@ -963,6 +963,7 @@ func _tab_crosshair(p: Node) -> void:
 func _tab_game(p: Node) -> void:
 	_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate", "bots",
 		[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots")
+	_onoff(p, "Tutorial tips", "step-by-step tips through your next match; they turn off by themselves once it has shown them", "tips")
 
 func _keys_back() -> void:
 	if _keys_from_settings:
