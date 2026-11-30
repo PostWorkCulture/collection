@@ -25,6 +25,11 @@ var weight := 0.0         # 0..1, set by the character every frame
 var plant := false        # standing still: plant the feet (set by the character every frame)
 var floor_y := 0.0        # where the body stands (the capsule's bottom), world y
 var exclude: Array[RID] = []
+## 0..1: a clip that lifts both feet off the ground (the standing bat swing) is lowered until the lower foot is back
+## on it, legs as they are (30 Nov)
+var hop := 0.0
+var _rest_h: Array = []   # per foot: [ankle, toe] heights above the skeleton's origin with the foot on the ground (world
+                          # metres): the lowest the clips put them (starting from the rest pose, which stands higher)
 
 var _off := [0.0, 0.0]    # smoothed per-foot height change (world metres)
 var _nrm := [Vector3.UP, Vector3.UP]
@@ -122,13 +127,30 @@ func _process_modification() -> void:
 		_off[i] = lerpf(float(_off[i]), float(want[i]) * weight, k)
 		_nrm[i] = (_nrm[i] as Vector3).lerp(Vector3.UP.lerp(nrm[i], weight), k).normalized()
 	_drop = lerpf(_drop, minf(0.0, minf(float(_off[0]), float(_off[1]))), k)
-	if absf(_drop) < 0.0005 and absf(float(_off[0])) < 0.0005 and absf(float(_off[1])) < 0.0005 and _pw <= 0.0:
+	var h := 0.0   # how far both feet are off the ground in the clip (the hop), taken off the hips
+	if _rest_h.is_empty():
+		for i in 2:
+			var ft := sk.find_bone(SIDES[i] + "Foot")
+			var toe := sk.find_bone(SIDES[i] + "ToeBase")
+			var fa := (gt.basis * sk.get_bone_global_rest(ft).origin).y if ft >= 0 else 0.0
+			_rest_h.append([fa, (gt.basis * sk.get_bone_global_rest(toe).origin).y if toe >= 0 else fa])
+	var up := INF
+	for i in 2:
+		var toe := sk.find_bone(SIDES[i] + "ToeBase")
+		var ah := (anim[i] as Vector3).y - gt.origin.y
+		var th: float = ((gt * sk.get_bone_global_pose(toe).origin).y if toe >= 0 else (anim[i] as Vector3).y) - gt.origin.y
+		if weight > 0.99 and hop <= 0.0:   # on the ground in an ordinary clip: learn how low a grounded foot is
+			_rest_h[i] = [minf(float(_rest_h[i][0]), ah), minf(float(_rest_h[i][1]), th)]
+		up = minf(up, minf(ah - float(_rest_h[i][0]), th - float(_rest_h[i][1])))
+	if hop > 0.0 and weight > 0.0:
+		h = clampf(up, 0.0, 0.3) * hop * weight
+	if absf(_drop) < 0.0005 and absf(float(_off[0])) < 0.0005 and absf(float(_off[1])) < 0.0005 and _pw <= 0.0 and h <= 0.0:
 		return
 	# hips down by the lower foot's share (in skeleton space: the model is scaled)
 	var hips := sk.find_bone("Hips")
 	if hips >= 0:
 		var hp := sk.get_bone_pose_position(hips)
-		var down := inv.basis * Vector3(0, _drop, 0)
+		var down := inv.basis * Vector3(0, _drop - h, 0)
 		var par := sk.get_bone_parent(hips)
 		if par >= 0:
 			down = sk.get_bone_global_pose(par).basis.inverse() * down

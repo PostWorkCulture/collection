@@ -1019,7 +1019,8 @@ func _snap(file: String) -> void:
 	_log("AUTOTEST shot " + file)
 
 ## AAA phase 1: film the player's rigged character doing everything, from the side, the front and over the shoulder.
-## Writes shots/char_<action>_<view>_<n>.png ("character": true in autotest.json; "character_actions" picks some).
+## Writes shots/char_<action>_<view>_<n>.png ("character": true in autotest.json; "character_actions" picks some;
+## "character_bat_step" is the time between frames of a bat swing, 0.07 s unless set).
 func _character_preview(cfg: Dictionary) -> void:
 	if not player.model:
 		_log("AUTOTEST character: the player has no rigged model")
@@ -1042,7 +1043,7 @@ func _character_preview(cfg: Dictionary) -> void:
 	for cid in cids:
 		if String(cid) != p.character:
 			p.switch_character(String(cid))
-		await _preview_one(p, pc, start, acts, nframes)
+		await _preview_one(p, pc, start, acts, nframes, float(cfg.get("character_bat_step", 0.07)))
 	p.in_move = Vector2.ZERO
 	p.autopilot = false
 	p.invulnerable = false
@@ -1051,7 +1052,7 @@ func _character_preview(cfg: Dictionary) -> void:
 	p.respawn_at(start, 0.0)
 
 ## one character doing each action, filmed (shots/char_<id>_<action>_<view>_<n>.png)
-func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: int) -> void:
+func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: int, step_bat := 0.07) -> void:
 	for act in acts:
 		p.respawn_at(start, PI * 0.5)
 		p.shield_t = 0.0
@@ -1099,6 +1100,12 @@ func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: i
 				p._go_down(null)
 				p.invulnerable = true
 				mv = Vector2(0, 1)
+			"bat_walk", "bat_jog":   # carrying the bat (30 Nov): walking, running
+				mv = Vector2(0, 0.3 if act == "bat_walk" else 1.0)
+			"bat_run":   # swinging on the run (30 Nov)
+				p.give_bat()
+				p.select_slot("melee")
+				mv = Vector2(0, 1)
 			"bat_strafe":   # fighting with the bat, side-stepping at full speed (the rifle legs, 27 Nov)
 				p.give_bat()
 				mv = Vector2(1, 0)
@@ -1138,9 +1145,11 @@ func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: i
 		if act == "victory":   # the win: a celebration into a dance
 			p.model.emote("cel_cheer", "dance_raise_roof")
 		var shots := nframes
+		var step := 0.07 if act not in ["bat", "bat_run"] else step_bat   # a swing can be filmed with more frames in it
+		var every := maxi(3, ceili(0.62 / (step + 0.017)))                  # one swing at a time
 		for i in shots:
-			if act in ["punch", "bat"]:
-				p.in_fire = i % 3 == 0
+			if act in ["punch", "bat", "bat_run"]:
+				p.in_fire = i % every == 0
 			if act == "hit" and i % 3 == 0:
 				p.model.hurt()
 			if act == "turn":
@@ -1190,7 +1199,7 @@ func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: i
 					get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/char_%s_%s_%s_%d.png" % [p.character, act, view, i]))
 				else:
 					await get_tree().process_frame
-			await _wait(0.3 if act.begins_with("death") else 0.07)   # the limp fall takes a second or so
+			await _wait(0.3 if act.begins_with("death") else step)   # the limp fall takes a second or so
 		_log("AUTOTEST character %s %s: state %s, speed %.1f, body turn %.0f deg, at %v, wall %s" % [p.character, act, p.model._state, Vector2(p.velocity.x, p.velocity.z).length(), rad_to_deg(wrapf(p.model.body_yaw - p.yaw, -PI, PI)), p.global_position, p.is_on_wall()])
 
 ## nothing solid here (a small sphere test)

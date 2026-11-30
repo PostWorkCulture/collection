@@ -175,6 +175,7 @@ var _held: Node3D                # weapon in the hand, seen in third person and 
 var _view: Node3D                # first person hands and weapon, on the camera
 var _view_model: Node3D
 var _held_model: Node3D
+var _bat_ready := 0.0           # 0 = the bat carried on the shoulder, 1 = held up in both hands ready to swing
 var _gloves: Array[MeshInstance3D] = []
 var _eye := EYE
 var _jump_held := false
@@ -1212,8 +1213,7 @@ func _track_swing(dt: float) -> void:
 ## - a gun lies along the line from the right palm to the left one (both hands are on it in every gun clip), its
 ##   grip in the right hand; aiming or firing turns it the rest of the way onto the aim
 ## - dual pistols: one in each hand, along the hand, onto the aim
-## - the bat: held in both fists (it leaves them on the thumb side, the way a handle does) while the hands are
-##   together, in the right fist alone when they're apart; carried hanging from the right hand
+## - the bat: see _hold_bat (carried on the shoulder, ready in both hands after a swing, the swing along the fists)
 ## - running with a gun (not aiming): the low ready, muzzle forward and down
 const GUN_SCALE := 1.7
 const GUN_GRIP := Vector3(0.0, -0.08, 0.03)      # where the right hand holds an SMG, in the gun model
@@ -1240,25 +1240,7 @@ func _hold_in_hand() -> void:
 	if model._climbing or downed:
 		return
 	if w == "bat":
-		var g: Array = model.grip_axes()
-		var dir: Vector3 = g[0]
-		var at := r
-		if swing_t <= 0.0 and model._combat <= 0.0:
-			# carried (27 Nov review: the 1.3 m bat hung straight down went into the floor): standing, tip ahead and out
-			# off the ground; moving, trailing back at about 60 degrees from upright, clear of the legs and the floor
-			var mv := clampf((Vector2(velocity.x, velocity.z).length() - 1.0) / 3.0, 0.0, 1.0)
-			var stand := (Vector3.DOWN * 0.35 + forward() * 0.9 + right() * 0.25).normalized()
-			var run := (Vector3.DOWN * 0.5 - forward() * 0.8 + right() * 0.3).normalized()
-			dir = stand.lerp(run, mv).normalized()
-		else:   # swinging: the bat leaves the right fist; the left hand is put on the handle below it (IK), always
-			dir = model.fist_dir(true)
-			if rw.distance_to(lw) < 0.32:   # hands together in the clip: both fists agree on the line
-				dir = ((model.fist_dir(true) as Vector3) + (model.fist_dir(false) as Vector3)).normalized()
-			at = r - dir * 0.17
-			model.hik.targets[1] = at + dir * 0.05 - (model.hand_dir(false) as Vector3) * 0.07
-			model.hik.weights = [0.0, 1.0]
-		var b := _aim_basis(dir, g[1]) * Basis(Vector3.RIGHT, -BAT_TILT)
-		_held.global_transform = Transform3D(b, at)
+		_hold_bat(r, l, rw, lw)
 		return
 	if w == "duals":
 		# arms out but not locked: each wrist drawn 12% back towards its shoulder, so the elbows give
@@ -1289,6 +1271,81 @@ func _hold_in_hand() -> void:
 	var fore := _held.global_transform * Vector3(0.0, -0.035, -minf(0.24, float(GUN_LEN.get(w, 0.42)) * 0.6))
 	model.hik.targets = [grip_at - (model.hand_dir(true) as Vector3) * 0.07, fore - (model.hand_dir(false) as Vector3) * 0.07]
 	model.hik.weights = [1.0, 1.0]
+
+## The bat (30 Nov; Pete, 29 Nov: "running with the bat looks terrible"). The skeleton has no fingers, so the hand is
+## turned onto the handle (HandIK grips): the handle runs through the palm and leaves the fist on the thumb side.
+## - carried: on the right shoulder, the right hand in front of it on the handle, the tip up and back past the shoulder
+## - fighting (just swung): up at the right shoulder in both hands, ready to swing again
+## - swinging: the clip's two-handed swing; the bat leaves the fists, and the left hand is drawn onto the handle only
+##   when the clip has it nearly there (it never reaches round her back for it)
+## Whatever the pose, the bat is turned about the hands to stay out of her head.
+const BAT_GRIP := 0.13       # the right palm this far up the handle from the bat's origin (the left hand 0.12 under it)
+const BAT_HANDS := 0.12
+const BAT_DIP := 0.34        # sin of the most the bat points down (20 degrees)
+func _hold_bat(r: Vector3, l: Vector3, rw: Vector3, lw: Vector3) -> void:
+	var g: Array = model.grip_axes()
+	var hold: float = model.bat_hold()
+	_bat_ready = move_toward(_bat_ready, 1.0 if model._combat > 0.0 else 0.0, get_process_delta_time() * 4.0)
+	var mb := (model as Node3D).global_transform.basis.orthonormalized()
+	var fw := mb.z
+	var lf := mb.x
+	var up := mb.y
+	var sh: Vector3 = model.bone_world("RightArm")
+	# the hold: where the right hand grips and the way the bat goes from it
+	var rd := _bat_ready
+	var grip := sh + fw * lerpf(0.2, 0.24, rd) - up * lerpf(0.2, 0.12, rd) + lf * lerpf(0.04, -0.02, rd)
+	var hd := (up * lerpf(0.8, 0.85, rd) - fw * lerpf(0.45, 0.35, rd) - lf * lerpf(0.5, 0.6, rd)).normalized()
+	# the swing: along the fists (both, while they're together on it)
+	var sd: Vector3 = model.fist_dir(true)
+	if rw.distance_to(lw) < 0.32:
+		sd = ((model.fist_dir(true) as Vector3) + (model.fist_dir(false) as Vector3)).normalized()
+	var dir := sd.lerp(hd, hold).normalized()
+	var at := (r - sd * BAT_GRIP).lerp(grip - hd * BAT_GRIP, hold)
+	dir = _bat_clear_head(at, dir)
+	if dir.y < -BAT_DIP:   # never more than 20 degrees down: on the run the swing's arms (without its hips) aimed it at the ground
+		var hz := Vector3(dir.x, 0.0, dir.z)
+		hz = hz.normalized() if hz.length() > 0.05 else -fw   # straight down (the follow-through): out behind her
+		dir = (hz * sqrt(1.0 - BAT_DIP * BAT_DIP) + Vector3.DOWN * BAT_DIP).normalized()
+	_held.global_transform = Transform3D(_aim_basis(dir, g[1]) * Basis(Vector3.RIGHT, -BAT_TILT), at)
+	# the hands: turned onto the handle (fingers across it, palms facing each other's way as on a real grip)
+	var palm := CharacterModel.PALM
+	var fr := (lf - hd * lf.dot(hd)).normalized()
+	var fl := -fr
+	var hold_l := grip - hd * BAT_HANDS
+	var t_r := grip - fr * palm
+	var t_l := hold_l - fl * palm
+	# in the swing the left hand goes onto the handle only when the clip already has it close
+	var on := at + dir * dir.dot(l - at)
+	var u := dir.dot(l - at)
+	var close := clampf(1.0 - (on.distance_to(l) - 0.06) / 0.12, 0.0, 1.0) * (1.0 if u > -0.12 and u < BAT_GRIP + 0.08 else 0.0)
+	var w_hold := hold * rd
+	var w_swing := (1.0 - hold) * close
+	var wl := w_hold + w_swing
+	if wl > 0.001:
+		t_l = (t_l * w_hold + (lw + (on - l)) * w_swing) / wl
+	model.hik.targets = [t_r, t_l]
+	model.hik.weights = [hold, wl]
+	model.hik.grips = [hd, hd if w_hold > 0.0 else Vector3.ZERO]
+	model.hik.fingers = [fr, fl]
+
+## the bat turned about the hands, as little as it takes, so that it doesn't go through her head
+func _bat_clear_head(at: Vector3, dir: Vector3) -> Vector3:
+	var hb: Array = model.head_ball()
+	var c: Vector3 = hb[0]
+	var need: float = float(hb[1]) + 0.05
+	var to := c - at
+	var along := to.dot(dir)
+	if along <= 0.0 or along > WeaponModel.BAT_LEN:
+		return dir
+	var ang := dir.angle_to(to)
+	# the hands right by her head (a follow-through): the bat at least square to the way to her head, pointing past it
+	var want := asin(clampf(need / to.length(), 0.0, 1.0)) if to.length() > need else PI * 0.5
+	if ang >= want:
+		return dir
+	var axis := to.cross(dir)
+	if axis.length() < 0.0001:
+		axis = to.cross(Vector3.UP)
+	return dir.rotated(axis.normalized(), want - ang).normalized()
 
 ## a basis whose -Z points along dir, kept as upright as it can be
 func _aim_basis(dir: Vector3, up: Vector3) -> Basis:

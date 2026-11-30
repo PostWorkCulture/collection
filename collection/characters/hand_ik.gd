@@ -8,6 +8,12 @@ var targets: Array = [Vector3.ZERO, Vector3.ZERO]   # wrist targets in the world
 var weights: Array = [0.0, 0.0]                     # 0..1 per side
 var pulls: Array = [0.0, 0.0]                       # > 0: no target, just draw the wrist this share back to the shoulder
 var nudges: Array = [Vector3.ZERO, Vector3.ZERO]    # != 0: no target, just move the wrist this far (world)
+## a hand turned to hold a handle (30 Nov: the bat): the handle leaves the fist along grips[i] (world) and the
+## fingers point along fingers[i] (made square to it); ZERO = the hand as the clip has it. Turned by the side's weight.
+var grips: Array = [Vector3.ZERO, Vector3.ZERO]
+var fingers: Array = [Vector3.ZERO, Vector3.ZERO]
+var fist_axes: Array = [Vector3.FORWARD, Vector3.FORWARD]   # per hand, bone space: the way a handle leaves the fist
+var along_axes: Array = [Vector3.UP, Vector3.UP]            # per hand, bone space: wrist to fingers
 
 func _process_modification() -> void:
 	var sk := get_skeleton()
@@ -60,3 +66,20 @@ func _process_modification() -> void:
 		var r2 := Quaternion((hw - fg2.origin).normalized(), (t2 - fg2.origin).normalized())
 		var fb := Basis(r2) * fg2.basis
 		sk.set_bone_pose_rotation(f, (ag2.basis.orthonormalized().inverse() * fb.orthonormalized()).get_rotation_quaternion())
+		var gd: Vector3 = grips[i]
+		if gd == Vector3.ZERO:
+			continue
+		# the hand turned onto the handle: its fist axis along the grip, its fingers as near the given way as they go
+		var d1 := (inv.basis * gd).normalized()
+		var fw: Vector3 = inv.basis * (fingers[i] as Vector3)
+		var d2 := (fw - d1 * fw.dot(d1)).normalized()
+		var e1: Vector3 = (fist_axes[i] as Vector3).normalized()
+		var ea: Vector3 = along_axes[i]
+		var e2b := (ea - e1 * ea.dot(e1)).normalized()
+		if d2.length() < 0.5 or e2b.length() < 0.5:
+			continue
+		var want := Basis(d1, d2, d1.cross(d2)) * Basis(e1, e2b, e1.cross(e2b)).transposed()
+		var fbo := fb.orthonormalized()
+		var cur := (fbo * sk.get_bone_pose(h).basis).orthonormalized()
+		var hq := cur.get_rotation_quaternion().slerp(want.get_rotation_quaternion(), w)
+		sk.set_bone_pose_rotation(h, (fbo.inverse() * Basis(hq)).get_rotation_quaternion())

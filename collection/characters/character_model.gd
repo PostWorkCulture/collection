@@ -167,7 +167,10 @@ func setup(cid: String) -> void:
 	twist = SpineTwist.new()
 	skel.add_child(twist)
 	hik = HandIK.new()
+	hik.fist_axes = _fist.duplicate()
+	hik.along_axes = _along.duplicate()
 	skel.add_child(hik)
+	_setup_swing()
 	sway = Sway.new()   # after the hands: hair and chains swing with how the body is thrown about
 	skel.add_child(sway)
 
@@ -355,7 +358,7 @@ func _build_tree() -> void:
 		bt.add_node("jab" + suf, _anim("box_jab", 0.32, 1.25))
 		bt.add_node("cross" + suf, _anim("box_cross", 0.36, 1.35))
 		bt.add_node("hook" + suf, _anim("box_hook", 0.3, 1.2))
-		bt.add_node("bat" + suf, _anim("bat_swing2", 1.02, 1.75))   # from the load through the follow-through, both hands on
+		bt.add_node("bat" + suf, _anim("bat_swing2", SWING_T0, SWING_T1))   # from the load through the follow-through, both hands on
 		bt.connect_node("atk_kind" + suf, 0, "jab" + suf)
 		bt.connect_node("atk_kind" + suf, 1, "cross" + suf)
 		bt.connect_node("atk_kind" + suf, 2, "hook" + suf)
@@ -434,6 +437,11 @@ func tick(dt: float, f) -> void:
 	hik.weights = [0.0, 0.0]   # the fighter's weapon hold switches it on after this
 	hik.pulls = [0.0, 0.0]
 	hik.nudges = [Vector3.ZERO, Vector3.ZERO]
+	hik.grips = [Vector3.ZERO, Vector3.ZERO]
+	if _swing_e >= 0.0:
+		_swing_e += dt
+		if _swing_e > SWING_LEN:
+			_swing_e = -1.0
 	var yaw: float = f.yaw
 	var v: Vector3 = f.velocity
 	var hv := Vector2(v.x, v.z)
@@ -577,6 +585,9 @@ func tick(dt: float, f) -> void:
 	feet.weight = move_toward(float(feet.weight), 1.0 if feet_on else 0.0, dt * 6.0)
 	# standing still the feet are planted and step round as the body turns over them (FootIK; 27 Nov review)
 	feet.plant = feet_on and _state == "ground" and speed < 0.4
+	# the standing bat swing's clip lifts both feet about 10 cm off the ground the whole way through (a hop; Pete,
+	# 29 Nov: "loose-limbed lunatics"): while it plays, the body is lowered until the lower foot is back on the ground
+	feet.hop = 1.0 if _swing_e >= 0.0 and _swing_full else move_toward(float(feet.hop), 0.0, dt * 6.0)
 	feet.floor_y = (f.global_position as Vector3).y
 	if feet.exclude.is_empty():
 		feet.exclude.append(f.get_rid())
@@ -645,6 +656,8 @@ func tick(dt: float, f) -> void:
 	# spine and head: free running looks back towards the aim; fighting keeps the chest on the aim
 	var to_aim := wrapf(yaw - body_yaw, -PI, PI)
 	twist.yaw = clampf(to_aim, -FREE_TWIST, FREE_TWIST) if alive and not _climbing else 0.0
+	if alive and _swing_e >= 0.0 and not _swing_full:   # a swing on the run: the chest turns as the standing swing's hips do
+		twist.yaw += _swing_turn()
 	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt \
 			- (0.22 if alive and f.crouching and not fighting else 0.0)   # + the flinch rocks the chest back; sneaking leans in
 	twist.pitch -= _lean
@@ -665,13 +678,68 @@ func attack(weapon: String, _left: bool) -> void:
 		kind = ["jab", "cross", "jab", "hook"][_atk_n % 4]
 	for suf in ["", "_full"]:
 		tree.set("parameters/atk_kind%s/transition_request" % suf, kind)
-		tree.set("parameters/atk_ts%s/scale" % suf, 1.5 if kind == "bat" else 1.6)
+		tree.set("parameters/atk_ts%s/scale" % suf, SWING_SCALE if kind == "bat" else 1.6)
 	var p := get_parent() as CharacterBody3D
 	# punches are thrown by the top half (spine, shoulders, arms) over the boxing stance's legs; a standing bat
 	# swing is the whole body (the stride and the hip turn); on the move only the top half swings
 	var still := kind == "bat" and Vector2(p.velocity.x, p.velocity.z).length() < 1.5
 	tree.set("parameters/%s/request" % ("attack_full" if still else "attack"), AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	if kind == "bat":
+		_swing_e = 0.0
+		_swing_full = still
 
+## ---- the bat swing (30 Nov): the clip bat_swing2 from SWING_T0 to SWING_T1 at SWING_SCALE. The clip loads with the
+## hands at the right shoulder (to about 1.0 s), swings through (contact about 1.2 s) and follows through over the
+## left shoulder (to about 1.85 s), then goes back to standing. It used to be played from 1.02 s (already into the
+## downswing) to 1.75 s, which cut the follow-through short.
+const SWING_T0 := 0.9
+const SWING_T1 := 1.85
+const SWING_SCALE := 2.2
+const SWING_TURN_MID := deg_to_rad(-45.0)   # the clip's hips go from 111 degrees right at the load to 41 left: the swing
+const SWING_TURN_K := 0.5                   # on the run turns the chest half that, about the middle (-33 to +43 degrees)
+const SWING_LEN := (SWING_T1 - SWING_T0) / SWING_SCALE
+const SWING_FADE_IN := 0.1      # the hold lets go of the bat by this far into the swing
+const SWING_FADE_OUT := 0.2     # and takes it back as the clip fades out (the one-shots fade out over 0.18-0.2 s)
+var _swing_e := -1.0            # seconds into a bat swing (< 0: none)
+var _swing_full := false        # the standing swing (whole body), not the one on the run (top half)
+var _swing_yaw: Array[float] = []   # the swing clip's hip turn (radians, + = to her left) from its first frame, 30 a second
+
+## how much the bat is held by the fighter's carry or ready stance rather than by the swing clip (1 = all the hold)
+func bat_hold() -> float:
+	if _swing_e < 0.0:
+		return 1.0
+	if _swing_e < SWING_LEN - SWING_FADE_OUT:   # held on until the clip has faded in (it starts a frame after the request)
+		return 1.0 - smoothstep(SWING_FADE_IN * 0.4, SWING_FADE_IN, _swing_e)
+	return smoothstep(SWING_LEN - SWING_FADE_OUT, SWING_LEN, _swing_e)
+
+## the turn the standing swing gets from its hips, for the swing on the run (only the top half plays there)
+func _swing_turn() -> float:
+	if _swing_yaw.is_empty():
+		return 0.0
+	var x := clampf(_swing_e * SWING_SCALE * 30.0, 0.0, _swing_yaw.size() - 1.001)
+	var i := int(x)
+	return (lerpf(_swing_yaw[i], _swing_yaw[i + 1], x - i) - SWING_TURN_MID) * SWING_TURN_K * (1.0 - bat_hold())
+
+func _setup_swing() -> void:
+	var an := player.get_animation("bat_swing2") if player.has_animation("bat_swing2") else null
+	var hips := skel.find_bone("Hips")
+	if not an or hips < 0:
+		return
+	var tr := -1
+	for t in an.get_track_count():
+		if an.track_get_type(t) == Animation.TYPE_ROTATION_3D and String(an.track_get_path(t)).ends_with(":Hips"):
+			tr = t
+	if tr < 0:
+		return
+	var pr := skel.get_bone_parent(hips)
+	var pb := skel.get_bone_global_rest(pr).basis.orthonormalized() if pr >= 0 else Basis()
+	# a line through the hips that points forward in the rest pose: how far the clip turns it from there
+	var ref := skel.get_bone_global_rest(hips).basis.orthonormalized().inverse() * Vector3.BACK
+	var n := int(ceil((SWING_T1 - SWING_T0) * 30.0)) + 1
+	for j in n:
+		var q := an.rotation_track_interpolate(tr, minf(SWING_T0 + j / 30.0, SWING_T1))
+		var v := pb * Basis(q) * ref
+		_swing_yaw.append(atan2(v.x, v.z))
 func fired() -> void:
 	_fire_t = 1.2
 
@@ -799,6 +867,7 @@ func restart() -> void:
 	_air_t = 0.0
 	_fall_t = 0.0
 	_combat = 0.0
+	_swing_e = -1.0
 	_jumping = 0.0
 	_hit_t = -1.0
 	var p := get_parent()
@@ -848,6 +917,20 @@ func grip_axes() -> Array:
 	var h := hand_transform(true)
 	var b := h.basis.orthonormalized()
 	return [(b * hand_fwd).normalized(), (b * hand_up).normalized(), h.origin]
+
+## her head as a ball in the world: [centre, radius] (the head bone sits at the bottom of the head; the top of the
+## head is GAME_HEIGHT in the rest pose). Things held (the bat) are kept out of it.
+var _head_r := -1.0
+func head_ball() -> Array:
+	var neck := skel.find_bone("Neck")
+	if head < 0 or neck < 0:
+		return [global_position + Vector3.UP * GAME_HEIGHT * 0.85, 0.25]
+	if _head_r < 0.0:
+		# the meshes' top (scaled to GAME_HEIGHT) and the bones are in the same space
+		_head_r = clampf((GAME_HEIGHT - skel.get_bone_global_rest(head).origin.y * k) * 0.5, 0.12, 0.5)
+	var hp := bone_world("Head")
+	var up := (hp - bone_world("Neck")).normalized()
+	return [hp + up * _head_r, _head_r]
 
 func head_position() -> Vector3:
 	if head < 0:
