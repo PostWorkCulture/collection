@@ -202,6 +202,10 @@ const RUN_OVER := 3.4             # m/s: faster than this is running (back to a 
 const RUN_BACK := 2.6
 const YAW_ACC := 260.0            # rad/s^2: how fast a free turn of the body picks up and loses speed
 var _yaw_w := 0.0                 # how fast the body is turning (rad/s)
+const CROUCH_BACK := 0.55         # rad: sneaking, the back is straightened by this much (the clip folds her nearly double)
+const HEAD_TURN_CROUCH := 0.3     # rad: the most the head and neck are lifted against the chest, crouched
+const HEAD_TURN_CRAWL := 0.5      # ... and crawling
+var _crouch_k := 0.0              # 0..1: sneaking (eased)
 var _gait := "stand"
 var _gait_t := 9.0                # seconds since the gait last changed
 var _gait_wait := 0.0             # how long a walk has been wanted (a start or a stop passes through walking speed)
@@ -736,15 +740,19 @@ func tick(dt: float, f) -> void:
 	twist.yaw = clampf(to_aim, -FREE_TWIST, FREE_TWIST) if alive and not _climbing else 0.0
 	if alive and _swing_e >= 0.0 and not _swing_full:   # a swing on the run: the chest turns as the standing swing's hips do
 		twist.yaw += _swing_turn()
+	_crouch_k = move_toward(_crouch_k, 1.0 if alive and f.crouching and not fighting and _state == "ground" else 0.0, dt * 3.0)
 	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt \
-			- (0.22 if alive and f.crouching and not fighting else 0.0)   # + the flinch rocks the chest back; sneaking leans in
+			+ (CROUCH_BACK * _crouch_k)   # + the flinch rocks the chest back; crouched, the back is held straighter
 	twist.pitch -= _lean
 	twist.bank = _bank
 	if _climbing:
 		twist.pitch = 0.0
 	twist.steady = (1.0 if fighting else 0.9) if alive else (0.8 if f.downed and f.alive else 0.0)
-	twist.head_up = 0.8 if f.downed and f.alive else (0.5 if alive and f.crouching else (0.25 if alive and fighting and not gun else 0.0))   # eyes on the target over the guard   # crawling, crouching: look ahead
-	twist.head_max = 1.4 if f.downed else (0.8 if f.crouching or fighting else 0.6)
+	# the head is only turned so far against the chest (30 Nov): held level over a chest leaning 50-80 degrees (the
+	# sneak, the crawl), collars, long hair and coats between them stretched into slabs and sheets. Crawling she looks
+	# at the floor ahead, crouched a little down.
+	twist.head_up = 0.25 if alive and fighting and not gun else 0.0   # eyes on the target over the guard
+	twist.head_max = HEAD_TURN_CRAWL if f.downed else (HEAD_TURN_CROUCH if f.crouching else (0.8 if fighting else 0.6))
 
 func attack(weapon: String, _left: bool) -> void:
 	if not tree:
@@ -950,6 +958,7 @@ func restart() -> void:
 	_hit_t = -1.0
 	_av = Vector2.ZERO
 	_yaw_w = 0.0
+	_crouch_k = 0.0
 	_gait = "stand"
 	_gait_t = 9.0
 	_gait_wait = 0.0

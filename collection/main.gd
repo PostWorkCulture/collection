@@ -181,9 +181,10 @@ func _ready() -> void:
 	await loading.step(0.8, "Hiding the stars")
 	game.won.connect(func(f):
 		_music("matchend")
-		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6)
+		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6). Arms out wide, not the
+		# overhead cheer: raised right up, these models' sleeves twist and pinch (30 Nov)
 		if f.model:
-			f.model.emote("cel_cheer", CharacterModel.DANCES.pick_random())
+			f.model.emote("cel_victory", CharacterModel.DANCES.pick_random())
 		hud.show_results = false
 		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
 	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now
@@ -1270,7 +1271,7 @@ func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: i
 			if act == "death_side":   # shot from her right: thrown to her left
 				p.model.set_push(-p.right(), 7.4, p.velocity)
 		if act == "victory":   # the win: a celebration into a dance
-			p.model.emote("cel_cheer", "dance_raise_roof")
+			p.model.emote("cel_victory", "dance_raise_roof")
 		var shots := nframes
 		var step := 0.07 if act not in ["bat", "bat_run"] else step_bat   # a swing can be filmed with more frames in it
 		var every := maxi(3, ceili(0.62 / (step + 0.017)))                  # one swing at a time

@@ -26,12 +26,14 @@ from reskin import read_glb, accessor, skinned_node, mat4, CT, NC
 HAIR = ('Hair', 'HairL', 'HairR')
 CHAINS = ('LeftChain', 'RightChain')
 MOUTH_FLAT = ('emobunny', 'glitch', 'puffa', 'toxic')   # mouths sculpted into the 1v1 model that light as torn
+COLLAR_ON_CHEST = ('puffa',)  # a collar and headphones round the neck that the rig shared with the head
 HAIR_OFF_ARMS = ('kitty',)   # long hair in the 1v1 torso part that lies over the arms, in a colour the sleeves don't have
 CHIN_UP = 0.02        # the Head bone sits this far above the chin (model units; the models are about 3 tall)
 EYE_DOWN = 0.30       # ... but no more than this under the eyes
 EYE_NEAR = 0.20       # a Head bone less than this under the eyes is too high: those are the ones moved
 NECK_BAND = 0.10      # below the chin the head part blends into what it had (hanging hair, the neck stub) over this
-MOVE_MIN = 0.05       # the bones only move if the Head bone is more than this above where it should be
+HIPS_MIN = 0.12       # a Hips bone this far or more under the top of the legs is moved up to it
+MOVE_MIN = 0.05      # the bones only move if the Head bone is more than this above where it should be
 # eyes (index in the game json's _eyes.eyes) that the 1v1 portrait shows but the model's fringe hangs over
 FRINGE = {'wednesday': [1], 'lilpink': [1]}
 EYE_HALF_H = 0.034    # half the height of an eye on the face
@@ -393,6 +395,45 @@ def main(src_p, game_p, out_p=None):
         print(f'HEAD {cid}: bones left where they are')
         want_y = head_y
 
+    # ---- the Hips bone up to the top of the legs. The rig put it at the bottom of the 1v1 torso part, and under a long
+    # coat or hoodie that is well below where the legs join (Raven 0.24, North West 0.26 of a body 3 tall): every tilt
+    # of the hips in a clip then swung the whole upper body about a point down by the knees, so the head bobbed and
+    # swayed more than the clip's (the worst head bob in the gun run, 30 Nov review). What hangs off the Hips stays
+    # where it is; the clips' keys for where the Hips are move up with the bone.
+    pi = names.index('Hips')
+    Wm, parent = world_mats(js)
+    leg_y = float(np.mean([np.linalg.inv(ibm[names.index(nm)])[1, 3] for nm in ('LeftUpLeg', 'RightUpLeg')]))
+    hips_y = float(np.linalg.inv(ibm[pi])[1, 3])
+    lift = leg_y - hips_y
+    if lift > HIPS_MIN:
+        pn = joints[pi]
+        assert np.abs(np.linalg.inv(ibm[pi]) - Wm[pn]).max() < 1e-3, 'Hips: bind and rest differ'
+        T = np.eye(4); T[1, 3] = lift
+        new_local = {pn: ((np.linalg.inv(Wm[parent[pn]]) if pn in parent else np.eye(4)) @ T @ Wm[pn])[:3, 3]}
+        for c in js['nodes'][pn].get('children', []):
+            new_local[c] = (np.linalg.inv(T @ Wm[pn]) @ Wm[c])[:3, 3]
+        shift = {}
+        for node, t in new_local.items():
+            nd = js['nodes'][node]
+            assert 'matrix' not in nd
+            shift[node] = t - np.array(nd.get('translation', [0, 0, 0]), float)
+            nd['translation'] = [float(x) for x in t]
+        ibm[pi] = np.linalg.inv(T @ np.linalg.inv(ibm[pi]))
+        g.put(sk['inverseBindMatrices'], ibm.transpose(0, 2, 1).reshape(-1, 16))
+        users = {}
+        for an in js.get('animations', []):
+            for ch in an['channels']:
+                if ch['target']['path'] == 'translation':
+                    users.setdefault(an['samplers'][ch['sampler']]['output'], set()).add(ch['target']['node'])
+        done = 0
+        for acc, nodes in users.items():
+            if not (nodes & set(shift)):
+                continue
+            assert len(nodes) == 1, 'a translation track shared between bones'
+            g.put(acc, g.get(acc).astype(float) + shift[next(iter(nodes))])
+            done += 1
+        print(f'BODY {cid}: Hips bone up {lift:.3f} to the top of the legs ({leg_y:.3f}); {done} clip tracks moved with it')
+
     # ---- a rigid head: the head part from the chin up is all Head (and what sways with the hair bones)
     hair_ix = [names.index(h) for h in HAIR if h in names]
     k_head = ss((P[:, 1] - (chin - NECK_BAND)) / NECK_BAND) * head
@@ -411,6 +452,37 @@ def main(src_p, game_p, out_p=None):
     new[np.ix_(m, hair_ix)] = full[np.ix_(m, hair_ix)] if hair_ix else 0.0
     new[m, hi] = rest_share * k_head[m]
     new /= np.maximum(new.sum(1), 1e-9)[:, None]
+
+    # ---- hair that hangs rides the head and its own bones, nothing else (30 Nov, second pass). The rig left North
+    # West's tails with up to a third on the Neck and one lock wholly on it: when the hair bones swing or hang and the
+    # neck doesn't, those pulled out into slivers (a thin strand by her shoulder in every pose, a sheet in the crouch).
+    if hair_ix:
+        hs = new[:, hair_ix].sum(1)
+        sel = (hs >= 0.25) & (new[:, hair_ix + [hi]].sum(1) < 0.999)
+        only = np.zeros_like(new)
+        only[:, hair_ix + [hi]] = new[:, hair_ix + [hi]]
+        new[sel] = only[sel] / only[sel].sum(1)[:, None]
+        hv = np.nonzero(hs >= 0.5)[0]
+        cand = np.nonzero(~head & (new[:, ni] > 0.5))[0]   # a lock the rig gave to the neck, lying in the hair
+        moved_n = 0
+        if len(hv) and len(cand):
+            d = ((P[cand][:, None, :] - P[hv][None, :, :]) ** 2).sum(2)
+            near = d.min(1) < 0.08 ** 2
+            new[cand[near]] = new[hv[d.argmin(1)[near]]]
+            moved_n = int(near.sum())
+        if sel.any() or moved_n:
+            print(f'BODY {cid}: {int(sel.sum())} hanging-hair vertices taken off the neck and body; {moved_n} stray ones off the neck')
+
+    # ---- a collar or headphones round the neck stay on the chest (COLLAR_ON_CHEST): the rig shared them with the Head
+    # (up to nine tenths), so with the head held level over a leaning chest they stretched into a slab under the chin
+    # with the pale tee showing through as shards (Puffa, crouching and crawling). The neck's own skin keeps its blend.
+    if cid in COLLAR_ON_CHEST and skin is not None:
+        s2 = names.index('Spine2')
+        sel = ~head & ~skin & (new[:, [hi, ni]].sum(1) > 0.0) & (new[:, hair_ix].sum(1) < 0.25 if hair_ix else True)
+        new[sel, s2] += new[sel, hi] + new[sel, ni]
+        new[sel, hi] = 0.0
+        new[sel, ni] = 0.0
+        print(f'BODY {cid}: {int(sel.sum())} collar vertices taken off the head and neck (they ride the chest)')
 
     # ---- trouser chains ride with the trousers (30 Nov review). They had bones of their own that swung on springs,
     # and what the rig took for chain was told by its grey colour vertex by vertex: parts of one link swung and parts
@@ -448,6 +520,35 @@ def main(src_p, game_p, out_p=None):
                 rest = keep.sum(1)[:, None]
                 new[sel] = np.where(rest > 0.3, keep / np.maximum(rest, 1e-9), near)
                 print(f'BODY {cid}: {len(sel)} hair vertices (colour {np.round(hc, 2).tolist()}) taken off the arm bones')
+    # ---- copies of one vertex move as one. The file splits a vertex along texture seams and where two 1v1 parts
+    # meet; where the copies' weights differ, the surface cracks or pulls a spike when the bones part (North West: a
+    # point of a tail that was also the corner of a sleeve triangle, the thin strand by her shoulder). Hair wins (the
+    # copies take the hair's weights), otherwise they share the average. The two legs' inner faces meet down the middle
+    # and are meant to part: those are left.
+    _, same_w = np.unique(np.round(P / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+    same_w = same_w.ravel()
+    order_w = np.argsort(same_w, kind='stable')
+    cuts = np.nonzero(np.diff(same_w[order_w]))[0] + 1
+    left_leg = np.array([nm.startswith('Left') and ('Leg' in nm or 'Foot' in nm or 'Toe' in nm) for nm in names])
+    right_leg = np.array([nm.startswith('Right') and ('Leg' in nm or 'Foot' in nm or 'Toe' in nm) for nm in names])
+    joined = 0
+    for grp in np.split(order_w, cuts):
+        if len(grp) < 2:
+            continue
+        w = new[grp]
+        if np.abs(w - w[0]).max() < 0.02:
+            continue
+        hs_g = w[:, hair_ix].sum(1) if hair_ix else np.zeros(len(grp))
+        if (hs_g >= 0.25).any():
+            new[grp] = w[hs_g >= 0.25].mean(0)
+        elif (w[:, left_leg].sum(1) > 0.4).any() and (w[:, right_leg].sum(1) > 0.4).any():
+            continue
+        else:
+            new[grp] = w.mean(0)
+        joined += 1
+    if joined:
+        print(f'BODY {cid}: {joined} vertices whose copies had different weights now move as one')
+
     # the four strongest per vertex, as the file stores them
     order = np.argsort(-new, 1)[:, :J.shape[1]]
     w4 = np.take_along_axis(new, order, 1)

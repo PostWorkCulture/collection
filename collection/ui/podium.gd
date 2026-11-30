@@ -9,8 +9,9 @@ const AT := Vector3(60, -300, 0)   # where the podium stands (away from the line
 ## each place: x, step height, the light on them
 const PLACES := [[0.0, 0.9, 20.0], [-1.85, 0.6, 12.0], [1.85, 0.38, 10.0]]
 const SHIFT := 1.05                # the camera sits this far left of the middle, so the podium stands right of the text
-const SECOND_POSES := ["pose_hand_hip", "pose_happy_idle"]
-const THIRD_POSES := ["pose_bored", "pose_hand_hip"]
+# (no hand-on-hip pose: an arm bent up to the hip tears these models' sleeves, hoods and straps: 30 Nov review)
+const SECOND_POSES := ["pose_happy_idle"]
+const THIRD_POSES := ["pose_bored"]
 
 var running := false
 var _stands: Array = []

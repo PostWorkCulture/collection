@@ -27,6 +27,7 @@ class ReviewStand extends Stand:
 		return weapon
 
 var out_dir := "user://character_review"
+var near := 1.0
 var stand: ReviewStand
 var model: CharacterModel
 var _want_v := Vector3.ZERO      # the speed she's told to go at (reached at ACCEL)
@@ -46,6 +47,8 @@ func _ready() -> void:
 			ids = Array(a.trim_prefix("--ids=").split(","))
 		elif a.begins_with("--set="):
 			sets = Array(a.trim_prefix("--set=").split(","))
+		elif a.begins_with("--near="):   # the body and movement cameras this much nearer (0.55: the body fills the picture)
+			near = float(a.trim_prefix("--near="))
 		elif a == "--lod0":   # always the full mesh, to tell a fault in the model from one in its lower-detail copies
 			get_viewport().mesh_lod_threshold = 0.0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("user://") else out_dir)
@@ -150,7 +153,7 @@ func _head_pitch() -> float:
 	return rad_to_deg(asin(clampf(_head_fwd.y, -1.0, 1.0)))
 
 func _body(cid: String, shot: String) -> void:
-	await _shot(cid, shot, Vector3(0, 1.3, 5.6), Vector3(0, 1.08, 0))
+	await _shot(cid, shot, Vector3(0, 1.08, 0) + Vector3(0, 0.22, 5.6) * near, Vector3(0, 1.08, 0))
 
 func _close(cid: String, shot: String, turn := 0.0) -> void:
 	var f := _face()
@@ -183,7 +186,7 @@ func _stills(cid: String) -> void:
 	_reset()
 	# the menu's poses and the pick celebrations, part way through
 	var n := 13
-	for pose in ["pose_happy_idle", "pose_bored", "pose_hand_hip", "cel_flex", "cel_arms_back", "cel_cheer"]:
+	for pose in ["pose_happy_idle", "pose_bored", "pose_hand_hip", "cel_flex", "cel_arms_back", "cel_cheer", "cel_victory"]:
 		model.emote(pose)
 		await _secs(1.3)
 		print("REVIEW %s %s: head pitch %.1f deg" % [cid, pose, _head_pitch()])
@@ -205,9 +208,10 @@ func _stills(cid: String) -> void:
 		stand.weapon = "mp5" if kind == "smg_run" else "fists"
 		await _secs(1.1)
 		for i in 3:
-			await _shot(cid, "%02d_%s_%d" % [n, kind, i], Vector3(3.6, 1.5, 4.3), Vector3(0, 1.0, 0))
+			await _shot(cid, "%02d_%s_%d" % [n, kind, i], Vector3(0, 1.0, 0) + Vector3(3.6, 0.5, 4.3) * near, Vector3(0, 1.0, 0))
 			await _frames(7)
-		await _shot(cid, "%02d_%s_side" % [n, kind], Vector3(5.6, 1.3, 0), Vector3(0, 1.0, 0))
+		await _shot(cid, "%02d_%s_side" % [n, kind], Vector3(0, 1.0, 0) + Vector3(5.6, 0.3, 0) * near, Vector3(0, 1.0, 0))
+		await _shot(cid, "%02d_%s_rear" % [n, kind], Vector3(0, 1.0, 0) + Vector3(-3.0, 0.6, -4.6) * near, Vector3(0, 1.0, 0))
 		n += 1
 	_reset()
 	await _secs(0.6)

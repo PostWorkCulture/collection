@@ -52,12 +52,21 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
      trouser under them; the `LeftChain` / `RightChain` bones stay in the skeleton but nothing rides on them.
    - Long hair in the 1v1 torso part that lies over the arms is taken off the arm bones (the `HAIR_OFF_ARMS` list:
      Kitty).
+   - A Hips bone well under the top of the legs (the rig puts it at the bottom of the 1v1 torso part: Raven's coat,
+     North West's hoodie) moves up to it, with the clips' keys for where the hips are.
+   - Hair that hangs on the hair bones rides the head and those bones only (the rig left North West's tails partly
+     on the neck, and one lock wholly on it).
+   - A collar or headphones round the neck ride the chest, not the head (the `COLLAR_ON_CHEST` list: Puffa).
+   - Copies of one vertex (split along a texture seam or where two 1v1 parts meet) get the same weights, so the
+     surface can't crack or pull a spike there; hair wins, otherwise the average. The legs' inner faces are left.
    - Looping clips start at their first key (retarget.py keys from frame 1, which left a frame's hold at every
      loop), and loops whose last pose isn't their first are eased to join.
 
 Checking in the game: `godot --path collection --fixed-fps 60 --resolution 900x900 res://characters/character_review.tscn
 -- --out=<folder>` puts each character alone in the menu's studio and writes stills (body, face close-ups, every
-menu pose, the head turned and tipped, walk, run, guard, crouch, crawl) and `<id>_motion.csv`, where the head,
+menu pose, the head turned and tipped, walk, run, guard, crouch, crawl; `--near=0.55` moves the body cameras in
+until the body fills the picture, `--ids=a,b` and `--set=stills` or `motion` narrow the run; don't pipe its output
+through `Select-Object -First`, which stalls it) and `<id>_motion.csv`, where the head,
 hands, feet, hips and chest are every frame through every kind of movement. `motion_audit.py <folder>` lists every
 frame where a part's speed jumps (a pop, a loop that doesn't join, a blend that snaps).
 
