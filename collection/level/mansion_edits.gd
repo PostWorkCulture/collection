@@ -13,6 +13,10 @@ extends RefCounted
 ##   both 0.28 m, and the rim's collider matches the white stone you see.
 ## - Roof ladders (29 Nov): the four white ladders up to the roof are taken out; fast vertical zips stand in their
 ##   place (ziplines.gd).
+## - Stairs open underneath (30 Nov): the three staircases (grand, kitchen back, garage) already look open (treads on a
+##   stringer), but the web's colliders were a block per step down to the floor, so they were solid. Each step's
+##   collider is now just its own tread, one run deep and a rise (and a little) tall: you can walk under wherever
+##   there's head room. The invisible ramp you walk up on (level_builder._add_ramp) is unchanged.
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -82,12 +86,56 @@ static func move_scope_box(b: Dictionary) -> Dictionary:
 	out.b = [a[0] + d, a[1], a[2], a[3] + d, a[4], a[5]]
 	return out
 
+## ---- open stairs (see the top)
+const STEP_UNDER := 0.05    # each step's collider reaches this far below the step before it
+
+## which step of which staircase a layout box is: [stair, k] (k = 0 at the bottom), or [] for anything else. A web step
+## spans the stairs' width, stands on the floor and runs back to the top end
+static func stair_step(b: Dictionary, stairs: Array) -> Array:
+	var a: Array = b.b
+	for st in stairs:
+		var along_z: bool = st.get("along_z", true)
+		var v_lo: float = a[0] if along_z else a[2]
+		var v_hi: float = a[3] if along_z else a[5]
+		if absf(v_lo - float(st.v0)) > 0.02 or absf(v_hi - float(st.v1)) > 0.02 or absf(float(a[1]) - float(st.y0)) > 0.02:
+			continue
+		var far: float = (a[5] if along_z else a[3]) if float(st.dir) > 0.0 else (a[2] if along_z else a[0])
+		if absf(far - _stair_end(st)) > 0.02:
+			continue
+		var k := roundi((float(a[4]) - float(st.y0)) / float(st.rise)) - 1
+		if k >= 0 and k < int(st.n):
+			return [st, k]
+	return []
+
+static func _stair_end(st: Dictionary) -> float:
+	return float(st.u0) + float(st.dir) * float(st.run) * float(st.n)
+
+## a step's box cut down to its own tread: one run deep, one rise (and a little) tall
+static func open_step(b: Dictionary, stairs: Array) -> Dictionary:
+	var hit := stair_step(b, stairs)
+	if hit.is_empty():
+		return b
+	var st: Dictionary = hit[0]
+	var k: int = hit[1]
+	var a: Array = b.b
+	var top: float = a[4]
+	var f0: float = float(st.u0) + float(st.dir) * float(st.run) * k
+	var f1: float = f0 + float(st.dir) * float(st.run)
+	var bot: float = top - float(st.rise) - STEP_UNDER
+	var out := b.duplicate()
+	if st.get("along_z", true):
+		out.b = [a[0], bot, minf(f0, f1), a[3], top, maxf(f0, f1)]
+	else:
+		out.b = [minf(f0, f1), bot, a[2], maxf(f0, f1), top, a[5]]
+	return out
+
 ## the look: tub moved and scaled, telescope on a pivot (CollectionGame-free: level only)
 static func apply(level: Node3D) -> Dictionary:
 	var out := {"scope": null, "hidden": 0, "tub_meshes": 0, "ladders": []}
 	_tub_steps(level)
 	if not level.dressed:
 		return out
+
 	var meshes: Array = level.dressing.find_children("*", "MeshInstance3D", true, false)
 	out.ladders = _take_out_ladders(level, meshes)
 	var tub := Node3D.new()

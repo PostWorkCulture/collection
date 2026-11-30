@@ -57,7 +57,7 @@ func build() -> void:
 				(box_nodes[i] as Node).reparent(_removed, true)
 				box_nodes.erase(i)
 			continue
-		b = MansionEdits.move_scope_box(MansionEdits.move_box(b))
+		b = MansionEdits.open_step(MansionEdits.move_scope_box(MansionEdits.move_box(b)), layout.get("stairs", []))
 		_add_box(b, i)
 	for l in layout.ladders:
 		_add_ladder(l)

@@ -845,6 +845,20 @@ func _track(secs: float) -> Array:   # [peak y, end position]
 func _mansion_checks() -> void:
 	player.invulnerable = true
 	var r: Array
+	# open stairs (Pete, 30 Nov): walk in under each staircase from its side, three quarters of the way up its run
+	for st in level.layout.get("stairs", []):
+		var u: float = float(st.u0) + float(st.dir) * float(st.run) * float(st.n) * 0.75
+		var mid: float = (float(st.v0) + float(st.v1)) * 0.5
+		var w: float = float(st.v1) - float(st.v0)
+		var side: float = -1.0 if mid > 0.0 else 1.0   # come in from the side towards the middle of the house
+		var from := Vector3(mid + side * (w * 0.5 + 2.0), 0.05, u)
+		player.place(from, atan2(-side, 0.0))
+		await _wait(0.3)
+		Input.action_press("move_forward")
+		r = await _track(1.2)
+		Input.action_release("move_forward")
+		var past_mid: bool = (r[1].x - mid) * side < 0.0
+		_log("AUTOTEST under the %s: walked from %v to %v, past its middle=%s, highest %.2f (floor %.1f)" % [st.name, from, r[1], past_mid, r[0], float(st.y0)])
 	player.place(Vector3(-32.5, 0.05, 0), PI / 2)
 	r = await _track(1.5)
 	_log("AUTOTEST pole up: ended at %v (upstairs is 5.8)" % r[1])
