@@ -6,7 +6,11 @@ extends CanvasLayer
 ## D, you in blue, others red, the dead dimmed), count-up clock and goal top centre with the ★ n / 10 counter under it
 ## (gold border at 10), circular minimap top right, the cash-in bar, a gold screen-edge flash when someone is marked,
 ## the loading card and countdown, and the win screen followed by the results table.
+## AAA phase 6 (30 Nov): the same layout in the menus' look (ui/ui_style.gd): dark glass cards with a faint top edge
+## instead of grey outlined boxes, Barlow Condensed for the numbers (clock, health, ammo, stars, the countdown and big
+## messages), Inter for words, small spaced capitals for labels, thinner bars.
 
+const UI := preload("res://ui/ui_style.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const Minimap := preload("res://ui/minimap.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -18,7 +22,7 @@ const GREY := Color(0.62, 0.62, 0.62)
 const RED := Color(0.91, 0.27, 0.23)
 const EDGE := Color(0.42, 0.42, 0.42)
 const GOLD := Color("#ffc83a")
-const BLUE := Color(0.18, 0.5, 0.88)
+const BLUE := UI.BLUE   # (lighter than the web's 0.18, 0.5, 0.88, which was hard to read on the dark glass)
 
 const EDGE_SHADER := """
 shader_type canvas_item;
@@ -33,7 +37,7 @@ void fragment() {
 var player: Node = null
 var game: Node = null
 
-var _font: SystemFont
+var _font: Font
 var _help: Label
 var _perf: Label
 var _pf_frames := 0
@@ -91,8 +95,7 @@ var _win_t := -1.0
 var minimap: Control
 
 func _ready() -> void:
-	_font = SystemFont.new()
-	_font.font_names = PackedStringArray(["Arial", "Helvetica", "Liberation Sans"])
+	_font = UI.text(500)
 	_hurt = ColorRect.new()
 	_hurt.color = Color(0.75, 0.05, 0.08, 0.0)
 	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -110,47 +113,51 @@ func _ready() -> void:
 	add_child(edge)
 	# F3: performance readout (AAA plan phase 0) under the players card
 	_perf = _label(12, Color(0.85, 0.9, 0.85, 0.95))
-	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 96, false, false)
+	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 236, false, false)
 	_perf.visible = false
 	add_child(_perf)
 	_help = _label(11, Color(0.6, 0.6, 0.6, 0.8))
 	_pin(_help, Control.PRESET_CENTER_BOTTOM, -400, -16, false, true)
 	_help.custom_minimum_size.x = 800
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_fps = _label(11, Color(0.75, 0.75, 0.75, 0.85))   # Settings → Display → Show FPS
+	_fps = _label(10, Color(1, 1, 1, 0.55), "cap")   # Settings → Display → Show FPS
 	_pin(_fps, Control.PRESET_TOP_RIGHT, -6, 2, true, false)
 	add_child(_fps)
 	add_child(_help)
 	_build_phase3()
+	for l in [_shop_hint, _win_title, _win_sub]:
+		_float(l)
 	# health card, bottom left
 	var hc := _card()
 	_pin(hc, Control.PRESET_BOTTOM_LEFT, 20, -20, false, true)
 	add_child(hc)
 	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 6)
 	hc.add_child(hv)
 	var row := HBoxContainer.new()
 	hv.add_child(row)
-	_hp_title = _label(12, GREY)
+	_hp_title = _label(11, GREY, "cap")
 	_hp_title.text = "HEALTH"
-	_hp_title.custom_minimum_size.x = 70
+	_hp_title.custom_minimum_size.x = 84
+	_hp_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_hp_title)
-	_hp_num = _label(26, WHITE)
+	_hp_num = _label(38, WHITE, "num")
 	row.add_child(_hp_num)
 	_hp_back = ColorRect.new()
-	_hp_back.color = Color(1, 1, 1, 0.12)
-	_hp_back.custom_minimum_size = Vector2(230, 6)
+	_hp_back.color = Color(1, 1, 1, 0.14)
+	_hp_back.custom_minimum_size = Vector2(230, 4)
 	hv.add_child(_hp_back)
 	_hp_bar = ColorRect.new()
 	_hp_bar.color = WHITE
-	_hp_bar.size = Vector2(230, 6)
+	_hp_bar.size = Vector2(230, 4)
 	_hp_back.add_child(_hp_bar)
 	var sb := ColorRect.new()
 	sb.color = Color(1, 1, 1, 0.08)
-	sb.custom_minimum_size = Vector2(230, 3)
+	sb.custom_minimum_size = Vector2(230, 2)
 	hv.add_child(sb)
 	_st_bar = ColorRect.new()
-	_st_bar.color = GREY
-	_st_bar.size = Vector2(230, 3)
+	_st_bar.color = Color(1, 1, 1, 0.5)
+	_st_bar.size = Vector2(230, 2)
 	sb.add_child(_st_bar)
 	# weapon card, bottom right
 	var wc := _card()
@@ -159,16 +166,16 @@ func _ready() -> void:
 	var wv := VBoxContainer.new()
 	wv.alignment = BoxContainer.ALIGNMENT_END
 	wc.add_child(wv)
-	_wpn_name = _label(18, WHITE)
+	_wpn_name = _label(13, WHITE, "cap")
 	_wpn_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wv.add_child(_wpn_name)
-	_wpn_ammo = _label(30, WHITE)
+	_wpn_ammo = _label(44, WHITE, "num")
 	_wpn_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wv.add_child(_wpn_ammo)
-	_wpn_slots = _label(12, GREY)
+	_wpn_slots = _label(10, GREY, "cap")
 	_wpn_slots.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wv.add_child(_wpn_slots)
-	_gadget_lbl = _label(12, GOLD)
+	_gadget_lbl = _label(11, GOLD, "cap")
 	_gadget_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wv.add_child(_gadget_lbl)
 	_white = ColorRect.new()
@@ -187,25 +194,29 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	add_child(_cross)
-	_shield = _label(13, WHITE)
+	_shield = _label(11, WHITE, "cap")
 	_shield.text = "SPAWN SHIELD"
-	_pin(_shield, Control.PRESET_CENTER, -52, 40, false, false)
+	_shield.custom_minimum_size.x = 160
+	_shield.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pin(_shield, Control.PRESET_CENTER, -80, 40, false, false)
 	add_child(_shield)
-	# centre message: down / eliminated
-	_center = _label(40, WHITE)
-	_pin(_center, Control.PRESET_CENTER_TOP, -300, 150, false, false)
+	# centre message: down / eliminated, the countdown, the game's messages
+	_center = _label(72, WHITE, "num")
+	_pin(_center, Control.PRESET_CENTER_TOP, -400, 214, false, false)   # under the star counter and the shop hint
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center.custom_minimum_size = Vector2(600, 0)
+	_center.custom_minimum_size = Vector2(800, 0)
 	add_child(_center)
-	_center_sub = _label(16, GREY)
-	_pin(_center_sub, Control.PRESET_CENTER_TOP, -300, 202, false, false)
+	_center_sub = _label(16, Color(1, 1, 1, 0.75))
+	_pin(_center_sub, Control.PRESET_CENTER_TOP, -400, 284, false, false)
 	_center_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_center_sub.custom_minimum_size = Vector2(600, 0)
+	_center_sub.custom_minimum_size = Vector2(800, 0)
 	add_child(_center_sub)
+	for l in [_shield, _center, _center_sub]:
+		_float(l)
 	_swap_card = _card()
 	_swap_card.custom_minimum_size = Vector2(460, 0)
 	_pin(_swap_card, Control.PRESET_CENTER, -230, 70, false, false)
-	_swap_text = _label(17, WHITE)
+	_swap_text = _label(15, WHITE)
 	_swap_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_swap_card.add_child(_swap_text)
 	_swap_card.visible = false
@@ -254,36 +265,36 @@ func _build_phase3() -> void:
 	add_child(lc)
 	_lb = GridContainer.new()
 	_lb.columns = 4
-	_lb.add_theme_constant_override("h_separation", 14)
-	_lb.add_theme_constant_override("v_separation", 2)
+	_lb.add_theme_constant_override("h_separation", 16)
+	_lb.add_theme_constant_override("v_separation", 3)
 	lc.add_child(_lb)
 	# scoreboard: clock and goal, top centre; the star counter under it
 	var sc := _card()
 	_score_card = sc
-	_pin(sc, Control.PRESET_CENTER_TOP, -80, 20, false, false)
-	sc.custom_minimum_size.x = 160
+	_pin(sc, Control.PRESET_CENTER_TOP, -85, 20, false, false)
+	sc.custom_minimum_size.x = 170
 	add_child(sc)
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 0)
+	sv.add_theme_constant_override("separation", 2)
 	sc.add_child(sv)
-	_clock = _label(26, WHITE)
+	_clock = _label(36, WHITE, "num")
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sv.add_child(_clock)
-	var goal := _label(11, GREY)
+	var goal := _label(10, GREY, "cap")
 	goal.text = "CASH IN 10 STARS"
 	goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sv.add_child(goal)
 	_star_card = _card()
-	_pin(_star_card, Control.PRESET_CENTER_TOP, -60, 100, false, false)
-	_star_card.custom_minimum_size.x = 120
+	_pin(_star_card, Control.PRESET_CENTER_TOP, -65, 106, false, false)
+	_star_card.custom_minimum_size.x = 130
 	add_child(_star_card)
-	_star_lbl = _label(24, WHITE)
+	_star_lbl = _label(30, WHITE, "num")
 	_star_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_star_card.add_child(_star_lbl)
-	_shop_hint = _label(14, GOLD)
+	_shop_hint = _label(14, GOLD, "strong")
 	_shop_hint.text = "Cash in at the shop outside"
-	_pin(_shop_hint, Control.PRESET_CENTER_TOP, -200, 152, false, false)
-	_shop_hint.custom_minimum_size.x = 400
+	_pin(_shop_hint, Control.PRESET_CENTER_TOP, -250, 170, false, false)
+	_shop_hint.custom_minimum_size.x = 500
 	_shop_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_shop_hint)
 	# minimap, top right (the kill feed sits under it)
@@ -291,7 +302,7 @@ func _build_phase3() -> void:
 	minimap.player = player
 	minimap.game = game
 	minimap.level = game.level if game else null
-	minimap.font = _font
+	minimap.font = UI.spaced(UI.text(600), 1)
 	_pin(minimap, Control.PRESET_TOP_RIGHT, -220, 20, false, false)
 	add_child(minimap)
 	# cash-in bar, low centre
@@ -300,18 +311,19 @@ func _build_phase3() -> void:
 	_cash_card.custom_minimum_size.x = 260
 	add_child(_cash_card)
 	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
 	_cash_card.add_child(cv)
-	var ct := _label(13, GOLD)
+	var ct := _label(11, GOLD, "cap")
 	ct.text = "CASHING IN · STAND STILL"
 	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(ct)
 	var cb := ColorRect.new()
-	cb.color = Color(1, 1, 1, 0.12)
-	cb.custom_minimum_size = Vector2(230, 6)
+	cb.color = Color(1, 1, 1, 0.14)
+	cb.custom_minimum_size = Vector2(230, 4)
 	cv.add_child(cb)
 	_cash_bar = ColorRect.new()
 	_cash_bar.color = GOLD
-	_cash_bar.size = Vector2(0, 6)
+	_cash_bar.size = Vector2(0, 4)
 	cb.add_child(_cash_bar)
 	# loading card during the countdown
 	_load_card = _card()
@@ -319,16 +331,17 @@ func _build_phase3() -> void:
 	_load_card.custom_minimum_size.x = 660
 	add_child(_load_card)
 	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 6)
 	_load_card.add_child(lv)
-	var l1 := _label(22, WHITE)
+	var l1 := _label(11, GOLD, "cap")
 	l1.text = "COLLECTION · 8 PLAYERS · THE MANSION"
 	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(l1)
-	var l2 := _label(14, GREY)
+	var l2 := _label(15, Color(1, 1, 1, 0.8))
 	l2.text = "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(l2)
-	_load_bots = _label(13, GREY)
+	_load_bots = _label(10, GREY, "cap")
 	_load_bots.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(_load_bots)
 	# win screen and results
@@ -342,13 +355,13 @@ func _build_phase3() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_win.add_child(dim)
-	_win_title = _label(64, WHITE)
-	_pin(_win_title, Control.PRESET_CENTER_TOP, -400, 120, false, false)
-	_win_title.custom_minimum_size.x = 800
+	_win_title = _label(110, WHITE, "num")
+	_pin(_win_title, Control.PRESET_CENTER_TOP, -600, 110, false, false)
+	_win_title.custom_minimum_size.x = 1200
 	_win_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_win.add_child(_win_title)
-	_win_sub = _label(18, GOLD)
-	_pin(_win_sub, Control.PRESET_CENTER_TOP, -400, 205, false, false)
+	_win_sub = _label(14, GOLD, "cap")
+	_pin(_win_sub, Control.PRESET_CENTER_TOP, -400, 230, false, false)
 	_win_sub.custom_minimum_size.x = 800
 	_win_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_win.add_child(_win_sub)
@@ -359,7 +372,7 @@ func _build_phase3() -> void:
 	_win.add_child(_results_card)
 	var rv := VBoxContainer.new()
 	_results_card.add_child(rv)
-	var rt := _label(14, GREY)
+	var rt := _label(11, GREY, "cap")
 	rt.text = "RESULTS"
 	rv.add_child(rt)
 	_results = GridContainer.new()
@@ -384,7 +397,7 @@ func _on_won(f: Node) -> void:
 	_win.visible = true
 	_win_t = 0.0
 	_win_title.text = "VICTORY" if f.is_player else "%s WINS" % String(f.display_name).to_upper()
-	_win_sub.text = "cashed in %d stars" % game.STARS
+	_win_sub.text = "CASHED IN %d STARS" % game.STARS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## fill a 4-column grid with Players · ★ · K · D for everyone, most stars first
@@ -392,8 +405,10 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 	for c in grid.get_children():
 		c.queue_free()
 	for h in ["PLAYERS", "★", "K", "D"]:
-		var hl := _label(size - 2, GREY)
+		var hl := _label(size - 3, GREY, "cap")
 		hl.text = h
+		if h != "PLAYERS":
+			hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		grid.add_child(hl)
 	for f in game.standings():
 		var col: Color = BLUE if f.is_player else RED
@@ -401,38 +416,55 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 			col = col.darkened(0.55)
 		var cells := [f.display_name, str(f.stars), str(f.kills), str(f.deaths)]
 		for i in 4:
-			var l := _label(size, col if i == 0 else (GOLD if i == 1 and f.marked else (WHITE if f.alive else GREY)))
+			var l := _label(size, col if i == 0 else (GOLD if i == 1 and f.marked else (WHITE if f.alive else GREY)), "strong" if i == 0 else "text")
 			l.text = cells[i]
 			if i > 0:
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(l)
 
-func _label(size: int, col: Color) -> Label:
+## a label: kind "text" (Inter), "strong" (Inter semibold), "cap" (small spaced capitals) or "num" (Barlow Condensed,
+## for numbers and big words)
+func _label(size: int, col: Color, kind := "text") -> Label:
 	var l := Label.new()
-	l.add_theme_font_override("font", _font)
+	var f: Font = _font
+	match kind:
+		"strong": f = UI.text(600)
+		"cap": f = UI.spaced(UI.text(600), 2)
+		"num": f = UI.tight(UI.title(), -roundi(size * 0.12), -roundi(size * 0.1))
+	l.add_theme_font_override("font", f)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+## text straight over the game (no card under it): a soft dark shadow so it reads against a bright sky
+func _float(l: Label) -> void:
+	var big := l.get_theme_font_size("font_size") >= 40
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5 if big else 0.4))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 2 if big else 1)
+	l.add_theme_constant_override("shadow_outline_size", 6 if big else 2)
+
+## a dark glass card (the menus' panels): no outline, a faint line along the top
 func _card() -> PanelContainer:
 	var p := PanelContainer.new()
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0, 0, 0, 0.62)
-	s.border_color = EDGE
-	s.set_border_width_all(1)
+	s.bg_color = Color(0.015, 0.015, 0.02, 0.62)
+	s.border_color = Color(1, 1, 1, 0.09)
+	s.border_width_top = 1
 	s.set_corner_radius_all(3)
-	s.content_margin_left = 14
-	s.content_margin_right = 14
-	s.content_margin_top = 10
-	s.content_margin_bottom = 10
+	s.anti_aliasing = true
+	s.content_margin_left = 16
+	s.content_margin_right = 16
+	s.content_margin_top = 11
+	s.content_margin_bottom = 11
 	p.add_theme_stylebox_override("panel", s)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
 func add_feed(text: String, mine: bool) -> void:
 	var c := _card()
-	var l := _label(14, WHITE if mine else Color(0.85, 0.85, 0.85))
+	var l := _label(13, WHITE if mine else Color(1, 1, 1, 0.78), "strong" if mine else "text")
 	l.text = text
 	c.add_child(l)
 	_feed.add_child(c)
@@ -454,8 +486,8 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 	# a floating damage number over them
 	var n := Label3D.new()
 	n.text = str(amount)
-	n.font = _font
-	n.font_size = 44
+	n.font = UI.title()
+	n.font_size = 52
 	n.outline_size = 8
 	n.modulate = RED if head else WHITE
 	n.outline_modulate = Color(0, 0, 0, 0.85)
@@ -587,8 +619,10 @@ func _process_phase3(dt: float) -> void:
 	_star_lbl.text = "★ %d / %d" % [n, game.STARS]
 	_star_lbl.add_theme_color_override("font_color", GOLD if n > 0 else WHITE)
 	var st := _star_card.get_theme_stylebox("panel") as StyleBoxFlat
-	st.border_color = GOLD if n >= game.STARS else EDGE
-	st.set_border_width_all(2 if n >= game.STARS else 1)
+	st.border_color = GOLD if n >= game.STARS else Color(1, 1, 1, 0.09)   # a gold edge all round at 10
+	st.set_border_width_all(2 if n >= game.STARS else 0)
+	if n < game.STARS:
+		st.border_width_top = 1
 	_shop_hint.visible = n >= game.STARS and game.state == "fight"
 	if _shop_hint.visible:   # it doesn't say which corner (Pete, 30 Nov: you find it close up)
 		_shop_hint.text = "Find the open shop on a lawn corner and cash in"
