@@ -35,6 +35,8 @@ func _process_modification() -> void:
 	var parent := sk.get_bone_parent(first)
 	var pg: Transform3D = sk.get_bone_global_pose(parent) if parent >= 0 else Transform3D()
 	var chest := Transform3D()
+	var neck := -1
+	var neck_par := Transform3D()   # the neck's parent (the chest), as turned here
 	for i in BONES.size():
 		var b := sk.find_bone(BONES[i])
 		if b < 0:
@@ -43,6 +45,9 @@ func _process_modification() -> void:
 		var r := Basis(Vector3.UP, yaw * SHARE[i]) * Basis(Vector3.LEFT, pitch * SHARE[i]) * Basis(Vector3.BACK, -bank * SHARE[i])
 		var g2 := Transform3D(r * g.basis, g.origin)
 		sk.set_bone_pose_rotation(b, (pg.affine_inverse() * g2).basis.get_rotation_quaternion())
+		if BONES[i] == "Neck":
+			neck = b
+			neck_par = pg
 		pg = g2
 		if BONES[i] == "Spine2":
 			chest = g2
@@ -70,6 +75,14 @@ func _process_modification() -> void:
 	var want := pitch * 0.6 + head_up
 	var corr := clampf((want - cur) * steady, -head_max, head_max)
 	var axis := fh.cross(Vector3.UP).normalized()
+	# the neck takes half of it (30 Nov): all of it at the head bent the neck in one place, and with the head now one
+	# rigid piece the skin between chin and collar stretched into shards when she ran leaning forward
+	if neck >= 0:
+		var ng := Transform3D(Basis(axis, corr * 0.5) * pg.basis, pg.origin)
+		sk.set_bone_pose_rotation(neck, (neck_par.affine_inverse() * ng).basis.get_rotation_quaternion())
+		pg = ng
+		hg = pg * sk.get_bone_pose(_head)
+		corr *= 0.5
 	var hb := Basis(axis, corr) * hg.basis
 	# and level: the eyes stay level instead of the head tipping over to one side
 	var side := (hb.orthonormalized() * _head_side).normalized()

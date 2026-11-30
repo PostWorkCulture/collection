@@ -5,9 +5,12 @@ extends Node3D
 ##
 ## How it moves:
 ## - free running (fists or bat, not fighting): she turns and runs the way she's going, like a person would, and only
-##   her head and chest turn back towards the aim (up to 25 degrees); idle, walk, run and sprint by speed
-## - fighting with fists or the bat (just attacked, or aiming): she faces the aim; forward she runs (legs turning up to
-##   40 degrees towards where she's going), backwards and sideways the legs use the rifle set's runs (27 Nov)
+##   her head and chest turn back towards the aim (up to 25 degrees); three gaits by speed, stand, walk and run, with
+##   one eased cross-fade between them (30 Nov)
+## - fighting with fists or the bat (just attacked, or aiming): she faces the aim; the legs use the rifle set's runs
+##   in every direction (30 Nov; forward the legs turn up to 40 degrees towards where she's going)
+## - every change of clip eases in and out, and the legs' speed follows the body's with a little lag, so starts,
+##   stops and turns don't snap (30 Nov; Pete: "simple, smooth movements with no glitches")
 ## - with a gun: she faces the aim and runs with the rifle 8-way set (forward, back, sideways, diagonals); the gun is
 ##   raised to the shoulder when aiming or firing; dual pistols are held out in both hands
 ## - every clip plays at the speed that keeps the feet with the ground
@@ -89,7 +92,6 @@ var _fire_t := 0.0                 # > 0: gun raised after a shot
 var _atk_n := 0
 var _mats: Array[StandardMaterial3D] = []
 var _rings := {}
-var _free_pts: Array = []
 var _jump_t := 0.0
 var _dead_t := 0.0
 var _hit_t := -1.0                 # time since the last flinch (< 0: none)
@@ -180,6 +182,33 @@ func _speed(clip: String) -> float:
 func _len(clip: String) -> float:
 	return float(meta.get(clip, {}).get("frames", 30)) / 30.0
 
+## Smooth joins (Pete, 30 Nov: "simple, smooth movements with no glitches"). Every cross-fade between clips eases in
+## and out along this curve instead of starting and stopping dead, and the big changes of pose (into and out of a
+## menu pose, going down, getting up) take STATE_FADE seconds instead of a snap of 0.16 s.
+static var _ease: Curve
+static func ease_curve() -> Curve:
+	if _ease == null:
+		_ease = Curve.new()
+		_ease.add_point(Vector2(0, 0), 0.0, 0.0)
+		_ease.add_point(Vector2(1, 1), 0.0, 0.0)
+	return _ease
+
+const STATE_FADE := {"ground": 0.22, "jump": 0.12, "fall": 0.25, "ladder": 0.25, "downed": 0.4, "dead": 0.16, "emote": 0.4}
+const POSE_FADE := 0.4            # leaving a menu pose, or getting up from the ground
+const ANIM_FOLLOW := 12.0         # how fast the legs' speed follows the body's (1/s): starts, stops and turns ease
+const GAIT_FADE := 0.28           # stand, walk and run cross-fade over this (and a new change waits for the last to end)
+const WALK_UNDER := 0.25          # m/s: slower than this is standing
+const RUN_OVER := 3.4             # m/s: faster than this is running (back to a walk under RUN_BACK)
+const RUN_BACK := 2.6
+const YAW_ACC := 260.0            # rad/s^2: how fast a free turn of the body picks up and loses speed
+var _yaw_w := 0.0                 # how fast the body is turning (rad/s)
+var _gait := "stand"
+var _gait_t := 9.0                # seconds since the gait last changed
+var _gait_wait := 0.0             # how long a walk has been wanted (a start or a stop passes through walking speed)
+
+var _state_node: AnimationNodeTransition
+var _av := Vector2.ZERO           # the speed the legs are animated at: the body's own, eased
+
 func _anim(clip: String, from := -1.0, to := -1.0) -> AnimationNodeAnimation:
 	var a := AnimationNodeAnimation.new()
 	a.animation = clip
@@ -217,26 +246,32 @@ func _space1(points: Array) -> AnimationNodeBlendSpace1D:
 func _build_tree() -> void:
 	var bt := AnimationNodeBlendTree.new()
 	# the five ways of getting about on the ground
-	# free: idle, walk, a quick walk (the walk played up to 1.5x as fast, so a fast walk doesn't turn into a
-	# half-walk, half-run), run, sprint; _free_pts are [where on the blend, the speed the clip really covers]
-	var sw := _speed("walk2")
-	_free_pts = [[0.0, 0.0], [sw, sw], [sw * 1.5, sw], [_speed("u_run_fwd"), _speed("u_run_fwd")], [_speed("sprint"), _speed("sprint")]]
-	var fb := AnimationNodeBlendSpace1D.new()
-	fb.min_space = 0.0
-	fb.max_space = 12.0
-	fb.sync = true
-	var fclips := ["idle", "walk2", "walk2", "u_run_fwd", "sprint"]
-	for i in fclips.size():
-		fb.add_blend_point(_anim(fclips[i]), _free_pts[i][0], -1, "p%d" % i)
-	bt.add_node("free", fb)
-	_rings["free"] = _speed("sprint")
-	# fighting with fists or the bat: forward is the run, but backwards and sideways use the rifle set's legs (Pete,
-	# 27 Nov: the fight backpedal and strafes were made at 3.4-3.6 m/s, so at 8.5 m/s the feet slid; the rifle runs
-	# cover 7.3 m/s and keep the chest square); slow side-steps keep the walking strafes
-	bt.add_node("fight", _space2({"walk2": Vector2(0, 1), "run": Vector2(0, 1), "sprint": Vector2(0, 1), "r_sprint_back": Vector2(0, -1),
-			"r_sprint_right": Vector2(1, 0), "r_sprint_left": Vector2(-1, 0), "strafe_walk_right": Vector2(1, 0),
-			"strafe_walk_left": Vector2(-1, 0)}, "box_guard"))   # standing: the boxing stance (lead foot forward)
-	_rings["fight"] = {"f": _speed("sprint"), "b": _speed("r_sprint_back"), "r": _speed("r_sprint_right"), "l": _speed("r_sprint_left")}
+	# free (30 Nov, simplified): three gaits, stand, walk and run, one clip each, with one eased cross-fade between
+	# them (GAIT_FADE). It was a blend by speed across idle, walk, quick walk, run and sprint: those clips have
+	# different stride lengths and don't keep step, so a start or a stop (0.15 s) swept through all of them and threw
+	# the arms and legs about. Each gait's clip is played at the speed that keeps the feet with the ground.
+	var gait := AnimationNodeTransition.new()
+	gait.xfade_time = GAIT_FADE
+	gait.xfade_curve = ease_curve()
+	for n in ["stand", "walk", "run"]:
+		gait.add_input(n)
+	bt.add_node("free", gait)
+	bt.add_node("free_stand", _anim("idle"))
+	bt.add_node("free_walk", _anim("walk2"))
+	bt.add_node("walk_ts", AnimationNodeTimeScale.new())
+	bt.connect_node("walk_ts", 0, "free_walk")
+	bt.add_node("free_run", _anim("sprint"))
+	bt.add_node("run_ts", AnimationNodeTimeScale.new())
+	bt.connect_node("run_ts", 0, "free_run")
+	bt.connect_node("free", 0, "free_stand")
+	bt.connect_node("free", 1, "walk_ts")
+	bt.connect_node("free", 2, "run_ts")
+	# fighting with fists or the bat (30 Nov, simplified): the rifle set's legs in every direction (one matched set of
+	# runs that keep step with each other; Pete, 27 Nov: the fight clips were made at 3.4-3.6 m/s, so at 8.5 m/s the
+	# feet slid) round the boxing stance. Forward was walk, run and sprint by speed, which didn't keep step either.
+	bt.add_node("fight", _space2({"r_sprint_fwd": Vector2(0, 1), "r_sprint_back": Vector2(0, -1), "r_sprint_left": Vector2(-1, 0),
+			"r_sprint_right": Vector2(1, 0), "r_sprint_fwd_left": Vector2(-1, 1), "r_sprint_fwd_right": Vector2(1, 1)}, "box_guard"))
+	_rings["fight"] = _speed("r_sprint_fwd")
 	bt.add_node("gun", _space2({"r_sprint_fwd": Vector2(0, 1), "r_sprint_back": Vector2(0, -1), "r_sprint_left": Vector2(-1, 0),
 			"r_sprint_right": Vector2(1, 0), "r_sprint_fwd_left": Vector2(-1, 1), "r_sprint_fwd_right": Vector2(1, 1)}, "r_idle"))
 	_rings["gun"] = _speed("r_sprint_fwd")
@@ -246,7 +281,8 @@ func _build_tree() -> void:
 			"crouch_left": Vector2(-1, 0)}, "crouch_idle"))
 	_rings["crouch_fight"] = {"f": _speed("crouch_fwd"), "b": _speed("crouch_back"), "r": _speed("crouch_right"), "l": _speed("crouch_left")}
 	var kind := AnimationNodeTransition.new()
-	kind.xfade_time = 0.22
+	kind.xfade_time = 0.25
+	kind.xfade_curve = ease_curve()
 	var kinds := ["free", "fight", "gun", "crouch", "crouch_fight"]
 	for n in kinds:
 		kind.add_input(n)
@@ -281,6 +317,7 @@ func _build_tree() -> void:
 	# death: the jolt of the hit, then the collapse (the clip's long stagger between the two is cut out)
 	var dk := AnimationNodeTransition.new()
 	dk.xfade_time = 0.3
+	dk.xfade_curve = ease_curve()
 	dk.add_input("knees")
 	dk.add_input("down")
 	bt.add_node("death_kind", dk)
@@ -291,7 +328,9 @@ func _build_tree() -> void:
 	bt.add_node("death", AnimationNodeTimeScale.new())
 	bt.connect_node("death", 0, "death_kind")
 	var st := AnimationNodeTransition.new()
-	st.xfade_time = 0.16
+	st.xfade_time = 0.22
+	st.xfade_curve = ease_curve()
+	_state_node = st
 	var states := ["ground", "jump", "fall", "ladder", "downed", "dead", "emote"]
 	for n in states:
 		st.add_input(n)
@@ -304,7 +343,8 @@ func _build_tree() -> void:
 	bt.connect_node("state", 5, "death")
 	# celebrations, dances and poses: the whole body, one at a time
 	var ek := AnimationNodeTransition.new()
-	ek.xfade_time = 0.3
+	ek.xfade_time = 0.4
+	ek.xfade_curve = ease_curve()
 	for e in EMOTES:
 		ek.add_input(e)
 	bt.add_node("emote_kind", ek)
@@ -314,8 +354,10 @@ func _build_tree() -> void:
 	bt.connect_node("state", 6, "emote_kind")
 	# landings: a soft knee bend after a hop, the heavy landing after a long drop
 	var land := AnimationNodeOneShot.new()
-	land.fadein_time = 0.05
-	land.fadeout_time = 0.22
+	land.fadein_time = 0.14   # (0.05 s threw the head half a metre forward in three frames)
+	land.fadeout_time = 0.3
+	land.fadein_curve = ease_curve()
+	land.fadeout_curve = ease_curve()
 	bt.add_node("land", land)
 	var lk := AnimationNodeTransition.new()
 	lk.xfade_time = 0.0
@@ -330,7 +372,8 @@ func _build_tree() -> void:
 	bt.connect_node("land", 1, "land_kind")
 	# arms: boxing guard with fists up, the gun at the shoulder when aiming, two pistols held out
 	var arms_k := AnimationNodeTransition.new()
-	arms_k.xfade_time = 0.15
+	arms_k.xfade_time = 0.2
+	arms_k.xfade_curve = ease_curve()
 	for n in ["guard", "aim", "duals", "relax"]:
 		arms_k.add_input(n)
 	bt.add_node("arms_kind", arms_k)
@@ -367,14 +410,16 @@ func _build_tree() -> void:
 		bt.connect_node("atk_ts" + suf, 0, "atk_kind" + suf)
 	var atk := AnimationNodeOneShot.new()           # upper body only (moving)
 	atk.fadein_time = 0.04
-	atk.fadeout_time = 0.18
+	atk.fadeout_time = 0.25
+	atk.fadeout_curve = ease_curve()
 	_filter(atk, UPPER + ["Spine"])
 	bt.add_node("attack", atk)
 	bt.connect_node("attack", 0, "arms")
 	bt.connect_node("attack", 1, "atk_ts")
 	var atk_full := AnimationNodeOneShot.new()      # the whole body (standing)
 	atk_full.fadein_time = 0.04
-	atk_full.fadeout_time = 0.2
+	atk_full.fadeout_time = 0.25
+	atk_full.fadeout_curve = ease_curve()
 	bt.add_node("attack_full", atk_full)
 	bt.connect_node("attack_full", 0, "attack")
 	bt.connect_node("attack_full", 1, "atk_ts_full")
@@ -404,6 +449,7 @@ func _build_tree() -> void:
 	tree.anim_player = tree.get_path_to(player)
 	tree.root_node = tree.get_path_to(scene)
 	tree.active = true
+	tree.set("parameters/free/transition_request", "stand")   # (a transition plays nothing until it's asked for something)
 	tree.set("parameters/hit_ts/scale", 1.5)
 	tree.set("parameters/fall_anim/blend_amount", 0.75)
 	tree.set("parameters/fall/scale", 0.4)
@@ -422,6 +468,11 @@ func _ring_speed(ring, d: Vector2) -> float:
 
 func _go(s: String) -> void:
 	if s != _state:
+		# how long the change of pose takes: quick into a jump, unhurried into and out of a pose or the ground
+		var fade: float = STATE_FADE.get(s, 0.22)
+		if _state in ["emote", "downed"] and s == "ground":
+			fade = POSE_FADE
+		_state_node.xfade_time = fade
 		_state = s
 		tree.set("parameters/state/transition_request", s)
 
@@ -446,6 +497,12 @@ func tick(dt: float, f) -> void:
 	var v: Vector3 = f.velocity
 	var hv := Vector2(v.x, v.z)
 	var speed := hv.length()
+	# the legs are animated at the body's speed eased (30 Nov): the body starts and stops in 0.15 s, and blending from
+	# a run to standing that fast threw the arms and legs through half a stride in a few frames
+	_av = _av.lerp(hv, 1.0 - exp(-dt * (ANIM_FOLLOW * 0.5 if f.crouching else ANIM_FOLLOW)))   # (the sneak leans a long way in: slower)
+	if _av.distance_to(hv) < 0.02:
+		_av = hv
+	var aspeed := _av.length()
 	var ground: bool = f.is_on_floor()
 	var w: String = f.current_weapon()
 	var gun := w != "fists" and w != "bat"
@@ -471,7 +528,15 @@ func tick(dt: float, f) -> void:
 	_climbing = climbing
 	if climbing:   # on a ladder she faces the wall, whatever the camera does
 		target = atan2(-f.ladder_n.x, -f.ladder_n.z)
-	body_yaw = lerp_angle(body_yaw, target, minf(1.0, dt * (14.0 if fighting or climbing else 9.0)))
+	if fighting or climbing or not alive:   # on the aim (or the ladder): straight there
+		body_yaw = lerp_angle(body_yaw, target, minf(1.0, dt * 14.0))
+		_yaw_w = 0.0
+	else:
+		# free: she turns to where she's going (more gently back to the aim when she stops: stopping from a run to the
+		# side swung her round 90 degrees at 13 degrees a frame), and the turn picks up speed instead of starting flat out
+		var want_w := wrapf(target - body_yaw, -PI, PI) * (9.0 if speed > 1.0 else 6.0)
+		_yaw_w = move_toward(_yaw_w, want_w, YAW_ACC * dt)
+		body_yaw = wrapf(body_yaw + _yaw_w * dt, -PI, PI)
 	if f.downed:
 		body_yaw = yaw
 	# and hangs just off the rungs: the body is drawn in (or out) to the ladder, wherever the capsule is in the zone
@@ -497,7 +562,7 @@ func tick(dt: float, f) -> void:
 	rotation = Vector3(0, body_yaw + _stance, 0)
 	var fwd := Vector2(sin(body_yaw), cos(body_yaw))
 	var rgt := Vector2(-cos(body_yaw), sin(body_yaw))
-	var local := Vector2(hv.dot(rgt), hv.dot(fwd))
+	var local := Vector2(_av.dot(rgt), _av.dot(fwd))
 	# state
 	if _emote != "" and (not f.alive or f.downed or hv.length() > 0.8 or not ground):
 		stop_emote()   # moving, falling or getting hurt ends it
@@ -519,7 +584,7 @@ func tick(dt: float, f) -> void:
 			_go_limp()
 	elif f.downed:
 		_go("downed")
-		tree.set("parameters/crawl_ts/scale", clampf(speed / maxf(0.1, _speed("downed_crawl")), 0.0, 3.0) if speed > 0.2 else 0.0)
+		tree.set("parameters/crawl_ts/scale", clampf(aspeed / maxf(0.1, _speed("downed_crawl")), 0.0, 3.0) if aspeed > 0.05 else 0.0)
 	elif f.on_ladder and not ground:
 		_go("ladder")
 		# the climb covers 0.66 m a second: play it at the speed she's going up or down (paused when she hangs still)
@@ -541,22 +606,31 @@ func tick(dt: float, f) -> void:
 		_set_kind(kind)
 		var ts := 1.0
 		if kind == "free":
-			tree.set("parameters/free/blend_position", speed)
-			var real := speed
-			for i in range(1, _free_pts.size()):
-				var a: Array = _free_pts[i - 1]
-				var b: Array = _free_pts[i]
-				if speed <= float(b[0]):
-					var wt := (speed - float(a[0])) / maxf(0.001, float(b[0]) - float(a[0]))
-					real = lerpf(float(a[1]), float(b[1]), wt)
-					break
-				real = float(b[1])
-			ts = speed / real if real > 0.05 else 1.0
+			# which gait: by the body's own speed. A start or a stop passes through walking speed in a few frames, so
+			# a walk has to be wanted for a moment before it's taken (longer coming down from a run).
+			var want := "walk"
+			if speed < WALK_UNDER:
+				want = "stand"
+			elif speed > RUN_OVER or (_gait == "run" and speed > RUN_BACK):
+				want = "run"
+			if want == "walk" and _gait != "walk":
+				_gait_wait += dt
+				if _gait_wait < (0.15 if _gait == "run" else 0.08):
+					want = _gait
+			else:
+				_gait_wait = 0.0
+			_gait_t += dt
+			if want != _gait and _gait_t >= GAIT_FADE:   # one cross-fade at a time: cutting one short would jump
+				_gait = want
+				_gait_t = 0.0
+				tree.set("parameters/free/transition_request", want)
+			tree.set("parameters/walk_ts/scale", clampf(aspeed / maxf(0.1, _speed("walk2")), 0.6, 1.7))
+			tree.set("parameters/run_ts/scale", clampf(aspeed / maxf(0.1, _speed("sprint")), 0.7, 1.5))
 		elif kind == "crouch":
 			var top: float = _rings[kind]
-			var pos := minf(speed, top)
-			if speed > top:
-				ts = speed / top
+			var pos := minf(aspeed, top)
+			if aspeed > top:
+				ts = aspeed / top
 			tree.set("parameters/%s/blend_position" % kind, pos)
 		else:
 			var rs := _ring_speed(_rings[kind], local)
@@ -584,7 +658,7 @@ func tick(dt: float, f) -> void:
 	var feet_on := alive and ground and not climbing and _state in ["ground", "emote"]
 	feet.weight = move_toward(float(feet.weight), 1.0 if feet_on else 0.0, dt * 6.0)
 	# standing still the feet are planted and step round as the body turns over them (FootIK; 27 Nov review)
-	feet.plant = feet_on and _state == "ground" and speed < 0.4
+	feet.plant = feet_on and _state == "ground" and speed < 0.4 and aspeed < 0.4   # (once the legs have come to rest too)
 	# the standing bat swing's clip lifts both feet about 10 cm off the ground the whole way through (a hop; Pete,
 	# 29 Nov: "loose-limbed lunatics"): while it plays, the body is lowered until the lower foot is back on the ground
 	feet.hop = 1.0 if _swing_e >= 0.0 and _swing_full else move_toward(float(feet.hop), 0.0, dt * 6.0)
@@ -600,8 +674,10 @@ func tick(dt: float, f) -> void:
 	var acc_f := acc.dot(fwd)
 	var acc_l := -acc.dot(rgt)   # + = towards her left
 	var on := alive and ground and _state == "ground" and not climbing
-	_lean = lerpf(_lean, clampf(acc_f * 0.0035, -0.14, 0.16) if on else 0.0, minf(1.0, dt * 6.0))
-	_bank = lerpf(_bank, clampf(acc_l * 0.003, -0.12, 0.12) if on else 0.0, minf(1.0, dt * 6.0))
+	# (30 Nov: about half what it was and slower to come and go; with the legs now easing into a run, the old lean
+	# read as a nod at every start and stop)
+	_lean = lerpf(_lean, clampf(acc_f * 0.002, -0.08, 0.09) if on else 0.0, minf(1.0, dt * 4.0))
+	_bank = lerpf(_bank, clampf(acc_l * 0.002, -0.07, 0.07) if on else 0.0, minf(1.0, dt * 4.0))
 	# arms over the top
 	var arms_on := 0.0
 	if alive and not (f.on_ladder and not ground):
@@ -617,14 +693,16 @@ func tick(dt: float, f) -> void:
 		elif w == "fists" and f.crouching:   # sneaking: forearms up at the waist, elbows bent
 			tree.set("parameters/arms_kind/transition_request", "guard")
 			arms_on = 0.4
-		elif w == "bat" and _kind == "fight" and speed > 1.5:   # the rifle legs' arms hold a gun: the bat arms hang
+		elif w == "bat" and _kind == "fight" and aspeed > 1.5:   # the rifle legs' arms hold a gun: the bat arms hang
 			tree.set("parameters/arms_kind/transition_request", "relax")   # from standing instead
-			arms_on = clampf((speed - 1.5) / 2.0, 0.0, 1.0)
-		elif w == "fists" and _kind == "free" and speed > 0.3:   # walking: half the arms from standing, so they
+			arms_on = clampf((aspeed - 1.5) / 2.0, 0.0, 1.0)
+		elif w == "fists" and _kind == "free" and aspeed > 0.3:   # walking: half the arms from standing, so they
 			tree.set("parameters/arms_kind/transition_request", "relax")   # swing closer to the body
-			arms_on = 0.45 * clampf((5.0 - speed) / 2.5, 0.0, 1.0)
+			arms_on = 0.45 * clampf((5.0 - aspeed) / 2.5, 0.0, 1.0) * clampf((aspeed - 0.3) / 0.5, 0.0, 1.0)
 	var a0 := float(tree.get("parameters/arms/blend_amount"))
-	var a1 := move_toward(a0, arms_on, dt * 7.0)
+	var a1 := lerpf(a0, arms_on, 1.0 - exp(-dt * 9.0))   # eased in and out (it ran at a fixed rate and stopped dead)
+	if absf(a1 - arms_on) < 0.003:
+		a1 = arms_on
 	tree.set("parameters/arms/blend_amount", a1)
 	var drop := 0.0
 	if w == "fists" and fighting:
@@ -633,7 +711,7 @@ func tick(dt: float, f) -> void:
 		drop = 0.2       # pistols just under the eye line
 	twist.arm_drop = drop * a1
 	# walking and crouching: the arms swing close to the body (the clips' arm swing is for a narrower body)
-	var arm_k := clampf(speed / 1.5, 0.0, 1.0) * clampf((6.0 - speed) / 3.0, 0.3, 1.0) * (1.0 - a1)   # most at a walk
+	var arm_k := clampf(aspeed / 1.5, 0.0, 1.0) * clampf((6.0 - aspeed) / 3.0, 0.3, 1.0) * (1.0 - a1)   # most at a walk
 	twist.arm_in = 0.25 * arm_k if alive and _kind in ["free", "crouch", "crouch_fight"] and _state == "ground" else 0.0
 	if alive and f.crouching and w == "fists" and not fighting:
 		twist.arm_in = 0.2
@@ -648,7 +726,7 @@ func tick(dt: float, f) -> void:
 	if _hit_t >= 0.0:
 		_hit_t += dt
 		var span := 0.6 if _hit_big else 0.4
-		amt = minf(_hit_t / 0.05, 1.0) * clampf(1.0 - (_hit_t - 0.05) / (span - 0.05), 0.0, 1.0) * (1.0 if _hit_big else 0.75)
+		amt = smoothstep(0.0, 0.06, _hit_t) * (1.0 - smoothstep(0.06, span, _hit_t)) * (1.0 if _hit_big else 0.75)   # eased both ways
 		if _hit_t > span:
 			_hit_t = -1.0
 	tree.set("parameters/hit/blend_amount", amt if alive else 0.0)
@@ -870,6 +948,13 @@ func restart() -> void:
 	_swing_e = -1.0
 	_jumping = 0.0
 	_hit_t = -1.0
+	_av = Vector2.ZERO
+	_yaw_w = 0.0
+	_gait = "stand"
+	_gait_t = 9.0
+	_gait_wait = 0.0
+	if tree:
+		tree.set("parameters/free/transition_request", "stand")
 	var p := get_parent()
 	body_yaw = float(p.yaw) if p else 0.0
 

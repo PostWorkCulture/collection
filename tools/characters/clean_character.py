@@ -1,0 +1,478 @@
+"""Clean up a game character: a rigid face, the head turning at the chin, a fringe that leaves the eyes clear, and
+looping clips that join.
+
+python clean_character.py <1v1 model .glb> <collection/characters/<id>/<id>.glb> [<out.glb>]
+(plain Python 3 with numpy; Pillow to read the texture)
+
+Works on the game file as it is (skeleton, clips and material kept), so it needs neither Blender nor the Mixamo
+files. Run it after reskin.py (step 7 in the README); run on a file it has cleaned, it changes nothing more.
+
+What it does (Pete, 30 Nov: Wednesday missing an eye, faces deformed; "favour simple smoothness over complexity"):
+- Looping clips start at their first key and their ends meet (clean_loops below).
+- The head is one rigid piece. Every vertex of the 1v1 model's head part from just under the chin up moves with the
+  Head bone only (its share of the swaying Hair bones is kept). Before, the rig put the neck at the top of the 1v1
+  torso part, and where that part reaches high (Kitty's hair, Puffa's collar, Raven's coat) the Head bone sat at eye
+  height: the face below it followed the neck and the chest, so it bent and tore when the head turned.
+- For those characters the Neck and Head bones are moved down so the head turns just above the chin. The clips only
+  turn those bones, so they play as before.
+- A fringe hanging over an eye the 1v1 portrait shows (FRINGE below) is shortened until the eye is clear.
+"""
+import sys, json, struct, os
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from reskin import read_glb, accessor, skinned_node, mat4, CT, NC
+
+HAIR = ('Hair', 'HairL', 'HairR')
+CHAINS = ('LeftChain', 'RightChain')
+HAIR_OFF_ARMS = ('kitty',)   # long hair in the 1v1 torso part that lies over the arms, in a colour the sleeves don't have
+CHIN_UP = 0.02        # the Head bone sits this far above the chin (model units; the models are about 3 tall)
+EYE_DOWN = 0.30       # ... but no more than this under the eyes
+EYE_NEAR = 0.20       # a Head bone less than this under the eyes is too high: those are the ones moved
+NECK_BAND = 0.10      # below the chin the head part blends into what it had (hanging hair, the neck stub) over this
+MOVE_MIN = 0.05       # the bones only move if the Head bone is more than this above where it should be
+# eyes (index in the game json's _eyes.eyes) that the 1v1 portrait shows but the model's fringe hangs over
+FRINGE = {'wednesday': [1], 'lilpink': [1]}
+EYE_HALF_H = 0.034    # half the height of an eye on the face
+FRINGE_CLEAR = 0.022  # the fringe ends this far above the top of the eye
+FRINGE_TOP = 0.34     # hair this far above the eye and higher stays where it is
+
+
+def ss(x):
+    x = np.clip(x, 0.0, 1.0)
+    return x * x * (3 - 2 * x)
+
+
+class Glb:
+    """a GLB whose accessors can be rewritten (same count and type) and saved"""
+    def __init__(self, path):
+        self.js, bn = read_glb(path)
+        self.bn = bytearray(bn)
+
+    def get(self, i):
+        return accessor(self.js, bytes(self.bn), i)
+
+    def put(self, i, arr):
+        a = self.js['accessors'][i]
+        dt = np.dtype(CT[a['componentType']])
+        n = NC[a['type']]
+        arr = np.ascontiguousarray(np.asarray(arr).reshape(a['count'], n).astype(dt))
+        bv = self.js['bufferViews'][a['bufferView']]
+        start = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+        stride = bv.get('byteStride', dt.itemsize * n)
+        if stride == dt.itemsize * n:
+            self.bn[start:start + arr.nbytes] = arr.tobytes()
+        else:
+            for k in range(a['count']):
+                self.bn[start + k * stride:start + k * stride + dt.itemsize * n] = arr[k].tobytes()
+        if 'min' in a:
+            a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
+
+    def add(self, like, arr):
+        """a new accessor shaped like accessor `like`, holding arr (for data another user of `like` must not see change)"""
+        a = {k: v for k, v in self.js['accessors'][like].items() if k not in ('bufferView', 'byteOffset', 'min', 'max', 'sparse')}
+        arr = np.ascontiguousarray(np.asarray(arr).reshape(-1, NC[a['type']]).astype(CT[a['componentType']]))
+        self.bn += b'\0' * (-len(self.bn) % 4)
+        self.js['bufferViews'].append({'buffer': 0, 'byteOffset': len(self.bn), 'byteLength': arr.nbytes})
+        self.bn += arr.tobytes()
+        a['bufferView'] = len(self.js['bufferViews']) - 1
+        a['count'] = int(arr.shape[0])
+        if 'min' in self.js['accessors'][like]:
+            a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
+        self.js['accessors'].append(a)
+        return len(self.js['accessors']) - 1
+
+    def save(self, path):
+        self.js['buffers'] = [{'byteLength': len(self.bn)}]
+        jb = json.dumps(self.js, separators=(',', ':')).encode()
+        jb += b' ' * (-len(jb) % 4)
+        bn = bytes(self.bn) + b'\0' * (-len(self.bn) % 4)
+        with open(path, 'wb') as f:
+            f.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(jb) + 8 + len(bn)))
+            f.write(struct.pack('<II', len(jb), 0x4E4F534A)); f.write(jb)
+            f.write(struct.pack('<II', len(bn), 0x004E4942)); f.write(bn)
+
+
+def source_parts(path):
+    S, sb = read_glb(path)
+    parts = {}
+    for nd in S['nodes']:
+        if 'mesh' in nd:
+            M = mat4(S, nd)
+            Q = np.vstack([accessor(S, sb, p['attributes']['POSITION']).astype(float) for p in S['meshes'][nd['mesh']]['primitives']])
+            parts[nd['name']] = (M[:3, :3] @ Q.T).T + M[:3, 3]
+    return parts
+
+
+def in_part(P, Q, tol=2e-4):
+    """which rows of P are a vertex of Q (the game body keeps the 1v1 positions)"""
+    key = lambda A: {tuple(r) for r in np.round(A / tol).astype(np.int64)}
+    qs = set()
+    for d in ((0, 0, 0), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):   # rounding either way
+        qs |= {tuple(np.add(r, d)) for r in np.round(Q / tol).astype(np.int64)}
+    return np.array([tuple(r) in qs for r in np.round(P / tol).astype(np.int64)])
+
+
+def skin_mask(g, prim, eyed, tol=0.12):
+    """which vertices are skin: their colour in the texture against the skin under the eyes (needs Pillow; None without)"""
+    try:
+        from PIL import Image
+        import io
+    except ImportError:
+        print('HEAD (no Pillow: the face is taken to be all in the head part)')
+        return None, None
+    js = g.js
+    if 'uv' not in eyed:
+        return None, None
+    mat = js['materials'][prim['material']]
+    im = js['images'][js['textures'][mat['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]
+    bv = js['bufferViews'][im['bufferView']]
+    o = bv.get('byteOffset', 0)
+    img = np.asarray(Image.open(io.BytesIO(bytes(g.bn[o:o + bv['byteLength']]))).convert('RGB')).astype(float) / 255.0
+    h, w = img.shape[:2]
+    UV = g.get(prim['attributes']['TEXCOORD_0']).astype(float)
+    col = img[np.clip((UV[:, 1] % 1.0) * h, 0, h - 1).astype(int), np.clip((UV[:, 0] % 1.0) * w, 0, w - 1).astype(int)]
+    su, sv = eyed['uv']
+    ref = img[int(np.clip(sv * h, 0, h - 1)), int(np.clip(su * w, 0, w - 1))]
+    return col, np.linalg.norm(col - ref, axis=1) < tol
+
+
+def world_mats(js):
+    parent = {}
+    for i, nd in enumerate(js['nodes']):
+        for c in nd.get('children', []):
+            parent[c] = i
+    W = {}
+    def w(i):
+        if i not in W:
+            L = mat4(js, js['nodes'][i])
+            W[i] = (w(parent[i]) @ L) if i in parent else L
+        return W[i]
+    for i in range(len(js['nodes'])):
+        w(i)
+    return W, parent
+
+
+def hits(o, d, T):
+    e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]
+    p = np.cross(d, e2)
+    det = (e1 * p).sum(1)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    tv = o - T[:, 0]
+    u = (tv * p).sum(1) * inv
+    q = np.cross(tv, e1)
+    v = (q * d).sum(1) * inv
+    t = (e2 * q).sum(1) * inv
+    return ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-4) & (t < 1.0)
+
+
+def eye_seen(P, I, e, pitch_deg=0.0, yaw_deg=0.0):
+    """how much of an eye shows from in front (0..1): rays from a camera 6.6 units off to 15 points over the eye"""
+    e = np.asarray(e, float)
+    a, b = np.radians(yaw_deg), np.radians(pitch_deg)
+    cam = np.array([0.0, e[1], e[2]]) + np.array([np.sin(a) * np.cos(b), np.sin(b), np.cos(a) * np.cos(b)]) * 6.6
+    T = P[I]
+    T = T[T[:, :, 1].max(1) > e[1] - 0.3]
+    seen = 0
+    for dx in (-0.018, 0.0, 0.018):
+        for dy in (-0.03, -0.015, 0.0, 0.015, 0.03):
+            tgt = e + np.array([dx, dy, 0.012])
+            seen += 0 if hits(cam, tgt - cam, T).any() else 1
+    return seen / 15.0
+
+
+def worst_seen(P, I, e):
+    return min(eye_seen(P, I, e, p, y) for p, y in ((0, 0), (10, 0), (-6, 0), (0, 12), (0, -12)))
+
+
+def qmul(a, b):
+    """quaternion product, (x, y, z, w) rows"""
+    ax, ay, az, aw = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
+    bx, by, bz, bw = b[..., 0], b[..., 1], b[..., 2], b[..., 3]
+    return np.stack([aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                     aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz], -1)
+
+
+def clean_loops(g, meta):
+    """Looping clips that join. retarget.py keys each clip from frame 1 to its last frame, and a Mixamo loop's last
+    frame is its first again: played round, the clip stood on that pose for the empty frame before its first key (a
+    hitch in every stride). Each looping clip now starts at its first key, so its last key runs straight into its
+    first. Where a loop's last pose isn't its first (the crawl, a few strafes and dances), the difference is eased
+    in over the clip's last frames, so it joins without a jump."""
+    js = g.js
+    shifted = eased = 0
+    worst = 0.0
+    for an in js.get('animations', []):
+        if not meta.get(an['name'], {}).get('loop'):
+            continue
+        ins = sorted({sm['input'] for sm in an['samplers']})
+        t0 = min(float(g.get(i).ravel()[0]) for i in ins)
+        if t0 > 1e-4:
+            new_in = {i: g.add(i, g.get(i).astype(np.float64) - t0) for i in ins}   # (inputs can be shared with other clips)
+            for sm in an['samplers']:
+                sm['input'] = new_in[sm['input']]
+            shifted += 1
+        did = False
+        for ch in an['channels']:
+            sm = an['samplers'][ch['sampler']]
+            path = ch['target']['path']
+            if path not in ('rotation', 'translation') or sm.get('interpolation', 'LINEAR') != 'LINEAR':
+                continue
+            v = g.get(sm['output']).astype(float)
+            n = len(v)
+            if n < 6:
+                continue
+            m = min(8, n // 3)                      # the frames the difference is spread over
+            w = ss(np.arange(1, m + 1) / m)[:, None]
+            if path == 'rotation':
+                a, b = v[-1], v[0] if (v[0] * v[-1]).sum() >= 0 else -v[0]
+                gap = 2 * np.degrees(np.arccos(np.clip(abs(float((a * b).sum())), 0, 1)))
+                if gap < 0.2:
+                    continue
+                worst = max(worst, gap)
+                # the turn from the last pose to the first, applied by degrees to the last m keys
+                d = qmul(b[None], a[None] * np.array([-1, -1, -1, 1.0]))[0]
+                d = d if d[3] >= 0 else -d
+                ang = 2 * np.arccos(np.clip(d[3], -1, 1))
+                axis = d[:3] / max(np.linalg.norm(d[:3]), 1e-12)
+                part = np.concatenate([axis[None] * np.sin(ang * w / 2), np.cos(ang * w / 2)], 1)
+                v[-m:] = qmul(part, v[-m:])
+                v[-m:] /= np.linalg.norm(v[-m:], axis=1)[:, None]
+            else:
+                gap = float(np.linalg.norm(v[0] - v[-1]))
+                if gap < 1e-4:
+                    continue
+                v[-m:] += (v[0] - v[-1])[None] * w
+            sm['output'] = g.add(sm['output'], v)
+            did = True
+        eased += 1 if did else 0
+    print(f'CLIPS {shifted} looping clips now start at their first key; {eased} whose ends did not meet were eased to join (the biggest turn {worst:.1f} degrees)')
+
+
+def main(src_p, game_p, out_p=None):
+    out_p = out_p or game_p
+    cid = os.path.splitext(os.path.basename(game_p))[0]
+    g = Glb(game_p)
+    js = g.js
+    n = skinned_node(js)
+    sk = js['skins'][js['nodes'][n]['skin']]
+    joints = sk['joints']
+    names = [js['nodes'][j]['name'] for j in joints]
+    prims = js['meshes'][js['nodes'][n]['mesh']]['primitives']
+    assert len(prims) == 1, 'one body expected'
+    at = prims[0]['attributes']
+    P = g.get(at['POSITION']).astype(float)
+    J = g.get(at['JOINTS_0']).astype(int)
+    Wa = js['accessors'][at['WEIGHTS_0']]
+    wscale = {5126: 1.0, 5121: 255.0, 5123: 65535.0}[Wa['componentType']]
+    W4 = g.get(at['WEIGHTS_0']).astype(float) / wscale
+    nv = len(P)
+    full = np.zeros((nv, len(names)))
+    for c in range(J.shape[1]):
+        np.add.at(full, (np.arange(nv), J[:, c]), W4[:, c])
+    full /= np.maximum(full.sum(1), 1e-9)[:, None]
+    parts = source_parts(src_p)
+    head = in_part(P, parts['head'])
+    print(f'HEAD {cid}: {int(head.sum())} of {nv} vertices are the 1v1 head part ({len(parts["head"])} there)')
+    ibm = g.get(sk['inverseBindMatrices']).astype(float).reshape(-1, 4, 4).transpose(0, 2, 1)
+    hi, ni = names.index('Head'), names.index('Neck')
+    head_y = float(np.linalg.inv(ibm[hi])[1, 3])
+    meta_p = os.path.splitext(game_p)[0] + '.json'
+    eyed = json.load(open(meta_p, encoding='utf-8-sig')).get('_eyes', {})
+    eyes = [e['pos'] for e in eyed.get('eyes', [])]
+    eye_y = float(np.mean([e[1] for e in eyes])) if eyes else head_y + 0.3
+    eye_z = float(np.mean([e[2] for e in eyes])) if eyes else 0.3
+
+    # ---- the chin: the lowest point of the front of the head near the middle (not hair hanging at the sides)
+    hp = P[head]
+    front = hp[(np.abs(hp[:, 0]) < 0.2) & (hp[:, 2] > 0.1)]
+    chin = float(front[:, 1].min())
+
+    # ---- a face the 1v1 cut runs through (Kitty, Puffa: the mouth and chin are in the torso part): the skin of the
+    # face below the head part joins the head. Skin is told by its colour in the texture, on the front of the head
+    # under the eyes; from there it spreads over the skin it touches (the jaw), never below the chin it found.
+    I = g.get(prims[0]['indices']).ravel().astype(int).reshape(-1, 3)
+    col, skin = skin_mask(g, prims[0], eyed)
+    if skin is not None and eyes:
+        slab = (P[:, 2] > eye_z - 0.12) & (np.abs(P[:, 0]) < 0.35) & (P[:, 1] > eye_y - 0.45) & (P[:, 1] < eye_y)
+        seed = slab & skin & ~head
+        if seed.sum() >= 8:
+            chin_face = float(P[seed, 1].min())
+            # vertices at the same place are one (the file splits them along texture seams)
+            _, same = np.unique(np.round(P / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+            same = same.ravel()
+            tri = same[I]
+            ok_place = (P[:, 1] >= chin_face - 1e-4) & (P[:, 1] < eye_y + 0.1)
+            in_set = np.zeros(same.max() + 1, bool)
+            in_set[same[seed]] = True
+            can = np.zeros(same.max() + 1, bool)
+            can[same[skin & ok_place & ~head]] = True
+            grew = True
+            while grew:   # over the skin it touches
+                t_in = in_set[tri].any(1)
+                new = np.zeros_like(in_set)
+                new[tri[t_in].ravel()] = True
+                new &= can & ~in_set
+                grew = bool(new.any())
+                in_set |= new
+            # and the drawn mouth: dark vertices on the front of the face touching that skin
+            canf = np.zeros(same.max() + 1, bool)
+            canf[same[slab & ok_place & ~head]] = True
+            t_in = in_set[tri].any(1)
+            ring = np.zeros_like(in_set)
+            ring[tri[t_in].ravel()] = True
+            in_set |= ring & canf
+            extra = in_set[same] & ~head
+            print(f'HEAD {cid}: the face runs below the 1v1 head part: {int(extra.sum())} vertices of skin down to {chin_face:.3f} join the head')
+            head = head | extra
+            chin = min(chin, chin_face)
+    # the head turns just above the chin. Hair hanging in front can pass for a chin, so never lower than EYE_DOWN
+    # under the eyes; and only the heads whose bone sits close under the eyes (or above them) are moved.
+    want_y = max(chin + CHIN_UP, eye_y - EYE_DOWN)
+    drop = head_y - want_y
+    high = eye_y - head_y < EYE_NEAR
+    print(f'HEAD {cid}: chin {chin:.3f}, eyes {eye_y:.3f}, Head bone at {head_y:.3f}' + (f', should be about {want_y:.3f}' if high else ''))
+
+    # ---- the Neck and Head bones down to the chin (both by the same amount, so the head's own offset is unchanged)
+    if high and drop > MOVE_MIN:
+        Wm, parent = world_mats(js)
+        for k in (ni, hi) + tuple(names.index(h) for h in HAIR if h in names):
+            assert np.abs(np.linalg.inv(ibm[k]) - Wm[joints[k]]).max() < 1e-3, names[k] + ': bind and rest differ'
+        T = np.eye(4); T[1, 3] = -drop
+        moved = {}   # node -> its new local translation
+        nn, hn = joints[ni], joints[hi]
+        Ln = np.linalg.inv(Wm[parent[nn]]) @ T @ Wm[nn]
+        moved[nn] = Ln[:3, 3]
+        for c in js['nodes'][hn].get('children', []):   # what hangs off the head (hair bones, the head's end) stays put
+            Lc = np.linalg.inv(T @ Wm[hn]) @ Wm[c]
+            moved[c] = Lc[:3, 3]
+        olds = {}
+        for node, t in moved.items():
+            nd = js['nodes'][node]
+            assert 'matrix' not in nd
+            olds[node] = np.array(nd.get('translation', [0, 0, 0]), float)
+            nd['translation'] = [float(x) for x in t]
+        for k in (ni, hi):
+            ibm[k] = np.linalg.inv(T @ np.linalg.inv(ibm[k]))
+        g.put(sk['inverseBindMatrices'], ibm.transpose(0, 2, 1).reshape(-1, 16))
+        # the clips key every bone's place too (always its rest place): move those keys with the bones
+        users = {}
+        for an in js.get('animations', []):
+            for ch in an['channels']:
+                if ch['target']['path'] == 'translation':
+                    users.setdefault(an['samplers'][ch['sampler']]['output'], set()).add(ch['target']['node'])
+        done = 0
+        for acc, nodes in users.items():
+            hit = nodes & set(moved)
+            if not hit:
+                continue
+            assert len(nodes) == 1, 'a translation track shared between bones'
+            node = next(iter(nodes))
+            v = g.get(acc).astype(float)
+            assert np.abs(v - olds[node]).max() < 1e-3, js['nodes'][node]['name'] + ' moves in a clip'
+            g.put(acc, np.tile(moved[node], (len(v), 1)))
+            done += 1
+        print(f'HEAD {cid}: Neck and Head bones down {drop:.3f} (Head now {want_y:.3f}); {done} clip tracks moved with them')
+    else:
+        print(f'HEAD {cid}: bones left where they are')
+        want_y = head_y
+
+    # ---- a rigid head: the head part from the chin up is all Head (and what sways with the hair bones)
+    hair_ix = [names.index(h) for h in HAIR if h in names]
+    k_head = ss((P[:, 1] - (chin - NECK_BAND)) / NECK_BAND) * head
+    hair = full[:, hair_ix].sum(1) if hair_ix else np.zeros(nv)
+    other = full.copy()
+    other[:, hair_ix + [hi]] = 0.0
+    osum = other.sum(1)
+    was_loose = int((head & (P[:, 1] >= chin) & (osum > 0.02)).sum())
+    lone = (osum < 1e-6)
+    other[lone, ni] = 1.0   # all head before: under the chin it shares with the neck
+    other /= np.maximum(other.sum(1), 1e-9)[:, None]
+    new = full.copy()
+    m = head
+    rest_share = (1.0 - hair[m])
+    new[m] = other[m] * (rest_share * (1.0 - k_head[m]))[:, None]
+    new[np.ix_(m, hair_ix)] = full[np.ix_(m, hair_ix)] if hair_ix else 0.0
+    new[m, hi] = rest_share * k_head[m]
+    new /= np.maximum(new.sum(1), 1e-9)[:, None]
+
+    # ---- trouser chains ride with the trousers (30 Nov review). They had bones of their own that swung on springs,
+    # and what the rig took for chain was told by its grey colour vertex by vertex: parts of one link swung and parts
+    # didn't, and Kitty's pale knee rips counted as chain and stayed with the thigh when the knee bent. Either way
+    # the links sheared into spikes whenever a leg lifted. Each chain vertex now takes the weights of the trouser
+    # right under it.
+    chain_ix = [names.index(c) for c in CHAINS if c in names]
+    if chain_ix:
+        cw = new[:, chain_ix].sum(1)
+        sel = np.nonzero(cw > 0.02)[0]
+        leg_ix = [k for k, nm in enumerate(names) if nm == 'Hips' or 'Leg' in nm or 'Foot' in nm or 'Toe' in nm]
+        donor = np.nonzero((cw < 1e-3) & (new[:, leg_ix].sum(1) > 0.95))[0]
+        if len(sel) and len(donor):
+            d = ((P[sel][:, None, :] - P[donor][None, :, :]) ** 2).sum(2)
+            new[sel] = new[donor[d.argmin(1)]]
+            print(f'BODY {cid}: {len(sel)} chain vertices now move with the trousers under them')
+
+    # ---- long hair that lies over the arms stays with the body (HAIR_OFF_ARMS): the rig's arm weights took the hair
+    # resting on the shoulders with them, and a raised arm pulled it out into a sheet
+    if cid in HAIR_OFF_ARMS and col is not None:
+        arm_ix = [k for k, nm in enumerate(names) if nm.endswith(('Arm', 'Hand'))]
+        torso_only = in_part(P, parts['torso']) & ~head
+        beside = torso_only & (P[:, 1] > eye_y - 0.25) & ~skin        # what the torso part has up beside the face: hair
+        if beside.sum() >= 30:
+            hc = np.median(col[beside], 0)
+            hairy = torso_only & (np.linalg.norm(col - hc, axis=1) < 0.12)
+            aw = new[:, arm_ix].sum(1)
+            sel = np.nonzero(hairy & (aw > 0.02))[0]
+            donor = np.nonzero(hairy & (aw < 0.02))[0]
+            if len(sel) and len(donor):
+                d = ((P[sel][:, None, :] - P[donor][None, :, :]) ** 2).sum(2)
+                near = new[donor[d.argmin(1)]]
+                keep = new[sel].copy()
+                keep[:, arm_ix] = 0.0
+                rest = keep.sum(1)[:, None]
+                new[sel] = np.where(rest > 0.3, keep / np.maximum(rest, 1e-9), near)
+                print(f'BODY {cid}: {len(sel)} hair vertices (colour {np.round(hc, 2).tolist()}) taken off the arm bones')
+    # the four strongest per vertex, as the file stores them
+    order = np.argsort(-new, 1)[:, :J.shape[1]]
+    w4 = np.take_along_axis(new, order, 1)
+    w4 = np.where(w4 > 0.002, w4, 0.0)
+    w4 /= np.maximum(w4.sum(1), 1e-9)[:, None]
+    j4 = np.where(w4 > 0, order, 0)
+    g.put(at['JOINTS_0'], j4)
+    g.put(at['WEIGHTS_0'], w4 * wscale if wscale == 1.0 else np.round(w4 * wscale))
+    face = head & (P[:, 1] >= chin) & (P[:, 2] > 0.0)
+    print(f'HEAD {cid}: {was_loose} head vertices from the chin up followed other bones; now none do '
+          f'(face: Head + hair bones = {float((new[face][:, [hi] + hair_ix].sum(1)).min()):.3f} at least)')
+
+    # ---- the fringe off the eyes
+    for ei in FRINGE.get(cid, []):
+        e = np.array(eyes[ei], float)
+        before = worst_seen(P, I, e)
+        if before >= 0.9:
+            print(f'HEAD {cid}: eye {ei} already clear ({before:.2f})')
+            continue
+        # hair in front of the face over this eye, from under the eye up to the hairline
+        clear_y = e[1] + EYE_HALF_H + FRINGE_CLEAR
+        top_y = e[1] + FRINGE_TOP
+        wx = 1.0 - ss((np.abs(P[:, 0] - e[0]) - 0.06) / 0.07)
+        sel = head & (P[:, 2] > e[2] + 0.012) & (P[:, 1] < top_y) & (P[:, 1] > e[1] - 0.2) & (wx > 0)
+        lo = float(P[sel, 1].min())
+        if lo >= clear_y:
+            print(f'HEAD {cid}: eye {ei} hidden by something that is not a fringe; left alone')
+            continue
+        y = P[sel, 1]
+        y2 = clear_y + (y - lo) * (top_y - clear_y) / (top_y - lo)   # the lock squeezed up between the hairline and the eye
+        P[sel, 1] = y + (y2 - y) * wx[sel]
+        after = worst_seen(P, I, e)
+        g.put(at['POSITION'], P)
+        print(f'HEAD {cid}: eye {ei}: fringe shortened by up to {clear_y - lo:.3f} ({int(sel.sum())} vertices); seen {before:.2f} -> {after:.2f}')
+    for ei, e in enumerate(eyes):
+        print(f'HEAD {cid}: eye {ei} seen from in front: {eye_seen(P, I, e):.2f} (worst of five views {worst_seen(P, I, e):.2f})')
+    clean_loops(g, json.load(open(meta_p, encoding='utf-8-sig')))
+    g.save(out_p)
+    print('HEAD wrote', out_p)
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])

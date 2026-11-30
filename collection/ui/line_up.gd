@@ -8,9 +8,11 @@ const AT := Vector3(0, -300, 0)    # where the studio is
 const GAP := 1.8                   # metres between characters
 const STEP := 0.6                  # how far the chosen one steps forward
 const SHIFT := 0.62                # the camera sits this far left of the chosen one, so they stand right of the text
-const IDLE_POSES := ["", "pose_happy_idle", "pose_bored", "pose_hand_hip"]   # the rest of the row, each its own way
-const PICK_CELS := ["cel_flex", "cel_arms_back", "cel_cheer"]
-const PICK_POSES := ["pose_hand_hip", "pose_happy_idle"]
+## (30 Nov, simplified after the character review: the hand-on-hip pose and the pick celebrations, flex, arms back and
+## cheer, put arms overhead or behind the head, where these blocky models' sleeves, hair and shoulders stretch worst,
+## and they were seen closest here. The row stands easy and the one you're on steps out into the happy idle.)
+const IDLE_POSES := ["", "pose_happy_idle", "pose_bored"]   # the rest of the row, each its own way
+const PICK_POSE := "pose_happy_idle"
 
 var running := false
 var ids: PackedStringArray = []
@@ -114,4 +116,4 @@ func _place(dt: float) -> void:
 			m.tick(dt, s)
 	if dt > 0.0 and _pick_t < 0.0 and absf((_stands[sel] as Stand).position.z - STEP) < 0.01:
 		_pick_t = 0.0
-		(_models[sel] as CharacterModel).emote(PICK_CELS.pick_random(), PICK_POSES.pick_random())
+		(_models[sel] as CharacterModel).emote(PICK_POSE)

@@ -196,10 +196,10 @@ func stop() -> void:
 		_holder.queue_free()
 		_holder = null
 
-func _process_modification() -> void:
+func _process_modification_with_delta(delta: float) -> void:
 	if not on:
 		return
-	_age += 1.0 / 60.0
+	_age += delta
 	if _age > 0.2 and not _apart.is_empty():   # parts that started touching collide again once they're apart
 		for pr in _apart.duplicate():
 			if not bodies.has(pr[0]) or not bodies.has(pr[1]):

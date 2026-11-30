@@ -35,7 +35,6 @@ var _off := [0.0, 0.0]    # smoothed per-foot height change (world metres)
 var _nrm := [Vector3.UP, Vector3.UP]
 var _drop := 0.0          # smoothed hip drop
 var _dt := 0.016
-var _t0 := 0
 var _pw := 0.0            # how much the plant holds (eases in and out)
 var _pin: Array = [null, null]          # planted ankle positions (world), null = not planted yet
 var _pin_yaw := [0.0, 0.0]              # planted foot headings (world)
@@ -43,13 +42,11 @@ var _from: Array = [Vector3.ZERO, Vector3.ZERO]
 var _from_yaw := [0.0, 0.0]
 var _step := [-1.0, -1.0]               # stepping progress 0..1, -1 = planted
 
-func _process_modification() -> void:
+func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if not sk or not sk.is_inside_tree():
 		return
-	var now := Time.get_ticks_usec()
-	_dt = clampf((now - _t0) / 1e6, 0.001, 0.05) if _t0 > 0 else 0.016
-	_t0 = now
+	_dt = clampf(delta, 0.001, 0.05)   # the game's own frame time (30 Nov; it was the clock on the wall)
 	var gt := sk.global_transform
 	var inv := gt.affine_inverse()
 	var k := 1.0 - exp(-_dt * 18.0)

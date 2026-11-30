@@ -36,6 +36,28 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
    them (Raven: `-0.067,2.586 0.064,2.586`). The rig also gets a `Hair` bone and, where the trousers have chains,
    `LeftChain` / `RightChain` (bouncing hair and chains in the game).
 
+7. **Clean-up** — `clean_character.py <1v1 model .glb> <collection/characters/<id>/<id>.glb>` (plain Python, numpy;
+   Pillow to read the texture) cleans the game file itself, after the bind. Run on a file it has already cleaned, it
+   changes nothing more.
+   - The whole head is one rigid piece on the Head bone (the 1v1 head part from the chin up, plus any face skin the
+     1v1 cut left in the torso part: Kitty's and Puffa's mouth and chin), so a face can't bend. Where the rig put
+     the Head bone at eye height (the 1v1 torso part reaching high: Emo Bunny, Kitty, Puffa, Raven) the Neck and
+     Head bones move down so the head turns at the chin; the clips only turn those bones, so they play as before.
+   - A fringe hanging over an eye the 1v1 portrait shows is shortened until the eye is clear (the `FRINGE` list:
+     Wednesday's and Lil Pink's).
+   - Trouser chains (and what the rig took for chain by its grey colour: Kitty's knee rips) take the weights of the
+     trouser under them; the `LeftChain` / `RightChain` bones stay in the skeleton but nothing rides on them.
+   - Long hair in the 1v1 torso part that lies over the arms is taken off the arm bones (the `HAIR_OFF_ARMS` list:
+     Kitty).
+   - Looping clips start at their first key (retarget.py keys from frame 1, which left a frame's hold at every
+     loop), and loops whose last pose isn't their first are eased to join.
+
+Checking in the game: `godot --path collection --fixed-fps 60 --resolution 900x900 res://characters/character_review.tscn
+-- --out=<folder>` puts each character alone in the menu's studio and writes stills (body, face close-ups, every
+menu pose, the head turned and tipped, walk, run, guard, crouch, crawl) and `<id>_motion.csv`, where the head,
+hands, feet, hips and chest are every frame through every kind of movement. `motion_audit.py <folder>` lists every
+frame where a part's speed jumps (a pop, a loop that doesn't join, a blend that snaps).
+
 Checking: `anim_frames.py <anim.blend> <out dir> <clip>:<view>:<frames> ...` renders frames of clips (views front,
 side, three_q, back); `pose_test.py` renders the rest pose. In the game, `autotest.json` with `"character": true`
 plays every action on the lawn and saves side, front and gameplay shots to `shots/char_*.png`.

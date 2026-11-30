@@ -15,20 +15,20 @@ const SPRINGS := {
 	"Hair": [330.0, 8.5, 0.85, 0.13, 0.6],
 	"HairL": [140.0, 6.0, 1.0, 0.3, 1.3],    # long tails on their own bones (North West): softer, swing further
 	"HairR": [140.0, 6.0, 1.0, 0.3, 1.3],
-	"LeftChain": [210.0, 5.0, 1.5, 0.16, 0.3],
-	"RightChain": [210.0, 5.0, 1.5, 0.16, 0.3],
+	# (the trouser chains swung on springs too until 30 Nov: their links sheared into spikes whenever a leg lifted, so
+	# they ride with the trousers now, tools/characters/clean_character.py)
 }
+const HANG_MOST := deg_to_rad(60.0)   # the most hair is turned to hang (all the way threw long tails out into sheets in a crawl)
 
 var _st := {}          # bone -> {id, p, v, tip, vel}
-var _t0 := 0
 
-func _process_modification() -> void:
+## the game's own frame time (30 Nov; it used the clock on the wall, which a hitch, a paused frame or a sped-up check
+## run threw out: the springs then saw the wrong speed and the hair jumped)
+func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if not sk:
 		return
-	var now := Time.get_ticks_usec()
-	var dt := clampf((now - _t0) / 1e6, 0.001, 0.05) if _t0 > 0 else 0.016
-	_t0 = now
+	var dt := clampf(delta, 0.001, 0.05)
 	var gt := sk.global_transform
 	var inv := gt.affine_inverse()
 	for n in SPRINGS:
@@ -70,7 +70,8 @@ func _process_modification() -> void:
 			var tilt := hu.angle_to(Vector3.UP)
 			if tilt > 0.05:
 				var ax := hu.cross(Vector3.UP).normalized()
-				hang = Basis(ax, minf(tilt, deg_to_rad(175.0))) * dir_w   # all the way: hair hangs as from an upright head
+				# eased in from nothing (it switched on at 3 degrees of tilt, a small jump) up to HANG_MOST
+				hang = Basis(ax, minf(tilt - 0.05, HANG_MOST)) * dir_w
 		if p.length() < 0.001 and hang.is_equal_approx(dir_w):
 			continue
 		# turn the bone so its tip moves by p (and hangs)
