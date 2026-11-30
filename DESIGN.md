@@ -130,7 +130,7 @@ Full map: 1v1 repo README, "The Mansion". Key points:
 - Upstairs: master bedroom, dressing room, landing, study, observatory (the space room: a ceiling of twinkling stars, and the telescope spins round when someone walks up to it, **Pete, 26 Nov**), playroom (ball pit), spa (hot tub), atrium walkway round the hall void, guest room, trophy room (the Hall of Fame: ten rock singers and guitarists as gig posters in glittery gold frames, **Pete, 26 Nov**), panic room, kids' room, hall of mirrors (mirrors on its walls; the web's zig-zag maze is gone, Pete 24 Nov), lab, roof terrace (the hot tub in the far corner away from the garage stairs and 25% bigger, no sun loungers, **Pete, 26 Nov**).
 - Stairs are kept clear at both ends: nothing stands at the foot or the top of any staircase (the garage shelf, the kitchen drum and crate and the master bedroom wardrobe were taken out) **(Pete, 26 Nov)**.
 - Vertical links: grand staircase, kitchen back stairs, garage stairs to the terrace, 2 ziplines from the top of the grand staircase up through the hall's skylights onto the roof (**Pete, 26 Nov**: jump under the handle to grab it (no floor ring or sign since 30 Nov); 11 m/s; you smash through a big skylight pane, which comes back 5 s later), 2 lifts, fireman's pole (both ways), launch trampoline, 2 portal pairs linking opposite corners, 4 fast vertical zips up to the roof where the roof ladders were (2 front, 1 back, 1 from the terrace) **(Pete, 29 Nov: quicker than the ladders)**: stand under the handle at the foot of the wall and jump to grab it (no floor ring or sign since 30 Nov); it pulls you straight up at 11 m/s (about a second from the lawn) and steps you in over the wall through the parapet gap. They only go up: the way down is jumping off (no fall damage).
-- Glass: no glass walls between rooms: they're open doorways now **(Pete, 24 Nov)**. Windows all round, 4.4 m wide on a 0.45 m sill up to 4.4 m (web: 3 m on 0.8 m), jump into one and it breaks, step over the sill once it's open **(Pete, 24 Nov)**; the side windows are fixed. 6 bulletproof glass floor panels upstairs, one-shot glass skylights in the roof.
+- Glass: no glass walls between rooms: they're open doorways now **(Pete, 24 Nov)**. Windows all round, 4.4 m wide on a 0.45 m sill up to 4.4 m (web: 3 m on 0.8 m), jump into one and it breaks, step over the sill once it's open **(Pete, 24 Nov)**; the side windows are fixed. 6 bulletproof glass floor panels upstairs, one-shot glass skylights in the roof; jump while standing on a skylight and it breaks, so you drop through **(Pete, 30 Nov)**.
 - Lawns: only front and back are open; sides closed with invisible walls up past the roof edge. The cash-in shops stand in the four lawn corners against the boundary hedge, facing the house, with no lightbox on top **(Pete, 25 and 26 Nov)**.
 
 Mansion rules **(Pete)**:
@@ -231,6 +231,12 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Publishing method for the Windows PC build: not decided (platform decided 25 Nov: Windows PC first).
 
 ## Decision log
+- 2026-11-30: jumping on a roof skylight breaks it (Pete: "if you stand on roof glass and jump the glass should break for you to fall through").
+  - It breaks as you take off (any fighter, bots too), so you come down through the hole.
+  - Only roof skylights (glass over 10 m up). The upstairs bulletproof floor panels don't break.
+  - The two hall ziplines' panes still come back after 5 s; the others stay broken, as when they're shot.
+  - The studio rule says floor and roof glass is tougher. The skylights already broke in one shot (24 Nov), and this is Pete's own call.
+  - **Check:** the combat checks stand you on a skylight and jump. Result: broken, and you land on the floor below (5.8 m, from 11.3 m).
 - 2026-11-30: no instructions on the zips (Pete: "remove any text instructions for using zips and the yellow circles below them").
   - The "ZIPLINE TO THE ROOF / JUMP TO GRAB" and "ZIP TO THE ROOF / JUMP TO GRAB" signs and the yellow floor rings under all six zips (the two hall ziplines and the four roof zips) are gone.
   - The grab spot and how you grab are unchanged: jump while standing under the handle. The handle's bar stays yellow.

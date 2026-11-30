@@ -842,6 +842,17 @@ func _after_shot(world: Node) -> void:
 			game.feed_out_of_ammo(self)
 		_refresh_weapon_models()
 
+## jumping on a roof skylight breaks it (Pete, 30 Nov): you go up, and come back down through the hole
+func _jump_off_glass() -> void:
+	if game == null:
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var col := c.get_collider() as StaticBody3D
+		if col and c.get_normal().y > 0.7 and col.has_meta("glass") and col.global_position.y > 10.0:
+			game.break_glass(col, global_position)
+			return
+
 # ---------------------------------------------------------------- crouch
 
 func _set_crouch(on: bool) -> void:
@@ -988,6 +999,7 @@ func _physics_process(dt: float) -> void:
 			_set_crouch(false)
 		if jump_press and grounded:
 			velocity.y = JUMP
+			_jump_off_glass()
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
 			velocity.y = max(velocity.y, JUMP * 1.05)
 			air_jumps -= 1

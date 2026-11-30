@@ -1550,6 +1550,26 @@ func _combat_checks() -> void:
 		game.hit_world(pane, pane.global_position, Vector3.FORWARD, Vector3.BACK)
 		await get_tree().physics_frame
 		_log("AUTOTEST glass: pane broken=%s" % (not is_instance_valid(pane)))
+	# jumping on a roof skylight breaks it and you drop through (Pete, 30 Nov)
+	var sky: StaticBody3D = null
+	for c in level.get_children():
+		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.has_meta("rebuild"):
+			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
+			if minf(sz.x, sz.z) > 1.2:
+				sky = c
+				break
+	if sky:
+		var top: float = sky.global_position.y + ((sky.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
+		player.place(Vector3(sky.global_position.x, top + 0.05, sky.global_position.z), 0.0)
+		await _wait(0.5)
+		var stood: bool = player.is_on_floor() and player.global_position.y > top - 0.2
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		await _wait(1.6)
+		_log("AUTOTEST skylight jump: stood on it=%s, broken=%s, fell through to y=%.1f (skylight %.1f)" % [stood, not is_instance_valid(sky), player.global_position.y, top])
+	else:
+		_log("AUTOTEST skylight jump: no skylight found!")
 	# you: go down, get finished, respawn at the spawn point furthest from everyone with a 2 s shield
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
