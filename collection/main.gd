@@ -33,6 +33,7 @@ const Studio := preload("res://ui/studio.gd")
 const Podium := preload("res://ui/podium.gd")
 const WinScreen := preload("res://ui/win_screen.gd")
 const DeathCard := preload("res://ui/death_card.gd")
+const MatchStats := preload("res://game/match_stats.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -63,6 +64,7 @@ var loading: CanvasLayer    # the loading screen while everything is built (ui/l
 var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
 var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
 var win_screen: CanvasLayer
+var stats: Node             # the match's numbers for the results screen (game/match_stats.gd)
 const PODIUM_AFTER := 2.2   # seconds of the winner's moment in the house before the cut to the podium
 var music: AudioStreamPlayer
 var _env: Environment
@@ -145,6 +147,10 @@ func _ready() -> void:
 	dc.name = "DeathCard"
 	add_child(dc)
 	dc.setup(player, game)
+	stats = MatchStats.new()   # the numbers for the results screen (AAA phase 6)
+	stats.name = "MatchStats"
+	add_child(stats)
+	stats.setup(game)
 	hud.death_card = dc
 	menu = Menu.new()
 	menu.defaults = _key_defaults
@@ -242,7 +248,7 @@ func _show_podium(winner: Node) -> void:
 		podium = Podium.new()
 		podium.name = "Podium"
 		add_child(podium)
-		podium.show_for(rows.slice(0, 3)))
+		podium.show_for(rows.slice(0, 3)), stats, float(game.clock))
 
 ## back to the house's camera and HUD (the checks carry on after a win)
 func _end_podium() -> void:
@@ -1906,6 +1912,14 @@ func _star_checks() -> void:
 	await _wait(2.2)
 	_log("AUTOTEST podium: shown=%s camera=%s hud=%s, places %s" % [podium != null, podium != null and podium.cam.current, hud.visible, str(podium._stands.map(func(s): return (s.get_child(0) as Node).get("id")) if podium else [])])
 	await _snap("p6_20_podium_you_win.png")
+	# the results screen from the podium's RESULTS (AAA phase 6), and back
+	win_screen.open_results()
+	await _wait(0.6)
+	_log("AUTOTEST results: open=%s, you found %d, lost %d, damage %d, downs %d; top collector %s; shop moved %d" % [win_screen.page_open, stats.of(player).found, stats.of(player).lost, stats.of(player).damage, stats.of(player).downs, str(stats.best("found").map(func(x): return x.display_name if x is Node else x)), stats.shop_moves])
+	await _snap("p6_22_results.png")
+	win_screen.close_results()
+	await _wait(0.2)
+	_log("AUTOTEST results closed: back on the podium=%s" % [not win_screen.page_open and win_screen._root.visible])
 	_end_podium()
 	if not dummies.is_empty():
 		var bw: Node = dummies[1]

@@ -1,6 +1,6 @@
 # Collection: plan to AAA
 
-**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and the bat in third person (Pete, 29 Nov; redone 30 Nov and waiting for him). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov. Phase 5 (sound) being done in another session (29 Nov). Phase 6 (front end) started 29 Nov: the menus (full screen, new typeface) and a loading screen pushed (`2661e36`, 30 Nov); character select with the 3D line-up pushed (`928190b`, 30 Nov); the win podium pushed (`71348b2`, 30 Nov); the kill-cam and "who got you" card built 30 Nov and waiting for Pete; results, HUD, tutorial and settings extras still to do.
+**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and the bat in third person (Pete, 29 Nov; redone 30 Nov and waiting for him). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov. Phase 5 (sound) being done in another session (29 Nov). Phase 6 (front end) started 29 Nov: the menus (full screen, new typeface) and a loading screen pushed (`2661e36`, 30 Nov); character select with the 3D line-up pushed (`928190b`, 30 Nov); the win podium pushed (`71348b2`, 30 Nov); the kill-cam and "who got you" card pushed (`e058006`, 30 Nov); the results screen built and pushed 30 Nov (auto publish from then on, Pete); HUD, tutorial and settings extras still to do.
 
 **Goal:** the same game, which is still DESIGN.md (Collection mode, 8 players, The Mansion, 10 stars), made to look, sound and feel like a premium shooter all the way through.
 
@@ -227,6 +227,18 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Code:** `ui/death_card.gd`.
 - **Pictures:** `docs/screenshots/aaa_phase6/20_who_got_you.png`, `21_who_got_you_through_glass.png`.
 - **Next in phase 6:** Pete's look at it, then the results screen.
+
+### Phase 6 · Results (30 Nov 2026)
+
+- **Pete:** approved the kill card (on GitHub in `e058006`), said to start the results, and moved to auto publish (push once the checks pass).
+- **The screen:** RESULTS on the podium opens it over the blurred podium:
+  - a line on the match (time, who cashed in, bots, how often the shop moved)
+  - four awards (most stars found, eliminations, damage, headshots)
+  - everyone's stars at the end, found, lost, eliminations, downs, deaths, damage and headshots
+  - BACK returns to the podium.
+- **Code:** the numbers come from `game/match_stats.gd`, which only listens to the fighters, so the game's code is unchanged; the screen is in `ui/win_screen.gd`.
+- **Pictures:** `docs/screenshots/aaa_phase6/22_results.png`, `23_podium_with_results_item.png`.
+- **Next in phase 6:** HUD polish.
 
 ## How progress is tracked
 

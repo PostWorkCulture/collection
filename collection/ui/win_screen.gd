@@ -2,17 +2,30 @@ extends CanvasLayer
 ## Over the win podium (AAA phase 6), in the menus' look (ui/ui_style.gd): down the left, "Victory" (or who won), the
 ## gold rule and "cashed in 10 stars", the standings in a dark glass panel, then PLAY AGAIN and MENU, with the Enter /
 ## Esc hints along the bottom. It comes in through a short dip to black, at the bottom of which main.gd swaps the
-## house for the podium.
+## house for the podium. RESULTS opens the results screen over the podium, blurred: the match in a line, four awards
+## and everyone's numbers (game/match_stats.gd); Back (Esc) returns to the podium.
 
 signal again
 signal to_menu
 
 const UI := preload("res://ui/ui_style.gd")
+const BLUR := preload("res://ui/menu_blur.gdshader")
 const ITEM_DIM := 0.55
+## the awards: what, the number counted, how it reads (one, more)
+const AWARDS := [["Top collector", "found", "%d star found", "%d stars found"], ["Most eliminations", "kills", "%d elimination", "%d eliminations"],
+	["Hardest hitter", "damage", "%d damage", "%d damage"], ["Sharpshooter", "heads", "%d headshot", "%d headshots"]]
 
 var _black: ColorRect
 var _root: Control
 var _first: Button
+var _page: Control          # the results screen, once opened
+var _page_first: Button
+var _winner: Node
+var _rows: Array = []
+var _stars := 10
+var _stats: Node = null     # game/match_stats.gd
+var _clock := 0.0
+var page_open := false
 
 func _ready() -> void:
 	layer = 11
@@ -24,7 +37,12 @@ func _ready() -> void:
 	add_child(_black)
 
 ## dip to black, call at_black there (the swap to the podium), then fade up on the podium with this over it
-func play(winner: Node, rows: Array, stars: int, at_black: Callable) -> void:
+func play(winner: Node, rows: Array, stars: int, at_black: Callable, stats: Node = null, clock := 0.0) -> void:
+	_winner = winner
+	_rows = rows
+	_stars = stars
+	_stats = stats
+	_clock = clock
 	var tw := create_tween()
 	tw.tween_property(_black, "color:a", 1.0, 0.35)
 	tw.tween_callback(func():
@@ -33,11 +51,15 @@ func play(winner: Node, rows: Array, stars: int, at_black: Callable) -> void:
 	tw.tween_interval(0.15)
 	tw.tween_property(_black, "color:a", 0.0, 0.6)
 
-## Esc (or B) goes back to the menu; Enter (or A) presses the item in focus, Play again unless you moved
+## Esc (or B) goes back to the menu, or from the results screen back to the podium; Enter (or A) presses the item in
+## focus, Play again unless you moved
 func _input(e: InputEvent) -> void:
 	if _root and (e.is_action_pressed("ui_cancel") or e.is_action_pressed("pause")):
 		get_viewport().set_input_as_handled()
-		to_menu.emit()
+		if page_open:
+			close_results()
+		else:
+			to_menu.emit()
 
 func _build(winner: Node, rows: Array, stars: int) -> void:
 	_root = Control.new()
@@ -84,6 +106,8 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	_gap(col, 26)
 	_first = _item(col, "Play again", func(): again.emit(), 60)
 	_gap(col, 4)
+	if _stats:
+		_item(col, "Results", open_results, 34)
 	_item(col, "Menu", func(): to_menu.emit(), 34)
 	_gap(col, 22)
 	col.add_child(_hints())
@@ -92,6 +116,145 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	tw.tween_interval(0.5)
 	tw.tween_property(_root, "modulate:a", 1.0, 0.5)
 	_first.grab_focus.call_deferred()
+
+## the results screen over the podium (built the first time it's opened)
+func open_results() -> void:
+	if _stats == null:
+		return
+	if _page == null:
+		_build_results()
+	page_open = true
+	_root.visible = false
+	_page.visible = true
+	_page.modulate.a = 0.0
+	_page.create_tween().tween_property(_page, "modulate:a", 1.0, 0.25)
+	_page_first.grab_focus.call_deferred()
+
+func close_results() -> void:
+	page_open = false
+	if _page:
+		_page.visible = false
+	_root.visible = true
+	_first.grab_focus.call_deferred()
+
+func _build_results() -> void:
+	_page = Control.new()
+	_page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_page)
+	move_child(_black, -1)
+	var blur := ColorRect.new()   # the podium behind, blurred and darkened (as behind the settings)
+	blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = BLUR
+	mat.set_shader_parameter("lod", 3.0)
+	mat.set_shader_parameter("darken", 0.62)
+	blur.material = mat
+	_page.add_child(blur)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in [["left", 96], ["right", 96], ["top", 64], ["bottom", 34]]:
+		margin.add_theme_constant_override("margin_" + String(side[0]), int(side[1]))
+	_page.add_child(margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	margin.add_child(col)
+	_label(col, "RESULTS", 13, UI.GOLD, UI.spaced(UI.text(600), 3))
+	_gap(col, 10)
+	_label(col, "THE MATCH", 96, UI.WHITE, UI.tight(UI.title(), -17, -13))
+	_gap(col, 6)
+	var rule := ColorRect.new()
+	rule.color = UI.GOLD
+	rule.custom_minimum_size = Vector2(64, 3)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(rule)
+	_gap(col, 18)
+	var secs := int(_clock)
+	var who := "You" if _winner.is_player else String(_winner.display_name)
+	var bits := ["%d:%02d" % [secs / 60, secs % 60], "The Mansion", "%s cashed in %d stars" % [who, _stars],
+		"Bots: %s" % String(Settings.bots).capitalize()]
+	if int(_stats.shop_moves) > 0:
+		bits.append("the shop moved %d time%s" % [_stats.shop_moves, "" if _stats.shop_moves == 1 else "s"])
+	_label(col, "   ·   ".join(bits).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
+	_gap(col, 30)
+	var awards := HBoxContainer.new()
+	awards.add_theme_constant_override("separation", 14)
+	col.add_child(awards)
+	for a in AWARDS:
+		var b: Array = _stats.best(String(a[1]))
+		if b.is_empty():
+			continue
+		var v := _glass(awards, 22)
+		v.get_parent().custom_minimum_size.x = 260
+		_label(v, String(a[0]).to_upper(), 12, UI.GREY, UI.spaced(UI.text(600), 2))
+		_gap(v, 8)
+		var f: Node = b[0]
+		_label(v, ("You" if f.is_player else String(f.display_name)).to_upper(), 34, UI.BLUE if f.is_player else UI.WHITE, UI.tight(UI.title(), -6, -5))
+		_gap(v, 6)
+		_label(v, String(a[2] if int(b[1]) == 1 else a[3]) % int(b[1]), 14, UI.GOLD, UI.text(500))
+	_gap(col, 22)
+	col.add_child(_table())
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(fill)
+	var items := HBoxContainer.new()
+	items.add_theme_constant_override("separation", 8)
+	col.add_child(items)
+	_page_first = _item(items, "Back", close_results, 34)
+	_item(items, "Play again", func(): again.emit(), 34)
+	_item(items, "Menu", func(): to_menu.emit(), 34)
+	_gap(col, 22)
+	col.add_child(_hints(true))
+
+## a dark glass panel (the menus' side cards); returns the box inside it
+func _glass(parent: Node, pad: int) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.015, 0.015, 0.02, 0.66)
+	st.border_color = Color(1, 1, 1, 0.08)
+	st.border_width_top = 1
+	st.set_corner_radius_all(3)
+	st.set_content_margin_all(pad)
+	pc.add_theme_stylebox_override("panel", st)
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	pc.add_child(v)
+	return v
+
+## everyone's numbers: place, player, stars at the end, found, lost, eliminations, downs, deaths, damage, headshots
+func _table() -> Control:
+	var pc := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.015, 0.015, 0.02, 0.66)
+	st.border_color = Color(1, 1, 1, 0.08)
+	st.border_width_top = 1
+	st.set_corner_radius_all(3)
+	st.set_content_margin_all(24)
+	pc.add_theme_stylebox_override("panel", st)
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var g := GridContainer.new()
+	g.columns = 10
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 9)
+	pc.add_child(g)
+	var heads := ["", "PLAYER", "★", "FOUND", "LOST", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
+	for i in heads.size():
+		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
+		if i >= 2:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for i in _rows.size():
+		var f: Node = _rows[i]
+		var s: Dictionary = _stats.of(f)
+		var top3 := i < 3
+		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
+		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, UI.BLUE if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
+		nm.custom_minimum_size.x = 190
+		for x in [f.stars, s.found, s.lost, f.kills, s.downs, f.deaths, s.damage, s.heads]:
+			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
+			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return pc
 
 ## everyone, the winner first then by stars and kills: place, name (you in blue), stars, kills, deaths
 func _standings(rows: Array) -> Control:
@@ -126,11 +289,14 @@ func _standings(rows: Array) -> Control:
 			c.custom_minimum_size.x = 28
 	return pc
 
-func _hints() -> Control:
+func _hints(back := false) -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 30)
 	var pad := not Input.get_connected_joypads().is_empty()
-	for hint in ([["A", "Play again", true], ["B", "Menu", true]] if pad else [["Enter", "Play again", false], ["Esc", "Menu", false]]):
+	var list: Array = ([["A", "Play again", true], ["B", "Menu", true]] if pad else [["Enter", "Play again", false], ["Esc", "Menu", false]])
+	if back:
+		list = ([["A", "Select", true], ["B", "Back", true]] if pad else [["Enter", "Select", false], ["Esc", "Back", false]])
+	for hint in list:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 9)
 		var cap := PanelContainer.new()
