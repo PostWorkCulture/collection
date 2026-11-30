@@ -67,7 +67,7 @@ Update DESIGN.md → "Build status" when a part moves forward.
 - Studio rules (DESIGN.md §10) apply to every change: no confetti/coloured particles, red spray + mist for hits, realistic premium look, white ladders.
 
 ## Publishing
-- Anything new that Pete will see (models, rooms, effects, UI): show him preview images first, then push.
-- Push to `main` unless Pete says otherwise. Say what was pushed and the commit hash.
+- Auto publish **(Pete, 30 Nov 2026)**: once the checks pass, commit and push (or merge) to `main` without waiting for his approval. Anything new that Pete will see (models, rooms, effects, UI) still gets preview images sent to him. Say what was pushed and the commit hash.
+- Other sessions share this checkout: before pushing, check `git log origin/main..main` and push only up to your own commit (`git push origin <sha>:main`).
 - End every reply with "Published" or "Unpublished".
 - Platforms and build publishing aren't decided yet (DESIGN.md → "Open questions"); don't set up exports until Pete picks.
