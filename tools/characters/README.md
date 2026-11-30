@@ -59,6 +59,17 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
    - A collar or headphones round the neck ride the chest, not the head (the `COLLAR_ON_CHEST` list: Puffa).
    - Copies of one vertex (split along a texture seam or where two 1v1 parts meet) get the same weights, so the
      surface can't crack or pull a spike there; hair wins, otherwise the average. The legs' inner faces are left.
+   - Each upper arm and forearm gets a twist bone at its top (`LeftArmUntwist`, `LeftForeArmUntwist`, and the
+     right ones), sharing the segment's skin along its length; the game's `characters/arm_twist.gd` turns it back by
+     the segment's roll, so a roll of the arm is spread down the sleeve and doesn't all land at the shoulder or elbow.
+   - Every vertex takes the 1v1 model's own normal (the rig's trip through Blender left wrong normals along the
+     texture seams, which lit every seam as a crease: mottled shoes, faceted hair).
+   - A shoe is one piece on the Foot: everything in front of the shin up to the top of the toe box, blending into
+     the shin above; the sole doesn't bend at the toe (the rig had the uppers on the shin).
+   - The Hand bone moves into the middle of the wrist (the rig put shoulder, elbow and wrist on one upright line,
+     but the 1v1 arms hang about 30 degrees out, so it sat beside the cuff), and the hand's skin blends over the
+     wrist by height. Weapons and the hand IK follow the bone.
+   - Locks of hair that the 1v1 cut put in the arm parts hang with the body (the `HAIR_ON_ARMS` list: Raven).
    - Looping clips start at their first key (retarget.py keys from frame 1, which left a frame's hold at every
      loop), and loops whose last pose isn't their first are eased to join.
 
@@ -68,7 +79,9 @@ menu pose, the head turned and tipped, walk, run, guard, crouch, crawl; `--near=
 until the body fills the picture, `--ids=a,b` and `--set=stills` or `motion` narrow the run; don't pipe its output
 through `Select-Object -First`, which stalls it) and `<id>_motion.csv`, where the head,
 hands, feet, hips and chest are every frame through every kind of movement. `motion_audit.py <folder>` lists every
-frame where a part's speed jumps (a pop, a loop that doesn't join, a blend that snaps).
+frame where a part's speed jumps (a pop, a loop that doesn't join, a blend that snaps). A review round gives each
+character's stills and its section of the audit to one reviewer with `review_checklist.md`: the same nine points every
+round, so the bar doesn't move.
 
 Checking: `anim_frames.py <anim.blend> <out dir> <clip>:<view>:<frames> ...` renders frames of clips (views front,
 side, three_q, back); `pose_test.py` renders the rest pose. In the game, `autotest.json` with `"character": true`

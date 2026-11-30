@@ -24,6 +24,7 @@ const HandIK := preload("res://characters/hand_ik.gd")
 const FootIK := preload("res://characters/foot_ik.gd")
 const Ragdoll := preload("res://characters/ragdoll.gd")
 const Sway := preload("res://characters/sway.gd")
+const ArmTwist := preload("res://characters/arm_twist.gd")
 
 const GAME_HEIGHT := 2.2          # the model is scaled so the top of the head is here (the fighter's capsule is 2.25)
 const FREE_TWIST := deg_to_rad(25.0)
@@ -60,6 +61,7 @@ var twist: Node                    # SpineTwist modifier
 var hik: Node                      # HandIK modifier (after the twist): the fighter sets its targets each frame
 var feet: Node                     # FootIK modifier (before the twist): feet on stairs and slopes
 var sway: Node                     # Sway modifier: springy hair and chains
+var arm_twist: Node                # ArmTwist modifier: the arms' roll spread down the sleeves
 var rag: Node = null               # Ragdoll modifier (characters/ragdoll.gd), made the first time she dies
 var _push := Vector3.ZERO          # the shove of the killing hit, for the ragdoll
 var _carry := Vector3.ZERO         # how fast she was moving when she died (the ragdoll keeps it)
@@ -173,6 +175,8 @@ func setup(cid: String) -> void:
 	hik.along_axes = _along.duplicate()
 	skel.add_child(hik)
 	_setup_swing()
+	arm_twist = ArmTwist.new()   # after the hands have placed the arms: their roll spread down the sleeves
+	skel.add_child(arm_twist)
 	sway = Sway.new()   # after the hands: hair and chains swing with how the body is thrown about
 	skel.add_child(sway)
 
@@ -202,6 +206,7 @@ const RUN_OVER := 3.4             # m/s: faster than this is running (back to a 
 const RUN_BACK := 2.6
 const YAW_ACC := 260.0            # rad/s^2: how fast a free turn of the body picks up and loses speed
 var _yaw_w := 0.0                 # how fast the body is turning (rad/s)
+const RING_KNEE := 0.4            # how far either side of the clips' own speed the legs ease onto it (a share of that speed)
 const CROUCH_BACK := 0.55         # rad: sneaking, the back is straightened by this much (the clip folds her nearly double)
 const HEAD_TURN_CROUCH := 0.3     # rad: the most the head and neck are lifted against the chest, crouched
 const HEAD_TURN_CRAWL := 0.5      # ... and crawling
@@ -358,8 +363,8 @@ func _build_tree() -> void:
 	bt.connect_node("state", 6, "emote_kind")
 	# landings: a soft knee bend after a hop, the heavy landing after a long drop
 	var land := AnimationNodeOneShot.new()
-	land.fadein_time = 0.14   # (0.05 s threw the head half a metre forward in three frames)
-	land.fadeout_time = 0.3
+	land.fadein_time = 0.25   # (0.05 s threw the head half a metre forward in three frames; 0.14 s still a metre in nine)
+	land.fadeout_time = 0.35
 	land.fadein_curve = ease_curve()
 	land.fadeout_curve = ease_curve()
 	bt.add_node("land", land)
@@ -368,7 +373,7 @@ func _build_tree() -> void:
 	lk.add_input("soft")
 	lk.add_input("hard")
 	bt.add_node("land_kind", lk)
-	bt.add_node("land_soft", _anim("jump2", 1.17, 1.62))
+	bt.add_node("land_soft", _anim("jump2", 1.17, 1.8))
 	bt.add_node("land_hard", _anim("land", 0.18, 0.95))
 	bt.connect_node("land_kind", 0, "land_soft")
 	bt.connect_node("land_kind", 1, "land_hard")
@@ -639,9 +644,15 @@ func tick(dt: float, f) -> void:
 		else:
 			var rs := _ring_speed(_rings[kind], local)
 			var p2 := local
-			if local.length() > rs:
-				ts = local.length() / rs
-				p2 = local.normalized() * rs
+			# onto the ring with a soft knee: straight to 0.6 of the clips' own speed, eased to all of it by 1.4. Clamped
+			# hard, the blend from standing to the run (the head 40-55 cm forward) stopped dead in one frame as the
+			# legs' speed passed the ring: the head's jump at every start with a gun (30 Nov)
+			var x := local.length() / maxf(rs, 0.01)
+			if x > 1.0 - RING_KNEE:
+				var u := minf((x - (1.0 - RING_KNEE)) / (2.0 * RING_KNEE), 1.0)
+				var ring := rs * ((1.0 - RING_KNEE) + 2.0 * RING_KNEE * u - RING_KNEE * u * u)
+				p2 = local.normalized() * ring
+				ts = local.length() / ring
 			tree.set("parameters/%s/blend_position" % kind, p2)
 		tree.set("parameters/ground_ts/scale", clampf(ts, 0.8, 2.3 if crouch else 1.7))
 	else:
@@ -744,6 +755,10 @@ func tick(dt: float, f) -> void:
 	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt \
 			+ (CROUCH_BACK * _crouch_k)   # + the flinch rocks the chest back; crouched, the back is held straighter
 	twist.pitch -= _lean
+	# running, the chest is steadied against the clip's own rocking (spine_twist.gd), not while she swings or is hit
+	var steady_run: bool = alive and _state == "ground" and _kind in ["gun", "fight", "free"] and aspeed > 3.0 and amt <= 0.0 \
+			and not bool(tree.get("parameters/attack/active")) and not bool(tree.get("parameters/attack_full/active"))
+	twist.calm = move_toward(float(twist.calm), 1.0 if steady_run else 0.0, dt * 4.0)
 	twist.bank = _bank
 	if _climbing:
 		twist.pitch = 0.0
@@ -933,6 +948,7 @@ func _go_limp() -> void:
 		rag.name = "Ragdoll"
 		skel.add_child(rag)
 		skel.move_child(rag, skel.get_child_count() - 1)   # after the feet, the twist and the hands
+		skel.move_child(arm_twist, skel.get_child_count() - 1)   # (the sleeves follow the limp arms too)
 		skel.move_child(sway, skel.get_child_count() - 1)  # and the hair after the limp body, so it hangs from where the head fell
 	rag.start(_push + Vector3.UP * 0.3, _carry, Vector3(sin(body_yaw), 0.0, cos(body_yaw)))
 

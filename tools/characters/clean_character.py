@@ -26,13 +26,16 @@ from reskin import read_glb, accessor, skinned_node, mat4, CT, NC
 HAIR = ('Hair', 'HairL', 'HairR')
 CHAINS = ('LeftChain', 'RightChain')
 MOUTH_FLAT = ('emobunny', 'glitch', 'puffa', 'toxic')   # mouths sculpted into the 1v1 model that light as torn
-COLLAR_ON_CHEST = ('puffa',)  # a collar and headphones round the neck that the rig shared with the head
+COLLAR_ON_CHEST = ('puffa', 'northwest')  # a collar, headphones or hoodie strings that the rig shared with the head
+HAIR_ON_ARMS = ('raven',)    # locks of hair in the 1v1 arm parts, the same colour as the coat (found by their shape)
+HAND_MIN = 0.05              # a wrist joint this far or more from the middle of the wrist is moved into it
 HAIR_OFF_ARMS = ('kitty',)   # long hair in the 1v1 torso part that lies over the arms, in a colour the sleeves don't have
 CHIN_UP = 0.02        # the Head bone sits this far above the chin (model units; the models are about 3 tall)
 EYE_DOWN = 0.30       # ... but no more than this under the eyes
 EYE_NEAR = 0.20       # a Head bone less than this under the eyes is too high: those are the ones moved
 NECK_BAND = 0.10      # below the chin the head part blends into what it had (hanging hair, the neck stub) over this
-HIPS_MIN = 0.12       # a Hips bone this far or more under the top of the legs is moved up to it
+TWIST_ENDS = 0.1      # an arm segment's first and last tenth take none and all of its roll; between, it grows evenly
+HIPS_MIN = 0.12      # a Hips bone this far or more under the top of the legs is moved up to it
 MOVE_MIN = 0.05      # the bones only move if the Head bone is more than this above where it should be
 # eyes (index in the game json's _eyes.eyes) that the 1v1 portrait shows but the model's fringe hangs over
 FRINGE = {'wednesday': [1], 'lilpink': [1]}
@@ -520,6 +523,120 @@ def main(src_p, game_p, out_p=None):
                 rest = keep.sum(1)[:, None]
                 new[sel] = np.where(rest > 0.3, keep / np.maximum(rest, 1e-9), near)
                 print(f'BODY {cid}: {len(sel)} hair vertices (colour {np.round(hc, 2).tolist()}) taken off the arm bones')
+    # ---- a shoe is one piece on the foot (30 Nov, third review round). The rig weighted the lower leg by height: the
+    # sole on the Foot and Toe, everything above the ankle on the shin, so the toe box and vamp (which rise above the
+    # ankle, in front of the shin) stayed with the shin while the sole turned under them: boots that smeared and
+    # merged back-pedalling, trainers that crumpled. Now everything in front of the shin up to the top of the toe box
+    # is Foot, blending into the shin above it, and the sole doesn't bend at the toe.
+    for side in ('Left', 'Right'):
+        li, fi, ti = names.index(side + 'Leg'), names.index(side + 'Foot'), names.index(side + 'ToeBase')
+        tot = new[:, li] + new[:, fi] + new[:, ti]
+        knee_y = float(np.linalg.inv(ibm[li])[1, 3])
+        ankle = float(np.linalg.inv(ibm[fi])[1, 3])
+        lower = (tot > 0.5) & (P[:, 1] < knee_y)
+        shin = lower & (P[:, 1] > (knee_y + ankle) / 2)
+        if shin.sum() < 10:
+            continue
+        zf = float(np.percentile(P[shin, 2], 98))          # the front of the shin
+        box = lower & (P[:, 2] > zf + 0.05)
+        if box.sum() < 5:
+            continue
+        top = float(P[box, 1].max())                       # the top of the toe box
+        y, z = P[:, 1], P[:, 2]
+        kf = np.maximum(1.0 - ss((y - (ankle + 0.03)) / (top + 0.08 - (ankle + 0.03))),
+                        ss((z - (zf - 0.02)) / 0.08) * (1.0 - ss((y - top) / 0.08)))
+        new[lower, li] = tot[lower] * (1.0 - kf[lower])
+        new[lower, fi] = tot[lower] * kf[lower]
+        new[lower, ti] = 0.0
+    print(f'BODY {cid}: shoes moved onto the feet (uppers were on the shins), soles rigid')
+
+    # ---- locks of hair that the 1v1 cut put in the arm parts hang with the body (HAIR_ON_ARMS; her hair and coat are
+    # one black, so Kitty's colour test can't find them). They took the shoulder's and arm's weights at the top and
+    # the spine's at the tip: with an arm raised the top lifted and the tip stayed, a ribbon under each arm (Raven,
+    # taken for a belt strap). A piece of an arm part, below the shoulder, with no hand in it is such a lock.
+    if cid in HAIR_ON_ARMS:
+        _, same_h = np.unique(np.round(P / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+        same_h = same_h.ravel()
+        arm_ix = [k for k, nm in enumerate(names) if nm.endswith(('Shoulder', 'Arm', 'Hand'))]
+        torso_m = in_part(P, parts['torso'])
+        donors = np.nonzero(torso_m & (new[:, arm_ix].sum(1) < 0.02))[0]
+        locks = 0
+        for part, side in (('armL', 'Right'), ('armR', 'Left')):
+            sh_y = float(np.linalg.inv(ibm[names.index(side + 'Arm')])[1, 3])
+            m = in_part(P, parts[part]) & (P[:, 1] < sh_y - 0.05)
+            par = np.arange(same_h.max() + 1)
+            def find(a):
+                while par[a] != a:
+                    par[a] = par[par[a]]
+                    a = par[a]
+                return a
+            for tri in I[m[I].all(1)]:
+                r = [find(x) for x in same_h[tri]]
+                par[r[1]] = r[0]
+                par[find(r[2])] = r[0]
+            root = np.array([find(a) for a in same_h])
+            hand_w = new[:, names.index(side + 'Hand')]
+            for r in np.unique(root[m]):
+                piece = m & (root == r)
+                if piece.sum() < 5 or (hand_w[piece] > 0.5).any():
+                    continue
+                sel = np.nonzero(piece)[0]
+                keep = new[sel].copy()
+                keep[:, arm_ix] = 0.0
+                left = keep.sum(1)[:, None]
+                d = ((P[sel][:, None, :] - P[donors][None, :, :]) ** 2).sum(2)
+                stripped = np.where(left > 0.3, keep / np.maximum(left, 1e-9), new[donors[d.argmin(1)]])
+                f = ss((P[sel, 1].max() - P[sel, 1]) / 0.12)[:, None]   # eased in from the root, so the join doesn't crack
+                new[sel] = new[sel] * (1.0 - f) + stripped * f
+                locks += len(sel)
+        print(f'BODY {cid}: {locks} vertices of hair in the arm parts taken off the arms')
+
+    # ---- the wrist joint into the wrist (HAND_MIN). The rig put shoulder, elbow and wrist on one upright line, but
+    # the 1v1 arms hang about 30 degrees out, so the Hand bone sat beside the cuff, outside the sleeve (Toxic: 0.22
+    # from the cuff's middle, the cuff 0.14 wide): a wrist bent back in the crawl swung the whole mitt a third of a
+    # unit up the forearm and tore it into shards. The bone moves to the middle of the ring where hand and forearm
+    # meet (in the bind, through the rest's skin matrix, so nothing moves at rest), and the hand's skin is blended
+    # over the wrist by height.
+    for side in ('Left', 'Right'):
+        hb, fb = names.index(side + 'Hand'), names.index(side + 'ForeArm')
+        tot = new[:, hb] + new[:, fb]
+        share = new[:, hb] / np.maximum(tot, 1e-9)
+        ring = (tot > 0.5) & (share > 0.15) & (share < 0.85)
+        if ring.sum() < 6:
+            continue
+        cen = (P[ring].min(0) + P[ring].max(0)) / 2
+        B = np.linalg.inv(ibm[hb])
+        d = cen - B[:3, 3]
+        if np.linalg.norm(d) < HAND_MIN:
+            continue
+        Wm, parent = world_mats(js)
+        hn = joints[hb]
+        S3 = (Wm[hn] @ ibm[hb])[:3, :3]
+        nd = js['nodes'][hn]
+        assert 'matrix' not in nd
+        dl = np.linalg.inv(Wm[parent[hn]][:3, :3]) @ S3 @ d
+        nd['translation'] = [float(x) for x in np.array(nd.get('translation', [0, 0, 0]), float) + dl]
+        for c in nd.get('children', []):
+            cn = js['nodes'][c]
+            cn['translation'] = [float(x) for x in np.array(cn.get('translation', [0, 0, 0]), float) - np.linalg.inv(Wm[hn][:3, :3]) @ S3 @ d]
+        T = np.eye(4); T[:3, 3] = d
+        ibm[hb] = np.linalg.inv(T @ B)
+        g.put(sk['inverseBindMatrices'], ibm.transpose(0, 2, 1).reshape(-1, 16))
+        seen = set()
+        for an in js.get('animations', []):
+            for ch in an['channels']:
+                acc = an['samplers'][ch['sampler']]['output']
+                if ch['target']['path'] == 'translation' and ch['target']['node'] == hn and acc not in seen:
+                    seen.add(acc)
+                    g.put(acc, g.get(acc).astype(float) + dl)
+        up = np.linalg.inv(ibm[fb])[:3, 3] - cen
+        up /= np.linalg.norm(up)
+        hs_ = 1.0 - ss((((P - cen) @ up) + 0.06) / 0.16)
+        wr = tot > 0.5
+        new[wr, hb] = tot[wr] * hs_[wr]
+        new[wr, fb] = tot[wr] * (1.0 - hs_[wr])
+        print(f'BODY {cid}: {side} wrist joint moved {np.linalg.norm(d):.3f} into the wrist; {len(seen)} clip tracks moved with it')
+
     # ---- copies of one vertex move as one. The file splits a vertex along texture seams and where two 1v1 parts
     # meet; where the copies' weights differ, the surface cracks or pulls a spike when the bones part (North West: a
     # point of a tail that was also the corner of a sleeve triangle, the thin strand by her shoulder). Hair wins (the
@@ -549,6 +666,36 @@ def main(src_p, game_p, out_p=None):
     if joined:
         print(f'BODY {cid}: {joined} vertices whose copies had different weights now move as one')
 
+    # ---- twist bones in the arms (30 Nov, third review round). The clips roll the upper arm about its own length by
+    # 60-130 degrees (hand on hip, the victory, the crawl, the sprint, the bat) and the forearm by up to 130, and with
+    # one bone per segment all of that landed where the sleeve joins the shoulder (or the elbow): torn, pinched
+    # sleeves, a sheet of jacket, warped stripes. Each segment gets a second bone at its top, <bone>Untwist, which the
+    # game (characters/arm_twist.gd) turns back by the segment's roll, so it swings with the arm but doesn't roll.
+    # The segment's skin is shared between the two along its length: no roll at the top, all of it at the bottom, so
+    # the roll is spread evenly down the sleeve.
+    if 'LeftArmUntwist' not in names:
+        nodes = js['nodes']
+        add_ibm = []
+        for side in ('Left', 'Right'):
+            for bone, child in ((side + 'Arm', side + 'ForeArm'), (side + 'ForeArm', side + 'Hand')):
+                bi, ci = names.index(bone), names.index(child)
+                top = np.linalg.inv(ibm[bi])[:3, 3]            # where the body was bound (the arms hanging)
+                end = np.linalg.inv(ibm[ci])[:3, 3]
+                along = end - top
+                ln = float(np.linalg.norm(along))
+                t = np.clip((((P - top) @ along) / (ln * ln) - TWIST_ENDS) / (1.0 - 2 * TWIST_ENDS), 0.0, 1.0)
+                nodes.append({'name': bone + 'Untwist', 'translation': [0.0, 0.0, 0.0], 'rotation': [0.0, 0.0, 0.0, 1.0]})
+                nodes[joints[bi]].setdefault('children', []).append(len(nodes) - 1)
+                joints.append(len(nodes) - 1)
+                names.append(bone + 'Untwist')
+                add_ibm.append(ibm[bi])                        # (the bind pose has no roll against the rest pose)
+                w = new[:, bi].copy()
+                new = np.hstack([new, (w * (1.0 - t))[:, None]])
+                new[:, bi] = w * t
+        ibm = np.concatenate([ibm, np.array(add_ibm)], 0)
+        sk['inverseBindMatrices'] = g.add(sk['inverseBindMatrices'], ibm.transpose(0, 2, 1).reshape(-1, 16))
+        print(f'BODY {cid}: twist bones added to both arms and forearms ({len(names)} bones)')
+
     # the four strongest per vertex, as the file stores them
     order = np.argsort(-new, 1)[:, :J.shape[1]]
     w4 = np.take_along_axis(new, order, 1)
@@ -560,6 +707,64 @@ def main(src_p, game_p, out_p=None):
     face = head & (P[:, 1] >= chin) & (P[:, 2] > 0.0)
     print(f'HEAD {cid}: {was_loose} head vertices from the chin up followed other bones; now none do '
           f'(face: Head + hair bones = {float((new[face][:, [hi] + hair_ix].sum(1)).min()):.3f} at least)')
+
+    # ---- the 1v1 model's own normals (30 Nov, third review round). The rig's trip through Blender left the wrong
+    # normal on most vertices that the file splits along a texture seam (a quarter of Emo Bunny's shoe vertices over
+    # 10 degrees out, 12,600 of Toxic's 17,800 vertices): every seam lit as a crease, so plain surfaces looked
+    # mottled, crumpled or see-through (Emo Bunny's white trainers) and hair and hats faceted. Each vertex takes the
+    # normal of the 1v1 vertex at the same place; one the 1v1 model doesn't have takes the smooth normal of its place.
+    table = {}
+    S_js, S_bn = read_glb(src_p)
+    for snd in S_js['nodes']:
+        if 'mesh' not in snd:
+            continue
+        M = mat4(S_js, snd)
+        Rn = np.linalg.inv(M[:3, :3]).T
+        for sp in S_js['meshes'][snd['mesh']]['primitives']:
+            if 'NORMAL' not in sp['attributes']:
+                continue
+            Q = accessor(S_js, S_bn, sp['attributes']['POSITION']).astype(float)
+            Nq = (Rn @ accessor(S_js, S_bn, sp['attributes']['NORMAL']).astype(float).T).T
+            Nq /= np.maximum(np.linalg.norm(Nq, axis=1), 1e-12)[:, None]
+            Qk = np.round(((M[:3, :3] @ Q.T).T + M[:3, 3]) / 2e-4).astype(np.int64)
+            for kk, nn in zip(map(tuple, Qk), Nq):
+                table.setdefault(kk, []).append(nn)
+    fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])     # (area-weighted)
+    own = np.zeros_like(P)
+    for c in range(3):
+        np.add.at(own, I[:, c], fn)
+    keys = np.round(P / 2e-4).astype(np.int64)
+    _, same_n = np.unique(keys, axis=0, return_inverse=True)
+    same_n = same_n.ravel()
+    weld = np.zeros((same_n.max() + 1, 3))
+    np.add.at(weld, same_n, own)
+    weld = weld[same_n]
+    weld /= np.maximum(np.linalg.norm(weld, axis=1), 1e-12)[:, None]
+    own /= np.maximum(np.linalg.norm(own, axis=1), 1e-12)[:, None]
+    Nold = g.get(at['NORMAL']).astype(float)
+    if float((weld * Nold).sum(1).mean()) < 0:   # (the faces wound the other way round)
+        weld, own = -weld, -own
+    Nnew = weld.copy()
+    found = 0
+    near7 = ((0, 0, 0), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+    for v in range(nv):
+        cands = None
+        for dd in near7:
+            cands = table.get((keys[v, 0] + dd[0], keys[v, 1] + dd[1], keys[v, 2] + dd[2]))
+            if cands is not None:
+                break
+        if cands is None:
+            continue
+        found += 1
+        Nnew[v] = cands[0] if len(cands) == 1 else cands[int(np.argmax(np.array(cands) @ own[v]))]
+    turned = int((np.degrees(np.arccos(np.clip((Nnew * Nold).sum(1) / np.maximum(np.linalg.norm(Nold, axis=1), 1e-9), -1, 1))) > 10).sum())
+    g.put(at['NORMAL'], Nnew)
+    if 'TANGENT' in at:   # kept square to the new normals
+        Tg = g.get(at['TANGENT']).astype(float)
+        t3 = Tg[:, :3] - Nnew * (Tg[:, :3] * Nnew).sum(1)[:, None]
+        Tg[:, :3] = t3 / np.maximum(np.linalg.norm(t3, axis=1), 1e-9)[:, None]
+        g.put(at['TANGENT'], Tg)
+    print(f'BODY {cid}: normals from the 1v1 model on {found} of {nv} vertices (the rest smoothed by place); {turned} turned by more than 10 degrees')
 
     # ---- a flat mouth (MOUTH_FLAT): on these 1v1 models the mouth is sculpted as well as drawn, a groove with a raised
     # lip and, on Emo Bunny, a fold of skin across the smile. Under the menu's key light that read as a torn mouth.

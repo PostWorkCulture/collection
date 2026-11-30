@@ -11,15 +11,20 @@ var head_max := 0.6 # the most the head is turned to get there
 var arm_drop := 0.0 # radians: both upper arms lowered at the shoulder (a guard or pistols held below the eyes)
 var arm_in := 0.0   # radians: both upper arms brought in towards the body
 var bank := 0.0     # radians: the back leans over towards her left (+) or right, into a turn
+var calm := 0.0     # 0..1: the chest and neck steadied against the clip's own rocking (running)
 
 const BONES := ["Spine1", "Spine2", "Neck"]
 const SHARE := [0.4, 0.35, 0.25]      # a turn of the chest, then the neck: the head stays level, it doesn't tip
 
+const CALM_RATE := 10.0   # per second: how fast the steady copy of each bone's turn follows the clip
+const CALM_SHARE := 0.5   # how far each bone is drawn to its steady copy
+
+var _calm_q := [null, null, null]   # each bone's turn in the skeleton's space, following the clip at CALM_RATE
 var _head := -1
 var _head_fwd := Vector3(0, 0, 1)
 var _head_side := Vector3(1, 0, 0)
 
-func _process_modification() -> void:
+func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if not sk:
 		return
@@ -44,6 +49,14 @@ func _process_modification() -> void:
 		var g := pg * sk.get_bone_pose(b)
 		var r := Basis(Vector3.UP, yaw * SHARE[i]) * Basis(Vector3.LEFT, pitch * SHARE[i]) * Basis(Vector3.BACK, -bank * SHARE[i])
 		var g2 := Transform3D(r * g.basis, g.origin)
+		# steadied (30 Nov): the rifle sprint rocks the chest every stride, and on a long back (Raven, North West, Toxic:
+		# the head a metre above the hips) that threw the head 23 cm from side to side. Each bone is drawn part of the
+		# way to a copy of its own turn that follows a tenth of a second behind.
+		var q := g2.basis.get_rotation_quaternion()
+		var fq: Quaternion = q if _calm_q[i] == null else (_calm_q[i] as Quaternion).slerp(q, 1.0 - exp(-delta * CALM_RATE))
+		_calm_q[i] = fq
+		if calm > 0.001:
+			g2 = Transform3D(Basis(q.slerp(fq, CALM_SHARE * calm)), g2.origin)
 		sk.set_bone_pose_rotation(b, (pg.affine_inverse() * g2).basis.get_rotation_quaternion())
 		if BONES[i] == "Neck":
 			neck = b
