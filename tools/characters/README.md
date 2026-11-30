@@ -43,6 +43,9 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
      1v1 cut left in the torso part: Kitty's and Puffa's mouth and chin), so a face can't bend. Where the rig put
      the Head bone at eye height (the 1v1 torso part reaching high: Emo Bunny, Kitty, Puffa, Raven) the Neck and
      Head bones move down so the head turns at the chin; the clips only turn those bones, so they play as before.
+   - A mouth that is sculpted into the 1v1 mesh as well as drawn (a raised lip, a fold across the smile) lights as
+     torn: the face from under the eyes to the chin is pressed onto the smooth sheet fitted through its skin (the
+     `MOUTH_FLAT` list: Emo Bunny, Glitch, Puffa, Toxic).
    - A fringe hanging over an eye the 1v1 portrait shows is shortened until the eye is clear (the `FRINGE` list:
      Wednesday's and Lil Pink's).
    - Trouser chains (and what the rig took for chain by its grey colour: Kitty's knee rips) take the weights of the

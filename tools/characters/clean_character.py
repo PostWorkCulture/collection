@@ -25,6 +25,7 @@ from reskin import read_glb, accessor, skinned_node, mat4, CT, NC
 
 HAIR = ('Hair', 'HairL', 'HairR')
 CHAINS = ('LeftChain', 'RightChain')
+MOUTH_FLAT = ('emobunny', 'glitch', 'puffa', 'toxic')   # mouths sculpted into the 1v1 model that light as torn
 HAIR_OFF_ARMS = ('kitty',)   # long hair in the 1v1 torso part that lies over the arms, in a colour the sleeves don't have
 CHIN_UP = 0.02        # the Head bone sits this far above the chin (model units; the models are about 3 tall)
 EYE_DOWN = 0.30       # ... but no more than this under the eyes
@@ -41,6 +42,11 @@ FRINGE_TOP = 0.34     # hair this far above the eye and higher stays where it is
 def ss(x):
     x = np.clip(x, 0.0, 1.0)
     return x * x * (3 - 2 * x)
+
+
+def quad(Q):
+    """rows for fitting z = a + bx + cy + dx^2 + ey^2 + fxy (a face's front is that smooth)"""
+    return np.stack([np.ones(len(Q)), Q[:, 0], Q[:, 1], Q[:, 0] ** 2, Q[:, 1] ** 2, Q[:, 0] * Q[:, 1]], 1)
 
 
 class Glb:
@@ -324,6 +330,15 @@ def main(src_p, game_p, out_p=None):
             ring[tri[t_in].ravel()] = True
             in_set |= ring & canf
             extra = in_set[same] & ~head
+            # and whatever else of the torso part lies in the face's own surface there: the colour test misses the
+            # drawn mouth's dark vertices and shaded skin, and those stayed on the neck (Puffa's lip tore away
+            # from his smile, 30 Nov). The face is a smooth sheet: fitted through its skin, then anything within
+            # 3.5 cm of it from the chin up belongs to it (a collar or headphones stand well off it).
+            wide = (P[:, 2] > eye_z - 0.12) & (np.abs(P[:, 0]) < 0.3) & (P[:, 1] > eye_y - 0.45) & (P[:, 1] < eye_y + 0.1)
+            fs = wide & (head | extra) & skin
+            if fs.sum() >= 12:
+                res = P[:, 2] - quad(P) @ np.linalg.lstsq(quad(P[fs]), P[fs, 2], rcond=None)[0]
+                extra |= ~head & wide & (np.abs(res) < 0.035) & (P[:, 1] >= chin_face - 0.02)
             print(f'HEAD {cid}: the face runs below the 1v1 head part: {int(extra.sum())} vertices of skin down to {chin_face:.3f} join the head')
             head = head | extra
             chin = min(chin, chin_face)
@@ -444,6 +459,34 @@ def main(src_p, game_p, out_p=None):
     face = head & (P[:, 1] >= chin) & (P[:, 2] > 0.0)
     print(f'HEAD {cid}: {was_loose} head vertices from the chin up followed other bones; now none do '
           f'(face: Head + hair bones = {float((new[face][:, [hi] + hair_ix].sum(1)).min()):.3f} at least)')
+
+    # ---- a flat mouth (MOUTH_FLAT): on these 1v1 models the mouth is sculpted as well as drawn, a groove with a raised
+    # lip and, on Emo Bunny, a fold of skin across the smile. Under the menu's key light that read as a torn mouth.
+    # The face from under the eyes to the chin is pressed onto the smooth sheet fitted through its skin (nine tenths
+    # of the way, so what was in front stays just in front and nothing flickers), and lit as that sheet.
+    if cid in MOUTH_FLAT and skin is not None and eyes:
+        y_lo = max(chin, eye_y - 0.42)
+        zone = head & (np.abs(P[:, 0]) < 0.24) & (P[:, 1] > y_lo - 0.02) & (P[:, 1] < eye_y - 0.03) & (P[:, 2] > eye_z - 0.12)
+        fs = zone & skin
+        if fs.sum() >= 12:
+            coef = np.linalg.lstsq(quad(P[fs]), P[fs, 2], rcond=None)[0]
+            keep = fs & (np.abs(P[:, 2] - quad(P) @ coef) < 0.012)   # again without the lumps themselves
+            if keep.sum() >= 12:
+                coef = np.linalg.lstsq(quad(P[keep]), P[keep, 2], rcond=None)[0]
+            res = P[:, 2] - quad(P) @ coef
+            w = (1.0 - ss((np.abs(P[:, 0]) - 0.19) / 0.05)) * ss((P[:, 1] - y_lo) / 0.04) * (1.0 - ss((P[:, 1] - (eye_y - 0.09)) / 0.05))
+            sel = zone & (np.abs(res) < 0.03) & (w > 0)
+            lump = float(np.abs(res[sel] * w[sel]).max()) if sel.any() else 0.0
+            if lump > 0.002:
+                P[sel, 2] -= res[sel] * w[sel] * 0.9
+                Nrm = g.get(at['NORMAL']).astype(float)
+                nf = np.stack([-(coef[1] + 2 * coef[3] * P[:, 0] + coef[5] * P[:, 1]), -(coef[2] + 2 * coef[4] * P[:, 1] + coef[5] * P[:, 0]), np.ones(nv)], 1)
+                nf /= np.linalg.norm(nf, axis=1)[:, None]
+                Nrm[sel] = Nrm[sel] * (1 - w[sel])[:, None] + nf[sel] * w[sel][:, None]
+                Nrm[sel] /= np.maximum(np.linalg.norm(Nrm[sel], axis=1), 1e-9)[:, None]
+                g.put(at['NORMAL'], Nrm)
+                g.put(at['POSITION'], P)
+                print(f'HEAD {cid}: mouth flattened: {int(sel.sum())} vertices, the biggest lump {lump:.3f}')
 
     # ---- the fringe off the eyes
     for ei in FRINGE.get(cid, []):

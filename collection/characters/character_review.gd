@@ -46,6 +46,8 @@ func _ready() -> void:
 			ids = Array(a.trim_prefix("--ids=").split(","))
 		elif a.begins_with("--set="):
 			sets = Array(a.trim_prefix("--set=").split(","))
+		elif a == "--lod0":   # always the full mesh, to tell a fault in the model from one in its lower-detail copies
+			get_viewport().mesh_lod_threshold = 0.0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("user://") else out_dir)
 	_room(0.0, -6.5, 2.6)
 	# the menu's light: a warm key from above and in front, a cool rim from behind, a pool on the floor
