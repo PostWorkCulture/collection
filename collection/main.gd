@@ -29,6 +29,9 @@ const Menu := preload("res://ui/menu.gd")
 const MenuBackdrop := preload("res://ui/menu_backdrop.gd")
 const LoadingScreen := preload("res://ui/loading_screen.gd")
 const LineUp := preload("res://ui/line_up.gd")
+const Studio := preload("res://ui/studio.gd")
+const Podium := preload("res://ui/podium.gd")
+const WinScreen := preload("res://ui/win_screen.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -57,6 +60,9 @@ var menu: CanvasLayer
 var backdrop: Node3D        # the start screen's slow camera through the house (ui/menu_backdrop.gd)
 var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
 var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
+var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
+var win_screen: CanvasLayer
+const PODIUM_AFTER := 2.2   # seconds of the winner's moment in the house before the cut to the podium
 var music: AudioStreamPlayer
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -163,9 +169,11 @@ func _ready() -> void:
 	await loading.step(0.8, "Hiding the stars")
 	game.won.connect(func(f):
 		_music("matchend")
-		# the winner celebrates, then dances on the spot through the results
+		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6)
 		if f.model:
-			f.model.emote("cel_cheer", CharacterModel.DANCES.pick_random()))
+			f.model.emote("cel_cheer", CharacterModel.DANCES.pick_random())
+		hud.show_results = false
+		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
 	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now
 	Settings.play_now = false
 	if not skip_menu:   # character select's line-up, built now so PLAY opens it at once
@@ -207,6 +215,39 @@ func _on_play() -> void:
 	music.stop()
 	game.begin_countdown()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## the win podium (AAA phase 6): a dip to black, then the winner and the next two (most stars, then kills) on the podium
+## with the standings beside them; Play again or back to the menu from there
+func _show_podium(winner: Node) -> void:
+	if game.state != "won" or podium != null:
+		return
+	var rows: Array = [winner]
+	for f in game.standings():
+		if f != winner:
+			rows.append(f)
+	win_screen = WinScreen.new()
+	add_child(win_screen)
+	win_screen.again.connect(func():
+		Settings.play_now = true   # play again, straight into the countdown
+		get_tree().reload_current_scene())
+	win_screen.to_menu.connect(_on_quit_to_menu)
+	win_screen.play(winner, rows, game.STARS, func():
+		hud.visible = false
+		podium = Podium.new()
+		podium.name = "Podium"
+		add_child(podium)
+		podium.show_for(rows.slice(0, 3)))
+
+## back to the house's camera and HUD (the checks carry on after a win)
+func _end_podium() -> void:
+	if podium:
+		podium.queue_free()
+		podium = null
+	if win_screen:
+		win_screen.queue_free()
+		win_screen = null
+	hud.visible = true
+	player.cam.current = true
 
 func _on_resume() -> void:
 	get_tree().paused = false
@@ -422,7 +463,7 @@ func _environment() -> void:
 	_sun.light_color = Color(1.0, 0.96, 0.9)
 	_sun.shadow_enabled = true
 	_sun.shadow_blur = 1.5
-	_sun.light_cull_mask = 0xFFFFF & ~LineUp.LAYER   # not character select's studio
+	_sun.light_cull_mask = 0xFFFFF & ~Studio.LAYER   # not the studio of character select and the podium
 	add_child(_sun)
 	_apply_quality()
 
@@ -1787,8 +1828,23 @@ func _star_checks() -> void:
 	while game.state != "won" and Time.get_ticks_msec() - t0 < 5000:
 		await get_tree().physics_frame
 	_log("AUTOTEST cash in: state=%s winner=%s after %.1f s" % [game.state, game.winner.display_name if game.winner else "none", (Time.get_ticks_msec() - t0) / 1000.0])
-	await _wait(3.0)
-	await _snap("p3_06_victory_results.png")
+	await _wait(1.6)
+	await _snap("p3_06_victory_results.png")   # the winner's moment in the house
+	# the win podium (AAA phase 6), then the same with a bot as the winner
+	await _wait(PODIUM_AFTER)
+	await _wait(2.2)
+	_log("AUTOTEST podium: shown=%s camera=%s hud=%s, places %s" % [podium != null, podium != null and podium.cam.current, hud.visible, str(podium._stands.map(func(s): return (s.get_child(0) as Node).get("id")) if podium else [])])
+	await _snap("p6_20_podium_you_win.png")
+	_end_podium()
+	if not dummies.is_empty():
+		var bw: Node = dummies[1]
+		bw.stars = game.STARS
+		_show_podium(bw)
+		await _wait(3.4)
+		await _snap("p6_21_podium_bot_wins.png")
+		_end_podium()
+		bw.stars = 0
+	_log("AUTOTEST podium ended: camera back=%s hud=%s" % [player.cam.current, hud.visible])
 	player.force_input = false
 
 # ---------------- phase 4: a full 8-bot match ----------------

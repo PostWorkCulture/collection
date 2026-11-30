@@ -83,6 +83,7 @@ var _win: Control
 var _win_title: Label
 var _win_sub: Label
 var _results: GridContainer
+var show_results := true   # the old results card after a win; off when main.gd cuts to the win podium (ui/win_screen.gd)
 var _results_card: PanelContainer
 var _again: Label
 var _win_t := -1.0
@@ -610,7 +611,7 @@ func _process_phase3(dt: float) -> void:
 		_score_card.visible = false   # the win title takes the top of the screen
 		_star_card.visible = false
 		_shop_hint.visible = false
-		if _win_t > 2.5 and not _results_card.visible:
+		if _win_t > 2.5 and not _results_card.visible and show_results:
 			_results_card.visible = true
 			_fill_table(_results, 16)
 
