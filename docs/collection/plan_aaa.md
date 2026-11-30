@@ -1,6 +1,6 @@
 # Collection: plan to AAA
 
-**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and the bat in third person (Pete, 29 Nov; redone 30 Nov and waiting for him). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov. Phase 5 (sound) being done in another session (29 Nov). Phase 6 (front end) started 29 Nov: the menus (full screen, new typeface) and a loading screen pushed (`2661e36`, 30 Nov); character select with the 3D line-up pushed (`928190b`, 30 Nov); the win podium built 30 Nov and waiting for Pete; kill card, results, HUD, tutorial and settings extras still to do.
+**Status:** approved by Pete on 25 Nov 2026, after he signed off all six phases of `plan.md`. Phase 0 done. Phase 1 (characters): all ten characters rigged and animated and pushed (`e843186`, 27 Nov) without the reviewer's AAA sign-off; more animation work on hold since 28 Nov (Pete, see DESIGN.md Decision log), except the shoulder tears (fixed at Pete's request on 29 Nov and pushed in `322f341`; Wednesday's own shoulders done the same day and waiting for him) and the bat in third person (Pete, 29 Nov; redone 30 Nov and waiting for him). Phase 3 (materials and light) built and waiting for Pete (28 Nov): materials and light first part, then baked lighting; light shafts and wear dropped and trees and hedges moved to phase 4 (Pete, 28 Nov). Phase 4 (props and set dressing): first part built and waiting for Pete (28 Nov): all 51 shortlisted Tripo models bought, the vertical slice's blockiest furniture, the lawn hedges and the urn topiary replaced, trees beyond the boundary; pushed 28 Nov, its frame-rate cost fixed 29 Nov. Phase 5 (sound) being done in another session (29 Nov). Phase 6 (front end) started 29 Nov: the menus (full screen, new typeface) and a loading screen pushed (`2661e36`, 30 Nov); character select with the 3D line-up pushed (`928190b`, 30 Nov); the win podium pushed (`71348b2`, 30 Nov); the kill-cam and "who got you" card built 30 Nov and waiting for Pete; results, HUD, tutorial and settings extras still to do.
 
 **Goal:** the same game, which is still DESIGN.md (Collection mode, 8 players, The Mansion, 10 stars), made to look, sound and feel like a premium shooter all the way through.
 
@@ -218,6 +218,15 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Code:** the studio is shared (`ui/studio.gd`) by the line-up and the podium (`ui/podium.gd`); the overlay is `ui/win_screen.gd`.
 - **Pictures:** `docs/screenshots/aaa_phase6/18_podium_you_win.png`, `19_podium_bot_wins.png`.
 - **Next in phase 6:** Pete's look at the podium, then the kill-cam or "who got you" card.
+
+### Phase 6 · Kill-cam and "who got you" (30 Nov 2026)
+
+- **Pete:** approved the podium (pushed in `71348b2`) and said to start the kill card.
+- **Both in one:** when you're eliminated, the camera stays on your body for under a second, then swings round and zooms in on whoever got you until you respawn. They show through walls in white while it does.
+- **The card**, low in the middle in the menus' style: "Eliminated by", their name, what they got you with, their stars and health, and a gold line filling to the respawn.
+- **Code:** `ui/death_card.gd`.
+- **Pictures:** `docs/screenshots/aaa_phase6/20_who_got_you.png`, `21_who_got_you_through_glass.png`.
+- **Next in phase 6:** Pete's look at it, then the results screen.
 
 ## How progress is tracked
 

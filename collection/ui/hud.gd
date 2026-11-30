@@ -83,6 +83,7 @@ var _win: Control
 var _win_title: Label
 var _win_sub: Label
 var _results: GridContainer
+var death_card: Node = null   # ui/death_card.gd, when main.gd has made one: it takes over "Eliminated / Respawning"
 var show_results := true   # the old results card after a win; off when main.gd cuts to the win podium (ui/win_screen.gd)
 var _results_card: PanelContainer
 var _again: Label
@@ -524,7 +525,10 @@ func _process(dt: float) -> void:
 	_gadget_lbl.visible = not gl.is_empty()
 	_white.color.a = player.flash_a
 	# centre messages
-	if not player.alive:
+	if not player.alive and death_card:   # the "who got you" card says it (ui/death_card.gd)
+		_center.text = ""
+		_center_sub.text = ""
+	elif not player.alive:
 		_center.text = "ELIMINATED"
 		_center_sub.text = "Respawning in %.0f" % ceilf(maxf(0.0, player.respawn_t))
 	elif player.downed:

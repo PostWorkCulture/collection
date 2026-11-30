@@ -32,6 +32,7 @@ const LineUp := preload("res://ui/line_up.gd")
 const Studio := preload("res://ui/studio.gd")
 const Podium := preload("res://ui/podium.gd")
 const WinScreen := preload("res://ui/win_screen.gd")
+const DeathCard := preload("res://ui/death_card.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -140,6 +141,11 @@ func _ready() -> void:
 	hud.player = player
 	hud.game = game
 	add_child(hud)
+	var dc := DeathCard.new()   # "who got you" and the kill-cam (AAA phase 6)
+	dc.name = "DeathCard"
+	add_child(dc)
+	dc.setup(player, game)
+	hud.death_card = dc
 	menu = Menu.new()
 	menu.defaults = _key_defaults
 	menu.game = game
@@ -1779,6 +1785,26 @@ func _star_checks() -> void:
 	player.take_damage(40, dummies[1])
 	await _wait(0.3)
 	_log("AUTOTEST dead: you have %d, dropped stars %d, %s kills %d" % [player.stars, game.drops.size(), dummies[1].display_name, dummies[1].kills])
+	# who got you and the kill-cam (AAA phase 6)
+	await _wait(1.6)
+	var dcard: Node = get_node_or_null("DeathCard")
+	_log("AUTOTEST who got you: card=%s killer=%s kill-cam=%s" % [dcard != null and dcard.visible, dcard.killer.display_name if dcard and dcard.killer else "none", dcard != null and dcard._cam.current])
+	await _snap("p6_30_who_got_you.png")
+	while not player.alive:
+		await get_tree().physics_frame
+	await _wait(0.3)
+	_log("AUTOTEST respawned: your camera back=%s, card on=%s" % [player.cam.current, dcard != null and dcard.on])
+	# and by someone with a wall in the way: they show through it in white
+	var behind: Node = dummies[4]
+	player.shield_t = 0.0
+	player.place(Vector3(-30, 0.05, -33), 0.0)
+	await _wait(0.3)
+	player.take_damage(150, behind)
+	await _wait(0.2)
+	player.take_damage(40, behind)
+	await _wait(1.6)
+	_log("AUTOTEST who got you through a wall: killer=%s kill-cam=%s" % [dcard.killer.display_name if dcard and dcard.killer else "none", dcard != null and dcard._cam.current])
+	await _snap("p6_31_who_got_you_wall.png")
 	while not player.alive:
 		await get_tree().physics_frame
 	await _wait(0.3)
