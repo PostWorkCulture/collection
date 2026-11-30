@@ -4,8 +4,8 @@ extends Node3D
 ## over the hall at 11 m/s and you smash through the big glass skylight pane above, out onto the roof. The pane
 ## rebuilds 5 s after it breaks, so most people who ride get to smash it.
 ## Four fast vertical zips up to the roof (Pete, 29 Nov) in place of the ladders that went up there: the two at the
-## front, the one at the back and the terrace's. Stand on the yellow ring at the foot of the wall and jump to grab the
-## handle: it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
+## front, the one at the back and the terrace's. Stand under the handle at the foot of the wall and jump to grab it
+## (no floor ring or sign since 30 Nov): it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
 ## the gap in the parapet onto the roof. They only go up; the way down is jumping off (there's no fall damage).
 ## The rider is moved here (fighter.gd's zip_ride skips its own movement); the handle slides back down afterwards.
 
@@ -56,7 +56,7 @@ func setup(g: Node, lv: Node3D) -> void:
 	dark.albedo_color = Color(0.12, 0.12, 0.13)
 	dark.metallic = 0.6
 	dark.roughness = 0.4
-	var yellow := StandardMaterial3D.new()   # the pad: a ring on the floor like the pole's and the trampoline's
+	var yellow := StandardMaterial3D.new()   # the handle's bar
 	yellow.albedo_color = Color("#f4c22b")
 	yellow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_steel = steel
@@ -82,24 +82,7 @@ func setup(g: Node, lv: Node3D) -> void:
 		add_child(top)
 		top.global_position = b + Vector3(0, 0.1, -0.3)
 		_rod(b + Vector3(0, -0.15, -0.3), Vector3(b.x, 11.35, b.z - 0.3), 0.05, dark)
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.85
-		tm.outer_radius = 1.0
-		ring.mesh = tm
-		ring.scale = Vector3(1, 0.05, 1)
-		ring.material_override = yellow
-		add_child(ring)
-		ring.global_position = (L.pad as Vector3) + Vector3.UP * 0.03
-		var sign_lbl := Label3D.new()
-		sign_lbl.text = "ZIPLINE TO THE ROOF\nJUMP TO GRAB"
-		sign_lbl.font_size = 64
-		sign_lbl.pixel_size = 0.004
-		sign_lbl.modulate = Color("#f4c22b")
-		sign_lbl.outline_size = 8
-		sign_lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		add_child(sign_lbl)
-		sign_lbl.global_position = post_at + Vector3.UP * (HANG + 0.75)
+		# (no ring on the floor and no sign: Pete, 30 Nov)
 		# the handle: a trolley on the cable with a bar to hold
 		var h := Node3D.new()
 		add_child(h)
@@ -131,8 +114,8 @@ func setup(g: Node, lv: Node3D) -> void:
 			_add_roof_zip(z)
 
 ## a vertical zip where a roof ladder was (Pete, 29 Nov): a steel davit on the roof beside the parapet gap holds a
-## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the yellow ring
-## and the handle waiting at grabbing height
+## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the handle
+## waiting at grabbing height
 func _add_roof_zip(z: Dictionary) -> void:
 	var box: AABB = z.box
 	var n: Vector3 = z.n                       # out from the wall
@@ -156,24 +139,7 @@ func _add_roof_zip(z: Dictionary) -> void:
 	_rod(Vector3(post.x, roof_y, post.z), Vector3(post.x, top.y + 0.15, post.z), 0.07, _dark)
 	_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
 	_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = ROOF_PAD_R - 0.13
-	tm.outer_radius = ROOF_PAD_R
-	ring.mesh = tm
-	ring.scale = Vector3(1, 0.05, 1)
-	ring.material_override = _yellow
-	add_child(ring)
-	ring.global_position = pad + Vector3.UP * 0.03
-	var sign_lbl := Label3D.new()
-	sign_lbl.text = "ZIP TO THE ROOF\nJUMP TO GRAB"
-	sign_lbl.font_size = 64
-	sign_lbl.pixel_size = 0.004
-	sign_lbl.modulate = Color("#f4c22b")
-	sign_lbl.outline_size = 8
-	sign_lbl.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	add_child(sign_lbl)
-	sign_lbl.global_position = pad + side * 1.1 + Vector3.UP * (HANG + 0.75)
+	# (no ring on the floor and no sign: Pete, 30 Nov)
 	# the handle: a clamp on the cable with a bar to hold
 	var h := Node3D.new()
 	add_child(h)
