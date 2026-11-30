@@ -19,6 +19,9 @@ signal play
 signal resume
 signal quit_to_menu
 signal settings_changed(what: String)
+signal select_shown(i: int)   # character select opened on cast[i] (main.gd shows the line-up)
+signal select_pick(i: int)    # moved to cast[i]
+signal select_back            # back to the start screen
 
 const Crosshair := preload("res://ui/crosshair.gd")
 const Weapons := preload("res://weapons/weapons.gd")
@@ -68,6 +71,11 @@ var _key_msg: Label
 var _keys_from_settings := false
 var _grab: Texture2D
 var _grab_hi: Texture2D
+var cast: Array = []      # [name, colour] for each character (main.gd's CAST), for character select
+var _sel := 0
+var _sel_name: Label
+var _sel_count: Label
+var _sel_bars: Array = []
 
 func _ready() -> void:
 	layer = 10
@@ -125,7 +133,7 @@ func _open(kind: String) -> void:
 	visible = true
 	screen = kind
 	match kind:
-		"start":
+		"start", "select":
 			_blur.visible = false
 			_scrim.visible = true
 		"pause":
@@ -478,7 +486,10 @@ func _hints() -> void:
 		c.queue_free()
 	var pad := not Input.get_connected_joypads().is_empty()
 	var list: Array = []
-	if pad:
+	if screen == "select":
+		list = [["◀ ▶", "Choose", false], ["A", "Select", true], ["B", "Back", true]] if pad else \
+				[["← →", "Choose", false], ["Enter", "Select", false], ["Esc", "Back", false]]
+	elif pad:
 		list = [["D-pad", "Navigate", false], ["A", "Select", true]]
 		if screen == "pause":
 			list.append(["B", "Resume", true])
@@ -528,7 +539,12 @@ func show_start() -> void:
 	var items := _vbox(4)
 	left.add_child(items)
 	_first = null
-	var p := _item(items, "Play", func(): hide_menu(); play.emit(), 60)
+	var p := _item(items, "Play", func():
+		if cast.is_empty():
+			hide_menu()
+			play.emit()
+		else:
+			show_select(), 60)
 	_gap(items, 6)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots")
 	_item(items, "Settings", func(): show_settings("start"))
@@ -549,6 +565,139 @@ func show_start() -> void:
 		[_short("interact"), "Swap gun"], ["Esc", "Pause"]])
 	_hints()
 	_focus()
+
+# ---------------------------------------------------------------- character select
+
+func _cid(i: int) -> String:
+	return String(cast[i][0]).to_lower().replace(" ", "")
+
+## character select (AAA phase 6): PLAY on the start screen comes here. The cast stand in a row behind (main.gd's
+## line-up); left and right (or the arrows, the bars, the wheel) choose; Play starts the match as them. Your choice is
+## remembered for next time and left out of the bots.
+func show_select() -> void:
+	in_game = false
+	var animate := screen != "select"
+	_sel = 0
+	for i in cast.size():
+		if _cid(i) == String(Settings.character):
+			_sel = i
+	_open("select")
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 40)
+	_set_screen(h, animate)
+	var left := _vbox(0)
+	left.custom_minimum_size.x = 560
+	h.add_child(left)
+	_eyebrow(left, "Choose your character", GOLD)
+	_gap(left, 10)
+	_sel_name = _title(left, "", 124)
+	_gap(left, 6)
+	_rule(left)
+	_gap(left, 22)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 14)
+	left.add_child(nav)
+	nav.add_child(_arrow("‹", -1))
+	_sel_count = _label(nav, "", 15, GREY, UI.spaced(UI.text(500), 2))
+	_sel_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sel_count.custom_minimum_size.x = 74
+	_sel_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nav.add_child(_arrow("›", 1))
+	_gap(left, 12)
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 6)
+	left.add_child(bars)
+	_sel_bars.clear()
+	for i in cast.size():
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(30, 14)
+		b.tooltip_text = String(cast[i][0])
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var bar := ColorRect.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.anchor_left = 0.0
+		bar.anchor_right = 1.0
+		bar.anchor_top = 0.5
+		bar.anchor_bottom = 0.5
+		bar.offset_top = -1.5
+		bar.offset_bottom = 1.5
+		b.add_child(bar)
+		var at := i
+		b.pressed.connect(func(): _select_to(at))
+		b.mouse_entered.connect(func(): bar.color = WHITE if at != _sel else GOLD)
+		b.mouse_exited.connect(func(): _select_show(false))
+		bars.add_child(b)
+		_sel_bars.append(bar)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(fill)
+	var items := _vbox(4)
+	left.add_child(items)
+	_first = null
+	var p := _item(items, "Play", _select_play, 60)
+	_gap(items, 6)
+	_item(items, "Back", _select_back)
+	_first = p
+	var spare := Control.new()
+	spare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(spare)
+	_select_show(false)
+	_hints()
+	_focus()
+	select_shown.emit(_sel)
+
+func _arrow(t: String, d: int) -> Button:
+	var a := Button.new()
+	a.text = t
+	a.flat = true
+	a.focus_mode = Control.FOCUS_NONE
+	a.add_theme_font_override("font", UI.title())
+	a.add_theme_font_size_override("font_size", 34)
+	for k in ["font_color", "font_focus_color"]:
+		a.add_theme_color_override(k, DIM)
+	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		a.add_theme_color_override(k, GOLD)
+	a.pressed.connect(func(): _select_to(_sel + d))
+	return a
+
+func _select_to(i: int) -> void:
+	if cast.is_empty():
+		return
+	i = wrapi(i, 0, cast.size())
+	if i == _sel:
+		return
+	_sel = i
+	_select_show(true)
+	select_pick.emit(_sel)
+
+## the name, the count and the bars for the one chosen; the name fades and slides in when it changes
+func _select_show(animate: bool) -> void:
+	if not is_instance_valid(_sel_name):
+		return
+	_sel_name.text = String(cast[_sel][0]).to_upper()
+	_sel_count.text = "%02d / %02d" % [_sel + 1, cast.size()]
+	for i in _sel_bars.size():
+		(_sel_bars[i] as ColorRect).color = GOLD if i == _sel else Color(1, 1, 1, 0.22)
+	if animate:
+		_sel_name.modulate.a = 0.0
+		_sel_name.position.x = -18.0
+		var tw := _sel_name.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_sel_name, "modulate:a", 1.0, 0.22)
+		tw.tween_property(_sel_name, "position:x", 0.0, 0.3)
+
+func _select_play() -> void:
+	Settings.character = _cid(_sel)
+	Settings.save()
+	hide_menu()
+	play.emit()
+
+func _select_back() -> void:
+	show_start()
+	select_back.emit()
 
 # ---------------------------------------------------------------- pause
 
@@ -965,6 +1114,21 @@ func _set_event(action: String, ev: InputEvent, save: bool) -> void:
 func _input(e: InputEvent) -> void:
 	if _waiting == "":
 		if not visible:
+			return
+		if screen == "select":
+			var d := 0
+			if e.is_action_pressed("ui_left", true) or e.is_action_pressed("move_left", true):
+				d = -1
+			elif e.is_action_pressed("ui_right", true) or e.is_action_pressed("move_right", true):
+				d = 1
+			elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				d = -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			if d != 0:
+				get_viewport().set_input_as_handled()
+				_select_to(_sel + d)
+			elif e.is_action_pressed("ui_cancel"):
+				get_viewport().set_input_as_handled()
+				_select_back()
 			return
 		if screen == "pause" and (e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel")):
 			get_viewport().set_input_as_handled()   # Esc / Start (or B) again resumes

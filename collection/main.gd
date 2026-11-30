@@ -23,11 +23,12 @@ const CAST := [
 	["Wednesday", "#d0202a"], ["Lil Pink", "#ff6fae"], ["North West", "#2e8bff"], ["Johnny Rotten", "#e0202a"],
 	["Emo Bunny", "#b79cff"], ["Glitch", "#1fd6ff"], ["Kitty", "#a77bff"], ["Puffa", "#ffd21a"], ["Raven", "#d0202a"], ["Toxic", "#5dff3a"],
 ]
-const PLAYER_CHARACTER := "wednesday"   # who you play until character select exists (AAA phase 1: Wednesday is the first rigged character)
+const PLAYER_CHARACTER := "wednesday"   # who you play until you pick someone in character select (Settings.character)
 const Hud := preload("res://ui/hud.gd")
 const Menu := preload("res://ui/menu.gd")
 const MenuBackdrop := preload("res://ui/menu_backdrop.gd")
 const LoadingScreen := preload("res://ui/loading_screen.gd")
+const LineUp := preload("res://ui/line_up.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -55,6 +56,7 @@ var hud: CanvasLayer
 var menu: CanvasLayer
 var backdrop: Node3D        # the start screen's slow camera through the house (ui/menu_backdrop.gd)
 var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
+var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
 var music: AudioStreamPlayer
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -107,7 +109,7 @@ func _ready() -> void:
 	await loading.step(0.68, "Bringing in the players")
 	player = Fighter.new()
 	player.name = "Player"
-	player.character = PLAYER_CHARACTER
+	player.character = String(Settings.character) if CharacterModel.exists(String(Settings.character)) else PLAYER_CHARACTER
 	player.ladders = level.ladders
 	player.ladder_normals = level.ladder_normals
 	player.lifts = level.lifts
@@ -141,6 +143,17 @@ func _ready() -> void:
 	menu.resume.connect(_on_resume)
 	menu.quit_to_menu.connect(_on_quit_to_menu)
 	menu.settings_changed.connect(_on_settings_changed)
+	menu.select_shown.connect(func(i: int):
+		backdrop.stop()
+		if line_up:
+			line_up.show_at(i))
+	menu.select_pick.connect(func(i: int):
+		if line_up:
+			line_up.pick(i))
+	menu.select_back.connect(func():
+		if line_up:
+			line_up.stop()
+		backdrop.start())
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
@@ -155,6 +168,13 @@ func _ready() -> void:
 			f.model.emote("cel_cheer", CharacterModel.DANCES.pick_random()))
 	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now
 	Settings.play_now = false
+	if not skip_menu:   # character select's line-up, built now so PLAY opens it at once
+		await loading.step(0.86, "Lining up the cast")
+		line_up = LineUp.new()
+		line_up.name = "LineUp"
+		add_child(line_up)
+		line_up.build(CAST)
+		menu.cast = CAST
 	await game.start(skip_menu)
 	_lawn_spawns()
 	_add_probes()
@@ -178,6 +198,10 @@ func _ready() -> void:
 
 func _on_play() -> void:
 	backdrop.stop()
+	if line_up:
+		line_up.queue_free()   # not needed again this match
+		line_up = null
+	_use_character(String(Settings.character))
 	player.cam.current = true
 	hud.visible = true
 	music.stop()
@@ -240,13 +264,38 @@ func _add_dummies() -> void:
 func _add_bots() -> void:
 	var styles: Array = BotBrain.STYLES.keys()
 	styles.shuffle()
-	var cast: Array = CAST.filter(func(c): return c[0].to_lower().replace(" ", "") != PLAYER_CHARACTER)
+	var cast: Array = CAST.filter(func(c): return c[0].to_lower().replace(" ", "") != player.character)
 	cast.shuffle()
 	for i in 7:
 		var f := _new_fighter(cast[i][0], Color(cast[i][1]))
 		f.place(Vector3(-24.0 + i * 8.0, 0.05, -42.0), 0.0)   # spread out on the front lawn until the real spawns are picked
 		_add_brain(f, styles[i % styles.size()])
 		bots.append(f)
+
+## you play as cid (character select): if a bot is already them, that bot takes over who you were (or, if someone else
+## is that too, whoever nobody is), so nobody's in the match twice
+func _use_character(cid: String) -> void:
+	if cid == "" or cid == player.character or not CharacterModel.exists(cid):
+		return
+	var was: String = player.character
+	player.switch_character(cid)
+	var used := {}
+	for f in game.fighters:
+		used[f.character] = true
+	for f in game.fighters:
+		if f == player or f.character != cid:
+			continue
+		var to := was if not used.has(was) else ""
+		for c in CAST:
+			var id := String(c[0]).to_lower().replace(" ", "")
+			if to == "" and not used.has(id):
+				to = id
+		for c in CAST:
+			if String(c[0]).to_lower().replace(" ", "") == to:
+				f.display_name = c[0]
+				f.band_color = Color(c[1])
+				f.switch_character(to)
+				used[to] = true
 
 func _new_fighter(nm: String, col := Color(0.91, 0.27, 0.23)) -> CharacterBody3D:
 	var f := Fighter.new()
@@ -373,6 +422,7 @@ func _environment() -> void:
 	_sun.light_color = Color(1.0, 0.96, 0.9)
 	_sun.shadow_enabled = true
 	_sun.shadow_blur = 1.5
+	_sun.light_cull_mask = 0xFFFFF & ~LineUp.LAYER   # not character select's studio
 	add_child(_sun)
 	_apply_quality()
 
@@ -551,10 +601,20 @@ func _unhandled_input(e: InputEvent) -> void:
 		game.debug = not game.debug
 
 # ---------------- scripted checks (autotest.json) ----------------
+## autotest.json, or another checks file named on the command line (godot --path collection -- --autotest=<file>),
+## which writes shots/autotest_<file>.txt instead, so two runs can go side by side
+var _log_name := "autotest.txt"
 func _autotest() -> Dictionary:
-	if not FileAccess.file_exists("res://autotest.json"):
+	var path := "res://autotest.json"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autotest="):
+			path = a.trim_prefix("--autotest=")
+			if not path.begins_with("res://") and not path.is_absolute_path():
+				path = "res://" + path
+			_log_name = "autotest_%s.txt" % path.get_file().get_basename()
+	if not FileAccess.file_exists(path):
 		return {}
-	var t = JSON.parse_string(FileAccess.open("res://autotest.json", FileAccess.READ).get_as_text())
+	var t = JSON.parse_string(FileAccess.open(path, FileAccess.READ).get_as_text())
 	return t if t is Dictionary else {}
 
 var _logf: FileAccess
@@ -563,7 +623,7 @@ func _log(t: String) -> void:
 	if _logf == null:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 		FileAccess.open("res://shots/.gdignore", FileAccess.WRITE)   # keep the editor from importing test screenshots
-		_logf = FileAccess.open("res://shots/autotest.txt", FileAccess.WRITE)
+		_logf = FileAccess.open("res://shots/" + _log_name, FileAccess.WRITE)
 	_logf.store_line(t)
 	_logf.flush()
 
@@ -1811,6 +1871,8 @@ func _press(key: int) -> void:
 	await get_tree().process_frame
 
 func _menu_checks() -> void:
+	var cfg_before := FileAccess.get_file_as_string(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else ""   # (character select saves)
+	var char_before: String = Settings.character
 	_log("AUTOTEST menu: start screen shown=%s state=%s backdrop=%s" % [menu.visible and menu.screen == "start", game.state, backdrop.running and backdrop.cam.current])
 	await _snap("p5_01_start_menu.png")
 	# the loading screen, put up again for a picture (it's gone by the time the checks start)
@@ -1825,13 +1887,36 @@ func _menu_checks() -> void:
 		backdrop.jump(i, 0.5)
 		await _wait(0.4)
 		await _snap("p6_01_start_shot_%d.png" % i)
-	menu.hide_menu()   # what the PLAY button does before it signals
-	menu.play.emit()
+	# character select (AAA phase 6): PLAY opens it over the line-up; a few picks, back out and in again, then play as Glitch
+	# (one of the test dummies, who should take over who you were)
+	var was: String = player.character
+	menu.show_select()
+	await _wait(1.6)
+	_log("AUTOTEST select: screen=%s line-up=%s camera=%s on %s, backdrop running=%s" % [menu.screen, line_up != null and line_up.running, line_up != null and line_up.cam.current, menu._cid(menu._sel), backdrop.running])
+	await _snap("p6_13_select_%s.png" % menu._cid(menu._sel))
+	for i in [1, 3, 9]:
+		menu._select_to(i)
+		await _wait(1.8)
+		await _snap("p6_13_select_%s.png" % menu._cid(i))
+	menu._select_back()
+	await _wait(0.3)
+	_log("AUTOTEST select back: screen=%s line-up running=%s backdrop running=%s" % [menu.screen, line_up.running, backdrop.running])
+	menu.show_select()
+	menu._select_to(5)
+	await _wait(1.8)
+	await _snap("p6_13_select_%s.png" % menu._cid(5))
+	menu._select_play()   # what PLAY on character select does
 	await get_tree().process_frame
+	var who := {}
+	var twice := []
+	for f in game.fighters:
+		if who.has(f.character):
+			twice.append(f.character)
+		who[f.character] = true
+	_log("AUTOTEST select play: you %s (were %s), saved %s, line-up freed=%s, the others %s, twice %s" % [player.character, was, Settings.character, line_up == null, str(game.fighters.filter(func(f): return f != player).map(func(f): return "%s=%s" % [f.display_name, f.character])), str(twice)])
 	_log("AUTOTEST menu: after Play state=%s hud=%s" % [game.state, hud.visible])
 	while game.state != "fight":
 		await get_tree().physics_frame
-	var cfg_before := FileAccess.get_file_as_string(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else ""
 	await _wait(1.5)
 	await _press(KEY_ESCAPE)
 	await _wait(0.2)
@@ -1899,6 +1984,7 @@ func _menu_checks() -> void:
 		fw.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.character = char_before   # (with no saved file, _ready keeps what's in memory)
 	Settings._ready()
 	_on_settings_changed("all")
 	menu.hide_menu()

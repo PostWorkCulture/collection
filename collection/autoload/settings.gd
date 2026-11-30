@@ -48,6 +48,7 @@ var hit_marker := true
 var dmg_numbers := true
 # ---- game
 var bots := "normal"         # bot difficulty: "easy", "normal" or "hard"
+var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
 
@@ -68,7 +69,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"],
+	["game", "bots", "bots"], ["game", "character", "character"],
 ]
 var _defaults := {}
 
@@ -89,9 +90,11 @@ func save() -> void:
 
 ## every setting back to how it came, keys included (then saved)
 func reset_all() -> void:
+	var who := character
 	for p in _defaults:
 		var v: Variant = _defaults[p]
 		set(p, v.duplicate() if v is Dictionary else v)
+	character = who   # your character isn't a setting to reset
 	save()
 
 func default_of(prop: String) -> Variant:
