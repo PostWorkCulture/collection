@@ -5,7 +5,9 @@ extends Node
 ## remembers it until it's gone. It sees other players in line of sight; marked players (8+ stars) are always
 ## known. It hears gunshots and punches and may go and look.
 ## Each think (every 0.3 s), in order:
-##   1. holding 10 stars → run for the shop (fighting only what blocks the way)
+##   1. holding 10 stars → run for the shop (fighting only what blocks the way). It doesn't know which of the four
+##      is open until it has been within 10 m of it, so it checks the nearest corner it hasn't ruled out, then the next
+##      (Pete, 30 Nov). When the shop moves, everything it knew is stale except that the old one is now closed.
 ##   2. an enemy in its face (under 7 m with fists or a bat, under 13 m with a gun) → fight
 ##   3. the nearest known star or weapon (distance = across + 3 × up/down; weapons count 4 m closer when it's
 ##      unarmed; no gun pickups while armed, no bat if it has one)
@@ -43,6 +45,7 @@ const GUN_REACH := 32.0        # shoots at players this close while doing someth
 const ROOF_EXPLORE := 0.3      # chance an explore spot is on the roof (from inside or the lawns)
 const ROOF_STAY := 0.4         # chance of another roof spot once up there
 const ROOF_EVERY := [40.0, 70.0]   # seconds between roof checks (the first after 15–45 s)
+const SHOP_SEE := 10.0         # it can tell whether a shop is the open one from this close (the cue shows from 12 m)
 
 var difficulty := "normal"
 var style := "duelist"
@@ -64,6 +67,9 @@ var _explore_t := 0.0
 var _roof_t := 0.0                 # time to the next roof check
 var _roof_goal := Vector3.INF      # the roof spot of the check under way
 var _roof_left := 0.0
+var _floor_y := 0.0                # height it last stood at (a big change means it fell or rode: plan again)
+var _shop_known := -1             # the open shop, once it has been close enough to see it (-1: doesn't know)
+var _shops_checked := {}           # shop index → true: corners it has seen are closed since the shop last moved
 var _heard := Vector3.INF
 var _heard_t := 0.0
 var _last_seen := {}               # foe → [position, time]
@@ -101,6 +107,7 @@ func _ready() -> void:
 	_roof_t = randf_range(15.0, 45.0)
 	if game:
 		game.noise.connect(_on_noise)
+		game.shop_moved.connect(_on_shop_moved)
 	f.died.connect(func(src): killer = src; seen.clear())
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -234,13 +241,14 @@ func _think() -> void:
 				_roof_left = 0.0
 	_roof_t -= THINK
 	_perceive()
+	_look_at_shops()
 	_pick_target()
 	var tdist := INF
 	if target:
 		tdist = target.global_position.distance_to(f.global_position)
 	var fight_r := GUN_FIGHT if _armed() else MELEE_FIGHT
 	if f.stars >= game.STARS:
-		_set_state("shop", game.cash_point)
+		_set_state("shop", _shop_goal())
 	elif target and tdist < fight_r:
 		_set_state("fight", target.global_position)
 	else:
@@ -279,6 +287,46 @@ func _roof_trip() -> bool:
 	_roof_goal = game.cand_roof[randi() % game.cand_roof.size()]
 	_roof_left = 28.0
 	return true
+
+## where to go with 10 stars: the open shop if it has seen which one that is, else the nearest corner it hasn't
+## checked yet (it walks the corners like a person would; Pete, 30 Nov)
+func _shop_goal() -> Vector3:
+	var spots: Array = game.level.shop_spots
+	if _shop_known >= 0 or spots.is_empty():
+		return game.cash_point
+	var best := -1
+	var best_d := INF
+	for i in spots.size():
+		if _shops_checked.has(i):
+			continue
+		var d: float = f.global_position.distance_to(spots[i].pos)
+		if d < best_d:
+			best_d = d
+			best = i
+	if best < 0:   # checked them all without finding it (it moved meanwhile): start again
+		_shops_checked.clear()
+		return _shop_goal()
+	var sp: Dictionary = spots[best]
+	return sp.pos + sp.face * 1.7
+
+## learns which shop is open the way you do: by coming close enough to see the cue (pad and sign glow) at a corner
+func _look_at_shops() -> void:
+	var spots: Array = game.level.shop_spots
+	for i in spots.size():
+		var d: Vector3 = spots[i].pos - f.global_position
+		if absf(d.y) > 4.0 or Vector2(d.x, d.z).length() > SHOP_SEE:
+			continue
+		if i == game.shop_i:
+			_shop_known = i
+		else:
+			_shops_checked[i] = true
+
+## the shop has moved (everyone hears the gong): the one it knew is closed now, the rest are unknown again
+func _on_shop_moved(_i: int) -> void:
+	_shops_checked.clear()
+	if _shop_known >= 0:
+		_shops_checked[_shop_known] = true
+	_shop_known = -1
 
 ## hunters keep heading for where they last saw someone, for 6 s
 func _hunt_spot() -> Vector3:
@@ -352,6 +400,13 @@ func _physics_process(dt: float) -> void:
 	f.in_jump = false
 	if agent.is_inside_tree() and goal != Vector3.INF and agent.target_position.distance_to(goal) > 0.5:
 		agent.target_position = goal
+	# after a drop (off the roof through a zip's gap) or a ride up, plan the path again from where it landed: the agent
+	# still points at the far end of the link it left early, and walking back to it means riding the same zip up again
+	if f.is_on_floor() and not f.zip_ride:
+		if absf(f.global_position.y - _floor_y) > 2.5 and agent.is_inside_tree() and goal != Vector3.INF:
+			agent.target_position = goal + Vector3(0.001, 0, 0)
+			agent.target_position = goal
+		_floor_y = f.global_position.y
 	_heard_t -= dt
 	_think_t -= dt
 	if _think_t <= 0.0:
@@ -581,6 +636,8 @@ func _draw_debug() -> void:
 	_label.visible = true
 	var tname: String = target.display_name if target and is_instance_valid(target) else "-"
 	_label.text = "%s · %s · %s\nsees %d · target %s" % [state, style, difficulty, seen.size(), tname]
+	if state == "shop":
+		_label.text += "\nshop %s · ruled out %d" % [game.level.shop_spots[_shop_known].name if _shop_known >= 0 else "?", _shops_checked.size()]
 	_path_mesh.visible = true
 	var im := _path_mesh.mesh as ImmediateMesh
 	im.clear_surfaces()

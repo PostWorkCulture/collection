@@ -590,8 +590,8 @@ func _process_phase3(dt: float) -> void:
 	st.border_color = GOLD if n >= game.STARS else EDGE
 	st.set_border_width_all(2 if n >= game.STARS else 1)
 	_shop_hint.visible = n >= game.STARS and game.state == "fight"
-	if _shop_hint.visible:
-		_shop_hint.text = "Cash in at the shop: %s lawn, %s" % Array(String(game.level.shop_spots[game.shop_i].name).split(" "))
+	if _shop_hint.visible:   # it doesn't say which corner (Pete, 30 Nov: you find it close up)
+		_shop_hint.text = "Find the open shop on a lawn corner and cash in"
 	var cp: float = game.cash_progress(player)
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
 	_cash_bar.size.x = 230.0 * cp

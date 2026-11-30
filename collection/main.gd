@@ -1824,7 +1824,18 @@ func _star_checks() -> void:
 	var face: Vector3 = spots[game.shop_i].face
 	player.place(game.cash_point + face * 12.0 + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(1.2)
+	var far_cue: bool = game._pad.visible or game._glow.visible
 	await _snap("p3_05a_open_shop_third.png")
+	# the cue only shows close up (Pete, 30 Nov): from 12 m off nothing, at 5 m the pad and sign glow
+	player.place(game.cash_point + face * 5.0 + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
+	await _wait(1.0)
+	var near_cue: bool = game._pad.visible and game._glow.visible
+	_log("AUTOTEST shop cue: seen from 12 m=%s, from 5 m=%s (glow %.2f)" % [far_cue, near_cue, game._glow.light_energy])
+	await _snap("p3_05b_open_shop_close.png")
+	var shut: Dictionary = spots[(game.shop_i + 1) % spots.size()]
+	player.place(shut.pos + shut.face * 6.7 + Vector3(0, 0.05, 0), atan2(-shut.face.x, -shut.face.z))
+	await _wait(1.0)
+	await _snap("p3_05c_closed_shop_close.png")
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(0.8)
 	was = game.shop_i
@@ -1886,8 +1897,31 @@ func _bots_match(cfg: Dictionary) -> void:
 	var shot_i := 0
 	var shots: Array = cfg.get("match_shots", [])
 	var outdoor := [0, 0, 0, 0]   # outside, all, on the roof, after the first 10 s outside
+	# "shop_hunt": one bot starts with 10 stars, to watch it look for the open shop corner by corner (Pete, 30 Nov)
+	var hunter: Node = null
+	var hunt_seen := ""
+	if cfg.get("shop_hunt", false):
+		for f in game.fighters:
+			if _brain(f) and not f.is_player:
+				hunter = f
+				break
+		if hunter:
+			hunter.invulnerable = true   # so nobody cuts the hunt short
+			game.add_stars(hunter, game.STARS - hunter.stars)
+			for o in game.fighters:   # the others stand still, so the check measures the search, not the fights
+				if o != hunter and _brain(o):
+					_brain(o).set_physics_process(false)
+					o.in_move = Vector2.ZERO
+					o.in_fire = false
+			_log("AUTOTEST shop hunt: %s has 10 stars at %v, the open shop is %s" % [hunter.display_name, hunter.global_position, game.level.shop_spots[game.shop_i].name])
 	while game.state == "fight" and game.clock - t0 < limit:
 		await get_tree().physics_frame
+		if hunter:
+			var hb := _brain(hunter)
+			var now := "%s/%s/%d/%d" % [hb._shop_known, str(hb._shops_checked.keys()), hunter.stars, game.shop_i]
+			if now != hunt_seen:
+				hunt_seen = now
+				_log("AUTOTEST   shop hunt t=%.0fs: %s knows %s, ruled out %s, stars %d, open %s" % [game.clock - t0, hunter.display_name, game.level.shop_spots[hb._shop_known].name if hb._shop_known >= 0 else "?", str(hb._shops_checked.keys().map(func(i): return game.level.shop_spots[i].name)), hunter.stars, game.level.shop_spots[game.shop_i].name])
 		for f in game.fighters:
 			if f.alive:
 				outdoor[1] += 1

@@ -5,8 +5,8 @@ extends CanvasLayer
 ## Inter for the rest (ui/ui_style.gd).
 ## - Start: over a slow camera through the Mansion (ui/menu_backdrop.gd, run by main.gd): the title and blurb, PLAY,
 ##   bot difficulty, Settings, Controls, Quit; on the right how a match plays and your main keys.
-## - Pause (Esc / Start, and again to resume): the match blurred behind; what's going on (time, your stars, where the
-##   shop is), Resume, Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
+## - Pause (Esc / Start, and again to resume): the match blurred behind; what's going on (time, your stars, the bots),
+##   Resume, Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
 ## - Settings: tabs down the left (Graphics, Display, Sound, Mouse & controller, Crosshair & hits, Gameplay), Controls
 ##   and Reset all settings under them, the options on the right, Back / Resume at the bottom.
 ## - Controls: every action with its key or mouse button in groups; click one and press the new key (Esc cancels); a
@@ -556,7 +556,7 @@ func show_start() -> void:
 	right.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(right)
 	var how := _panel(right, "How it plays")
-	_pairs(how, [["Stars", "10 are hidden around the house and on the roof"], ["Cash in", "Hold 10 and stand at the open shop on a lawn corner; it moves every minute"],
+	_pairs(how, [["Stars", "10 are hidden around the house and on the roof"], ["Cash in", "Hold 10 and stand at the open shop; one of four lawn corners, you only see which up close, and it moves every minute"],
 		["Lose them", "Go down and you drop 2; die and you drop them all"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
 		["Weapons", "Everyone has a bat; SMGs, a crossbow, mines, stuns and speed boosts lie around"]])
 	var keys := _panel(right, "Your keys")
@@ -744,8 +744,6 @@ func _pause_meta() -> String:
 		return ""
 	var secs := int(game.clock)
 	var bits: Array[String] = ["%d:%02d" % [secs / 60, secs % 60], "★ %d / %d" % [player.stars, game.STARS]]
-	if game.level and game.level.get("shop_spots") and game.shop_i >= 0 and game.shop_i < game.level.shop_spots.size():
-		bits.append("Shop: %s lawn, %s" % Array(String(game.level.shop_spots[game.shop_i].name).split(" ")))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
 

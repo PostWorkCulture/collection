@@ -9,9 +9,9 @@ extends Node3D
 ## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 20 s (approved improvement).
 ## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 2 s standing
 ## still at the shop (approved improvement; getting hurt or moving away starts it again). First to cash in wins.
-## Four shops, one in each lawn corner against the boundary hedge; only one is open (pad and light beam). It moves to
-## another corner every minute, when a cash-in there is cut short by a hit, and when stars dropped by a downed or killed
-## player are picked up near it (Pete, 26 Nov).
+## Four shops, one in each lawn corner against the boundary hedge; only one is open. It moves to another corner every
+## minute, when a cash-in there is cut short by a hit, and when stars dropped by a downed or killed player are picked up
+## near it (Pete, 26 Nov). Which one is open only shows close up: a faint pad and a warm glow on its sign (Pete, 30 Nov).
 ## Weapons: everyone carries a bat (a random colour); 8 gun pickups, 80% indoors, 6 m apart, back somewhere new 15 s
 ## after being taken. Standing on a different gun offers a swap (interact): yours drops there with its bullets for 20 s.
 ## Respawn 3 s after dying at the spawn point furthest from everyone, leaving out the 3 roof spawns (test dummies go
@@ -51,6 +51,8 @@ const CASH_TIME := 2.0
 const CASH_R := 2.2
 const SHOP_MOVE := 60.0       # the open shop moves to another corner after this long (Pete, 26 Nov)
 const SHOP_NEAR := 15.0       # stars from a fallen player picked up this close to the open shop move it too
+const SHOP_SEE := 12.0        # the open shop's cue starts to show this close (Pete, 30 Nov: only seen close up)
+const SHOP_CLEAR := 6.0       # and is at full strength from here
 const COUNTDOWN := 3.0
 const GUN_PICKS := 8   # (Pete, 26 Nov: everyone carries a bat, so the two bat pickups became guns)
 const BAT_PICKS := 0
@@ -80,7 +82,7 @@ var shop_t := SHOP_MOVE              # seconds until it moves on its own
 var _pad: MeshInstance3D
 var gadgets: Node3D                  # mines and stun grenades in play (gadgets/gadgets.gd)
 var bolts: Node3D                    # crossbow bolts in flight (weapons/bolts.gd)
-var _beam: MeshInstance3D
+var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
 var ladder_links := 0
 var warp_links := 0
@@ -166,8 +168,7 @@ func _set_state(s: String) -> void:
 func _physics_process(dt: float) -> void:
 	_t += dt
 	_tick_props(dt)
-	if _pad_mat:
-		_pad_mat.albedo_color.a = 0.35 + sin(_t * 3.0) * 0.15
+	_tick_shop_cue()
 	match state:
 		"countdown":
 			var before := ceili(countdown)
@@ -320,39 +321,38 @@ func _make_pad() -> void:
 	_pad.material_override = _pad_mat
 	_pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_pad)
-	# a soft column of warm light over the open shop, so it can be found from across the lawn
-	_beam = MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.9
-	bm.bottom_radius = 0.9
-	bm.height = 40.0
-	bm.radial_segments = 24
-	bm.cap_top = false
-	bm.cap_bottom = false
-	_beam.mesh = bm
-	var mat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = """shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
-void fragment() {
-	float fade = smoothstep(0.0, 0.1, UV.y) * (1.0 - UV.y);   // soft at the top, gone at the ground
-	float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
-	ALBEDO = vec3(1.0, 0.86, 0.55);
-	ALPHA = 0.16 * fade * (0.35 + rim);
-}"""
-	mat.shader = sh
-	_beam.material_override = mat
-	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_beam)
+	# a soft warm glow on the open machine's sign: a small light just in front of it, no shadows
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1.0, 0.82, 0.55)
+	_glow.omni_range = 3.2
+	_glow.omni_attenuation = 1.6
+	_glow.shadow_enabled = false
+	_glow.light_energy = 0.0
+	add_child(_glow)
 
-## open shop i: the pad and beam go there, and so does everyone heading to cash in
+## the open shop's cue only shows close up (Pete, 30 Nov): the pad and the sign glow fade in from SHOP_SEE to
+## SHOP_CLEAR metres from the camera, so you have to go round the corners to find which one is open
+func _tick_shop_cue() -> void:
+	if _pad == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var k := 0.0
+	if cam:
+		var d: Vector3 = cam.global_position - cash_point
+		k = 1.0 - smoothstep(SHOP_CLEAR, SHOP_SEE, Vector2(d.x, d.z).length())
+	_pad.visible = k > 0.01
+	_pad_mat.albedo_color.a = k * (0.3 + sin(_t * 3.0) * 0.12)
+	_glow.visible = k > 0.01
+	_glow.light_energy = k * (3.0 + sin(_t * 3.0) * 0.4)
+
+## open shop i: the pad and sign glow go there, and so does everyone heading to cash in
 func _open_shop(i: int) -> void:
 	shop_i = i
 	shop_t = SHOP_MOVE
 	var sp: Dictionary = level.shop_spots[i]
 	cash_point = sp.pos + sp.face * 1.7   # you stand in front of it
 	_pad.global_position = cash_point + Vector3(0, 0.02, 0)
-	_beam.global_position = sp.pos + Vector3(0, 20.0, 0)
+	_glow.global_position = sp.pos + sp.face * 1.0 + Vector3(0, 2.3, 0)   # in front of the machine's lit panel
 	for f in cash_t:
 		cash_t[f] = 0.0
 	shop_moved.emit(i)
@@ -364,8 +364,8 @@ func move_shop(why: String) -> void:
 		if i != shop_i:
 			others.append(i)
 	_open_shop(others.pick_random())
-	var where: String = level.shop_spots[shop_i].name
-	feed_msg.emit("The shop has moved: %s%s" % [where, (" (%s)" % why) if why != "" else ""], false)
+	# the feed doesn't say where to (Pete, 30 Nov: you find it by going to look)
+	feed_msg.emit("The shop has moved%s" % ((" (%s)" % why) if why != "" else ""), false)
 	Sfx.play_ui(self, "gong", -10.0)
 
 func _cashing() -> bool:
