@@ -1,0 +1,156 @@
+extends CanvasLayer
+## Subtitles (AAA phase 6 settings extras; Settings → Sound → Subtitles, off by default). The game has no speech, so
+## they name the sounds you'd otherwise only hear, and which way they are: gunfire, a crossbow, bat hits, a mine going
+## off, a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong. Low in the
+## middle, above the controls line, up to four lines in the menus' look; each fades 2.4 s after its sound, and the same
+## sound from the same way just stays up. Your own shots and swings aren't captioned.
+
+const Sfx := preload("res://audio/sfx.gd")
+const UI := preload("res://ui/ui_style.gd")
+const STAY := 2.4
+const MAX_LINES := 4
+const HEARD := 0.75        # captioned within this share of a sound's range (where it's still plainly heard)
+const NAMES := {
+	"smgnova": "Gunfire", "pistol": "Gunfire", "crossbow": "Crossbow", "swordhit": "Bat hit", "fisthit": "Punch",
+	"explode": "Mine going off", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
+	"kill": "Someone eliminated", "gong": "Gong",
+}
+
+var player: Node
+var game: Node
+var lines: Array = []       # [key, Label panel, time left] (also read by the checks)
+var _box: VBoxContainer
+var _hum_t := 0.0
+
+func _ready() -> void:
+	layer = 2
+	var anchor := Control.new()
+	anchor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(anchor)
+	_box = VBoxContainer.new()
+	_box.alignment = BoxContainer.ALIGNMENT_END
+	_box.add_theme_constant_override("separation", 6)
+	_box.anchor_left = 0.5
+	_box.anchor_right = 0.5
+	_box.anchor_top = 1.0
+	_box.anchor_bottom = 1.0
+	_box.offset_left = -300
+	_box.offset_right = 300
+	_box.offset_top = -200
+	_box.offset_bottom = -170
+	_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	anchor.add_child(_box)
+	Sfx.listener = _heard
+
+func _exit_tree() -> void:
+	if Sfx.listener == Callable(self, "_heard"):
+		Sfx.listener = Callable()
+
+func setup(p: Node, g: Node) -> void:
+	player = p
+	game = g
+
+## a sound just played (audio/sfx.gd): pos is Vector3.INF for a sound that isn't anywhere (the gong)
+func _heard(snd: String, pos: Vector3, range: float) -> void:
+	if not Settings.subtitles or not NAMES.has(snd) or player == null:
+		return
+	var dir := ""
+	if pos != Vector3.INF:
+		var me: Vector3 = player.global_position
+		if pos.distance_to(me) < 2.5:   # (you, or right on top of you: you can see it)
+			return
+		if pos.distance_to(_ear()) > range * HEARD:
+			return
+		dir = _way(pos)
+	show_line(String(NAMES[snd]), dir)
+
+## put up a caption (or keep the same one up)
+func show_line(what: String, dir: String) -> void:
+	var key := what + "|" + dir
+	for l in lines:
+		if l[0] == key:
+			l[2] = STAY
+			(l[1] as Control).modulate.a = 1.0
+			return
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.015, 0.015, 0.02, 0.72)
+	s.set_corner_radius_all(3)
+	s.content_margin_left = 14
+	s.content_margin_right = 14
+	s.content_margin_top = 5
+	s.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", s)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	p.add_child(h)
+	_label(h, what, 16, UI.WHITE, UI.text(500))
+	if dir != "":
+		_label(h, dir.to_upper(), 11, Color(1, 1, 1, 0.55), UI.spaced(UI.text(600), 2)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_box.add_child(p)
+	lines.append([key, p, STAY])
+	while lines.size() > MAX_LINES:
+		(lines[0][1] as Node).queue_free()
+		lines.remove_at(0)
+
+func _process(dt: float) -> void:
+	visible = Settings.subtitles and (player == null or player.alive)   # (out: the "who got you" card is in that spot)
+	for i in range(lines.size() - 1, -1, -1):
+		var l: Array = lines[i]
+		l[2] -= dt
+		(l[1] as Control).modulate.a = clampf(l[2] / 0.4, 0.0, 1.0)
+		if l[2] <= 0.0:
+			(l[1] as Node).queue_free()
+			lines.remove_at(i)
+	# a star humming close by (the hum loops, so it's checked here rather than as it plays)
+	_hum_t -= dt
+	if _hum_t <= 0.0 and Settings.subtitles and game and player and player.alive:
+		_hum_t = 0.5
+		var best: Node3D = null
+		var bd := 9.0   # (the hum carries 11 m and is faint past about 9)
+		for s in game.stars + game.drops:
+			if is_instance_valid(s) and s is Node3D and s.visible and bool(s.active):
+				var d: float = (s as Node3D).global_position.distance_to(_ear())
+				if d < bd:
+					bd = d
+					best = s
+		if best:
+			show_line("Star humming", _way(best.global_position + Vector3.UP))
+
+## where you hear from: the camera
+func _ear() -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	return cam.global_position if cam else (player.global_position as Vector3)
+
+## which way a sound is from where you're looking: ahead, behind, left, right, above or below
+func _way(pos: Vector3) -> String:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return ""
+	var to := pos - cam.global_position
+	if to.y > 3.5 and Vector2(to.x, to.z).length() < absf(to.y) * 2.5:
+		return "above"
+	if to.y < -3.5 and Vector2(to.x, to.z).length() < absf(to.y) * 2.5:
+		return "below"
+	var fwd := -cam.global_transform.basis.z
+	var right := cam.global_transform.basis.x
+	var a := atan2(to.dot(right), to.dot(Vector3(fwd.x, 0, fwd.z).normalized()))
+	if absf(a) < PI * 0.25:
+		return "ahead"
+	if absf(a) > PI * 0.75:
+		return "behind"
+	return "right" if a > 0.0 else "left"
+
+func _label(parent: Node, text: String, size: int, col: Color, font: Font) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l

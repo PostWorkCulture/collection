@@ -15,6 +15,7 @@ const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
 
 static var _streams := {}
+static var listener := Callable()   # told of every sound played (name, where, range): the subtitles, ui/captions.gd
 static var _setup_done := false
 
 ## make the buses once (they aren't in a project file, so the open editor can't lose them)
@@ -94,6 +95,8 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return
+	if listener.is_valid():
+		listener.call(name, pos, range)
 	setup()
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
@@ -125,6 +128,8 @@ static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus :
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return
+	if listener.is_valid():
+		listener.call(name, Vector3.INF, 0.0)
 	setup()
 	var p := AudioStreamPlayer.new()
 	p.stream = s

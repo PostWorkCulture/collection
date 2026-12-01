@@ -41,6 +41,7 @@ var vol_music := 6
 var vol_voice := 8
 var hit_sound := true        # the tick when you land a hit
 var mute_unfocused := true   # quiet while the game is in the background
+var subtitles := false       # sound captions: what you hear and which way (ui/captions.gd)
 # ---- mouse and controller
 var sensitivity := 5.0       # 0-10, like the web game's slider
 var ads_sensitivity := 100   # % of your look speed while aiming down sights
@@ -79,7 +80,7 @@ const SAVED := [
 	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "colour_blind", "colour_blind"], ["display", "ui_scale", "ui_scale"],
 	["audio", "master", "vol_master"], ["audio", "weapons", "vol_weapons"], ["audio", "sfx", "vol_sfx"],
 	["audio", "music", "vol_music"], ["audio", "voice", "vol_voice"], ["audio", "hit_sound", "hit_sound"],
-	["audio", "mute_unfocused", "mute_unfocused"],
+	["audio", "mute_unfocused", "mute_unfocused"], ["audio", "subtitles", "subtitles"],
 	["input", "sensitivity", "sensitivity"], ["input", "ads_sensitivity", "ads_sensitivity"], ["input", "invert_y", "invert_y"],
 	["input", "pad_sensitivity", "pad_sensitivity"], ["input", "pad_invert_y", "pad_invert_y"], ["input", "aim_toggle", "aim_toggle"],
 	["input", "crouch_hold", "crouch_hold"], ["input", "aim_assist", "aim_assist"], ["input", "keys", "keys"],

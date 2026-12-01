@@ -36,6 +36,7 @@ const DeathCard := preload("res://ui/death_card.gd")
 const MatchStats := preload("res://game/match_stats.gd")
 const Tutorial := preload("res://ui/tutorial.gd")
 const UI := preload("res://ui/ui_style.gd")
+const Captions := preload("res://ui/captions.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -134,7 +135,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -155,6 +156,10 @@ func _ready() -> void:
 	add_child(stats)
 	stats.setup(game)
 	hud.death_card = dc
+	var cap := Captions.new()   # subtitles: the sounds you hear, when they're on (AAA phase 6)
+	cap.name = "Captions"
+	add_child(cap)
+	cap.setup(player, game)
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
 	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
 		tutorial = Tutorial.new()
@@ -713,6 +718,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _tutorial_checks()
 	if cfg.get("colours", false):
 		await _colour_checks()
+	if cfg.get("captions", false):
+		await _caption_checks()
 	if cfg.get("character", false):
 		await _character_preview(cfg)
 	if cfg.get("movement", true):
@@ -1900,6 +1907,40 @@ func _colour_checks() -> void:
 	other.stars = 0
 	game._update_mark(other, 8)
 	player.hp = 100.0
+	player.invulnerable = false
+	player.place(Vector3(-6, 0.05, -36), 0.0)
+
+## subtitles (AAA phase 6): sounds round you named with which way they are, a star humming close by, the gong
+func _caption_checks() -> void:
+	var cap: Node = get_node_or_null("Captions")
+	if cap == null:
+		return
+	var was: bool = Settings.subtitles
+	Settings.subtitles = true
+	var star: Node3D = null
+	for s in game.stars:
+		if s.active:
+			star = s
+			break
+	player.invulnerable = true
+	if star:   # 4 m from a star, facing it
+		var at: Vector3 = star.global_position + Vector3(0, 0, -4)
+		player.place(at, 0.0)
+	await _wait(1.2)
+	var me: Vector3 = player.global_position
+	var yaw_dir := Vector3(sin(player.yaw), 0, cos(player.yaw))
+	Sfx.play(game, "smgnova", me + yaw_dir.cross(Vector3.UP) * 14.0 + Vector3.UP, -3.0, 1.0, 45.0)
+	Sfx.play(game, "smash", me - yaw_dir * 9.0 + Vector3.UP, 0.0, 1.0, 30.0)
+	Sfx.play_ui(game, "gong", -10.0)
+	Sfx.play(game, "smgnova", me + Vector3(0, 1, 0.5), -3.0, 1.0, 45.0)   # your own: not captioned
+	await _wait(0.6)
+	_log("AUTOTEST subtitles: %s" % str(cap.lines.map(func(l): return String(l[0]))))
+	await _snap("p6_60_subtitles.png")
+	Settings.subtitles = false
+	Sfx.play(game, "smash", me - yaw_dir * 9.0, 0.0, 1.0, 30.0)
+	await _wait(0.1)
+	_log("AUTOTEST subtitles off: caption layer shown=%s" % cap.visible)
+	Settings.subtitles = was
 	player.invulnerable = false
 	player.place(Vector3(-6, 0.05, -36), 0.0)
 
