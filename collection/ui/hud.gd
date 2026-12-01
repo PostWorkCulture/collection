@@ -61,6 +61,9 @@ var _swap_card: PanelContainer   # "E  Swap your MP5 (14) for the UMP (20)", und
 var _swap_text: Label
 var _hurt: ColorRect
 var _cross: Control
+var _dirc: Control               # damage direction markers (AAA phase 2)
+var _dirs: Array = []            # {src, at, t, k}
+const DIR_T := 1.6
 var _hit_t := 0.0
 var _hit_head := false
 var _hit_down := false
@@ -194,6 +197,11 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	add_child(_cross)
+	_dirc = Control.new()
+	_dirc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dirc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dirc.draw.connect(_draw_dirs)
+	add_child(_dirc)
 	_shield = _label(11, WHITE, "cap")
 	_shield.text = "SPAWN SHIELD"
 	_shield.custom_minimum_size.x = 160
@@ -504,15 +512,56 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 	tw.tween_property(n, "modulate:a", 0.0, 0.7).set_delay(0.25)
 	tw.chain().tween_callback(n.queue_free)
 
-func _on_hurt(amount: int, _src: Node, _head: bool) -> void:
+func _on_hurt(amount: int, src: Node, _head: bool) -> void:
 	_hurt.color.a = clampf(0.1 + amount / 120.0, 0.12, 0.35)
 	Sfx.play_ui(self, "hurt", linear_to_db(clampf(amount / 30.0, 0.45, 1.0)) - 4.0)
+	# which way it came from (AAA phase 2): one marker per attacker, refreshed by each hit
+	if src is Node3D and src != player and is_instance_valid(src):
+		var found := false
+		for d in _dirs:
+			if d.src == src:
+				d.t = DIR_T
+				d.at = (src as Node3D).global_position
+				d.k = maxf(float(d.k), clampf(amount / 34.0, 0.45, 1.0))
+				found = true
+		if not found:
+			_dirs.append({"src": src, "at": (src as Node3D).global_position, "t": DIR_T, "k": clampf(amount / 34.0, 0.45, 1.0)})
+
+## damage direction (AAA phase 2): a short arc round the crosshair towards whoever hit you, following them as you
+## turn, fading over DIR_T seconds
+func _draw_dirs() -> void:
+	if player == null or player.cam == null or not player.alive:
+		return
+	var c := _dirc.size * 0.5
+	var r := minf(_dirc.size.y * 0.16, 150.0)
+	var col := UI.col("danger")
+	var cam: Camera3D = player.cam
+	for d in _dirs:
+		if is_instance_valid(d.src) and (d.src as Node3D).is_inside_tree():
+			d.at = (d.src as Node3D).global_position
+		var loc: Vector3 = cam.global_basis.inverse() * ((d.at as Vector3) - cam.global_position)
+		var a := atan2(loc.x, -loc.z)   # 0 ahead, + to the right
+		var k := clampf(float(d.t) / DIR_T, 0.0, 1.0)
+		var w := 0.32 + 0.12 * float(d.k)
+		var cc := Color(col.r, col.g, col.b, 0.85 * minf(1.0, k * 2.5) * float(d.k))
+		_dirc.draw_arc(c, r, a - w - PI * 0.5, a + w - PI * 0.5, 24, cc, 5.0 + 3.0 * float(d.k), true)
+		# a small point at the arc's middle, so it reads as an arrow
+		var tip := c + Vector2(sin(a), -cos(a)) * (r + 12.0)
+		var side := Vector2(cos(a), sin(a)) * 7.0
+		var base := c + Vector2(sin(a), -cos(a)) * (r + 3.0)
+		_dirc.draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), cc)
 
 func _process(dt: float) -> void:
 	if player == null:
 		return
 	_hurt.color.a = maxf(0.0, _hurt.color.a - dt * 1.2)
 	_hit_t = maxf(0.0, _hit_t - dt)
+	for d in _dirs:
+		d.t = float(d.t) - dt
+	_dirs = _dirs.filter(func(d): return float(d.t) > 0.0)
+	if not player.alive:
+		_dirs.clear()
+	_dirc.queue_redraw()
 	var id: String = player.current_weapon()
 	var g := Weapons.stat(id)
 	# health

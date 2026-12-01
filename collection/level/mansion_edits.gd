@@ -17,6 +17,8 @@ extends RefCounted
 ##   stringer), but the web's colliders were a block per step down to the floor, so they were solid. Each step's
 ##   collider is now just its own tread, one run deep and a rise (and a little) tall: you can walk under wherever
 ##   there's head room. The invisible ramp you walk up on (level_builder._add_ramp) is unchanged.
+## - Cinema (1 Dec): the middle of its three rows of seats is taken out, for room to fight; its step stays, so the
+##   front step, the middle step and the back row still go up 0.3 m at a time.
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -30,6 +32,11 @@ const REMOVE := [
 	[Vector3(34.0, 6.05, 24.5), "terrace: sun lounger"],
 	[Vector3(36.0, 6.05, 24.5), "terrace: sun lounger"],
 	[Vector3(25.5, 7.1, 26.0), "terrace: the palm in the corner the tub now fills"],
+	[Vector3(-20.8, 1.15, -3.1), "cinema: middle row seat 1"],
+	[Vector3(-19.05, 1.15, -3.1), "cinema: middle row seat 2"],
+	[Vector3(-17.3, 1.15, -3.1), "cinema: middle row seat 3"],
+	[Vector3(-15.55, 1.15, -3.1), "cinema: middle row seat 4"],
+	[Vector3(-13.8, 1.15, -3.1), "cinema: middle row seat 5"],
 ]
 ## the terrace tub: where it was, where it goes, how much bigger (across; the heights stay)
 const TUB_FROM := Vector3(30, UF, 23)

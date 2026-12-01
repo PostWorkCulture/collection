@@ -845,6 +845,29 @@ func _run_autotest(cfg: Dictionary) -> void:
 			if best >= 0:
 				vf.fell(best, Vector3(sh.fell[2], 0, sh.fell[3]), game)
 		await get_tree().create_timer(sh.get("wait", 2.5)).timeout
+		if sh.has("gun"):   # "gun": id, "fire": seconds held before the picture (mid-burst), "hurt_from": [x, y, z]
+			player.give_gun(String(sh.gun), Weapons.AMMO)
+			player.select_slot("gun")
+			await _wait(0.4)
+			if sh.has("hurt_from"):
+				var src := Node3D.new()
+				add_child(src)
+				src.global_position = Vector3(sh.hurt_from[0], sh.hurt_from[1], sh.hurt_from[2])
+				player.invulnerable = false
+				player.take_damage(12.0, src)
+				player.invulnerable = true
+				player.hp = 100.0
+				get_tree().create_timer(3.0).timeout.connect(src.queue_free)
+			if sh.has("fire"):
+				player.force_input = true
+				Input.action_press("fire")
+				await _wait(float(sh.fire))
+				if sh.get("hold", false):   # the picture mid-burst, still firing
+					await get_tree().process_frame
+					if DisplayServer.get_name() != "headless":
+						get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://shots/" + String(sh.file).replace(".png", "_firing.png")))
+				Input.action_release("fire")
+				player.force_input = false
 		if sh.get("bat", false):   # mid-swing with the bat
 			player.force_input = true
 			player.give_bat()
@@ -873,7 +896,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if eye_cam:
 			eye_cam.queue_free()
 			player.cam.current = true
-		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls, %dk triangles" % [sh.file, frames, worst, draws, tris / 1000])
+		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls, %dk triangles%s" % [sh.file, frames, worst, draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
 		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
 		var pf := FileAccess.open(ProjectSettings.globalize_path("res://shots/perf.csv"), FileAccess.WRITE)
