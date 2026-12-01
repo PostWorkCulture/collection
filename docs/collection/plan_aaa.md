@@ -293,6 +293,7 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Kill pace cut** (Pete, 1 Dec): a kill every 6–8 s instead of 3. Dying drops half retried on top: it still stalls (DESIGN.md Known issues), so it's out. Normal matches run about 2–4 minutes.
 - **Dropped stars last 10 s** (Pete's pick): in; Normal matches still about 2–4 minutes. Then 5 s (Pete, 1 Dec).
 - **Difficulty scaled** (Pete, 1 Dec): Easy bots rarely take cover, don't flank or wait by doors, and dodge less; Hard bots wait by doors more, dodge more and shoot further while busy (DESIGN.md §7). Easy runs about 1.4 × a Normal match and Hard about 0.8 ×.
+- **Shop fights** (Pete, 1 Dec): when someone has 10 stars, bots go after them (by level), following them to the shop or waiting there, and all go in once the carrier is close to it (DESIGN.md §7). Normal matches about 3½ minutes.
 - **Next:** Pete's play-through of Easy, Normal and Hard; the Normal length is still short of 4–6 minutes.
 
 ## How progress is tracked

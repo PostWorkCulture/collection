@@ -79,6 +79,7 @@ var countdown := COUNTDOWN
 var winner: Node = null
 var cash_point := Vector3.ZERO       # where you stand to cash in: just in front of the shop
 var cash_t := {}                     # fighter → seconds stood at the shop
+var cash_stops := 0                  # (the checks) cash-ins cut short by a hit
 var shop_i := 0                      # which of level.shop_spots is open
 var shop_t := SHOP_MOVE              # seconds until it moves on its own
 var _pad: MeshInstance3D
@@ -383,6 +384,7 @@ func _on_hurt(_amount: int, _src: Node, _head: bool, f: Node) -> void:
 	var was := float(cash_t.get(f, 0.0))
 	cash_t[f] = 0.0
 	if was > 0.0 and state == "fight":
+		cash_stops += 1
 		move_shop("a cash-in was shot")
 
 func at_shop(f: Node) -> bool:

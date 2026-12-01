@@ -25,16 +25,17 @@ const Ziplines := preload("res://ziplines/ziplines.gd")
 
 const DIFF := {
 	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7,
-		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0},
+		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0, "contest": 0.4},
 	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0,
-		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0},
+		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0, "contest": 0.7},
 	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0,
-		"cover": 1.0, "flank": true, "ambush": 0.6, "clear": 16.0, "dodge": 1.3, "potshot": 20.0},
+		"cover": 1.0, "flank": true, "ambush": 0.6, "clear": 16.0, "dodge": 1.3, "potshot": 20.0, "contest": 0.7},
 }
 ## The Bots 2.0 tactics scale with the level too (AAA phase 7, 1 Dec; Pete: "scale the difficulty levels"; Normal is as
 ## tuned): cover = × its caution (and on Easy a bat under fire doesn't run for cover), flank = flankers and hunters circle
 ## and bats curve in at guns, ambush = chance a lurker waits by a doorway, clear = how far out it fights people off at the
-## shop before cashing in, dodge = × DODGE, potshot = how far it shoots while busy with something else
+## shop before cashing in, dodge = × DODGE, potshot = how far it shoots while busy with something else,
+## contest = chance it goes after someone heading for the shop with 10 stars (Pete, 1 Dec: shop fights)
 ## strafe = side-to-side while fighting, jump = chance per second of a hop, react/err scale the difficulty values.
 ## Calmer than 1v1's (Pete, 1 Dec: "calmer"; they were 0.1–0.35 hops a second and quick jukes): a hop now and then, and
 ## a dodge hop just after being hit (DODGE)
@@ -126,6 +127,22 @@ var window_kinds := {}             # (the checks) "up out", "in", "out" → coun
 var _in_window := false
 var shop_clears := 0               # (the checks) times it fought someone off at the shop before cashing in
 var _clearing := false
+## shop fights (Pete, 1 Dec: "when someone has 10 stars they are heading for a shop!"): when a player holds 10, each bot
+## decides once whether to stop them at the shop ("guard", its level's contest chance) or leave them to it and keep
+## collecting (""). A guard that knows which shop is open waits 5–9 m off it, watching it; one that doesn't follows the
+## carrier about 12 m back (they're going there), holding fire on the way unless they start it. Once the carrier is
+## within 20 m of the open shop, every guard goes in at them (shooting from 32 m), unless someone else is in its face.
+## Chasing carriers to fight them anywhere was tried and taken out: whoever killed one picked up all 10 and was the
+## next, and matches stalled; waiting at the shop alone hardly ever met them (the carrier found it first)
+const SHOP_FIGHT := 20.0
+const TAIL := 12.0
+var _carrier: Node = null          # the 10-star player it last decided about
+var _contest := ""
+var _guard := Vector3.INF          # its waiting spot by the open shop
+var _guard_shop := -1              # the shop that spot is by
+var contests := {"guard": 0, "no": 0}   # (the checks) what it decided, per carrier
+var shop_fights := 0               # (the checks) carriers it fought within 15 m of the open shop (once each)
+var _fought_carrier := false
 
 func _ready() -> void:
 	f = get_parent()
@@ -299,8 +316,9 @@ func _think() -> void:
 	if target:
 		tdist = target.global_position.distance_to(f.global_position)
 	var fight_r: float = (GUN_FIGHT if _armed() else MELEE_FIGHT) * float(_p.aggro)
-	if state != "ambush":
+	if state != "ambush" and state != "guard":
 		_ambush_face = Vector3.INF
+	var carrier := _decide_contest()
 	if f.stars >= game.STARS:
 		# the cash-in run (AAA phase 7): heal in cover first if it's badly hurt and being shot at; at the shop, fight off
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
@@ -319,8 +337,27 @@ func _think() -> void:
 			_set_state("shop", sg)
 	elif _take_cover(tdist):
 		_set_state("cover", _cover)
+	elif carrier and _shop_fight(carrier) and (target == carrier or tdist > fight_r * 0.5):
+		# the carrier is at the shop: go in at them, whatever it was doing (unless someone else is in its face)
+		if target != carrier:
+			target = carrier
+			_react_t = 0.0
+			_burst_left = 0
+			_new_aim_error()
+		_set_state("fight", carrier.global_position)
 	elif target and tdist < fight_r and _worth_fighting(tdist, fight_r):
 		_set_state("fight", target.global_position)
+	elif carrier and _contest == "guard" and _shop_known >= 0:
+		var g := _guard_spot()
+		_set_state("guard", g)
+		if _guard != Vector3.INF and f.global_position.distance_to(_guard) < 2.0:
+			_ambush_face = game.cash_point + Vector3.UP * 1.3   # there: watching the shop
+	elif carrier and _contest == "guard":
+		# doesn't know which shop is open: follow the carrier at a distance, they're going there
+		var back: Vector3 = f.global_position - carrier.global_position
+		back.y = 0.0
+		var tail: Vector3 = carrier.global_position + (back.normalized() * TAIL if back.length() > 0.5 else Vector3.ZERO)
+		_set_state("tail", tail if back.length() > TAIL * 0.7 else f.global_position)
 	else:
 		var it: Variant = _best_item()
 		if it != null:
@@ -361,6 +398,10 @@ func _think() -> void:
 func _worth_fighting(tdist: float, fight_r: float) -> bool:
 	if target.downed and int(target.stars) < 3:
 		return false
+	if _shop_fight(target):   # at the shop with 10 stars: the guards have a go (shop fights)
+		return true
+	if _contest != "" and _carrier != null and not (f.last_by == target and _now() - f.last_hurt < 4.0):
+		return false   # out to stop the carrier at the shop: no fight on the way (with them or anyone) unless they start one
 	if tdist < fight_r * 0.5 or target.downed or bool(target.alive) == false:
 		return true
 	if f.last_by == target and _now() - f.last_hurt < 4.0:
@@ -503,6 +544,56 @@ func _look_at_shops() -> void:
 		else:
 			_shops_checked[i] = true
 
+## whether this is a carrier it's out to stop, close enough to the open shop for the shop fight
+func _shop_fight(o: Node) -> bool:
+	return _contest != "" and o == _carrier and o.global_position.distance_to(game.cash_point) < SHOP_FIGHT
+
+## the player holding 10 stars nearest to it (not itself), and, the first time it sees that one, whether it goes to the
+## shop to stop them (its level's contest chance)
+func _decide_contest() -> Node:
+	var c: Node = null
+	var cd := INF
+	for o in game.fighters:
+		if o != f and o.alive and int(o.stars) >= game.STARS:
+			var d: float = o.global_position.distance_to(f.global_position)
+			if d < cd:
+				cd = d
+				c = o
+	if c != _carrier:
+		_carrier = c
+		_contest = ""
+		_fought_carrier = false
+		_guard = Vector3.INF
+		if c != null and f.stars < game.STARS:
+			if randf() < float(_d.contest):
+				_contest = "guard"
+			contests[_contest if _contest != "" else "no"] += 1
+	if c == null or f.stars >= game.STARS:
+		return null
+	if not _fought_carrier and target == c and state == "fight" and c.global_position.distance_to(game.cash_point) < 15.0:
+		_fought_carrier = true
+		shop_fights += 1
+	return c
+
+## where a guard that knows the open shop waits: 5–9 m off it on the walkable ground in front of it, looking at it
+func _guard_spot() -> Vector3:
+	if _guard == Vector3.INF or _guard_shop != _shop_known:
+		_guard_shop = _shop_known
+		var sp: Dictionary = game.level.shop_spots[_shop_known]
+		var cp: Vector3 = game.cash_point
+		_guard = cp
+		if agent.is_inside_tree():
+			var map := agent.get_navigation_map()
+			for i in 8:
+				var a := randf_range(-1.1, 1.1)
+				var dir: Vector3 = Vector3(sp.face).rotated(Vector3.UP, a)
+				var p: Vector3 = cp + dir * randf_range(5.0, 9.0)
+				var c := NavigationServer3D.map_get_closest_point(map, p)
+				if c.distance_to(p) < 1.5 and absf(c.y - cp.y) < 1.5:
+					_guard = c
+					break
+	return _guard
+
 ## the shop has moved (everyone hears the gong): the one it knew is closed now, the rest are unknown again
 func _on_shop_moved(_i: int) -> void:
 	_shops_checked.clear()
@@ -619,7 +710,7 @@ func _physics_process(dt: float) -> void:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
-				fire = tdist < (GUN_REACH if fighting or f.last_by == target else float(_d.potshot)) and _gun_rhythm(dt)
+				fire = tdist < (GUN_REACH if fighting or f.last_by == target or _shop_fight(target) else float(_d.potshot)) and _gun_rhythm(dt)
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw
@@ -630,7 +721,7 @@ func _physics_process(dt: float) -> void:
 		want_pitch = atan2(d.y, Vector2(d.x, d.z).length()) + deg_to_rad(_aim_err.y)
 	elif move_dir.length() > 0.1:
 		want_yaw = atan2(move_dir.x, move_dir.z)
-	elif state == "ambush" and _ambush_face != Vector3.INF:   # waiting: watching the doorway
+	elif (state == "ambush" or state == "guard") and _ambush_face != Vector3.INF:   # waiting: watching the doorway or shop
 		var fd := _ambush_face - f.global_position
 		want_yaw = atan2(fd.x, fd.z)
 	var turn: float = float(_d.turn) * dt * (1.6 if state != "fight" else 1.0)

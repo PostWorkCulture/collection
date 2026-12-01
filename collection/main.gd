@@ -2251,16 +2251,24 @@ func _bots_match(cfg: Dictionary) -> void:
 			hunter.invulnerable = true   # so nobody cuts the hunt short
 			game.add_stars(hunter, game.STARS - hunter.stars)
 			for o in game.fighters:   # the others stand still, so the check measures the search, not the fights
-				if o != hunter and _brain(o):
+				if o != hunter and _brain(o) and not cfg.get("hunt_others", false):
 					_brain(o).set_physics_process(false)
 					o.in_move = Vector2.ZERO
 					o.in_fire = false
+			if cfg.has("hunt_from"):   # start it somewhere (a spot bots got stuck at), and log its path every 2 s
+				var hf: Array = cfg.hunt_from
+				hunter.place(Vector3(float(hf[0]), float(hf[1]), float(hf[2])), PI)
 			_log("AUTOTEST shop hunt: %s has 10 stars at %v, the open shop is %s" % [hunter.display_name, hunter.global_position, game.level.shop_spots[game.shop_i].name])
 	while game.state == "fight" and game.clock - t0 < limit:
 		await get_tree().physics_frame
 		if hunter:
 			var hb := _brain(hunter)
 			var now := "%s/%s/%d/%d" % [hb._shop_known, str(hb._shops_checked.keys()), hunter.stars, game.shop_i]
+			if cfg.get("hunt_others", false) and Engine.get_physics_frames() % 120 == 0:   # (shop fights) what the rest do about it
+				_log("AUTOTEST   others t=%.0fs: carrier %s %.0f m from the open shop | %s" % [game.clock - t0, hunter.display_name, hunter.global_position.distance_to(game.cash_point), " | ".join(game.fighters.filter(func(o): return o != hunter and _brain(o)).map(func(o): return "%s %s %s %.0fm tgt %s" % [o.display_name, _brain(o).state, _brain(o)._contest, o.global_position.distance_to(hunter.global_position), _brain(o).target.display_name if _brain(o).target else "-"]))])
+			if cfg.has("hunt_from") and Engine.get_physics_frames() % 120 == 0:
+				var pts: PackedVector3Array = hb.agent.get_current_navigation_path()
+				_log("AUTOTEST   hunt path t=%.0fs: at %v state %s goal %v next %v reachable %s finished %s, %d points: %s" % [game.clock - t0, hunter.global_position, hb.state, hb.goal, hb.agent.get_next_path_position(), hb.agent.is_target_reachable(), hb.agent.is_navigation_finished(), pts.size(), str(Array(pts).slice(0, 6).map(func(q): return "(%.1f,%.1f,%.1f)" % [q.x, q.y, q.z]))])
 			if now != hunt_seen:
 				hunt_seen = now
 				_log("AUTOTEST   shop hunt t=%.0fs: %s knows %s, ruled out %s, stars %d, open %s" % [game.clock - t0, hunter.display_name, game.level.shop_spots[hb._shop_known].name if hb._shop_known >= 0 else "?", str(hb._shops_checked.keys().map(func(i): return game.level.shop_spots[i].name)), hunter.stars, game.level.shop_spots[game.shop_i].name])
@@ -2309,6 +2317,12 @@ func _bots_match(cfg: Dictionary) -> void:
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	var ct := {"guard": 0, "no": 0}
+	for f in game.fighters:
+		if _brain(f):
+			for k in ct:
+				ct[k] += int(_brain(f).contests[k])
+	_log("AUTOTEST shop fights: on a 10-star carrier bots went to guard the shop %d, left it %d; fought a carrier by the shop %d, cash-ins stopped by a hit %d" % [ct.guard, ct.no, game.fighters.reduce(func(a, f): return a + (_brain(f).shop_fights if _brain(f) else 0), 0), game.cash_stops])
 	var wk := {}
 	for f in game.fighters:
 		if _brain(f):
