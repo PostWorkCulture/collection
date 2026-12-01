@@ -290,7 +290,8 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Cash-in runs** (third commit): with 10 stars a bot clears the shop of anyone close before standing still, heals in cover first if badly hurt, and marked bots back off sooner.
 - **Tuning (fourth commit):** 26 measured matches; the bot-side levers leave a Normal match at about 3–3½ minutes, because a dying bot's whole pile goes to its killer. Kept: bots notice items only in front of them, and pick their fights. The rule-level options are for Pete (DESIGN.md Known issues).
 - **Dying drops half** (Pete's pick, 1 Dec): tried and taken out; at the bots' kill pace (a kill every 3 s) it stalls matches (DESIGN.md Known issues).
-- **Next:** waiting on Pete: cut the bots' kill pace first, then retry dying drops half; then Easy and Hard scaled round it.
+- **Kill pace cut** (Pete, 1 Dec): a kill every 6–8 s instead of 3. Dying drops half retried on top: it still stalls (DESIGN.md Known issues), so it's out. Normal matches run about 2–4 minutes.
+- **Next:** waiting on Pete for the length: dropped stars lasting 10 s, a longer respawn, or the length as it is.
 
 ## How progress is tracked
 

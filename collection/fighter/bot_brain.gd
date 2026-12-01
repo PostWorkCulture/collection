@@ -227,7 +227,7 @@ func _perceive() -> void:
 		if dist > SEE_FAR:
 			continue
 		var to := (top - eye).normalized()
-		var ahead := to.dot(f.aim_forward()) > -0.3 or dist < 10.0   # a wide field of view, plus anything close
+		var ahead := to.dot(f.aim_forward()) > 0.2 or dist < 5.0   # about 155° ahead, plus anything close (was 215° and 10 m)
 		if ahead and _clear_line(eye, top):
 			visible_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
@@ -252,8 +252,8 @@ func _pick_target() -> void:
 		var sc := -dist
 		if f.last_by == o and _now() - f.last_hurt < 4.0:
 			sc += 12.0
-		if o.downed:
-			sc += 6.0
+		if o.downed:   # worth finishing only if they carry stars (AAA phase 7, kill pace: they finished everyone)
+			sc += 6.0 if int(o.stars) >= 3 else -30.0
 		if o == target:
 			sc += 4.0
 		if bool(_d.revenge) and o == killer:
@@ -354,13 +354,13 @@ func _think() -> void:
 ## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,
 ## just hit it, are downed (to finish), are marked or carry far more stars, or when it has nothing else to do
 func _worth_fighting(tdist: float, fight_r: float) -> bool:
-	if tdist < fight_r * 0.5 or target.downed or target.marked or bool(target.alive) == false:
+	if target.downed and int(target.stars) < 3:
+		return false
+	if tdist < fight_r * 0.5 or target.downed or bool(target.alive) == false:
 		return true
 	if f.last_by == target and _now() - f.last_hurt < 4.0:
 		return true
-	if int(target.stars) >= f.stars + 3:
-		return true
-	return _best_item() == null and _heard_t <= 0.0
+	return false   # (AAA phase 7, kill pace: with nothing to do they used to take on anyone in range too)
 
 ## whether to get out of its attacker's sight: hurt below its caution (its personality), or a bat being shot at from
 ## range by a gun. Against a gun only, and only one it can see
@@ -618,7 +618,7 @@ func _physics_process(dt: float) -> void:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
-				fire = tdist < (GUN_REACH if fighting or f.last_by == target else 20.0) and _gun_rhythm(dt)
+				fire = tdist < (GUN_REACH if fighting or f.last_by == target else 14.0) and _gun_rhythm(dt)
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw
