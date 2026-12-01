@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d1kjkw83njg71"
+path="res://.godot/imported/template_regions.png-b84fe20fe91026dedee57dd0ada0c776.image"
+
+[deps]
+
+source_file="res://characters/template/template_regions.png"
+dest_files=["res://.godot/imported/template_regions.png-b84fe20fe91026dedee57dd0ada0c776.image"]
+
+[params]
+

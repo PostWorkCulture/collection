@@ -25,6 +25,7 @@ const FootIK := preload("res://characters/foot_ik.gd")
 const Ragdoll := preload("res://characters/ragdoll.gd")
 const Sway := preload("res://characters/sway.gd")
 const ArmTwist := preload("res://characters/arm_twist.gd")
+const Look := preload("res://characters/character_look.gd")
 
 const GAME_HEIGHT := 2.2          # the model is scaled so the top of the head is here (the fighter's capsule is 2.25)
 const FREE_TWIST := deg_to_rad(25.0)
@@ -66,6 +67,7 @@ var rag: Node = null               # Ragdoll modifier (characters/ragdoll.gd), m
 var _push := Vector3.ZERO          # the shove of the killing hit, for the ragdoll
 var _carry := Vector3.ZERO         # how fast she was moving when she died (the ragdoll keeps it)
 var meta := {}
+var look_override := {}            # set before setup(): used in place of the json's "_look" (template_check.gd)
 var k := 1.0                       # model units -> game metres
 var meshes: Array[MeshInstance3D] = []
 var hand_r := -1
@@ -164,6 +166,9 @@ func setup(cid: String) -> void:
 				c.cull_mode = BaseMaterial3D.CULL_DISABLED   # the 1v1 models are drawn two-sided: thin cloth (Puffa's jacket) shows no holes
 				mi.set_surface_override_material(s, c)
 				_mats.append(c)
+	if not look_override.is_empty():
+		meta["_look"] = look_override
+	Look.apply(self)   # the json's "_look": colours, a swapped texture, things on the bones (the template, 1 Dec)
 	_build_tree()
 	_setup_lids()
 	feet = FootIK.new()   # first after the animation: the legs onto the ground, then the chest and the hands
