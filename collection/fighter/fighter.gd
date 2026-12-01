@@ -1546,13 +1546,16 @@ func _step_ahead(motion: Vector3) -> bool:
 		return false   # nothing in the way
 	if hit.get_normal().y > cos(floor_max_angle):
 		return false   # a slope you can walk up: the slide does that
+	var reach := hit.get_travel().length()   # how far off it still is
 	var rise := STEP
 	if test_move(t, Vector3.UP * STEP, hit):   # a low ceiling: as far up as there's room
 		rise = hit.get_travel().y
 		if rise < 0.05:
 			return false
 	t.origin.y += rise
-	var fwd := motion / dist * maxf(dist, STEP_IN)
+	# (STEP_IN past where it touched: counted from the body's own place, a step met at the end of a frame's move left
+	# the capsule hanging on the very edge, too steep to stand on, and the step came a frame late after a dead stop)
+	var fwd := motion / dist * maxf(dist, reach + STEP_IN)
 	if test_move(t, fwd, hit):
 		return false   # still blocked up there: a wall, not a step
 	t.origin += fwd
