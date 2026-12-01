@@ -273,6 +273,14 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pictures:** `docs/screenshots/aaa_phase6/38_subtitles.png`.
 - **Next:** the controller pass.
 
+### Phase 6 · Settings extras: controller pass (1 Dec 2026)
+
+- **Sticks:** smaller deadzones, and a curve on the look stick for fine aim with a faster turn when it's held right over.
+- **Vibration:** on by default (Settings → Mouse & controller → Vibration): shots, hits you land, hits you take, going down, dying, stuns.
+- **Controls line:** the controller's buttons when one is plugged in; your keys as you've bound them otherwise.
+- **Not felt on a real pad yet** (none on this PC).
+- **Phase 6 is then built:** everything on its list is in, waiting for Pete's look and play.
+
 ## How progress is tracked
 
 - **This file:** each phase gets a results section, as `plan.md` did.

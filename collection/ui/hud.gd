@@ -577,12 +577,22 @@ func _process(dt: float) -> void:
 	_shield.visible = player.alive and player.shield_t > 0.0
 	_perf_tick(dt)
 	_help.visible = Settings.show_help
-	_help.text = "imok Collection · Godot · WASD move · Space jump · C crouch · V camera · LMB attack · RMB aim or item · 1 bat · 2 gun · E swap gun · Q mine · G stun · F3 bot view · Esc pause"
+	_help.text = help_text(not Input.get_connected_joypads().is_empty())
 	_fps.visible = Settings.show_fps
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	_on_target = _enemy_in_sights()
 	_process_phase3(dt)
 	_cross.queue_redraw()
+
+## the controls line: the controller's buttons when one is plugged in (controller pass, AAA phase 6), else your keys as
+## they're bound now
+func help_text(pad: bool) -> String:
+	if pad:
+		return "Left stick move · Right stick look · A jump · B crouch · RT attack · LT aim or item · RB bat / gun · X swap gun · D-pad ← mine · D-pad → stun · Back camera · Start pause"
+	var mv := "".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return _btn_of(a)))
+	return "%s move · %s jump · %s crouch · %s camera · %s attack · %s aim or item · %s bat · %s gun · %s swap gun · %s mine · %s stun · F3 bot view · %s pause" % [
+		mv, _btn_of("jump"), _btn_of("crouch"), _btn_of("camera_toggle"), _btn_of("fire"), _btn_of("aim"), _btn_of("weapon_melee"),
+		_btn_of("weapon_gun"), _key_of("interact"), _key_of("use_mine"), _key_of("use_stun"), _btn_of("pause").replace("Escape", "Esc")]
 
 ## the first key (or mouse button) bound to an action, as text
 ## the first key or mouse button for an action, short: "RMB", "Q"

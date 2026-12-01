@@ -156,6 +156,11 @@ func _ready() -> void:
 	add_child(stats)
 	stats.setup(game)
 	hud.death_card = dc
+	# the controller rumbles for you (Settings → Vibration; controller pass, AAA phase 6)
+	player.hurt.connect(func(amount: int, _src: Node, _head: bool): player.rumble(0.3, clampf(amount / 60.0, 0.15, 0.8), 0.16))
+	player.dealt_hit.connect(func(_t: Node, _a: int, _h: bool, fin: bool): player.rumble(0.35 if fin else 0.22, 0.4 if fin else 0.1, 0.12 if fin else 0.07))
+	player.went_down.connect(func(_src: Node): player.rumble(0.6, 0.9, 0.4))
+	player.died.connect(func(_src: Node): player.rumble(0.5, 1.0, 0.5))
 	var cap := Captions.new()   # subtitles: the sounds you hear, when they're on (AAA phase 6)
 	cap.name = "Captions"
 	add_child(cap)
@@ -433,6 +438,14 @@ func _inputs() -> void:
 	var pad := {"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0], "move_forward": [JOY_AXIS_LEFT_Y, -1.0], "move_back": [JOY_AXIS_LEFT_Y, 1.0],
 		"look_left": [JOY_AXIS_RIGHT_X, -1.0], "look_right": [JOY_AXIS_RIGHT_X, 1.0], "look_up": [JOY_AXIS_RIGHT_Y, -1.0], "look_down": [JOY_AXIS_RIGHT_Y, 1.0],
 		"fire": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "aim": [JOY_AXIS_TRIGGER_LEFT, 1.0]}
+	# the sticks' deadzones (controller pass, AAA phase 6): small, so a light push already moves you; the look stick's own
+	# deadzone and curve are in fighter.gd (pad_look)
+	for a in ["move_left", "move_right", "move_forward", "move_back"]:
+		InputMap.action_set_deadzone(a, 0.18)
+	for a in ["look_left", "look_right", "look_up", "look_down"]:
+		InputMap.action_set_deadzone(a, 0.05)
+	for a in ["fire", "aim"]:
+		InputMap.action_set_deadzone(a, 0.2)
 	for a in pad:
 		var m := InputEventJoypadMotion.new()
 		m.axis = pad[a][0]
@@ -720,6 +733,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _colour_checks()
 	if cfg.get("captions", false):
 		await _caption_checks()
+	if cfg.get("pad", true):
+		_pad_checks()
 	if cfg.get("character", false):
 		await _character_preview(cfg)
 	if cfg.get("movement", true):
@@ -1943,6 +1958,16 @@ func _caption_checks() -> void:
 	Settings.subtitles = was
 	player.invulnerable = false
 	player.place(Vector3(-6, 0.05, -36), 0.0)
+
+## the controller pass (AAA phase 6): the sticks' deadzones, the look curve, the controls line for a pad, vibration on
+func _pad_checks() -> void:
+	var curve: Array = []
+	for m in [0.08, 0.2, 0.5, 0.8, 1.0]:
+		curve.append("%.2f→%.2f" % [m, Fighter.pad_look(Vector2(m, 0)).x])
+	_log("AUTOTEST pad look curve: %s; deadzones move %.2f look %.2f fire %.2f" % [", ".join(curve), InputMap.action_get_deadzone("move_forward"), InputMap.action_get_deadzone("look_left"), InputMap.action_get_deadzone("fire")])
+	_log("AUTOTEST pad controls line: %s" % hud.help_text(true))
+	_log("AUTOTEST keys controls line: %s" % hud.help_text(false))
+	_log("AUTOTEST vibration setting: %s (pads connected %d)" % [Settings.vibration, Input.get_connected_joypads().size()])
 
 func _star_checks() -> void:
 	player.force_input = true

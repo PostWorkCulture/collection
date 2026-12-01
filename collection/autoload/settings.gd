@@ -50,6 +50,7 @@ var pad_sensitivity := 5.0   # 0-10, the right stick
 var pad_invert_y := false
 var aim_toggle := false      # aim: hold (false) or press to toggle
 var crouch_hold := false     # crouch: press to toggle (false) or hold
+var vibration := true        # the controller rumbles (fighter.gd rumble)
 var aim_assist := "easy"     # controller only: "off", "easy" (on Easy bots, as before) or "on"
 # ---- crosshair and hits
 var xh_style := "crossdot"   # "crossdot", "cross", "tee", "dot", "circle"
@@ -83,7 +84,7 @@ const SAVED := [
 	["audio", "mute_unfocused", "mute_unfocused"], ["audio", "subtitles", "subtitles"],
 	["input", "sensitivity", "sensitivity"], ["input", "ads_sensitivity", "ads_sensitivity"], ["input", "invert_y", "invert_y"],
 	["input", "pad_sensitivity", "pad_sensitivity"], ["input", "pad_invert_y", "pad_invert_y"], ["input", "aim_toggle", "aim_toggle"],
-	["input", "crouch_hold", "crouch_hold"], ["input", "aim_assist", "aim_assist"], ["input", "keys", "keys"],
+	["input", "crouch_hold", "crouch_hold"], ["input", "aim_assist", "aim_assist"], ["input", "vibration", "vibration"], ["input", "keys", "keys"],
 	["crosshair", "style", "xh_style"], ["crosshair", "color", "xh_color"], ["crosshair", "size", "xh_size"],
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],

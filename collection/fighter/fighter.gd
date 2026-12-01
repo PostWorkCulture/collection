@@ -185,6 +185,7 @@ var _step_dist := 0.0
 var _step_n := 0
 var _air_t := 0.0
 var _pad_used := false
+var _tilt_t := 0.0          # how long the look stick has been held right over (it turns faster)
 
 func _ready() -> void:
 	bat_skin = WeaponModel.SKINS.pick_random()
@@ -446,21 +447,39 @@ func _read_player_input(dt: float) -> void:
 		in_aim = Input.is_action_pressed("aim") and not _aim_eaten
 	if Settings.crouch_hold and not downed and Input.is_action_pressed("crouch") != crouching:
 		_set_crouch(Input.is_action_pressed("crouch"))
-	# controller right stick looks around
-	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if look.length() > 0.12:
+	# controller right stick looks around: its own deadzone and a curve (fine aim near the middle, full speed at the
+	# edge), and held right over it turns faster after a moment (controller pass, AAA phase 6)
+	var raw := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)
+	var look := pad_look(raw)
+	_tilt_t = _tilt_t + dt if raw.length() > 0.93 else 0.0
+	if look != Vector2.ZERO:
 		_pad_used = true
-		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * Settings.ads_sensitivity / 100.0, ads_k)
+		var boost := 1.0 + 0.6 * clampf((_tilt_t - 0.2) / 0.35, 0.0, 1.0)
+		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * Settings.ads_sensitivity / 100.0, ads_k) * boost
 		yaw -= look.x * r * dt
 		pitch = clamp(pitch - look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0), -1.45, 1.45)
 	_aim_assist(dt)
+
+## the look stick after its deadzone (0.12, measured round the middle) and a curve (power 1.6)
+static func pad_look(raw: Vector2) -> Vector2:
+	var m := raw.length()
+	if m <= 0.12:
+		return Vector2.ZERO
+	return raw / m * pow(minf(1.0, (m - 0.12) / 0.88), 1.6)
+
+## a rumble on the controller (Settings → Vibration), for you only: weak and strong motors 0-1, for `secs`
+func rumble(weak: float, strong: float, secs: float) -> void:
+	if not is_player or autopilot or not Settings.vibration:
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), secs)
 
 ## controller only; on Easy by default (plan: "aim assist on Easy"; Settings → Aim assist: Off / Easy only / On): while you look around with the stick or fire with the
 ## trigger, your aim drifts gently onto anyone within 8° of it and 40 m away, in sight
 func _aim_assist(dt: float) -> void:
 	if not _pad_used or game == null or Settings.aim_assist == "off" or (Settings.aim_assist == "easy" and Settings.bots != "easy"):
 		return
-	var pad_active := Input.get_vector("look_left", "look_right", "look_up", "look_down").length() > 0.12 or Input.get_action_strength("fire") > 0.3
+	var pad_active := pad_look(Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)) != Vector2.ZERO or Input.get_action_strength("fire") > 0.3
 	if not pad_active:
 		return
 	var eye := eye_pos()
@@ -689,6 +708,7 @@ func stun(secs: float, strength: float) -> void:
 	ads_k = 0.0
 	if is_player:
 		flash_a = maxf(flash_a, clampf(0.55 + 0.45 * strength, 0.0, 1.0))
+		rumble(0.5, 0.5, secs * 0.5)
 
 func _attack() -> void:
 	var id := current_weapon()
@@ -837,6 +857,10 @@ func _shoot(id: String, g: Dictionary) -> void:
 
 ## out of bullets: back to the bat
 func _after_shot(world: Node) -> void:
+	if gun_id == "crossbow":   # a kick on the controller for each shot (controller pass)
+		rumble(0.3, 0.2, 0.12)
+	else:
+		rumble(0.14, 0.0, 0.05)
 	if ammo <= 0:
 		gun_id = ""
 		slot = "melee"

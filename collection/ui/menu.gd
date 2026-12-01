@@ -960,6 +960,7 @@ func _tab_input(p: Node) -> void:
 	_slide(p, "Controller look speed", "the right stick", "pad_sensitivity", 0, 10, 0.5, func(v): return "%.1f" % v)
 	_onoff(p, "Invert controller", "", "pad_invert_y")
 	_opt(p, "Aim assist", "controller only: your aim drifts onto anyone close to it", "aim_assist", [["off", "Off"], ["easy", "Easy bots only"], ["on", "On"]])
+	_onoff(p, "Vibration", "the controller rumbles when you fire, land a hit, get hit, go down or are stunned", "vibration")
 
 func _tab_crosshair(p: Node) -> void:
 	# a preview of it on a dark and a light patch, with a hit marker
