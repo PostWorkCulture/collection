@@ -29,7 +29,7 @@ const BOOST_MUL := 1.5           # speed boost pickup: half as fast again for 10
 const BOOST_T := 10.0
 const GOLD_BAT := 2.0            # the gold bat hits twice as hard (Pete, 26 Nov)
 const AUTO_ADS_HOLD := 0.35
-const RUN := 8.5               # Pete, 24 Nov: players and bots were far too fast (was 11.25 x 1.125 = 12.7 m/s)
+const RUN := 10.5              # Pete, 1 Dec: 8.5 was "very slow" (24 Nov: the web's 11.25 x 1.125 = 12.7 m/s was far too fast)
 const FISTS_MUL := 1.2
 const CROUCH_MUL := 0.5
 const ACC_GROUND := 55.0        # was 70, eased with the slower run
