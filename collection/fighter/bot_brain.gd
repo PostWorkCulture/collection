@@ -62,6 +62,8 @@ const GUN_FIGHT := 13.0
 const GUN_REACH := 32.0        # shoots at players this close while doing something else
 const ROOF_EXPLORE := 0.3      # chance an explore spot is on the roof (from inside or the lawns)
 const ROOF_STAY := 0.4         # chance of another roof spot once up there
+var valley_explore := 0.35     # (the Valley map) chance an explore spot is out in the valley (autotest can change it)
+var valley_trips := 0          # explore trips out into the valley
 const ROOF_EVERY := [40.0, 70.0]   # seconds between roof checks (the first after 15–45 s)
 const SHOP_SEE := 10.0         # it can tell whether a shop is the open one from this close (the cue shows from 12 m)
 
@@ -132,6 +134,8 @@ func _ready() -> void:
 	agent.path_max_distance = 3.0
 	agent.radius = 0.45
 	agent.height = 2.0
+	if game and game.level and game.level.valley_map:
+		agent.path_search_max_polygons = 0   # (the Valley map) no cap: the open valley has far more than the 4096 searched by default
 	f.add_child.call_deferred(agent)
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_think_t = randf() * THINK
@@ -340,6 +344,8 @@ func _think() -> void:
 				var spot: Variant = _explore_spot()
 				if spot != null and spot.y > 10.0 and f.global_position.y < 10.0:
 					_explore_t = randf_range(20.0, 28.0)   # a trip up to the roof takes longer
+				elif spot != null:   # (the Valley map) time to run there, at least the usual
+					_explore_t = maxf(_explore_t, f.global_position.distance_to(spot) / 7.0 + 4.0)
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
@@ -543,6 +549,10 @@ func _explore_spot() -> Variant:
 		list = game.cand_roof
 		if not on_roof:
 			far = INF
+	elif not game.cand_valley.is_empty() and randf() < valley_explore:
+		list = game.cand_valley   # (the Valley map) out across the valley, any distance
+		far = INF
+		valley_trips += 1
 	if list.is_empty():
 		return null
 	for t in 30:
