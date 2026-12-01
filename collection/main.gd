@@ -858,7 +858,15 @@ func _run_autotest(cfg: Dictionary) -> void:
 		var hud_was: bool = hud.visible
 		if not sh.get("hud", true):   # "hud": false: the frame without the HUD (for drawing new HUD designs over)
 			hud.visible = false
-		await get_tree().create_timer(sh.get("wait", 2.5)).timeout
+		# the wait, timing the worst frame on arriving (AAA phase 8: the first sight of a place can hitch)
+		var arrive_worst := 0.0
+		var wt0 := Time.get_ticks_usec()
+		var wlast := wt0
+		while Time.get_ticks_usec() - wt0 < int(float(sh.get("wait", 2.5)) * 1000000.0):
+			await get_tree().process_frame
+			var wnow := Time.get_ticks_usec()
+			arrive_worst = maxf(arrive_worst, (wnow - wlast) / 1000.0)
+			wlast = wnow
 		if sh.has("gun"):   # "gun": id, "fire": seconds held before the picture (mid-burst), "hurt_from": [x, y, z]
 			player.give_gun(String(sh.gun), Weapons.AMMO)
 			player.select_slot("gun")
@@ -913,7 +921,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if eye_cam:
 			eye_cam.queue_free()
 			player.cam.current = true
-		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls (%d shadows), %dk triangles%s" % [sh.file, frames, worst, draws, shadow_draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
+		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms (arriving %.0f ms), %d draw calls (%d shadows), %dk triangles%s" % [sh.file, frames, worst, arrive_worst, draws, shadow_draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
 		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
 		var pf := FileAccess.open(ProjectSettings.globalize_path("res://shots/perf.csv"), FileAccess.WRITE)
