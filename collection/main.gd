@@ -599,7 +599,11 @@ func _apply_quality() -> void:
 	_env.glow_bloom = 0.0                   # bloom lifted the whole picture: only bright lamps and signs glow now
 	_env.glow_hdr_threshold = 1.1
 	_sun.light_volumetric_fog_energy = 0.8
-	_sun.directional_shadow_max_distance = {"low": 60.0, "ultra": 160.0}.get(sh, 120.0)
+	_sun_far = {"low": 60.0, "ultra": 160.0}.get(sh, 120.0)
+	_sun.directional_shadow_max_distance = _sun_far
+	# (AAA phase 8) every cascade draws the shadow casters again, and sun shadows were 80% of what the slow rooms drew:
+	# two cascades up to High, four on Ultra
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if ultra else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.shadow_blur = 1.0 if sh == "low" else 1.5
 	_apply_aa()
 	if _probes:
@@ -644,6 +648,10 @@ func _notification(what: int) -> void:
 ## blue sky (white tiles went blue): with the bake in and the camera inside the house, reflections come from the room
 ## probes and the screen only; outside, the sky is reflected as before
 var _indoors := -1
+var _sun_far := 120.0
+## (AAA phase 8) inside the house the sun only reaches you through windows, and the lawn you see through them is near:
+## its shadows stop at 45 m there, so the rooms beyond don't all get drawn into the sun's shadow map
+const SUN_FAR_INSIDE := 45.0
 
 func _process(_dt: float) -> void:
 	if _lightmap == null or _env == null:
@@ -656,6 +664,7 @@ func _process(_dt: float) -> void:
 	if inside != _indoors:
 		_indoors = inside
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if inside == 1 else Environment.REFLECTION_SOURCE_BG
+		_sun.directional_shadow_max_distance = minf(_sun_far, SUN_FAR_INSIDE) if inside == 1 else _sun_far
 
 ## baked lighting (AAA phase 3, level/lightmap.gd): the sun's and sky's bounce light and the steady lamps, baked in the
 ## editor, on every quality setting; what moves is lit by the bake's probes. Without a bake the game lights as before.
@@ -895,6 +904,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 			frames += 1
 		var draws: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		var tris: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		var vp := get_viewport().get_viewport_rid()   # (AAA phase 8) how many of the draws are the view and how many shadows
+		var shadow_draws := RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
 		if DisplayServer.get_name() != "headless":   # no pictures without a screen (the checks still run)
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
@@ -902,7 +913,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if eye_cam:
 			eye_cam.queue_free()
 			player.cam.current = true
-		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls, %dk triangles%s" % [sh.file, frames, worst, draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
+		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls (%d shadows), %dk triangles%s" % [sh.file, frames, worst, draws, shadow_draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
 		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
 		var pf := FileAccess.open(ProjectSettings.globalize_path("res://shots/perf.csv"), FileAccess.WRITE)
