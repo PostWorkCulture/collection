@@ -232,7 +232,7 @@ func _tip(id: String) -> Array:
 		"down":
 			return ["You're down", "You dropped 2 stars where you fell. Crawl to cover: you're back up in 5 seconds unless someone finishes you.", []]
 		"respawn":
-			return ["Back in", "Dying dropped all your stars where you fell. They lie there for 10 seconds for anyone to take: go back for them.", []]
+			return ["Back in", "Dying dropped all your stars where you fell. They lie there for 5 seconds for anyone to take: go back for them.", []]
 		"marked_other":
 			return ["%s is marked" % _marked_name, "8 stars or more: they show through walls and as a gold star on your minimap. Take them down and their stars drop.", []]
 		"marked_you":

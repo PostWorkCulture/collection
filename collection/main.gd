@@ -2099,6 +2099,10 @@ func _star_checks() -> void:
 	player.take_damage(40, dummies[1])
 	await _wait(0.3)
 	_log("AUTOTEST dead: you have %d, dropped stars %d, %s kills %d" % [player.stars, game.drops.size(), dummies[1].display_name, dummies[1].kills])
+	# they lie for 5 s (Pete, 1 Dec); held here so the pick-up check after the kill-cam checks still has one
+	_log("AUTOTEST dropped star life: %.1f s" % (game.drops[0].life if game.drops.size() > 0 else -1.0))
+	for d in game.drops:
+		d.life = 60.0
 	# who got you and the kill-cam (AAA phase 6)
 	await _wait(1.6)
 	var dcard: Node = get_node_or_null("DeathCard")
