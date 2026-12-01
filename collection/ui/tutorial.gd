@@ -213,7 +213,7 @@ func _finish() -> void:
 func _tip(id: String) -> Array:
 	match id:
 		"move":
-			return ["Move", "Get into the house: the stars are inside and up on the roof.",
+			return ["Move", ("Head out across the valley: the stars are in the buildings, out in the open and up on the rocks." if game and game.level and game.level.map == "valley" else "Get into the house: the stars are inside and up on the roof."),
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
 		"bat":
 			return ["Your bat", "Two hits put a player down; the gold bat does it in one. With the bat out you run faster.",
@@ -221,7 +221,7 @@ func _tip(id: String) -> Array:
 		"stars":
 			return ["Find the stars", "Ten to find. They hum, so you can hear one through a wall. Walk into it to take it.", []]
 		"cash":
-			return ["Cash in", "With 10 stars, get outside to the open shop. It's one of the four in the lawn corners and only lights up when you're close. Stand at it for 2 seconds: first to cash in wins.", []]
+			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + ("round the valley" if game and game.level and game.level.map == "valley" else "in the lawn corners") + " and only lights up when you're close. Stand at it for 2 seconds: first to cash in wins.", []]
 		"gun":
 			return ["A gun", "20 bullets and no reload. When it's empty you're back to the bat.",
 				[[["weapon_melee"], "Bat"], [["weapon_gun"], "Gun"], [["interact"], "Swap for another gun you're standing on"]]]
@@ -238,7 +238,7 @@ func _tip(id: String) -> Array:
 		"marked_you":
 			return ["You're marked", "With 8 stars everyone sees you through walls and on their minimap. Get to 10 and cash in.", []]
 		"ten":
-			return ["Ten stars", "Get outside to the open shop: one of the four lawn corners, lit up only when you're close. Stand at it for 2 seconds. A hit stops it, and the shop moves every minute.", []]
+			return ["Ten stars", "Get to the open shop: one of the four " + ("round the valley" if game and game.level and game.level.map == "valley" else "lawn corners") + ", lit up only when you're close. Stand at it for 2 seconds. A hit stops it, and the shop moves every minute.", []]
 	return [id, "", []]
 
 ## a row of key chips ("Q / RMB") and what they do

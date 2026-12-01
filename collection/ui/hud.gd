@@ -334,7 +334,7 @@ func _build_phase3() -> void:
 	lv.add_theme_constant_override("separation", 6)
 	_load_card.add_child(lv)
 	var l1 := _label(11, GOLD, "cap")
-	l1.text = "COLLECTION · 8 PLAYERS · THE MANSION"
+	l1.text = "COLLECTION · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
 	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(l1)
 	var l2 := _label(15, Color(1, 1, 1, 0.8))
@@ -635,7 +635,7 @@ func _process_phase3(dt: float) -> void:
 		st.border_width_top = 1
 	_shop_hint.visible = n >= game.STARS and game.state == "fight"
 	if _shop_hint.visible:   # it doesn't say which corner (Pete, 30 Nov: you find it close up)
-		_shop_hint.text = "Find the open shop on a lawn corner and cash in"
+		_shop_hint.text = game.level.text("shop_hint") if game and game.level else "Find the open shop on a lawn corner and cash in"
 	var cp: float = game.cash_progress(player)
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
 	_cash_bar.size.x = 230.0 * cp

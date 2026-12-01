@@ -62,7 +62,7 @@ func setup(g: Node, lv: Node3D) -> void:
 	_steel = steel
 	_dark = dark
 	_yellow = yellow
-	for L in LINES:
+	for L in (LINES if lv == null or not lv.get("house").is_empty() else []):   # (the hall's two lines: the Mansion only)
 		var a: Vector3 = (L.pad as Vector3) + Vector3.UP * HANG
 		var b: Vector3 = L.end
 		var d: Vector3 = b - a

@@ -12,6 +12,7 @@ const SHOTS := [
 	[Vector3(27.2, 1.7, -23.4), Vector3(28.8, 1.85, -23.6), Vector3(36, 1.4, -14), Vector3(36.5, 1.4, -14.5), 10.0],  # conservatory
 	[Vector3(10, 2.0, 44), Vector3(3, 2.3, 45), Vector3(0, 4.5, 27), Vector3(-2, 4.5, 27), 11.0],              # back lawn
 ]
+var shots: Array = SHOTS   # (the Valley gives its own: level/valley.gd backdrop_shots())
 const DIP := 0.9   # seconds to fade out and back in at each cut
 
 var cam: Camera3D
@@ -37,7 +38,7 @@ func _ready() -> void:
 
 func start() -> void:
 	running = true
-	_i = randi() % SHOTS.size()
+	_i = randi() % shots.size()
 	_t = 0.0
 	_black.visible = true
 	_place()
@@ -45,8 +46,8 @@ func start() -> void:
 
 ## go straight to shot i, part way (0-1) through it (the checks' pictures)
 func jump(i: int, at: float) -> void:
-	_i = i % SHOTS.size()
-	_t = float(SHOTS[_i][4]) * at
+	_i = i % shots.size()
+	_t = float(shots[_i][4]) * at
 	_place()
 
 func stop() -> void:
@@ -58,13 +59,13 @@ func _process(dt: float) -> void:
 	if not running:
 		return
 	_t += dt
-	if _t >= float(SHOTS[_i][4]):
+	if _t >= float(shots[_i][4]):
 		_t = 0.0
-		_i = (_i + 1) % SHOTS.size()
+		_i = (_i + 1) % shots.size()
 	_place()
 
 func _place() -> void:
-	var s: Array = SHOTS[_i]
+	var s: Array = shots[_i]
 	var secs: float = s[4]
 	var u := _t / secs
 	var e := u * u * (3.0 - 2.0 * u) * 0.35 + u * 0.65   # mostly steady, a little ease at the ends

@@ -513,6 +513,12 @@ func _hints() -> void:
 
 # ---------------------------------------------------------------- start
 
+## the map's own words (level_builder.gd text())
+func _map_text(what: String) -> String:
+	if game and game.level and game.level.has_method("text"):
+		return game.level.text(what)
+	return ""
+
 func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
@@ -529,9 +535,9 @@ func show_start() -> void:
 	_gap(left, 6)
 	_rule(left)
 	_gap(left, 18)
-	_label(left, "8 PLAYERS · THE MANSION", 15, GREY, UI.spaced(UI.text(500), 2))
+	_label(left, "8 PLAYERS · " + _map_text("name").to_upper(), 15, GREY, UI.spaced(UI.text(500), 2))
 	_gap(left, 10)
-	var blurb := _label(left, "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins.", 16, Color(1, 1, 1, 0.74), UI.text(400), true)
+	var blurb := _label(left, _map_text("blurb"), 16, Color(1, 1, 1, 0.74), UI.text(400), true)
 	blurb.custom_minimum_size.x = 500
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -546,6 +552,7 @@ func show_start() -> void:
 		else:
 			show_select(), 60)
 	_gap(items, 6)
+	_choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map")   # (Pete, 1 Dec: the Valley as a second map; choosing one rebuilds the world)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots")
 	_item(items, "Settings", func(): show_settings("start"))
 	_item(items, "Controls", func(): show_keys("start"))
@@ -556,7 +563,7 @@ func show_start() -> void:
 	right.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(right)
 	var how := _panel(right, "How it plays")
-	_pairs(how, [["Stars", "10 are hidden around the house and on the roof"], ["Cash in", "Hold 10 and stand at the open shop; one of four lawn corners, you only see which up close, and it moves every minute"],
+	_pairs(how, [["Stars", _map_text("stars")], ["Cash in", _map_text("shop")],
 		["Lose them", "Go down and you drop 2; die and you drop them all"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
 		["Weapons", "Everyone has a bat; SMGs, a crossbow, mines, stuns and speed boosts lie around"]])
 	var keys := _panel(right, "Your keys")
@@ -711,7 +718,7 @@ func show_pause() -> void:
 	var left := _vbox(0)
 	left.custom_minimum_size.x = 520
 	h.add_child(left)
-	_eyebrow(left, "Collection · The Mansion", GOLD)
+	_eyebrow(left, "Collection · " + _map_text("name"), GOLD)
 	_gap(left, 10)
 	_title(left, "Paused", 112)
 	_gap(left, 6)

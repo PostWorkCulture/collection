@@ -23,6 +23,7 @@ var _page_first: Button
 var _winner: Node
 var _rows: Array = []
 var _stars := 10
+var map_name := "The Mansion"   # set by main.gd
 var _stats: Node = null     # game/match_stats.gd
 var _clock := 0.0
 var page_open := false
@@ -171,7 +172,7 @@ func _build_results() -> void:
 	_gap(col, 18)
 	var secs := int(_clock)
 	var who := "You" if _winner.is_player else String(_winner.display_name)
-	var bits := ["%d:%02d" % [secs / 60, secs % 60], "The Mansion", "%s cashed in %d stars" % [who, _stars],
+	var bits := ["%d:%02d" % [secs / 60, secs % 60], map_name, "%s cashed in %d stars" % [who, _stars],
 		"Bots: %s" % String(Settings.bots).capitalize()]
 	if int(_stats.shop_moves) > 0:
 		bits.append("the shop moved %d time%s" % [_stats.shop_moves, "" if _stats.shop_moves == 1 else "s"])

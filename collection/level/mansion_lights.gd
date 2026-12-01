@@ -96,6 +96,7 @@ func _process(dt: float) -> void:
 		if level_ref:
 			var fs: Array = level_ref.floors_seen(cam.global_position)
 			level_ref.show_floors(fs[0], fs[1])
+			level_ref.view_from(cam.global_position)
 		var c := _cell_of(cam.global_position)
 		if c != _cell:
 			_cell = c

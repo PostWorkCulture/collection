@@ -12,11 +12,23 @@ const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
 const Valley := preload("res://level/valley.gd")
 
-## the Valley map (level/valley.gd; set before build()): the plot opens onto the valley. Its boundary walls and hedge
-## (10-13) and the walls closing off the side lawns (0-3 and their invisible tops 5, 6, 8, 9) go.
-var valley := false
+## which map (set before build()): "mansion", or "valley" (level/valley.gd, Pete 1 Dec: a second map). The Valley
+## has no house: house, windows, lifts and the layout's boxes stay empty, and valley_map holds its pieces.
+var map := "mansion"
 var valley_map: Node3D = null
-const VALLEY_OPEN := [0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13]
+const MAP_NAMES := {"mansion": "The Mansion", "valley": "The Valley"}
+
+## the map's own words for the menus and the HUD
+func text(what: String) -> String:
+	var v := map == "valley"
+	match what:
+		"name": return MAP_NAMES.get(map, "The Mansion")
+		"stars": return "10 are hidden round the valley: in the cabins, the barn and the mill, out in the open and on the rocks you zip up" if v else "10 are hidden around the house and on the roof"
+		"shop": return "Hold 10 and stand at the open shop; one of four round the valley, you only see which up close, and it moves every minute" if v else "Hold 10 and stand at the open shop; one of four lawn corners, you only see which up close, and it moves every minute"
+		"shop_hint": return "Find the open shop and cash in" if v else "Find the open shop on a lawn corner and cash in"
+		"blurb": return "A bat, then whatever you find. Find 10 of the gold stars hidden round the valley, then get to the open shop and cash them in: first to cash in wins." if v else "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins."
+		"goal": return "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins" if v else "Start with a bat · find 10 hidden stars · cash them in at the shop outside · first to cash in wins"
+	return ""
 
 var layout: Dictionary = {}
 var ladders: Array[AABB] = []
@@ -43,6 +55,9 @@ var _mats := {}
 var skirting := 0     # skirting boards placed
 
 func build() -> void:
+	if map == "valley":
+		_build_valley()
+		return
 	var f := FileAccess.open("res://level/mansion_layout.json", FileAccess.READ)
 	layout = JSON.parse_string(f.get_as_text())
 	house = layout.get("house", {})
@@ -59,7 +74,7 @@ func build() -> void:
 	add_child(_removed)
 	for i in layout.boxes.size():
 		var b: Dictionary = layout.boxes[i]
-		if MansionEdits.removed(b) or (valley and VALLEY_OPEN.has(i)):
+		if MansionEdits.removed(b):
 			if box_nodes.has(i):
 				(box_nodes[i] as Node).reparent(_removed, true)
 				box_nodes.erase(i)
@@ -80,10 +95,53 @@ func build() -> void:
 	_make_loose()
 	if dressed:
 		_add_skirting()
-	if valley:
-		valley_map = Valley.new()
-		add_child(valley_map)
-		valley_map.build(self)
+	_collect_interior()
+
+## the Valley (level/valley.gd): its ground, water and pieces, the 12 spawns, the zips up the rocks (roof_zips) and
+## four grey-box shops facing the middle of the valley
+func _build_valley() -> void:
+	_grid_tex = _make_grid()
+	_removed = Node3D.new()
+	_removed.name = "Removed"
+	_removed.visible = false
+	add_child(_removed)
+	valley_map = Valley.new()
+	add_child(valley_map)
+	valley_map.build(self)
+	layout = {"bounds": {"x0": -Valley.HX, "x1": Valley.HX, "z0": -Valley.HZ, "z1": Valley.HZ}, "spawns": valley_map.spawns,
+			"ladders": [], "warps": [], "stairs": [], "windows": [], "boxes": []}
+	spawns = valley_map.spawns
+	var spots: Array = []
+	for s in valley_map.shops:
+		var p: Vector3 = s[0]
+		spots.append([p, Vector3(-p.x, 0, -p.z).normalized(), String(s[1])])
+	shop_pos = spots[0][0]
+	_add_shop(spots)
+
+## the house's insides seen from outside (1 Dec, frame rate): every piece inside the house cast a shadow into the sun's
+## shadow map, which drew all ~2,000 of them a second time although the roof keeps the sun off them (about half the
+## draw calls looking at the house from a lawn). With the camera outside the house they cast no sun shadow; inside, as
+## before (sun through a window still throws the furniture's shadow on the floor)
+var interior: Array = []         # [GeometryInstance3D, its own shadow setting]
+var _outside := -1               # as last applied
+
+func _collect_interior() -> void:
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		var ab: AABB = gi.global_transform * gi.get_aabb()
+		# wholly inside the outer walls (the merged meshes that span the house, its walls and roof among them, keep their shadows)
+		if ab.position.x > -39.6 and ab.end.x < 39.6 and ab.position.z > -26.6 and ab.end.z < 26.6 and ab.get_center().y < 11.0:
+			interior.append([gi, gi.cast_shadow])
+
+func view_from(p: Vector3) -> void:
+	var outside := 1 if absf(p.x) > 40.2 or absf(p.z) > 27.2 or p.y > 11.6 else 0
+	if outside == _outside:
+		return
+	_outside = outside
+	for e in interior:
+		var gi := e[0] as GeometryInstance3D
+		if is_instance_valid(gi):
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if outside == 1 else e[1]
 
 ## skirting boards (AAA phase 3): a satin-white board along the foot of every inside wall face on both floors,
 ## so walls meet floors the way they do in a real house. One MultiMesh, so it costs a single draw.
@@ -401,22 +459,19 @@ const POOL_FLOOR := -0.8
 
 func _build_ground() -> void:
 	var bd: Dictionary = layout.bounds
-	# (the Valley: the ground stops at the plot's edge and its side is the ha-ha, 2 m deep; level/valley.gd)
-	var w: float = bd.x1 - bd.x0 + (0.0 if valley else 80.0)
-	var d: float = bd.z1 - bd.z0 + (0.0 if valley else 80.0)
+	var w: float = bd.x1 - bd.x0 + 80.0
+	var d: float = bd.z1 - bd.z0 + 80.0
 	var x0 := -w * 0.5
 	var x1 := w * 0.5
 	var z0 := -d * 0.5
 	var z1 := d * 0.5
 	var pr := POOL
-	var base := -2.0 if valley else -1.0
 	for r in [Rect2(x0, z0, w, pr.position.y - z0), Rect2(x0, pr.end.y, w, z1 - pr.end.y),
 			Rect2(x0, pr.position.y, pr.position.x - x0, pr.size.y), Rect2(pr.end.x, pr.position.y, x1 - pr.end.x, pr.size.y)]:
-		_ground_box(r, base, 0.0)
+		_ground_box(r, -1.0, 0.0)
 	_ground_box(pr, POOL_FLOOR - 1.0, POOL_FLOOR)
 	if dressed:
-		if not valley:
-			_edge_walls(bd, w, d)
+		_edge_walls(bd, w, d)
 		return
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -436,8 +491,7 @@ func _build_ground() -> void:
 		fl.position = Vector3(0, -0.01, 0)
 		fl.material_override = _mat("#c8c4bc", false)
 		add_child(fl)
-	if not valley:
-		_edge_walls(bd, w, d)
+	_edge_walls(bd, w, d)
 
 ## an invisible ramp over a staircase, its top surface touching the front edge of every step, so you glide up and down
 ## instead of popping up each step (the steps still show; Pete, 24 Nov: stairs felt rough)
@@ -539,7 +593,8 @@ const SHOP_NAMES := ["front left", "front right", "back left", "back right"]   #
 const SHOP_SIZE := Vector3(2.34, 4.35, 1.34)
 var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look}
 
-func _add_shop() -> void:
+## spots: [position, facing, name] each; none = the Mansion's lawn corners
+func _add_shop(spots: Array = []) -> void:
 	var old := shop_pos
 	for i in bodies:   # the old kiosk's collider
 		var a: Array = layout.boxes[i].b
@@ -575,16 +630,21 @@ func _add_shop() -> void:
 		sign_lbl.pixel_size = 0.006
 		sign_lbl.position = Vector3(0, 3.6, SHOP_SIZE.z * 0.5 + 0.02)
 		look.add_child(sign_lbl)
-	_merge_look(look)
-	for i in SHOP_SPOTS.size():
-		var pos: Vector3 = SHOP_SPOTS[i]
-		var face := Vector3(0, 0, 1) if pos.z < 0.0 else Vector3(0, 0, -1)   # towards the house
+	if lifted > 0:
+		_merge_look(look)
+	if spots.is_empty():   # the Mansion's four lawn corners, facing the house
+		for i in SHOP_SPOTS.size():
+			var sp: Vector3 = SHOP_SPOTS[i]
+			spots.append([sp, Vector3(0, 0, 1) if sp.z < 0.0 else Vector3(0, 0, -1), SHOP_NAMES[i]])
+	for i in spots.size():
+		var pos: Vector3 = spots[i][0]
+		var face: Vector3 = spots[i][1]
 		var copy: Node3D = look if i == 0 else look.duplicate() as Node3D
 		if i > 0:
 			add_child(copy)
 		copy.name = "Shop%d" % i
 		copy.global_position = pos
-		copy.rotation.y = 0.0 if face.z > 0.0 else PI
+		copy.rotation.y = atan2(face.x, face.z)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
@@ -593,7 +653,8 @@ func _add_shop() -> void:
 		body.add_child(cs)
 		add_child(body)
 		body.global_position = pos + Vector3(0, SHOP_SIZE.y * 0.5, 0)
-		shop_spots.append({"pos": pos, "face": face, "name": SHOP_NAMES[i], "look": copy})
+		body.rotation.y = copy.rotation.y
+		shop_spots.append({"pos": pos, "face": face, "name": spots[i][2], "look": copy})
 
 ## the kiosk's 159 pieces become two meshes, one surface per material: the big pieces (casting shadows) and the small
 ## ones (no shadows, gone past 45 m as before); see-through pieces stay as they are. Each piece is lit by the

@@ -65,6 +65,7 @@ var hit_marker := true
 var dmg_numbers := true
 # ---- game
 var bots := "normal"         # bot difficulty: "easy", "normal" or "hard"
+var map := "mansion"         # which map: "mansion" or "valley" (Pete, 1 Dec: the Valley as a second map)
 var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
@@ -89,7 +90,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"], ["game", "character", "character"], ["game", "tips", "tips"],
+	["game", "bots", "bots"], ["game", "map", "map"], ["game", "character", "character"], ["game", "tips", "tips"],
 ]
 var _defaults := {}
 

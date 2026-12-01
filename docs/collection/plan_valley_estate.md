@@ -1,10 +1,6 @@
 # Plan: Valley Estate, a small battle-royale map round the Mansion
 
-**Status (1 Dec 2026): Pete chose to start with the Valley round the house; the arenas come later. Phase 1 (grey box) built as a dev-only map (`--map=valley`), waiting for Pete's look.** The game itself still has only The Mansion, with 8 players; the mode, player count and arenas (section 1) are still his to decide before the Valley becomes a real map.
-
-**Order now (Pete, 1 Dec):** the Valley round the house first (phases 1–3 below), playable with no arenas; the arenas (phase 4) only after that.
-
-Layout sketch: [`valley_estate_map.svg`](valley_estate_map.svg) (north up, 2 px = 1 m).
+**Status (1 Dec 2026): dropped.** Pete chose to keep the Mansion as it was and make the Valley a separate map instead (160 × 130 m, DESIGN.md §9b). The grey box of the Valley round the house was built and measured (below) and then replaced. The arenas and a battle-royale mode stay here as ideas.
 
 ## The idea in one paragraph
 A billionaire's estate in a mountain valley. The Mansion and its grounds stay exactly as they are and sit in the middle of a much wider Valley: 1v1's river, waterfall, mill, lake and island, rock masses, village, barn, boathouse and Spire are spread round the house in a ring of cliffs. Four gaps in the cliffs lead out to distinct arenas, each with its own way of fighting, all built from the same materials, light and sky. Around the outside, trails, a haul road and a railway join the arenas into a loop, so the map has no dead ends.

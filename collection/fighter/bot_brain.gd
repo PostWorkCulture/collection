@@ -62,8 +62,6 @@ const GUN_FIGHT := 13.0
 const GUN_REACH := 32.0        # shoots at players this close while doing something else
 const ROOF_EXPLORE := 0.3      # chance an explore spot is on the roof (from inside or the lawns)
 const ROOF_STAY := 0.4         # chance of another roof spot once up there
-var valley_explore := 0.35     # (the Valley map) chance an explore spot is out in the valley (autotest can change it)
-var valley_trips := 0          # explore trips out into the valley
 const ROOF_EVERY := [40.0, 70.0]   # seconds between roof checks (the first after 15–45 s)
 const SHOP_SEE := 10.0         # it can tell whether a shop is the open one from this close (the cue shows from 12 m)
 
@@ -549,10 +547,6 @@ func _explore_spot() -> Variant:
 		list = game.cand_roof
 		if not on_roof:
 			far = INF
-	elif not game.cand_valley.is_empty() and randf() < valley_explore:
-		list = game.cand_valley   # (the Valley map) out across the valley, any distance
-		far = INF
-		valley_trips += 1
 	if list.is_empty():
 		return null
 	for t in 30:

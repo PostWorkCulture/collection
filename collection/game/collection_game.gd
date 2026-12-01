@@ -72,7 +72,6 @@ var drops: Array = []                # stars dropped by players
 var cand_in: Array[Vector3] = []     # walkable floor spots inside the house (both floors, never the roof)
 var cand_out: Array[Vector3] = []    # walkable spots on the front and back lawns
 var cand_roof: Array[Vector3] = []   # walkable spots on the roof (over 10 m up)
-var cand_valley: Array[Vector3] = [] # (the Valley map) places to explore off the plot; stars and weapons stay on it
 var ready_done := false
 var state := "loading"               # loading → countdown → fight → won
 var clock := 0.0                     # counts up from the start of the fight
@@ -162,7 +161,7 @@ func begin_countdown() -> void:
 		bolts.clear_all()
 	countdown = COUNTDOWN
 	_set_state("countdown")
-	center_msg.emit("COLLECTION · 8 PLAYERS · THE MANSION", "Start with a bat · find 10 hidden stars · cash them in at the shop outside · first to cash in wins", COUNTDOWN)
+	center_msg.emit("COLLECTION · 8 PLAYERS · " + level.text("name").to_upper(), level.text("goal"), COUNTDOWN)
 
 func _set_state(s: String) -> void:
 	state = s
@@ -466,9 +465,8 @@ func _bake_nav() -> void:
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
 	nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -1.0, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 14.0, float(bd.z1) - float(bd.z0)))
-	if level.valley_map:   # the whole basin, down to the river beds
-		var vm: Node3D = level.valley_map
-		nm.filter_baking_aabb = AABB(Vector3(-vm.RX, vm.BED - 1.0, -vm.RZ), Vector3(vm.RX * 2.0, 14.0 - vm.BED + 1.0, vm.RZ * 2.0))
+	if level.valley_map:   # (the Valley) its playable ground, from the river beds to the tops of the rocks
+		nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -2.5, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 22.0, float(bd.z1) - float(bd.z0)))
 	var t_nav := Time.get_ticks_msec()
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, level)
@@ -574,7 +572,16 @@ func make_noise(pos: Vector3, radius: float, src: Node) -> void:
 ## a grid of downward rays over the grounds: every floor a standing body fits on becomes a spot
 func _find_spots() -> void:
 	if level.valley_map:
-		cand_valley.assign(level.valley_map.spots)
+		# (the Valley) stars: anywhere on open ground or inside the buildings (each building spot counted three times,
+		# so they turn up indoors more often than the floor space alone would give), and on the zip rocks' tops as the
+		# Mansion's roof share; weapons: the same, with the open ground as the "lawn" share
+		var vm: Node3D = level.valley_map
+		cand_in.assign(vm.ground_spots)
+		for k in 3:
+			cand_in.append_array(vm.inside_spots)
+		cand_roof.assign(vm.top_spots)
+		cand_out.assign(vm.ground_spots)
+		return
 	var space := get_world_3d().direct_space_state
 	var h: Dictionary = level.house
 	var hx: float = h.get("x", 40.0)
@@ -592,8 +599,6 @@ func _find_spots() -> void:
 		while z < float(bd.z1) - 1.0:
 			var inside := absf(x) < hx - 0.5 and absf(z) < hz - 0.5
 			var lawn := absf(z) > hz + 1.0   # only the front and back lawns are open; the sides are walled off
-			if level.valley_map:
-				lawn = lawn or absf(x) > hx + 1.0   # (the Valley: the side lawns are open)
 			if inside:
 				var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 16.0, z), Vector3(x, 9.0, z), 1))
 				if r and r.normal.y > 0.8 and r.position.y > 10.5 and not (r.collider as Node).has_meta("glass"):   # (not on a skylight)

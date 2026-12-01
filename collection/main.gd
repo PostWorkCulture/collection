@@ -92,10 +92,10 @@ func _ready() -> void:
 	Sfx.setup()
 	_environment()
 	_apply_display()
-	await loading.step(0.06, "Building the house")
 	level = LevelBuilder.new()
 	level.name = "Level"
-	level.valley = LevelBuilder.Valley.wanted(_autotest())   # the Valley round the house (grey box, `--map=valley`)
+	level.map = _map_choice()
+	await loading.step(0.06, "Building the valley" if level.map == "valley" else "Building the house")
 	add_child(level)
 	level.build()
 	await loading.step(0.55, "Lighting the rooms")
@@ -115,7 +115,10 @@ func _ready() -> void:
 	features = MansionFeatures.new()
 	features.name = "MansionFeatures"
 	add_child(features)
-	features.setup(game, level)
+	if level.map == "mansion":
+		features.setup(game, level)
+	else:
+		features.set_process(false)
 	ziplines = Ziplines.new()
 	ziplines.name = "Ziplines"
 	add_child(ziplines)
@@ -132,8 +135,12 @@ func _ready() -> void:
 	player.game = game
 	add_child(player)
 	game.add_fighter(player)
-	# first spawn of the game: out on the front lawn, facing the house (as in Collection)
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	# first spawn of the game: out on the front lawn, facing the house (as in Collection); on the Valley, the first spawn
+	if level.map == "valley":
+		var s0: Dictionary = level.spawns[0]
+		player.place(Vector3(float(s0.x), float(s0.y) + 0.05, float(s0.z)), float(s0.yaw))
+	else:
+		player.place(Vector3(-6, 0.05, -36), 0.0)
 	var auto := _autotest()
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
@@ -198,6 +205,8 @@ func _ready() -> void:
 	music.bus = "Music"
 	add_child(music)
 	backdrop = MenuBackdrop.new()
+	if level.valley_map:
+		backdrop.shots = level.valley_map.backdrop_shots()
 	backdrop.name = "MenuBackdrop"
 	add_child(backdrop)
 	await loading.step(0.8, "Hiding the stars")
@@ -270,6 +279,7 @@ func _show_podium(winner: Node) -> void:
 		if f != winner:
 			rows.append(f)
 	win_screen = WinScreen.new()
+	win_screen.map_name = level.text("name")
 	add_child(win_screen)
 	win_screen.again.connect(func():
 		Settings.play_now = true   # play again, straight into the countdown
@@ -323,6 +333,9 @@ func _on_settings_changed(what: String) -> void:
 			Sfx.apply_volumes()
 		"bots":
 			set_bot_difficulty(Settings.bots)
+		"map":   # another map: saved, then the whole world is built again (back on the start screen)
+			Settings.save()
+			get_tree().reload_current_scene.call_deferred()
 		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
 			for f in game.fighters:
 				f.refresh_mark()
@@ -356,7 +369,11 @@ func _add_bots() -> void:
 	cast.shuffle()
 	for i in 7:
 		var f := _new_fighter(cast[i][0], Color(cast[i][1]))
-		f.place(Vector3(-24.0 + i * 8.0, 0.05, -42.0), 0.0)   # spread out on the front lawn until the real spawns are picked
+		if level.map == "valley":
+			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
+			f.place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
+		else:
+			f.place(Vector3(-24.0 + i * 8.0, 0.05, -42.0), 0.0)   # spread out on the front lawn until the real spawns are picked
 		_add_brain(f, styles[i % styles.size()])
 		bots.append(f)
 
@@ -409,8 +426,24 @@ func _add_brain(f: Node, style: String) -> void:
 	b.difficulty = Settings.bots
 	f.add_child(b)
 
-## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house
+## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map", else the start screen's choice
+func _map_choice() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			return a.trim_prefix("--map=")
+	var auto := _autotest()
+	if auto.get("enabled", false) and auto.has("map"):
+		return String(auto.map)
+	return String(Settings.map) if LevelBuilder.MAP_NAMES.has(String(Settings.map)) else "mansion"
+
+## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
+## at its spawns all round the valley, facing the middle (1v1's)
 func _lawn_spawns() -> void:
+	if level.map == "valley":
+		for i in bots.size():
+			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
+			bots[i].place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
+		return
 	var taken: Array[Vector3] = [player.global_position]
 	for f in bots:
 		var spot: Variant = game.pick_spot(game.cand_out, taken, 8.0)
@@ -763,6 +796,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	# screenshots
+	if cfg.get("uncapped", false):   # measure the frame rate without v-sync or a cap (this run only, not saved)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
 	var perf_rows: PackedStringArray = []
 	for sh in cfg.get("shots", []):
 		player.invulnerable = true   # nobody spoils a screenshot
@@ -2193,17 +2229,12 @@ func _bots_match(cfg: Dictionary) -> void:
 	var shot_i := 0
 	var shots: Array = cfg.get("match_shots", [])
 	var outdoor := [0, 0, 0, 0]   # outside, all, on the roof, after the first 10 s outside
-	var in_valley := [0, 0.0]     # (the Valley map) samples off the plot, and the furthest anyone got from the house
+	var in_valley := [0, 0]       # (the Valley) samples inside a building, up on a zip rock
 	if level.valley_map:
 		var vm: Node3D = level.valley_map
-		_log("AUTOTEST valley: %d ground chunks, %d triangles, %d blocks, %d explore spots, nav %d ms" % [vm.chunks, vm.tris, vm.blocks.size(), vm.spots.size(), game.nav_ms])
+		_log("AUTOTEST valley: %d ground chunks, %d triangles, %d blocks, %d zips, %d spawns, nav %d ms; star spots %d, rock tops %d, shops %s" % [vm.chunks, vm.tris, vm.blocks.size(), vm.zips.size(), level.spawns.size(), game.nav_ms, game.cand_in.size(), game.cand_roof.size(), str(level.shop_spots.map(func(s): return s.name))])
 		for line in vm.routes(get_world_3d().navigation_map):
 			_log("AUTOTEST   route %s" % line)
-		if cfg.has("valley_explore"):   # send the bots out into the valley more, to test getting about it
-			for f in game.fighters:
-				if _brain(f):
-					_brain(f).valley_explore = float(cfg.valley_explore)
-			_log("AUTOTEST bots explore the valley %.0f%% of the time (test)" % (100.0 * float(cfg.valley_explore)))
 	# "shop_hunt": one bot starts with 10 stars, to watch it look for the open shop corner by corner (Pete, 30 Nov)
 	var hunter: Node = null
 	var hunt_seen := ""
@@ -2239,9 +2270,11 @@ func _bots_match(cfg: Dictionary) -> void:
 						outdoor[2] += 1
 					if game.clock - t0 > 10.0:
 						outdoor[3] += 1
-					if absf(p.x) > 60.0 or absf(p.z) > 45.0:
-						in_valley[0] += 1
-						in_valley[1] = maxf(in_valley[1], Vector2(p.x, p.z).length())
+				if level.valley_map:
+					for b in level.valley_map.blocks:
+						if (b.aabb as AABB).has_point(p + Vector3.UP * 0.5):
+							in_valley[0 if b.kind == "hollow" else 1] += 1
+							break
 		var t: float = game.clock - t0
 		if t >= next_report:
 			next_report += 15.0
@@ -2270,7 +2303,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
 	if level.valley_map:
-		_log("AUTOTEST valley: time off the plot %d%%, furthest from the house %.0f m, explore trips into the valley %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), in_valley[1], game.fighters.reduce(func(a, f): return a + (_brain(f).valley_trips if _brain(f) else 0), 0)])
+		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	var wk := {}
 	for f in game.fighters:
