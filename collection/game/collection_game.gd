@@ -89,6 +89,7 @@ var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
 var nav_ms := 0                      # how long the navigation bake took
 var ladder_links := 0
+var cross_links := 0                 # (the Valley) nav links along the rock-to-rock zips
 var warp_links := 0
 var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
@@ -510,7 +511,7 @@ func _bake_nav() -> void:
 			var zn: Vector3 = z.n
 			var zc := zb.get_center()
 			var zfoot := _nav_floor(map, Vector3(zc.x, zb.position.y, zc.z) + zn * 0.9, zn)
-			var ztop := _nav_floor(map, Vector3(zc.x, zb.end.y, zc.z) - zn * 1.2, -zn)
+			var ztop := _nav_floor(map, (z.over as Vector3) if z.has("over") else Vector3(zc.x, zb.end.y, zc.z) - zn * 1.2, -zn)
 			if zfoot == Vector3.INF or ztop == Vector3.INF:
 				continue
 			var zl := NavigationLink3D.new()
@@ -519,6 +520,19 @@ func _bake_nav() -> void:
 			zl.start_position = zfoot
 			zl.end_position = ztop
 			ladder_links += 1
+	# (the Valley) the zips from rock to rock, each way: from its start pad to the far pad
+	for c in level.cross_zips:
+		var ca := _nav_floor(map, c.pad, Vector3.ZERO)
+		var cb := _nav_floor(map, c.to, Vector3.ZERO)
+		if ca == Vector3.INF or cb == Vector3.INF:
+			continue
+		var cl := NavigationLink3D.new()
+		cl.bidirectional = false
+		cl.enter_cost = 2.0
+		add_child(cl)
+		cl.start_position = ca
+		cl.end_position = cb
+		cross_links += 1
 	# one-way short cuts (phase 6): the launch trampoline up to the trophy room and the two portal pairs.
 	# Bots walk to the start, then step onto the trampoline / into the portal (bot_brain._path_dir)
 	for w in level.layout.get("warps", []):
@@ -769,6 +783,10 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		damage_prop(int(col.get_meta("prop")), dmg, pos, dir)
 		Effects.impact(self, pos, normal)
 		return
+	if col is StaticBody3D and col.has_meta("tree") and level and level.valley_map:   # (the Valley) a trunk: it falls at 320
+		level.valley_map.features.hit_tree(col, dmg, dir, self)
+		Effects.impact(self, pos, normal)
+		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
 		var cs := body.get_child(0) as CollisionShape3D
@@ -892,7 +910,10 @@ func _break_prop(pr: Dictionary, pos: Vector3, dir: Vector3) -> void:
 	var box: AABB = pr.box
 	var kind: String = pr.kind
 	Sfx.play(self, "bush" if kind == "bush" else ("bin" if kind == "lamp" else "crate"), box.get_center(), -2.0, 1.0, 18.0, 0.08)
-	var n := clampi(int(box.size.x * box.size.y * box.size.z * 10.0), 6, 16)
+	debris(box, col, dir, clampi(int(box.size.x * box.size.y * box.size.z * 10.0), 6, 16))
+
+## n chunks of a colour flying out of a box, away from dir (smashed props; the Valley's felled trees' wood chips)
+func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(col.r, col.g, col.b)
 	mat.roughness = 0.8
@@ -945,6 +966,8 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 func _tick_props(dt: float) -> void:
 	if level == null:
 		return
+	if level.valley_map:   # felled trees grow back
+		level.valley_map.features.tick_trees(dt, fighters)
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0
@@ -1013,6 +1036,8 @@ func reset_props() -> void:
 				(pr.node as Node3D).scale = pr.sc0
 		pr.erase("grow")
 	level.reset_loose()
+	if level.valley_map:
+		level.valley_map.features.reset_trees()
 
 # ---------------------------------------------------------------- leaderboard
 
