@@ -295,7 +295,7 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 
 ## Decision log
 - 2026-12-01: the kitchen's big unit at the foot of the back stairs taken out, with the Tripo oak island that stood on it (Pete: "remove the huge brown unit at the bottom of the stairs in the kitchen"). Its collider goes too, so the foot of the stairs is open floor. The re-bake came out the same: the unit wasn't in the baked lighting. Picture: `docs/screenshots/tripo_review/kitchen_unit_before_after.png`.
-- 2026-12-01: bots and the open garden (measured after the change below; nothing tuned yet). In two 2-minute Normal bot matches, bots spent 26–29% of their time out on the garden, against about 20% before the sides opened (all outside time, roof included: 51–60%). Next if Pete wants it: bots head back inside sooner.
+- 2026-12-01: bots and the open garden (measured after the change below; nothing tuned yet). In two 2-minute Normal bot matches, bots spent 26–29% of their time out on the garden, against about 20% before the sides opened (all outside time, roof included: 51–60%). Pete: leave it for now (bots heading back inside sooner is in the parking lot).
 - 2026-12-01: the Mansion's garden (Pete: "remove the bushes, reopen all sides of the house so that you can access the whole outside but reduce the depth of the outside area by half so you can pop outside but it encourages you to go back inside"). Changes Pete's 25 Nov call (front and back lawns only).
   - **Taken out:** the ten low bushes on the lawns; the hedges across the side yards and the see-through walls that closed the sides up past the roof; two fuel cans left beyond the new side hedge.
   - **Boundary hedge:** pulled in from x ±60, z ±45 to x ±50, z ±36 (`level/mansion_edits.gd` GROUNDS). The export draws all its hedges as one mesh, so its boundary boxes are moved in code and keep their own texture. The fountain, the drive and the five urns with topiary are now beyond the hedge, as scenery.
@@ -538,4 +538,5 @@ Newest first. Date — decision — why.
 ## Parking lot
 Ideas not yet approved. Nothing here gets built until moved into a section above.
 - Online multiplayer (8 players; bots fill empty slots).
+- Bots back inside sooner on the Mansion (1 Dec): since the garden opened all round they spend 26–29% of a match out on it (was about 20%). Pete: leave it for now.
 - Valley Estate (Pete, 1 Dec: plan asked for): a small battle-royale map with the Mansion in the middle of 1v1's Valley, grown to fit round it, and arenas beyond the cliffs (Rail Yard, Estate Village, Dam, Quarry). Plan: [`docs/collection/plan_valley_estate.md`](docs/collection/plan_valley_estate.md). Dropped (Pete, 1 Dec): the Valley is a separate map instead (§9b); the arenas and a battle-royale mode stay here as ideas.
