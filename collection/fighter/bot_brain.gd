@@ -830,13 +830,25 @@ func _path_dir() -> Vector3:
 	for z in game.level.roof_zips:
 		var box: AABB = z.box
 		var pad := Ziplines.roof_pad(z)
-		if nxt.y > box.end.y - 1.0 and Vector2(nxt.x - pad.x, nxt.z - pad.z).length() < 3.0 \
+		var land: Vector3 = z.over if z.has("over") else pad   # (the Valley's rock lifts land a few metres in)
+		if nxt.y > box.end.y - 1.0 and Vector2(nxt.x - land.x, nxt.z - land.z).length() < 3.0 \
 				and absf(f.global_position.y - pad.y) < 1.0 and Vector2(f.global_position.x - pad.x, f.global_position.z - pad.z).length() < 3.0:
 			var to := Vector3(pad.x - f.global_position.x, 0, pad.z - f.global_position.z)
 			if to.length() < 0.35:
 				f.in_jump = f.is_on_floor()
 				return Vector3.ZERO
 			return to.normalized()
+	# (the Valley) a zip from rock to rock: when the route goes across to its far pad, stand on this pad and jump
+	for c in game.level.cross_zips:
+		var cp: Vector3 = c.pad
+		var ct: Vector3 = c.to
+		if Vector2(nxt.x - ct.x, nxt.z - ct.z).length() < 3.0 and absf(nxt.y - ct.y) < 1.5 \
+				and absf(f.global_position.y - cp.y) < 1.0 and Vector2(f.global_position.x - cp.x, f.global_position.z - cp.z).length() < 3.0:
+			var tc := Vector3(cp.x - f.global_position.x, 0, cp.z - f.global_position.z)
+			if tc.length() < 0.5:
+				f.in_jump = f.is_on_floor()
+				return Vector3.ZERO
+			return tc.normalized()
 	var d := nxt - f.global_position
 	d.y = 0
 	if d.length() < 0.3:

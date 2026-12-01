@@ -37,3 +37,8 @@ collection/level/lightmap/bake_result.txt
 
 # Raw Tripo exports stay on the PC (tools/tripo/sources.json lists them)
 art_source/
+
+# export tools' working copies of 1v1's page and raw output
+tools/*/index_patched.html
+tools/*/raw.json
+tools/*/*_raw.glb

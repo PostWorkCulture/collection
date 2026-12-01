@@ -100,6 +100,10 @@ static func hit_spray(world: Node, pos: Vector3, dir: Vector3, big := false) -> 
 static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
 	_burst(world, pos + normal * 0.04, _drop_mesh(0.018, Color(0.7, 0.69, 0.66)), 3, 0.3, Vector2(1.2, 2.6), 9.0, normal, 35.0)
 
+## a soft dust cloud where something heavy lands (the Valley's felled trees)
+static func dust_puff(world: Node, pos: Vector3, size: float) -> void:
+	_burst(world, pos, _puff_mesh(Color(0.74, 0.68, 0.58)), 7, 1.1, Vector2(0.6, 1.8), -0.3, Vector3.UP, 80.0, Vector2(0.8, 1.6) * size, _fade_ramp())
+
 ## tiny clear shards falling from a broken pane
 static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 	var p := CPUParticles3D.new()

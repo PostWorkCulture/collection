@@ -793,6 +793,10 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _combat_checks()
 	if cfg.get("stars", false):
 		await _star_checks()
+	if cfg.get("valley_zips", false):
+		await _valley_zip_checks()
+	if cfg.get("valley_detail", false) and level.valley_map:
+		await _valley_detail_checks()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	# screenshots
@@ -826,6 +830,15 @@ func _run_autotest(cfg: Dictionary) -> void:
 			var lk := Vector3(sh.look[0], sh.look[1], sh.look[2])
 			eye_cam.look_at(lk, Vector3.BACK if absf((lk - ep).normalized().y) > 0.99 else Vector3.UP)   # (straight down: north at the top)
 			eye_cam.current = true
+		if sh.has("fell") and level.valley_map:   # (the Valley) [x, z, dx, dz]: the tree nearest x, z falls towards dx, dz
+			var vf: Node3D = level.valley_map.features
+			var best := -1
+			for i in vf.trees.size():
+				var c: Vector3 = (vf.trees[i].box as AABB).get_center()
+				if best < 0 or Vector2(c.x - sh.fell[0], c.z - sh.fell[1]).length() < Vector2((vf.trees[best].box as AABB).get_center().x - sh.fell[0], (vf.trees[best].box as AABB).get_center().z - sh.fell[1]).length():
+					best = i
+			if best >= 0:
+				vf.fell(best, Vector3(sh.fell[2], 0, sh.fell[3]), game)
 		await get_tree().create_timer(sh.get("wait", 2.5)).timeout
 		if sh.get("bat", false):   # mid-swing with the bat
 			player.force_input = true
@@ -916,6 +929,57 @@ func _movement_checks(cfg: Dictionary) -> void:
 		Input.action_release("move_forward")
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
 	await _roof_zip_checks()
+
+## (the Valley, "valley_zips" in the autotest file) every zip: stand on its pad, jump, ride it; where you end up
+func _valley_zip_checks() -> void:
+	for line in ziplines.lines:
+		player.place(line.pad + Vector3(0, 0.05, 0), float(line.yaw))
+		await _wait(0.4)
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		var rode: bool = player.zip_ride
+		var t0 := Time.get_ticks_msec()
+		while player.zip_ride and Time.get_ticks_msec() - t0 < 9000:
+			await get_tree().physics_frame
+		var secs := (Time.get_ticks_msec() - t0) / 1000.0
+		await _wait(1.0)
+		var want: Vector3 = line.over if line.roof and line.has("over") else (line.b as Vector3) - Vector3.UP * Ziplines.HANG
+		_log("AUTOTEST valley zip %s from %v: grabbed=%s, ride %.1f s, ended %.1f m from its landing, on floor=%s" % ["up" if line.roof else "across", line.pad, rode, secs, player.global_position.distance_to(want), player.is_on_floor()])
+
+## the Valley's detail (valley_features.gd): what was found in the export, a window broken by one shot, a tree shot
+## down (falls, lies, sinks, its collider gone), and the countdown standing it again
+func _valley_detail_checks() -> void:
+	var vf: Node3D = level.valley_map.features
+	_log("AUTOTEST valley detail: water layers moving %d, mill wheel %s, grass tufts %d, flowers %d, pebbles %d, trees %d (with a look %d, stand-ins %d), panes %d (looks found %d)" % [vf.water_layers(), vf._wheel != null, vf.tufts, vf.flowers, vf.pebbles, vf.trees.size(), vf.trees_found(), vf.stand_ins, vf.panes, vf.panes_found])
+	var pane: StaticBody3D = null
+	for sp in level.valley_map.special:
+		if sp.p == "glass" and is_instance_valid(sp.body):
+			pane = sp.body
+			break
+	if pane:
+		var look: Variant = level.box_nodes.get(int(pane.get_meta("index")))
+		game.hit_world(pane, pane.global_position, Vector3.FORWARD, Vector3.BACK, 10.0)
+		await get_tree().physics_frame
+		_log("AUTOTEST valley glass: pane broken=%s, its look hidden=%s" % [not is_instance_valid(pane), look != null and not (look as Node3D).visible])
+	if vf.trees.is_empty():
+		return
+	var tr: Dictionary = vf.trees[0]
+	var body: StaticBody3D = tr.body
+	var c: Vector3 = (tr.box as AABB).get_center()
+	for k in 31:   # 31 rifle-ish shots of 10: still standing; the 32nd fells it
+		game.hit_world(body, c, Vector3.FORWARD, Vector3.FORWARD, 10.0)
+	var stood: bool = tr.st == 0
+	game.hit_world(body, c, Vector3.FORWARD, Vector3.FORWARD, 10.0)
+	var falling: bool = tr.st == 1
+	await _wait(1.5)
+	var down: int = tr.st
+	await _wait(6.0)
+	var piv: Node3D = tr.piv
+	_log("AUTOTEST valley tree: standing after 310 damage=%s, falling at 320=%s, lying 1.5 s later=%s, sunk 7.5 s later=%s, collider off=%s, stump=%s" % [stood, falling, down == 2, piv == null or not piv.visible, (tr.cs as CollisionShape3D).disabled, (tr.stump as Node3D).visible])
+	game.reset_props()
+	await get_tree().physics_frame
+	_log("AUTOTEST valley tree: after the countdown standing=%s, visible=%s, collider on=%s" % [tr.st == 0, piv == null or piv.visible, not (tr.cs as CollisionShape3D).disabled])
 
 ## the roof zips (Pete, 29 Nov, in place of the roof ladders): stand on the ring, jump, and it pulls you up the wall
 ## and puts you on the roof (or the terrace's onto the roof) in about a second
