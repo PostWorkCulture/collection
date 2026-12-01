@@ -984,6 +984,38 @@ func _movement_checks(cfg: Dictionary) -> void:
 	Input.action_release("jump")
 	_log("AUTOTEST double jump height %.2f m, stamina left %d" % [peak - y0, player.stamina])
 	await get_tree().create_timer(1.0).timeout
+	# stepping up (Pete, 1 Dec: smooth): run at blocks 0.3 and 0.5 m high on the lawn, over them and off the far side
+	if level.map == "mansion":
+		for bh in [0.3, 0.5, 0.7]:
+			var blk := StaticBody3D.new()
+			var bcs := CollisionShape3D.new()
+			var bsh := BoxShape3D.new()
+			bsh.size = Vector3(4.0, bh, 3.0)
+			bcs.shape = bsh
+			blk.add_child(bcs)
+			add_child(blk)
+			blk.global_position = Vector3(-12.0, bh * 0.5, -37.0)
+			player.place(Vector3(-12, 0.05, -44), 0.0)
+			await _wait(0.3)
+			Input.action_press("move_forward")
+			var slow := 99.0
+			var top := 0.0
+			var view_jump := 0.0
+			var vy: float = player._pivot.global_position.y
+			var ts := 0.0
+			while ts < 1.3:
+				await get_tree().physics_frame
+				ts += get_physics_process_delta_time()
+				var hs := Vector2(player.velocity.x, player.velocity.z).length()
+				if player.global_position.z > -41.0 and player.global_position.z < -34.5:   # up to speed, to the far edge
+					slow = minf(slow, hs)
+				top = maxf(top, player.global_position.y)
+				view_jump = maxf(view_jump, absf(player._pivot.global_position.y - vy))
+				vy = player._pivot.global_position.y
+			Input.action_release("move_forward")
+			_log("AUTOTEST step up %.1f m block: got on top=%s, slowest over it %.1f m/s, biggest move of the view in one frame %.2f m, ended at z %.1f" % [bh, top > bh - 0.02, slow, view_jump, player.global_position.z])
+			blk.queue_free()
+			await _wait(0.2)
 	# stairs: walk up the first staircase found in the shots list, if given
 	for s in cfg.get("walks", []):
 		player.place(Vector3(s.from[0], s.from[1], s.from[2]), s.yaw)

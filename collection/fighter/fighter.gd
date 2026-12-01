@@ -37,6 +37,7 @@ const ACC_AIR := 22.0           # was 28
 const GRAV := 36.0
 const JUMP := 12.0
 const STEP := 0.55
+const STEP_IN := 0.2             # a step up carries you at least this far onto it (a footing for the rounded capsule)
 const LADDER_SPEED := 2.0   # (Pete, 27 Nov: 2 m/s so the climb plays at 3x, not 4.5x; 26 Nov: 3, the web's 6 before)
 const LADDER_HOLD := 0.34    # on the rungs the body is held this far out from them, in the middle of the ladder (Pete,
                              # 26 Nov: locked on and straight while climbing; only a jump takes you off)
@@ -1099,10 +1100,20 @@ func _physics_process(dt: float) -> void:
 		stamina = min(STAM_MAX, stamina + STAM_REGEN * dt)
 	var before := global_position
 	var pre_v := velocity
-	move_and_slide()
+	# a kerb, sill or ledge in the way: up onto it before moving, so the run carries on at full speed (Pete, 1 Dec)
+	if not downed and not on_ladder and velocity.y <= 1.0 and _step_ahead(hv * dt):
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if velocity.y > 0.0:
+			velocity.y = 0.0
+		move_and_slide()   # (settles on it)
+		velocity.x = hv.x
+		velocity.z = hv.z
+	else:
+		move_and_slide()
+		_ease_drop(before, grounded)
 	if not downed:
 		_push_loose(pre_v)
-		_step_up(before, hv * dt, grounded)
 		if not grounded and is_on_floor() and _air_t > 0.25:   # landed on glass from a jump or a drop: through it
 			_jump_off_glass()
 	_footsteps(dt, grounded)
@@ -1519,21 +1530,50 @@ func _push_loose(v: Vector3) -> void:
 		at.y = minf(global_position.y + 0.9, rb.global_position.y + h * 0.25)
 		game.knock(rb, dir * (target - have) * rb.mass * 0.5, at)
 
-func _step_up(before: Vector3, motion: Vector3, was_grounded: bool) -> void:
-	if not was_grounded or motion.length() < 0.001 or not is_on_wall():
-		return
-	var moved := (global_position - before)
-	moved.y = 0
-	if moved.length() > motion.length() * 0.6:
-		return
+## Stepping up (Pete, 1 Dec: "very awkward and janky"; redone). When this frame's move would run into something no
+## higher than STEP with standing room on top, the body goes up onto it before moving: lifted (as far as the headroom
+## allows), carried forward and set down on whatever is there. It used to happen a frame late, after the slide against
+## the kerb had already stopped you dead, so every step was a stop and a jolt; now you keep your speed. It works
+## coming down from a jump too (feet just short of a ledge still make it). The view and the body's look ease up
+## over about 0.2 s (_step_dy) instead of popping. True when it stepped.
+func _step_ahead(motion: Vector3) -> bool:
+	var dist := motion.length()
+	if dist < 0.001:
+		return false
 	var t := global_transform
-	t.origin = before
-	if test_move(t, Vector3.UP * STEP):
+	var hit := KinematicCollision3D.new()
+	if not test_move(t, motion, hit):
+		return false   # nothing in the way
+	if hit.get_normal().y > cos(floor_max_angle):
+		return false   # a slope you can walk up: the slide does that
+	var rise := STEP
+	if test_move(t, Vector3.UP * STEP, hit):   # a low ceiling: as far up as there's room
+		rise = hit.get_travel().y
+		if rise < 0.05:
+			return false
+	t.origin.y += rise
+	var fwd := motion / dist * maxf(dist, STEP_IN)
+	if test_move(t, fwd, hit):
+		return false   # still blocked up there: a wall, not a step
+	t.origin += fwd
+	if not test_move(t, Vector3.DOWN * (rise + 0.05), hit):
+		return false   # nothing to stand on beyond it
+	if hit.get_normal().y < cos(floor_max_angle):
+		return false   # too steep to stand on
+	var to := t.origin + hit.get_travel()
+	var dy := to.y - global_position.y
+	if dy < 0.03:
+		return false
+	global_position = to
+	_step_dy = clampf(_step_dy - dy, -1.2, 0.6)
+	return true
+
+## stepping down: walking off a kerb or a step, the floor snap drops the body in one frame; the view and the look
+## follow over the same 0.2 s. (Not on slopes and stairs: only a drop steeper than you could walk down.)
+func _ease_drop(before: Vector3, was_grounded: bool) -> void:
+	if not was_grounded or not is_on_floor():
 		return
-	t.origin += Vector3.UP * STEP
-	if test_move(t, motion):
-		return
-	var y0 := global_position.y
-	global_position = before + Vector3.UP * STEP + motion
-	apply_floor_snap()
-	_step_dy = clampf(_step_dy - (global_position.y - y0), -1.2, 0.0)   # the view eases up the step instead of popping
+	var d := before - global_position
+	var drop := d.y - Vector2(d.x, d.z).length() * tan(minf(get_floor_angle(), 1.2))   # more than the floor's own slope
+	if drop > 0.05:
+		_step_dy = clampf(_step_dy + d.y, -1.2, 0.6)

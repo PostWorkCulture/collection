@@ -78,7 +78,8 @@ var hand_up := Vector3.UP
 var _fist := [Vector3.FORWARD, Vector3.FORWARD]   # per hand: the way a gripped bat leaves the fist (forward in the T-pose)
 var _along := [Vector3.UP, Vector3.UP]   # per hand (right, left), in its bone space: wrist to fingers in the T-pose
 var body_yaw := 0.0
-var _lift := 0.0         # lifted this much so that lying down, no part of her is under the floor
+var _hang := Vector3.ZERO   # the look's own offset from the body (on a ladder, lying down), before the step ease
+var _lift := 0.0       # lifted this much so that lying down, no part of her is under the floor
 # each part as a ball round a bone, in the model's own units (measured from her mesh): [bone, towards bone, along, radius]
 const LIE_BALLS := [["Head", "Neck", -0.42, 0.45], ["Spine2", "", 0.0, 0.28], ["Spine1", "", 0.0, 0.3], ["Hips", "", 0.0, 0.26],
 	["LeftHand", "", 0.0, 0.17], ["RightHand", "", 0.0, 0.17], ["LeftForeArm", "", 0.0, 0.2], ["RightForeArm", "", 0.0, 0.2],
@@ -563,7 +564,8 @@ func tick(dt: float, f) -> void:
 	var limp: bool = rag != null and rag.on
 	_lift = 0.0 if limp else move_toward(_lift, _floor_clear(f) if (not alive or f.downed) else 0.0, dt * (3.0 if not alive or f.downed else 6.0))
 	hang.y += _lift
-	position = position.lerp(hang, minf(1.0, dt * 10.0))
+	_hang = _hang.lerp(hang, minf(1.0, dt * 10.0))
+	position = _hang + Vector3(0, float(f._step_dy) if "_step_dy" in f else 0.0, 0)   # (and eases up or down a step with the view, not in one frame)
 	# a fighter stands bladed (lead shoulder to the target): the boxing clips turn the hips about 40 degrees to the
 	# right, so standing in the fight stance the whole body is turned back partway to the left
 	# (the rifle runs used for fighting side-steps and the backpedal keep the chest square, so no turn there)
