@@ -61,6 +61,7 @@ func build() -> void:
 		return
 	var f := FileAccess.open("res://level/mansion_layout.json", FileAccess.READ)
 	layout = JSON.parse_string(f.get_as_text())
+	layout.bounds = MansionEdits.GROUNDS.duplicate()   # (Pete, 1 Dec: the garden half as deep, open all round)
 	house = layout.get("house", {})
 	spawns = layout.get("spawns", [])
 	var sh: Array = layout.get("shop", [])
@@ -80,6 +81,9 @@ func build() -> void:
 				(box_nodes[i] as Node).reparent(_removed, true)
 				box_nodes.erase(i)
 			continue
+		var moved := MansionEdits.move_boundary(b)   # (its look: MansionEdits._move_hedges)
+		if not moved.is_empty():
+			b = moved
 		b = MansionEdits.open_step(MansionEdits.move_scope_box(MansionEdits.move_box(b)), layout.get("stairs", []))
 		_add_box(b, i)
 	for l in layout.ladders:
@@ -695,7 +699,8 @@ func _add_ladder(l: Dictionary) -> void:
 ## the four cash-in shops (Pete, 26 Nov): one in each corner of the front and back lawns, backed up against the
 ## boundary hedge and facing the house. Only one is open at a time (CollectionGame moves it). The web Mansion's
 ## kiosk (in the dressing, on the front lawn) is lifted out and copied to each corner; its own collider goes.
-const SHOP_SPOTS := [Vector3(-56, 0, -44.1), Vector3(56, 0, -44.1), Vector3(-56, 0, 44.1), Vector3(56, 0, 44.1)]
+## (moved in with the boundary hedge, Pete 1 Dec: still 4 m in from the side hedge, backed onto the front or back one)
+const SHOP_SPOTS := [Vector3(-46, 0, -35.1), Vector3(46, 0, -35.1), Vector3(-46, 0, 35.1), Vector3(46, 0, 35.1)]
 const SHOP_NAMES := ["front left", "front right", "back left", "back right"]   # left = -x, seen from the front lawn
 const SHOP_SIZE := Vector3(2.34, 4.35, 1.34)
 var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look}

@@ -484,7 +484,7 @@ func _bake_nav() -> void:
 	nav_region.navigation_mesh = nm
 	add_child(nav_region)
 	# Godot loads the baked mesh into the map in the background: wait until it answers (a few frames)
-	var probe := Vector3(0, 0, -40)
+	var probe := Vector3(0, 0, -32)
 	for i in 240:
 		await get_tree().physics_frame
 		if NavigationServer3D.map_get_iteration_id(map) > 0 and NavigationServer3D.map_get_closest_point(map, probe) != Vector3.ZERO:
@@ -616,7 +616,7 @@ func _find_spots() -> void:
 		var z: float = float(bd.z0) + 1.5
 		while z < float(bd.z1) - 1.0:
 			var inside := absf(x) < hx - 0.5 and absf(z) < hz - 0.5
-			var lawn := absf(z) > hz + 1.0   # only the front and back lawns are open; the sides are walled off
+			var lawn := absf(z) > hz + 1.0 or absf(x) > hx + 1.0   # the garden all round (the sides open since 1 Dec)
 			if inside:
 				var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 16.0, z), Vector3(x, 9.0, z), 1))
 				if r and r.normal.y > 0.8 and r.position.y > 10.5 and not (r.collider as Node).has_meta("glass"):   # (not on a skylight)
@@ -771,7 +771,7 @@ func respawn(f: Node) -> void:
 			best_d = d
 			best = s
 	if best == null:
-		f.respawn_at(Vector3(-6, 0.05, -36), 0.0)
+		f.respawn_at(Vector3(-8, 0.05, -32), 0.0)
 		return
 	f.respawn_at(Vector3(float(best.x), float(best.y) + 0.05, float(best.z)), float(best.get("yaw", 0.0)))
 

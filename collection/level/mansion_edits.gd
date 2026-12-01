@@ -20,6 +20,8 @@ extends RefCounted
 ## - Cinema (1 Dec): the middle of its three rows of seats is taken out, for room to fight; its step stays, so the
 ##   front step, the middle step and the back row still go up 0.3 m at a time.
 ## - Master bedroom (1 Dec): the rug moved to sit centred under the bed (it was off to one side of it).
+## - Grounds (1 Dec): all four sides of the house open, the boundary hedge pulled in to halve the garden's depth, and
+##   the lawns' bushes taken out (GROUNDS, below).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -38,7 +40,56 @@ const REMOVE := [
 	[Vector3(-17.3, 1.15, -3.1), "cinema: middle row seat 3"],
 	[Vector3(-15.55, 1.15, -3.1), "cinema: middle row seat 4"],
 	[Vector3(-13.8, 1.15, -3.1), "cinema: middle row seat 5"],
+	# the grounds (Pete, 1 Dec): the sides open, so the hedges across the side yards and the see-through walls that
+	# closed them up past the roof go
+	[Vector3(-50.1, 1.5, -27.45), "grounds: hedge across the left side yard, front"],
+	[Vector3(-50.1, 1.5, 27.45), "grounds: hedge across the left side yard, back"],
+	[Vector3(50.1, 1.5, -27.45), "grounds: hedge across the right side yard, front"],
+	[Vector3(50.1, 1.5, 27.45), "grounds: hedge across the right side yard, back"],
+	[Vector3(-40.4, 7.25, 0.0), "grounds: see-through wall along the left side"],
+	[Vector3(40.4, 7.25, 0.0), "grounds: see-through wall along the right side"],
+	[Vector3(-50.1, 7.25, -27.45), "grounds: see-through wall over the left side yard, front"],
+	[Vector3(-50.1, 7.25, 27.45), "grounds: see-through wall over the left side yard, back"],
+	[Vector3(50.1, 7.25, -27.45), "grounds: see-through wall over the right side yard, front"],
+	[Vector3(50.1, 7.25, 27.45), "grounds: see-through wall over the right side yard, back"],
+	[Vector3(53.25, 0.5, -25.25), "grounds: fuel can, now beyond the right side hedge"],
+	[Vector3(53.432, 0.5, -24.42), "grounds: fuel can, now beyond the right side hedge"],
+	# ... and the bushes on the lawns (the ten low clipped hedges)
+	[Vector3(-24, 0.8, -36), "lawn bush"], [Vector3(24, 0.8, -36), "lawn bush"],
+	[Vector3(-46, 0.8, -34), "lawn bush"], [Vector3(46, 0.8, -34), "lawn bush"],
+	[Vector3(-46, 0.8, 34), "lawn bush"], [Vector3(46, 0.8, 34), "lawn bush"],
+	[Vector3(-24, 0.8, 36), "lawn bush"], [Vector3(24, 0.8, 36), "lawn bush"],
+	[Vector3(-14, 0.8, 38), "lawn bush"], [Vector3(14, 0.8, 38), "lawn bush"],
 ]
+## the grounds (Pete, 1 Dec: "reopen all sides of the house so that you can access the whole outside but reduce the
+## depth of the outside area by half"): the boundary hedge comes in from x ±60, z ±45 to x ±50, z ±36, so the
+## garden all round the house is 9-10 m deep (it was 18-20 m, and only the front and back were open)
+const GROUNDS := {"x0": -50.0, "x1": 50.0, "z0": -36.0, "z1": 36.0}
+const OLD_EDGE := Vector2(60.0, 45.0)
+
+## a piece of the boundary hedge (3 m tall, along an old edge) moved in to GROUNDS; {} for anything else
+static func move_boundary(b: Dictionary) -> Dictionary:
+	var a: Array = b.b
+	var lo := Vector3(a[0], a[1], a[2])
+	var hi := Vector3(a[3], a[4], a[5])
+	var c := (lo + hi) * 0.5
+	var size := hi - lo
+	if size.y > 4.0:
+		return {}
+	var gx: float = GROUNDS.x1
+	var gz: float = GROUNDS.z1
+	var nb: Array
+	if size.x > 100.0 and absf(absf(c.z) - OLD_EDGE.y) < 0.5:      # front or back
+		var z := signf(c.z) * gz
+		nb = [-gx, lo.y, z - size.z * 0.5, gx, hi.y, z + size.z * 0.5]
+	elif size.z > 80.0 and absf(absf(c.x) - OLD_EDGE.x) < 0.5:     # a side
+		var x := signf(c.x) * gx
+		nb = [x - size.x * 0.5, lo.y, -gz, x + size.x * 0.5, hi.y, gz]
+	else:
+		return {}
+	var out := b.duplicate()
+	out.b = nb
+	return out
 ## the terrace tub: where it was, where it goes, how much bigger (across; the heights stay)
 const TUB_FROM := Vector3(30, UF, 23)
 const TUB_SCALE := 1.25
@@ -160,6 +211,7 @@ static func apply(level: Node3D) -> Dictionary:
 	var meshes: Array = level.dressing.find_children("*", "MeshInstance3D", true, false)
 	out.ladders = _take_out_ladders(level, meshes)
 	out["rug_moved"] = _centre_rug(meshes)
+	out["hedges_moved"] = _move_hedges(level, meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)
@@ -189,6 +241,53 @@ static func apply(level: Node3D) -> Dictionary:
 			out.scope = pivot
 			break
 	return out
+
+## the grounds' hedges (1 Dec): the export draws all of them as one mesh of boxes (the boundary, 1.6 m thick and
+## 2.6 m tall outside its collider line, and the four 3 m hedges across the side yards) plus one mesh of the clipped
+## bumps along those four. The boundary boxes move in to GROUNDS (shortened to fit, keeping their own texture and
+## lightmap UVs), the side yards' boxes shrink to nothing, and their bumps are parked with the other things taken out.
+## Returns how many boundary boxes moved (4 when it worked).
+static func _move_hedges(level: Node3D, meshes: Array) -> int:
+	var gx: float = GROUNDS.x1
+	var gz: float = GROUNDS.z1
+	var moved := 0
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		if ab.size.x > 100.0 and ab.position.y > 2.4 and ab.size.y < 1.2 and absf(ab.end.z - 27.9) < 0.3:   # the bumps
+			mi.reparent(level._removed, true)
+			continue
+		if not (ab.size.x > 120.0 and ab.size.z > 90.0 and ab.size.y < 3.5 and mi.mesh.get_surface_count() == 1):
+			continue
+		var arrays: Array = mi.mesh.surface_get_arrays(0)
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if v.size() % 24 != 0:
+			continue
+		var to_w := mi.global_transform
+		var to_l := to_w.affine_inverse()
+		for k in v.size() / 24:
+			var box := AABB(to_w * v[k * 24], Vector3.ZERO)
+			for j in 24:
+				box = box.expand(to_w * v[k * 24 + j])
+			var c := box.get_center()
+			for j in 24:
+				var w := to_w * v[k * 24 + j]
+				if box.size.x > 100.0:     # front or back: shortened to the new sides, in by the lawns' lost depth
+					w = Vector3(w.x * (gx + 0.8) / (OLD_EDGE.x + 0.8), w.y, w.z + signf(c.z) * (gz - OLD_EDGE.y))
+				elif box.size.z > 80.0:    # a side
+					w = Vector3(w.x + signf(c.x) * (gx - OLD_EDGE.x), w.y, w.z * (gz + 0.8) / (OLD_EDGE.y + 0.8))
+				else:                      # across a side yard: gone
+					w = Vector3(c.x, -20.0, c.z)
+				v[k * 24 + j] = to_l * w
+			if box.size.x > 100.0 or box.size.z > 80.0:
+				moved += 1
+		arrays[Mesh.ARRAY_VERTEX] = v
+		var mat := mi.mesh.surface_get_material(0)
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		am.surface_set_material(0, mat)
+		mi.mesh = am
+	return moved
 
 ## the white ladders up to the roof (29 Nov): vertical zips replace them (ziplines.gd), so their look is parked with
 ## the other things taken out. A mesh goes only if every one of its points lies on a roof ladder (a little round it,
