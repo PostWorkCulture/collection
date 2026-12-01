@@ -69,6 +69,18 @@ static func _stream(name: String) -> AudioStream:
 	_streams[name] = s
 	return s
 
+## load every sound now (under the loading screen) so none is read from disk mid-match (AAA phase 8: 2-4 ms each)
+static func preload_all() -> void:
+	var names := {}
+	for f in ResourceLoader.list_directory(DIR):
+		if f.ends_with(".mp3"):
+			names[f.get_basename()] = true
+	for f in DirAccess.get_files_at(DIR):   # (a fresh file the editor hasn't imported yet)
+		if f.ends_with(".mp3"):
+			names[f.get_basename()] = true
+	for n in names:
+		_stream(n)
+
 ## how many solid things are between your ears and the sound (0, 1 or 2+), and whether a floor is one of them
 static func _occlusion(world: Node, pos: Vector3) -> Array:
 	var cam := world.get_viewport().get_camera_3d() if world.is_inside_tree() else null

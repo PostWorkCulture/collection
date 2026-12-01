@@ -175,6 +175,7 @@ func _physics_process(dt: float) -> void:
 	_t += dt
 	_tick_props(dt)
 	_tick_holes(dt)
+	_tick_settling(dt)
 	_tick_shop_cue()
 	match state:
 		"countdown":
@@ -827,6 +828,46 @@ func surface_of(col: Object, normal: Vector3) -> String:
 			return "wood" if normal.y < 0.7 else "stone"   # (the Valley's huts, barn and fences are timber)
 	return "plaster" if absf(normal.y) < 0.7 else "stone"
 
+# ---------------------------------------------------------------- warm-up
+
+## (AAA phase 8) every effect made once under the loading screen, just in front of the camera so each look is drawn
+## (and its shaders built) before the match: made the first time mid-match they hitched it (the first blood spray
+## 146 ms, a glass break 106, a muzzle flash 75). The glass shards then go to sleep out of sight for the pool.
+func warm_up() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var at := Vector3(0, -50, 0)
+	var fwd := Vector3.FORWARD
+	if cam:
+		fwd = -cam.global_transform.basis.z
+		at = cam.global_position + fwd * 1.5
+	Effects.hit_spray(self, at, fwd, false)
+	Effects.hit_spray(self, at, fwd, true)
+	Effects.impact(self, at, -fwd)
+	Effects.dust_puff(self, at, 0.3)
+	Effects.glass_shards(self, at, Vector3(0.3, 0.3, 0.05))
+	Effects.downed_wisp(self, at)
+	Effects.tracer(self, at - fwd * 1.0, at + fwd * 4.0)
+	Effects.muzzle_flash(self, at, fwd)
+	Effects.shell(self, at, Vector3.RIGHT)
+	for s in Effects.SURF:
+		Effects.impact_on(self, at, -fwd, s)
+	bullet_hole(null, at + fwd * 0.5, -fwd, "plaster")
+	var holes_before := holes_made - 1
+	var shards_before := _shards.size()
+	_shatter(at, Vector3(0.4, 0.4, 0.05))
+	for i in 3:
+		await get_tree().process_frame
+	for i in range(shards_before, _shards.size()):
+		var sh := _shards[i]
+		sh.linear_velocity = Vector3.ZERO
+		sh.angular_velocity = Vector3.ZERO
+		sh.global_position = Vector3(0, -50, 0)
+		sh.sleeping = true
+	if not _holes.is_empty():
+		_hole_t[_hole_i] = 0.0
+		_holes[_hole_i].visible = false
+	holes_made = holes_before
+
 # ---------------------------------------------------------------- bullet holes
 
 const HOLES := 80                 # marks kept at once (the oldest is reused)
@@ -900,10 +941,28 @@ func break_glass(body: StaticBody3D, pos: Vector3) -> void:
 	body.queue_free()
 
 const SHARD_POOL := 360
+## (AAA phase 8) shards and chunks are held still once they've landed: the tiny shards never went to sleep on their
+## own, so every pane broken kept 14-40 bodies moving for the rest of the match (155 after a minute of bots, the frame
+## rate falling to the 30s)
+const SETTLE_MS := 2500
+var _settling := {}               # RigidBody3D -> when (ticks msec) it's held still
+var _settle_t := 0.0
 var _shards: Array[RigidBody3D] = []
 var _shard_i := 0
 var _shard_mesh: BoxMesh
 var _shard_shape: BoxShape3D
+
+func _tick_settling(dt: float) -> void:
+	_settle_t -= dt
+	if _settle_t > 0.0 or _settling.is_empty():
+		return
+	_settle_t = 0.25
+	var now := Time.get_ticks_msec()
+	for rb in _settling.keys():
+		if now >= int(_settling[rb]):
+			_settling.erase(rb)
+			if is_instance_valid(rb):
+				(rb as RigidBody3D).freeze = true
 
 ## a pane breaks into tiny clear shards that fall, bounce and settle on the floor (studio rule); the oldest shards
 ## are reused once 360 are lying about
@@ -939,6 +998,8 @@ func _shatter(center: Vector3, size: Vector3) -> void:
 		else:
 			sh = _shards[_shard_i % SHARD_POOL]
 			_shard_i += 1
+		_settling[sh] = Time.get_ticks_msec() + SETTLE_MS
+		sh.freeze = false
 		sh.sleeping = false
 		sh.global_position = center + Vector3(randf_range(-0.5, 0.5) * size.x, randf_range(-0.5, 0.5) * size.y, randf_range(-0.5, 0.5) * size.z)
 		sh.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
@@ -1005,6 +1066,8 @@ func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
 		var sz := clampf(minf(box.size.x, minf(box.size.y, box.size.z)) * randf_range(0.25, 0.45), 0.06, 0.3)
 		ch.scale = Vector3.ONE   # rigid bodies keep scale 1; the mesh carries the size
 		mi2.scale = Vector3(sz * randf_range(0.8, 1.6), sz, sz * randf_range(0.8, 1.6))
+		_settling[ch] = Time.get_ticks_msec() + SETTLE_MS
+		ch.freeze = false
 		ch.sleeping = false
 		ch.global_position = box.position + Vector3(randf() * box.size.x, randf() * box.size.y, randf() * box.size.z)
 		ch.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)

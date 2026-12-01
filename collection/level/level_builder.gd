@@ -133,6 +133,12 @@ const SHADOW_BIG := 4.0
 const SHADOW_EVERY := 0.25       # seconds between updates inside
 var _shadow_at := Vector3(1e9, 0, 0)
 var _shadow_t := 0
+# (AAA phase 8: the same as `interior` in packed arrays, and whether each casts now, so an update reads no node
+# properties and only touches the pieces that change: 3.5 ms an update before)
+var _in_xz := PackedVector2Array()
+var _in_lo := PackedFloat32Array()
+var _in_hi := PackedFloat32Array()
+var _in_casts := PackedByteArray()
 
 func _collect_interior() -> void:
 	for n in find_children("*", "GeometryInstance3D", true, false):
@@ -144,6 +150,16 @@ func _collect_interior() -> void:
 			# (pieces over SHADOW_BIG across, the ceilings and floors among them, always keep the sun out when you're inside)
 			var big := maxf(ab.size.x, ab.size.z) > SHADOW_BIG
 			interior.append([gi, gi.cast_shadow, Vector2(c.x, c.z), -1e9 if big else ab.position.y, 1e9 if big else ab.end.y, big])
+			_in_xz.append(Vector2(c.x, c.z))
+			_in_lo.append(-1e9 if big else ab.position.y)
+			_in_hi.append(1e9 if big else ab.end.y)
+			_in_casts.append(1)
+
+func _set_cast(i: int, on: bool) -> void:
+	_in_casts[i] = 1 if on else 0
+	var e: Array = interior[i]
+	if is_instance_valid(e[0]):   # (checked before the cast: casting a freed object is an error)
+		(e[0] as GeometryInstance3D).cast_shadow = e[1] if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func view_from(p: Vector3) -> void:
 	var outside := 1 if absf(p.x) > 40.2 or absf(p.z) > 27.2 or p.y > 11.6 else 0
@@ -151,9 +167,9 @@ func view_from(p: Vector3) -> void:
 		if _outside == 1:
 			return
 		_outside = 1
-		for e in interior:
-			if is_instance_valid(e[0]):   # (checked before the cast: casting a freed object is an error)
-				(e[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in _in_casts.size():
+			if _in_casts[i] == 1:
+				_set_cast(i, false)
 		return
 	# inside: again when you've moved a metre or every SHADOW_EVERY seconds
 	var now := Time.get_ticks_msec()
@@ -165,14 +181,12 @@ func view_from(p: Vector3) -> void:
 	var fl_lo := 5.6 if p.y > 5.6 else -1.0    # your floor's band
 	var fl_hi := 11.6 if p.y > 5.6 else 5.9
 	var at := Vector2(p.x, p.z)
-	for e in interior:
-		if not is_instance_valid(e[0]):
-			continue
-		var gi := e[0] as GeometryInstance3D
-		var near: bool = bool(e[5]) or (float(e[4]) > fl_lo and float(e[3]) < fl_hi and (e[2] as Vector2).distance_to(at) < SHADOW_NEAR)
-		var want: int = e[1] if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if gi.cast_shadow != want:
-			gi.cast_shadow = want
+	var r2 := SHADOW_NEAR * SHADOW_NEAR
+	for i in _in_casts.size():
+		# (big pieces have bottom -1e9 and top 1e9, so they're always on your floor and their test is skipped by distance)
+		var near := _in_hi[i] > fl_lo and _in_lo[i] < fl_hi and (_in_lo[i] < -1e8 or _in_xz[i].distance_squared_to(at) < r2)
+		if near != (_in_casts[i] == 1):
+			_set_cast(i, near)
 
 ## hiding what's behind the walls (AAA phase 8, frame rate): the slow views (kitchen, games room, dining, lawns) drew
 ## 2,500–4,300 things, most of them rooms behind walls. Every drawn, solid wall or floor box of the layout goes into

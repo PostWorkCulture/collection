@@ -215,6 +215,10 @@ func _ready() -> void:
 	backdrop.name = "MenuBackdrop"
 	add_child(backdrop)
 	await loading.step(0.8, "Hiding the stars")
+	# (AAA phase 8) each effect's look and every sound made once now, under the loading screen: made the first time in
+	# a match they hitched it (the first blood spray 146 ms, a glass break 106, a muzzle flash 75)
+	Sfx.preload_all()
+	await game.warm_up()
 	game.won.connect(func(f):
 		_music("matchend")
 		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6). Arms out wide, not the
@@ -2461,8 +2465,18 @@ func _bots_match(cfg: Dictionary) -> void:
 						if ab.grow(0.5).has_point(Vector3(hp.x, maxf(ab.position.y, minf(hp.y + 0.5, ab.end.y)), hp.z)) or ab.get_center().distance_to(hp) < 3.0:
 							_log("AUTOTEST   near the start: %s (%s, layer %d) %s at %v size %v" % [co.name, co.get_class(), co.collision_layer, cs.shape.get_class(), ab.position, ab.size])
 			_log("AUTOTEST shop hunt: %s has 10 stars at %v, the open shop is %s" % [hunter.display_name, hunter.global_position, game.level.shop_spots[game.shop_i].name])
+	# (AAA phase 8) the worst gap between frames and how many went over 50 ms, each 15 s report
+	var gap_last := Time.get_ticks_usec()
+	var gap_worst := 0.0
+	var gap_hitches := 0
 	while game.state == "fight" and game.clock - t0 < limit:
 		await get_tree().physics_frame
+		var gap_now := Time.get_ticks_usec()
+		var gap := (gap_now - gap_last) / 1000.0
+		gap_last = gap_now
+		gap_worst = maxf(gap_worst, gap)
+		if gap > 50.0:
+			gap_hitches += 1
 		if hunter:
 			var hb := _brain(hunter)
 			var now := "%s/%s/%d/%d" % [hb._shop_known, str(hb._shops_checked.keys()), hunter.stars, game.shop_i]
@@ -2510,7 +2524,9 @@ func _bots_match(cfg: Dictionary) -> void:
 						_log("AUTOTEST     why: move %v vel %v crouch=%s touching %s next %v path %s" % [f.in_move, f.velocity, f.crouching, str(hits), b.agent.get_next_path_position(), str(Array(pts).slice(0, 4).map(func(q): return "(%.1f,%.1f,%.1f)" % [q.x, q.y, q.z]))])
 				last_pos[f] = f.global_position
 				parts.append("%s %d★ %dk/%dd %s y%.0f" % [f.display_name, f.stars, f.kills, f.deaths, b.state if b else "-", f.global_position.y])
-			_log("AUTOTEST t=%ds %d fps stars out %d | %s" % [int(t), Engine.get_frames_per_second(), _active_stars().size(), " | ".join(parts)])
+			_log("AUTOTEST t=%ds %d fps (worst frame %.0f ms, %d over 50 ms, %d bodies moving) stars out %d | %s" % [int(t), Engine.get_frames_per_second(), gap_worst, gap_hitches, PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS), _active_stars().size(), " | ".join(parts)])
+			gap_worst = 0.0
+			gap_hitches = 0
 		if shot_i < shots.size() and t >= float(shots[shot_i].get("at", 0.0)):
 			var sh: Dictionary = shots[shot_i]
 			shot_i += 1
