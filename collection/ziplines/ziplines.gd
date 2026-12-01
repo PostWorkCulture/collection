@@ -22,6 +22,15 @@ const ROOF_CABLE := 0.25
 const ROOF_PAD_R := 0.7
 const ROOF_OVER := 0.5        # the rider's feet end this far above the roof, then step in through the gap
 const STEP_OVER := 0.3        # seconds for that step, onto the roof 1 m in from the old ladder's middle
+## the Valley's zips grab as 1v1's do (Pete, 1 Dec: "ziplines don't work on Valley": he stood on the pad, as in 1v1, and
+## ours wanted a jump right under the handle): half a second anywhere on the pad and you're on, or jump for it at once;
+## after a ride no zip takes you by standing for 3 s (1v1's, so the far pad doesn't send you straight back)
+const STAND_WAIT := 0.5
+const STAND_CD := 3.0
+const VALLEY_PAD_R := 1.8     # 1v1's pad is 2.8 m square, x 1.3 here
+const BACK := 6.0             # the handle's way back down, m/s
+const VALLEY_BACK := 25.0     # (the Valley's long cables: back in under 2 s, not 7.5)
+const GRAB_EASE := 0.18       # seconds to swing in under the handle from where you grabbed it
 ## per side: the pad (feet) at the top of the stairs, the handle's start and end, and the skylight pane it goes through
 const LINES := [
 	{"pad": Vector3(-3.0, 5.8, 7.5), "end": Vector3(-1.6, 13.55, -6.0), "pane": Vector3(-1.6, 11.18, -1.9)},
@@ -34,6 +43,7 @@ var lines: Array = []          # {a (handle start), b (handle end), pad, pad_r, 
                                #  yaw (rider's facing), exit (velocity on letting go at the top), pane (its glass body,
                                #  hall lines only), pane_at, handle (Node3D), t (handle along the line), rider, roof}
 var rides := 0
+var _cd := {}                  # fighter (instance id) → the time (ms) until which standing on a pad doesn't grab
 var _look_t := 0.0
 var _steel: StandardMaterial3D
 var _dark: StandardMaterial3D
@@ -137,6 +147,9 @@ func _add_roof_zip(z: Dictionary) -> void:
 	if z.has("over"):   # (the Valley's rock lifts) a landing further in: the hop over takes longer
 		line.over = z.over
 		line.step = maxf(STEP_OVER, Vector2(z.over.x - c.x, z.over.z - c.z).length() / 9.0)
+		line.stand = float(z.get("stand", VALLEY_PAD_R))
+		line.pad_r = line.stand
+		line.back = VALLEY_BACK
 	# cable, anchor plate at the foot, davit (post on the roof behind the parapet, arm out over the wall) and pulley
 	var top := b + Vector3.UP * 0.45
 	if not z.has("over"):   # (the Valley's rock lifts have 1v1's own posts, pads and cables in the look)
@@ -238,9 +251,9 @@ func _add_cross(c: Dictionary) -> void:
 	var a := pad + Vector3.UP * HANG
 	var b := to + Vector3.UP * HANG
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
-	var line := {"a": a, "b": b, "pad": pad, "pad_r": 1.3, "off": Vector3.ZERO, "yaw": atan2(d.x, d.z),
+	var line := {"a": a, "b": b, "pad": pad, "pad_r": VALLEY_PAD_R, "off": Vector3.ZERO, "yaw": atan2(d.x, d.z),
 			"exit": d * 3.0 + Vector3.UP * 1.5, "pane": null, "pane_at": null, "handle": null, "t": 0.0, "rider": null,
-			"roof": false, "sag": float(c.get("sag", 0.0))}
+			"roof": false, "sag": float(c.get("sag", 0.0)), "stand": VALLEY_PAD_R, "back": VALLEY_BACK}
 	var h := Node3D.new()
 	add_child(h)
 	var tro := MeshInstance3D.new()
@@ -293,7 +306,9 @@ func _physics_process(dt: float) -> void:
 				continue
 			line.t = minf(1.0, float(line.t) + SPEED * dt / length)
 			hook = _hook(line)
-			f.global_position = hook + (line.off as Vector3) - Vector3.UP * HANG
+			line.gt = float(line.get("gt", 9.0)) + dt
+			var swing: Vector3 = (line.get("g", Vector3.ZERO) as Vector3) * maxf(0.0, 1.0 - float(line.gt) / GRAB_EASE)
+			f.global_position = hook + (line.off as Vector3) - Vector3.UP * HANG + swing
 			f.zip_handle = hook
 			# through the skylight
 			var pane: StaticBody3D = line.pane
@@ -305,15 +320,29 @@ func _physics_process(dt: float) -> void:
 		else:
 			# the handle slides back down to the pad once it's been ridden
 			if float(line.t) > 0.0:
-				line.t = maxf(0.0, float(line.t) - 6.0 * dt / length)
+				line.t = maxf(0.0, float(line.t) - float(line.get("back", BACK)) * dt / length)
 			elif float(line.t) <= 0.0:
+				var stood := false
 				for o in game.fighters:
-					if not o.alive or o.downed or o.zip_ride or not o.in_jump:
+					if not o.alive or o.downed or o.zip_ride:
 						continue
 					var d: Vector3 = o.global_position - (line.pad as Vector3)
-					if Vector2(d.x, d.z).length() < float(line.pad_r) and absf(d.y) < 0.8:
+					if Vector2(d.x, d.z).length() >= float(line.pad_r) or absf(d.y) >= 0.8:
+						continue
+					if o.in_jump:
 						_grab(line, o)
 						break
+					# (the Valley) standing on the pad: on after half a second
+					var id: int = o.get_instance_id()
+					if float(line.get("stand", 0.0)) > 0.0 and o.is_on_floor() and Time.get_ticks_msec() >= int(_cd.get(id, 0)):
+						stood = true
+						line.on_t = (float(line.get("on_t", 0.0)) + dt) if int(line.get("on", 0)) == id else dt
+						line.on = id
+						if float(line.on_t) >= STAND_WAIT:
+							_grab(line, o)
+						break
+				if not stood:
+					line.on = 0
 			if line.pane == null and line.pane_at != null:   # it rebuilds 5 s after breaking: look for the new one now and then
 				_look_t -= dt
 				if _look_t <= 0.0:
@@ -325,6 +354,9 @@ func _grab(line: Dictionary, f: Node) -> void:
 	line.rider = f
 	line.t = 0.0
 	line.s = 0.0
+	line.on = 0
+	line.g = (f.global_position as Vector3) - (_hook(line) + (line.off as Vector3) - Vector3.UP * HANG)   # swing in from here
+	line.gt = 0.0
 	f.zip_ride = true
 	f.velocity = Vector3.ZERO
 	f.yaw = float(line.yaw)
@@ -338,5 +370,6 @@ func _let_go(line: Dictionary, at_top: bool) -> void:
 		return
 	f.zip_ride = false
 	f.zip_handle = Vector3.INF
+	_cd[f.get_instance_id()] = Time.get_ticks_msec() + int(STAND_CD * 1000.0)
 	if at_top:   # off at the top: a little forward onto the roof (in through the parapet gap for a roof zip)
 		f.velocity = line.exit

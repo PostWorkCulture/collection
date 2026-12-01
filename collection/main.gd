@@ -1023,34 +1023,44 @@ func _valley_zip_checks() -> void:
 		var out: Vector3 = pad - (line.a as Vector3) if line.roof else (line.a as Vector3) - (line.b as Vector3)
 		out.y = 0
 		out = out.normalized()
-		var from := pad + out * 4.0
-		var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 3.0, from - Vector3.UP * 8.0)
-		q.exclude = [player.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
+		var space := get_world_3d().direct_space_state
+		var qp := PhysicsRayQueryParameters3D.create(pad + Vector3.UP * 1.5, pad - Vector3.UP * 8.0)
+		qp.exclude = [player.get_rid()]
+		var under := space.intersect_ray(qp)
+		var notes: PackedStringArray = []
+		var grabs := 0
+		var tries := 0
+		for k in 8:
+			var dir := out.rotated(Vector3.UP, k * TAU / 8.0)
+			var from := pad + dir * 2.5
+			var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 3.0, from - Vector3.UP * 8.0)
+			q.exclude = [player.get_rid()]
+			var hit := space.intersect_ray(q)
+			if hit.is_empty() or absf(hit.position.y - pad.y) > 0.5:   # no level ground to come from on this side
+				continue
+			tries += 1
 			from = hit.position
-		player.place(from + Vector3(0, 0.05, 0), atan2(-out.x, -out.z))
-		await _wait(0.4)
-		Input.action_press("move_forward")
-		var t1 := Time.get_ticks_msec()
-		var near := 99.0
-		while Time.get_ticks_msec() - t1 < 2500:
-			await get_tree().physics_frame
-			var dd := player.global_position - pad
-			near = Vector2(dd.x, dd.z).length()
-			if near < 0.3:
-				break
-		Input.action_release("move_forward")
-		await _wait(0.25)
-		var at := player.global_position
-		Input.action_press("jump")
-		await _wait(0.15)
-		Input.action_release("jump")
-		var got: bool = player.zip_ride
-		while player.zip_ride and Time.get_ticks_msec() - t1 < 12000:
-			await get_tree().physics_frame
-		await _wait(0.6)
-		_log("AUTOTEST valley zip run-up %s to %v: got within %.2f m (reach %.1f), feet %.2f m from the pad's height, grabbed=%s" % ["up" if line.roof else "across", pad, Vector2(at.x - pad.x, at.z - pad.z).length(), float(line.pad_r), at.y - pad.y, got])
+			ziplines._cd.clear()   # (not the 3 s wait after the last ride)
+			player.place(from + Vector3(0, 0.05, 0), atan2(-dir.x, -dir.z))
+			await _wait(0.3)
+			Input.action_press("move_forward")
+			var t1 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t1 < 1500:
+				await get_tree().physics_frame
+				var dd := player.global_position - pad
+				if Vector2(dd.x, dd.z).length() < 1.2:
+					break
+			Input.action_release("move_forward")
+			await _wait(0.2)
+			var at := player.global_position
+			await _wait(0.7)   # no jump: standing on the pad is enough (1v1's way)
+			var got: bool = player.zip_ride
+			while player.zip_ride and Time.get_ticks_msec() - t1 < 12000:
+				await get_tree().physics_frame
+			await _wait(2.0)   # the handle comes back
+			grabs += 1 if got else 0
+			notes.append("%d:%s %.2f m, %+.2f" % [k * 45, "yes" if got else "NO", Vector2(at.x - pad.x, at.z - pad.z).length(), at.y - pad.y])
+		_log("AUTOTEST valley zip run-up %s to %v: ground under the pad %+.2f m (%s), grabbed from %d of %d sides [%s]" % ["up" if line.roof else "across", pad, (under.position.y - pad.y) if not under.is_empty() else -99.0, str((under.collider as Node).get_parent().name) + "/" + str((under.collider as Node).name) if not under.is_empty() else "nothing", grabs, tries, "; ".join(notes)])
 
 ## the Valley's detail (valley_features.gd): what was found in the export, a window broken by one shot, a tree shot
 ## down (falls, lies, sinks, its collider gone), and the countdown standing it again

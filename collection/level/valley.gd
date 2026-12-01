@@ -178,7 +178,7 @@ func _colliders() -> void:
 	for l in layout.ladders:   # the barn's loft ladder: a vertical zip, as the Mansion's roof ladders became (29 Nov)
 		var box := AABB(Vector3(l.x0, l.y0, l.z0) * S, (Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)) * S)
 		var n := -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))   # out from the wall (1v1's points over it)
-		var z := {"box": box, "n": n, "over": Vector3(box.get_center().x, box.end.y + 0.02, box.get_center().z) - n * 1.2}
+		var z := {"box": box, "n": n, "over": Vector3(box.get_center().x, box.end.y + 0.02, box.get_center().z) - n * 1.2, "stand": 0.9}   # (no pad: stand at its foot)
 		level.roof_zips.append(z)
 		zips.append(z)
 
