@@ -131,14 +131,18 @@ func _add_roof_zip(z: Dictionary) -> void:
 			"yaw": atan2(-n.x, -n.z), "exit": Vector3.ZERO, "pane": null, "pane_at": null,
 			"handle": null, "t": 0.0, "rider": null, "roof": true, "s": 0.0,
 			"over": Vector3(c.x, roof_y + 0.02, c.z) - n * 1.0}
+	if z.has("over"):   # (the Valley's rock lifts) a landing further in: the hop over takes longer
+		line.over = z.over
+		line.step = maxf(STEP_OVER, Vector2(z.over.x - c.x, z.over.z - c.z).length() / 9.0)
 	# cable, anchor plate at the foot, davit (post on the roof behind the parapet, arm out over the wall) and pulley
 	var top := b + Vector3.UP * 0.45
-	_rod(Vector3(cable.x, floor_y + 0.12, cable.z), top, 0.014, _steel)
-	_box(Vector3(cable.x, floor_y + 0.04, cable.z) - n * 0.05, Vector3(0.3, 0.08, 0.3), _dark)
-	var post := Vector3(c.x, 0, c.z) - n * 0.64 + side * 1.2   # just inside the parapet, beside the gap
-	_rod(Vector3(post.x, roof_y, post.z), Vector3(post.x, top.y + 0.15, post.z), 0.07, _dark)
-	_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
-	_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
+	if not z.has("over"):   # (the Valley's rock lifts have 1v1's own posts, pads and cables in the look)
+		_rod(Vector3(cable.x, floor_y + 0.12, cable.z), top, 0.014, _steel)
+		_box(Vector3(cable.x, floor_y + 0.04, cable.z) - n * 0.05, Vector3(0.3, 0.08, 0.3), _dark)
+		var post := Vector3(c.x, 0, c.z) - n * 0.64 + side * 1.2   # just inside the parapet, beside the gap
+		_rod(Vector3(post.x, roof_y, post.z), Vector3(post.x, top.y + 0.15, post.z), 0.07, _dark)
+		_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
+		_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
 	# (no ring on the floor and no sign: Pete, 30 Nov)
 	# the handle: a clamp on the cable with a bar to hold
 	var h := Node3D.new()
@@ -240,10 +244,10 @@ func _physics_process(dt: float) -> void:
 			var hook := _hook(line)
 			if line.roof and float(line.t) >= 1.0:
 				# at the top of a roof zip: step in over the wall through the parapet gap (a quick hop, 0.3 s), then let go
-				line.s = minf(1.0, float(line.s) + dt / STEP_OVER)
+				line.s = minf(1.0, float(line.s) + dt / float(line.get("step", STEP_OVER)))
 				var from: Vector3 = hook + (line.off as Vector3) - Vector3.UP * HANG
 				var s: float = line.s
-				f.global_position = from.lerp(line.over, s) + Vector3.UP * sin(s * PI) * 0.35
+				f.global_position = from.lerp(line.over, s) + Vector3.UP * sin(s * PI) * (0.35 if float(line.get("step", STEP_OVER)) <= STEP_OVER else 1.2)
 				f.zip_handle = hook
 				if s >= 1.0:
 					_let_go(line, false)
