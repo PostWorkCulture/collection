@@ -28,6 +28,7 @@ signal noise(pos: Vector3, radius: float, src: Node)   # gunshots and punches; b
 const Weapons := preload("res://weapons/weapons.gd")
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const WINDOW_IN_COST := 16.0     # a bot's path in through a ground-floor window costs this many metres extra (out: 8)
 const Pickup := preload("res://pickups/pickup.gd")
 const Star := preload("res://stars/star.gd")
 const Gadgets := preload("res://gadgets/gadgets.gd")
@@ -550,9 +551,9 @@ func _bake_nav() -> void:
 		wl.end_position = b
 		warp_links += 1
 	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
-	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage). One way: back in is by the
-	# doors, which keeps them mostly indoors (both ways had them cutting out one window and in another, outside a third
-	# of the time). The side windows are fixed. Dearer than walking, so they're taken when they save real time.
+	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage), and back in through the
+	# ground-floor ones (Pete, 1 Dec: "ensure bots also jump in and out of windows"; in was by the doors only before,
+	# to keep them indoors). The side windows are fixed. Dearer than walking, so they're taken when they save real time.
 	for w in level.windows:
 		if not bool(w.ax):
 			continue
@@ -570,6 +571,14 @@ func _bake_nav() -> void:
 		lk.start_position = wa
 		lk.end_position = wb
 		window_links += 1
+		if fl < 1.0:   # back in from the lawn (upstairs is a drop: out only); dearer still, so a chase doesn't weave in and out
+			var li := NavigationLink3D.new()
+			li.bidirectional = false
+			li.enter_cost = WINDOW_IN_COST
+			add_child(li)
+			li.start_position = wb
+			li.end_position = wa
+			window_links += 1
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 
