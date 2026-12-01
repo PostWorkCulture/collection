@@ -133,6 +133,8 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float) -> void:
 			if d > radius or not _space().intersect_ray(PhysicsRayQueryParameters3D.create(at, c, 1)).is_empty():
 				continue
 			o.take_damage(dmg * lerpf(1.0, 0.4, d / radius), src if is_instance_valid(src) else null)
+		if game.level and game.level.valley_map:   # (the Valley) trees close by fall away from it
+			game.level.valley_map.features.blast(at, radius, game)
 		if game.level:   # loose things in reach are thrown about
 			for l in game.level.loose:
 				var rb: RigidBody3D = l.body

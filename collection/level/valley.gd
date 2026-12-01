@@ -7,8 +7,10 @@ extends Node3D
 ## rocks collide by their own shape, so nobody sinks into them (the 31 rock meshes, rock_<n>, get colliders from their
 ## faces, on top of 1v1's boxes); a timber fence along two sides of the top of every rock you zip up to.
 ## The seven lift zips up the rocks ride like the Mansion's roof zips (ziplines.gd), with 1v1's landing on top; the two
-## zips from rock to rock aren't ridden yet. Water is one level you wade through.
+## zips from rock to rock ride both ways. Water is one level you wade through.
+## The moving water, grass and flowers, trees that fall when shot and window glass that breaks: valley_features.gd.
 
+const ValleyFeatures := preload("res://level/valley_features.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -37,6 +39,9 @@ var tris := 0
 var rock_meshes := 0
 var _g: Dictionary = {}          # the height grid
 var _mat_fence: StandardMaterial3D
+var _look_root: Node3D
+var special: Array = []          # 1v1's tree trunks and window panes: {p ("tree" / "glass"), box, body}
+var features: Node3D             # valley_features.gd
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -46,7 +51,6 @@ func build(lv: Node3D) -> void:
 	_look()
 	_ground()
 	_colliders()
-	_water()
 	_zips()
 	_edge_wall()
 	for s in layout.spawns:
@@ -57,6 +61,9 @@ func build(lv: Node3D) -> void:
 		shops.append([Vector3(at.x, height(at.x, at.y), at.y), String(s[1])])
 	_buildings()
 	_find_spots()
+	features = ValleyFeatures.new()
+	add_child(features)
+	features.build(self, _look_root, special)
 
 # ---------------------------------------------------------------- the ground
 
@@ -130,13 +137,11 @@ func _look() -> void:
 	look.name = "Look"
 	look.scale = Vector3.ONE * S
 	add_child(look)
+	_look_root = look
 	for n in look.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		var nm := String(mi.name)
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if nm.ends_with("_shader"):
-			mi.visible = false   # 1v1's water shaders don't come across: the water is drawn here (_water)
-			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for si in mi.mesh.get_surface_count():   # its grass, sand and rock colours are per point (1v1 tints the meadow texture with them)
@@ -152,7 +157,7 @@ func _look() -> void:
 			if m:
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-## 1v1's collider boxes, scaled (the look draws them; the glass in the huts' windows stays solid for now)
+## 1v1's collider boxes, scaled (the look draws them; the tree trunks and window panes are kept for valley_features.gd)
 func _colliders() -> void:
 	for b in layout.boxes:
 		var a: Array = b.b
@@ -168,29 +173,14 @@ func _colliders() -> void:
 		body.add_child(cs)
 		body.position = box.get_center()
 		add_child(body)
+		if String(b.get("p", "")) in ["tree", "glass"]:
+			special.append({"p": String(b.p), "box": box, "body": body})
 	for l in layout.ladders:   # the barn's loft ladder: a vertical zip, as the Mansion's roof ladders became (29 Nov)
 		var box := AABB(Vector3(l.x0, l.y0, l.z0) * S, (Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)) * S)
 		var n := -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))   # out from the wall (1v1's points over it)
 		var z := {"box": box, "n": n, "over": Vector3(box.get_center().x, box.end.y + 0.02, box.get_center().z) - n * 1.2}
 		level.roof_zips.append(z)
 		zips.append(z)
-
-func _water() -> void:
-	var mi := MeshInstance3D.new()
-	mi.name = "Water"
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(HX * 2.0 + 20.0, HZ * 2.0 + 20.0)
-	mi.mesh = pm
-	mi.position.y = WATER_Y
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.25, 0.47, 0.55, 0.82)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.06
-	m.metallic_specular = 0.7
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(mi)
 
 ## the highest collider top under (x, z) below `below`, or the ground
 func floor_at(x: float, z: float, below: float) -> float:

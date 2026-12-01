@@ -781,6 +781,10 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		damage_prop(int(col.get_meta("prop")), dmg, pos, dir)
 		Effects.impact(self, pos, normal)
 		return
+	if col is StaticBody3D and col.has_meta("tree") and level and level.valley_map:   # (the Valley) a trunk: it falls at 320
+		level.valley_map.features.hit_tree(col, dmg, dir, self)
+		Effects.impact(self, pos, normal)
+		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
 		var cs := body.get_child(0) as CollisionShape3D
@@ -904,7 +908,10 @@ func _break_prop(pr: Dictionary, pos: Vector3, dir: Vector3) -> void:
 	var box: AABB = pr.box
 	var kind: String = pr.kind
 	Sfx.play(self, "bush" if kind == "bush" else ("bin" if kind == "lamp" else "crate"), box.get_center(), -2.0, 1.0, 18.0, 0.08)
-	var n := clampi(int(box.size.x * box.size.y * box.size.z * 10.0), 6, 16)
+	debris(box, col, dir, clampi(int(box.size.x * box.size.y * box.size.z * 10.0), 6, 16))
+
+## n chunks of a colour flying out of a box, away from dir (smashed props; the Valley's felled trees' wood chips)
+func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(col.r, col.g, col.b)
 	mat.roughness = 0.8
@@ -957,6 +964,8 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 func _tick_props(dt: float) -> void:
 	if level == null:
 		return
+	if level.valley_map:   # felled trees grow back
+		level.valley_map.features.tick_trees(dt, fighters)
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0
@@ -1025,6 +1034,8 @@ func reset_props() -> void:
 				(pr.node as Node3D).scale = pr.sc0
 		pr.erase("grow")
 	level.reset_loose()
+	if level.valley_map:
+		level.valley_map.features.reset_trees()
 
 # ---------------------------------------------------------------- leaderboard
 
