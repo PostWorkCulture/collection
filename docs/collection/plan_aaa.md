@@ -289,7 +289,8 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Cover, flanking, doors and windows** (second commit): hurt bots fall back out of sight and heal; flankers and hunters circle; bats curve in at guns; lurkers wait beside doorways; bots go out through the windows when it's quicker (DESIGN.md §7).
 - **Cash-in runs** (third commit): with 10 stars a bot clears the shop of anyone close before standing still, heals in cover first if badly hurt, and marked bots back off sooner.
 - **Tuning (fourth commit):** 26 measured matches; the bot-side levers leave a Normal match at about 3–3½ minutes, because a dying bot's whole pile goes to its killer. Kept: bots notice items only in front of them, and pick their fights. The rule-level options are for Pete (DESIGN.md Known issues).
-- **Next:** Pete's pick of a rule lever for the length, then Easy and Hard scaled round it.
+- **Dying drops half** (Pete's pick, 1 Dec): tried and taken out; at the bots' kill pace (a kill every 3 s) it stalls matches (DESIGN.md Known issues).
+- **Next:** waiting on Pete: cut the bots' kill pace first, then retry dying drops half; then Easy and Hard scaled round it.
 
 ## How progress is tracked
 
