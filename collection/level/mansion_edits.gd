@@ -19,6 +19,7 @@ extends RefCounted
 ##   there's head room. The invisible ramp you walk up on (level_builder._add_ramp) is unchanged.
 ## - Cinema (1 Dec): the middle of its three rows of seats is taken out, for room to fight; its step stays, so the
 ##   front step, the middle step and the back row still go up 0.3 m at a time.
+## - Master bedroom (1 Dec): the rug moved to sit centred under the bed (it was off to one side of it).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -137,6 +138,19 @@ static func open_step(b: Dictionary, stairs: Array) -> Dictionary:
 	return out
 
 ## the look: tub moved and scaled, telescope on a pivot (CollectionGame-free: level only)
+## the master bedroom's rug, centred under the bed (Pete, 1 Dec): the export has it 2.9 m to the bed's west
+const RUG_FROM := Vector3(-31.0, 5.83, -17.5)   # its centre in the export (5 × 4 m, flat)
+const BED_AT := Vector3(-28.14, 5.83, -17.04)   # the bed's centre (layout box), at the rug's height
+
+static func _centre_rug(meshes: Array) -> bool:
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		if ab.get_center().distance_to(RUG_FROM) < 0.3 and ab.size.y < 0.01 and absf(ab.size.x - 5.0) < 0.2:
+			mi.global_position += BED_AT - RUG_FROM
+			return true
+	return false
+
 static func apply(level: Node3D) -> Dictionary:
 	var out := {"scope": null, "hidden": 0, "tub_meshes": 0, "ladders": []}
 	_tub_steps(level)
@@ -145,6 +159,7 @@ static func apply(level: Node3D) -> Dictionary:
 
 	var meshes: Array = level.dressing.find_children("*", "MeshInstance3D", true, false)
 	out.ladders = _take_out_ladders(level, meshes)
+	out["rug_moved"] = _centre_rug(meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)
