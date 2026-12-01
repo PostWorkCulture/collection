@@ -63,7 +63,7 @@ const SWAPS := [
 	{"at": Vector3(24.66, 1.3, 0.7), "model": "gym/red_punching_bag", "alt": ["gym/punching_bag_on_stand"]},
 	{"at": Vector3(39.0, 1.3, 8.34), "model": "gym/red_punching_bag", "alt": ["gym/punching_bag_on_stand"]},
 	# master bedroom
-	{"at": Vector3(-28.14, 6.5, -17.04), "model": "master/oak_bed_linen_headboard", "alt": ["master/upholstered_bed"]},
+	# (the oak bed with linen was taken out, Pete 1 Dec: the web's own bed is back)
 	{"at": Vector3(-24.61, 6.12, -10.6), "model": "master/mahogany_nightstand", "keep_from": 0.62, "alt": ["master/rustic_oak_nightstand"]},
 	{"at": Vector3(-24.61, 6.12, -9.9), "model": "master/mahogany_nightstand", "keep_from": 0.62, "alt": ["master/rustic_oak_nightstand"]},
 	{"at": Vector3(-39.44, 6.2, -24.5), "model": "master/walnut_chest_of_drawers", "alt": ["master/cream_carved_chest"]},

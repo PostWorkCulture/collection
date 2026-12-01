@@ -96,6 +96,7 @@ func build() -> void:
 	_make_loose()
 	if dressed:
 		_add_skirting()
+		_add_occluders()
 	_collect_interior()
 
 ## the Valley (level/valley.gd): its ground, water and pieces, the 12 spawns, the zips up the rocks (roof_zips) and
@@ -122,9 +123,16 @@ func _build_valley() -> void:
 ## the house's insides seen from outside (1 Dec, frame rate): every piece inside the house cast a shadow into the sun's
 ## shadow map, which drew all ~2,000 of them a second time although the roof keeps the sun off them (about half the
 ## draw calls looking at the house from a lawn). With the camera outside the house they cast no sun shadow; inside, as
-## before (sun through a window still throws the furniture's shadow on the floor)
-var interior: Array = []         # [GeometryInstance3D, its own shadow setting]
+## before (sun through a window still throws the furniture's shadow on the floor).
+## Inside (AAA phase 8): only the pieces on your floor and within SHADOW_NEAR of you cast them; the rest of the house's
+## furniture is behind walls, and drawing it into the sun's shadow map was most of what the slow rooms drew
+var interior: Array = []         # [GeometryInstance3D, its own shadow setting, centre x/z (Vector2), bottom, top, big]
 var _outside := -1               # as last applied
+const SHADOW_NEAR := 24.0
+const SHADOW_BIG := 4.0
+const SHADOW_EVERY := 0.25       # seconds between updates inside
+var _shadow_at := Vector3(1e9, 0, 0)
+var _shadow_t := 0
 
 func _collect_interior() -> void:
 	for n in find_children("*", "GeometryInstance3D", true, false):
@@ -132,17 +140,101 @@ func _collect_interior() -> void:
 		var ab: AABB = gi.global_transform * gi.get_aabb()
 		# wholly inside the outer walls (the merged meshes that span the house, its walls and roof among them, keep their shadows)
 		if ab.position.x > -39.6 and ab.end.x < 39.6 and ab.position.z > -26.6 and ab.end.z < 26.6 and ab.get_center().y < 11.0:
-			interior.append([gi, gi.cast_shadow])
+			var c := ab.get_center()
+			# (pieces over SHADOW_BIG across, the ceilings and floors among them, always keep the sun out when you're inside)
+			var big := maxf(ab.size.x, ab.size.z) > SHADOW_BIG
+			interior.append([gi, gi.cast_shadow, Vector2(c.x, c.z), -1e9 if big else ab.position.y, 1e9 if big else ab.end.y, big])
 
 func view_from(p: Vector3) -> void:
 	var outside := 1 if absf(p.x) > 40.2 or absf(p.z) > 27.2 or p.y > 11.6 else 0
-	if outside == _outside:
+	if outside == 1:
+		if _outside == 1:
+			return
+		_outside = 1
+		for e in interior:
+			if is_instance_valid(e[0]):   # (checked before the cast: casting a freed object is an error)
+				(e[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
-	_outside = outside
+	# inside: again when you've moved a metre or every SHADOW_EVERY seconds
+	var now := Time.get_ticks_msec()
+	if _outside == 0 and p.distance_to(_shadow_at) < 1.0 and now - _shadow_t < int(SHADOW_EVERY * 1000.0):
+		return
+	_outside = 0
+	_shadow_at = p
+	_shadow_t = now
+	var fl_lo := 5.6 if p.y > 5.6 else -1.0    # your floor's band
+	var fl_hi := 11.6 if p.y > 5.6 else 5.9
+	var at := Vector2(p.x, p.z)
 	for e in interior:
+		if not is_instance_valid(e[0]):
+			continue
 		var gi := e[0] as GeometryInstance3D
-		if is_instance_valid(gi):
-			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if outside == 1 else e[1]
+		var near: bool = bool(e[5]) or (float(e[4]) > fl_lo and float(e[3]) < fl_hi and (e[2] as Vector2).distance_to(at) < SHADOW_NEAR)
+		var want: int = e[1] if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if gi.cast_shadow != want:
+			gi.cast_shadow = want
+
+## hiding what's behind the walls (AAA phase 8, frame rate): the slow views (kitchen, games room, dining, lawns) drew
+## 2,500–4,300 things, most of them rooms behind walls. Every drawn, solid wall or floor box of the layout goes into
+## one occluder, and the view skips whatever those hide. Glass, smashable and loose things, anything see-through and
+## anything smaller than a wall are left out, so nothing that can vanish or be seen through hides what's behind it.
+const OCC_SHRINK := 0.04          # each box pulled in this much on every side, so edges never hide what's just past them
+var occluder_boxes := 0
+
+func _add_occluders() -> void:
+	var verts := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for i in layout.boxes.size():
+		var bx: Dictionary = layout.boxes[i]
+		# (v: it breaks, g: glass, s: see-through)
+		if MansionEdits.removed(bx) or String(bx.get("p", "")) != "" or int(bx.g) == 1 or int(bx.get("v", 0)) == 1 or int(bx.get("s", 0)) == 1:
+			continue
+		var a: Array = bx.b
+		var lo := Vector3(a[0], a[1], a[2])
+		var hi := Vector3(a[3], a[4], a[5])
+		var d := [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z]
+		d.sort()
+		if d[0] < 0.1 or d[1] < 1.5 or d[2] < 2.0:
+			continue   # too thin or too small to be a wall or a floor
+		if box_nodes.has(i) and not _opaque(box_nodes[i] as Node):
+			continue   # (most walls are drawn by the export's merged meshes; those with their own node are checked)
+		lo += Vector3.ONE * OCC_SHRINK
+		hi -= Vector3.ONE * OCC_SHRINK
+		var base := verts.size()
+		for k in 8:
+			verts.append(Vector3(hi.x if k & 1 else lo.x, hi.y if k & 2 else lo.y, hi.z if k & 4 else lo.z))
+		for t in [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5]:
+			idx.append(base + t)
+		occluder_boxes += 1
+	if occluder_boxes == 0:
+		return
+	var occ := ArrayOccluder3D.new()
+	occ.set_arrays(verts, idx)
+	var oi := OccluderInstance3D.new()
+	oi.name = "WallOccluder"
+	oi.occluder = occ
+	add_child(oi)
+	if is_inside_tree():
+		get_viewport().use_occlusion_culling = OS.get_environment("COLLECTION_NO_OCC") == ""   # (the env var: for side-by-side frame-rate runs)
+	print("LEVEL wall occluder: %d boxes" % occluder_boxes)
+
+## true when everything drawn under n is solid (no see-through or custom-shader surface)
+func _opaque(n: Node) -> bool:
+	var list: Array = [n]
+	list.append_array(n.find_children("*", "MeshInstance3D", true, false))
+	for m in list:
+		if not m is MeshInstance3D:
+			continue
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(s)
+			if mat == null:
+				continue
+			if not mat is BaseMaterial3D or (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				return false
+	return true
 
 ## skirting boards (AAA phase 3): a satin-white board along the foot of every inside wall face on both floors,
 ## so walls meet floors the way they do in a real house. One MultiMesh, so it costs a single draw.
