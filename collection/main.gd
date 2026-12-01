@@ -2258,6 +2258,19 @@ func _bots_match(cfg: Dictionary) -> void:
 			if cfg.has("hunt_from"):   # start it somewhere (a spot bots got stuck at), and log its path every 2 s
 				var hf: Array = cfg.hunt_from
 				hunter.place(Vector3(float(hf[0]), float(hf[1]), float(hf[2])), PI)
+				# what's solid within 3 m of it (the things the nav map may not know about)
+				var hp := Vector3(float(hf[0]), float(hf[1]), float(hf[2]))
+				for n in get_tree().root.find_children("*", "CollisionObject3D", true, false):
+					var co := n as CollisionObject3D
+					if co == hunter or not co.is_inside_tree() or co.global_position.distance_to(hp) > 6.0:
+						continue
+					for sh in co.find_children("*", "CollisionShape3D", true, false):
+						var cs := sh as CollisionShape3D
+						if cs.disabled or cs.shape == null:
+							continue
+						var ab: AABB = cs.global_transform * cs.shape.get_debug_mesh().get_aabb()
+						if ab.grow(0.5).has_point(Vector3(hp.x, maxf(ab.position.y, minf(hp.y + 0.5, ab.end.y)), hp.z)) or ab.get_center().distance_to(hp) < 3.0:
+							_log("AUTOTEST   near the start: %s (%s, layer %d) %s at %v size %v" % [co.name, co.get_class(), co.collision_layer, cs.shape.get_class(), ab.position, ab.size])
 			_log("AUTOTEST shop hunt: %s has 10 stars at %v, the open shop is %s" % [hunter.display_name, hunter.global_position, game.level.shop_spots[game.shop_i].name])
 	while game.state == "fight" and game.clock - t0 < limit:
 		await get_tree().physics_frame
