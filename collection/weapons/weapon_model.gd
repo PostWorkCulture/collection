@@ -1,48 +1,9 @@
 extends RefCounted
-## Simple block models for the held weapons and pickups (grey-box stage: real gun models come with the art pass).
+## The held weapons and pickups: the bat (built here) and the guns (1v1's detailed models, see _gun below).
 ## Every gun points down its local -Z and has a "Muzzle" marker at the barrel tip ("Muzzle2" for the second pistol).
-## Sizes are real-world: an MP5 is about 0.55 m long.
-
-const Weapons := preload("res://weapons/weapons.gd")
+## Sizes are real-world: an MP5 is about 0.59 m long.
 
 static var _mats := {}
-
-static func _mat(c: Color, metal := 0.6, rough := 0.35) -> StandardMaterial3D:
-	var key := "%s_%.2f_%.2f" % [c.to_html(), metal, rough]
-	if _mats.has(key):
-		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.metallic = metal
-	m.roughness = rough
-	_mats[key] = m
-	return m
-
-static func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.position = pos
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
-
-static func _cyl(parent: Node3D, r: float, len: float, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = len
-	cm.radial_segments = 12
-	mi.mesh = cm
-	mi.position = pos
-	mi.rotation.x = PI * 0.5   # lie along Z
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
 
 static func _muzzle(parent: Node3D, pos: Vector3, nm := "Muzzle") -> void:
 	var m := Marker3D.new()
@@ -229,17 +190,139 @@ static func _bat(root: Node3D, skin: String) -> void:
 		n.position = Vector3(0, (float(mark[1]) - 0.12) * BAT_LEN, 0)
 		bat.add_child(n)
 
+## ---- the guns: 1v1's detailed models (its heroModel at collection-v1, exported by tools/gun_export/ into weapons/guns/)
+## Each GLB is set up for the game: pointing down -Z, real size, the right hand's grip at fighter.gd's GUN_GRIP
+## (PISTOL_GRIP for the pistol), with "Muzzle", "Sight" (the rear sight on the sight line) and "Fore" (the left hand)
+## markers and the gun's own colour as the "accent" material. Its 60-180 parts are merged here into one mesh, one
+## surface per distinct material, so a gun costs a few dozen draw calls, not a hundred; built once per gun and shared.
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow"]
+static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
+
+static func _mat_key(m: Material) -> String:
+	if not (m is BaseMaterial3D):
+		return str(m.get_instance_id())
+	var b := m as BaseMaterial3D
+	var tex := func(t: Texture2D) -> String: return "" if t == null else str(t.get_instance_id())
+	return "%s|%s|%.3f|%.3f|%s|%s|%s|%d|%d|%s|%.2f|%d|%d" % [m.resource_name, b.albedo_color.to_html(), b.metallic, b.roughness,
+		tex.call(b.albedo_texture), tex.call(b.roughness_texture), tex.call(b.normal_texture), b.transparency, b.shading_mode,
+		b.emission.to_html() if b.emission_enabled else "", b.emission_energy_multiplier, b.cull_mode, b.metallic_texture_channel]
+
+static func _gun(id: String) -> Dictionary:
+	if _guns.has(id):
+		return _guns[id]
+	var scene := load("res://weapons/guns/%s.glb" % id) as PackedScene
+	var inst := scene.instantiate() as Node3D
+	var groups := {}    # material key -> [material, [[mesh, surface, transform], ...]]
+	var order: Array = []
+	var marks := {}
+	var stack: Array = [[inst, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var it: Array = stack.pop_back()
+		var n: Node3D = it[0]
+		var xf: Transform3D = it[1]
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			for s in mi.mesh.get_surface_count():
+				var m: Material = mi.get_active_material(s)
+				var k := _mat_key(m)
+				if not groups.has(k):
+					groups[k] = [m, []]
+					order.append(k)
+				(groups[k][1] as Array).append([mi.mesh, s, xf])
+		elif n.name in ["Muzzle", "Sight", "Fore"]:
+			marks[String(n.name)] = xf.origin
+		for c in n.get_children():
+			if c is Node3D:
+				stack.append([c, xf * (c as Node3D).transform])
+	var mesh := ArrayMesh.new()
+	var accent: Array = []
+	for k in order:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for part in groups[k][1]:
+			var xf: Transform3D = part[2]
+			if xf.basis.determinant() < 0.0:   # 1v1 mirrors one side of a gun from the other: keep its faces facing out
+				st.append_from(_mirrored(part[0], part[1], xf), 0, Transform3D.IDENTITY)
+			else:
+				st.append_from(part[0], part[1], xf)
+		st.set_material(groups[k][0])
+		st.commit(mesh)
+		if (groups[k][0] as Material).resource_name == "accent":
+			accent.append(mesh.get_surface_count() - 1)
+	inst.free()
+	_guns[id] = {"mesh": mesh, "accent": accent, "marks": marks}
+	return _guns[id]
+
+## a surface placed by a mirroring transform, as its own mesh: moved, with its triangles turned back round (a mirror
+## turns them inside out, so they'd be culled from the outside) and its normals and tangents mirrored too
+static func _mirrored(src: Mesh, s: int, xf: Transform3D) -> ArrayMesh:
+	var a := src.surface_get_arrays(s)
+	var nb := xf.basis.inverse().transposed()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		v[i] = xf * v[i]
+	a[Mesh.ARRAY_VERTEX] = v
+	if a[Mesh.ARRAY_NORMAL] != null:
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		for i in n.size():
+			n[i] = (nb * n[i]).normalized()
+		a[Mesh.ARRAY_NORMAL] = n
+	if a[Mesh.ARRAY_TANGENT] != null:
+		var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+		for i in range(0, t.size(), 4):
+			var d := (xf.basis * Vector3(t[i], t[i + 1], t[i + 2])).normalized()
+			t[i] = d.x
+			t[i + 1] = d.y
+			t[i + 2] = d.z
+			t[i + 3] = -t[i + 3]
+		a[Mesh.ARRAY_TANGENT] = t
+	if a[Mesh.ARRAY_INDEX] != null:
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, ix.size(), 3):
+			var tmp := ix[i + 1]
+			ix[i + 1] = ix[i + 2]
+			ix[i + 2] = tmp
+		a[Mesh.ARRAY_INDEX] = ix
+	else:   # no index: swap the vertex order of each triangle in every array
+		for c in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
+			if a[c] == null:
+				continue
+			var arr = a[c]
+			for i in range(0, arr.size(), 3):
+				var tmp = arr[i + 1]
+				arr[i + 1] = arr[i + 2]
+				arr[i + 2] = tmp
+			a[c] = arr
+		if a[Mesh.ARRAY_TANGENT] != null:
+			var t2: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+			for i in range(0, t2.size() / 4, 3):
+				for j in 4:
+					var tmp := t2[(i + 1) * 4 + j]
+					t2[(i + 1) * 4 + j] = t2[(i + 2) * 4 + j]
+					t2[(i + 2) * 4 + j] = tmp
+			a[Mesh.ARRAY_TANGENT] = t2
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+## one gun under parent: the shared mesh, the skin on its accent surfaces, and its markers (muzzle_name for "Muzzle")
+static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "Muzzle") -> void:
+	var g := _gun(id)
+	var mi := MeshInstance3D.new()
+	mi.name = "Gun"
+	mi.mesh = g.mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if skin != "classic" and skin in SKINS:   # a skinned gun: its own colour takes the skin
+		for s in g.accent:
+			mi.set_surface_override_material(s, skin_mat(skin, "body"))
+	parent.add_child(mi)
+	for nm in g.marks:
+		_muzzle(parent, g.marks[nm], muzzle_name if nm == "Muzzle" else nm)
+
 ## skin: one of SKINS (the bat's or the gun's finish)
 static func make(id: String, skin := "classic") -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_" + id
-	var black: Material = _mat(Color(0.07, 0.07, 0.08), 0.5, 0.45)
-	var steel := _mat(Color(0.32, 0.33, 0.35), 0.9, 0.25)
-	var g := Weapons.stat(id)
-	var accent: Material = _mat(Color.html(g.get("color", "#888888")), 0.35, 0.3)
-	if skin != "classic" and skin in SKINS:   # a skinned gun: its coloured body takes the skin, the trim its band colour
-		accent = skin_mat(skin, "body")
-		black = skin_mat(skin, "ring") if skin in ["gold", "galaxy", "lava"] else black
 	match id:
 		"fists", "":
 			pass
@@ -251,48 +334,8 @@ static func make(id: String, skin := "classic") -> Node3D:
 				p.name = "PistolR" if side > 0.0 else "PistolL"
 				p.position = Vector3(0.11 * side, 0, 0)
 				root.add_child(p)
-				_box(p, Vector3(0.035, 0.045, 0.2), Vector3(0, 0.02, -0.06), steel)
-				_box(p, Vector3(0.032, 0.11, 0.05), Vector3(0, -0.05, 0.0), black)
-				_box(p, Vector3(0.036, 0.012, 0.16), Vector3(0, 0.048, -0.06), accent)
-				_muzzle(p, Vector3(0, 0.02, -0.17), "Muzzle" if side < 0 else "Muzzle2")
-		"crossbow":   # 1v1's crossbow (its gunModel 'crossbow' at our scale, facing -z): stock, limbs, rail, grip, string, a bolt
-			_box(root, Vector3(0.066, 0.077, 0.45), Vector3(0, 0, -0.11), black)
-			_box(root, Vector3(0.42, 0.028, 0.066), Vector3(0, 0.022, -0.3), accent)
-			_box(root, Vector3(0.017, 0.017, 0.385), Vector3(0, 0.05, -0.25), steel)
-			_box(root, Vector3(0.033, 0.088, 0.055), Vector3(0, -0.072, 0.028), black)
-			_box(root, Vector3(0.05, 0.06, 0.16), Vector3(0, -0.01, 0.17), black)   # shoulder stock
-			for side in [-1.0, 1.0]:   # the string, from each limb tip back to the latch
-				var st := _box(root, Vector3(0.004, 0.004, 0.27), Vector3(side * 0.105, 0.04, -0.21), _mat(Color(0.85, 0.85, 0.8), 0.0, 0.6))
-				st.rotation.y = side * -0.95
-			_cyl(root, 0.0055, 0.4, Vector3(0, 0.062, -0.29), _mat(Color(0.14, 0.15, 0.17), 0.4, 0.45))   # the bolt on the rail
-			var nock := _cyl(root, 0.008, 0.012, Vector3(0, 0.062, -0.08), _mat(Color("#3bff7a"), 0.0, 0.4))
-			(nock.material_override as StandardMaterial3D).emission_enabled = true
-			(nock.material_override as StandardMaterial3D).emission = Color("#3bff7a")
-			(nock.material_override as StandardMaterial3D).emission_energy_multiplier = 2.0
-			_muzzle(root, Vector3(0, 0.062, -0.5))
+				_add_gun(p, "duals", skin, "Muzzle" if side < 0 else "Muzzle2")
 		_:
-			# SMG family: receiver, barrel, magazine, grip, stock and iron sights, sized per gun
-			var length := 0.42
-			var mag_len := 0.17
-			var stock := true
-			match id:
-				"uzi": length = 0.3; mag_len = 0.2; stock = false
-				"vector": length = 0.38; mag_len = 0.14
-				"p90": length = 0.45; mag_len = 0.0
-				"ump": length = 0.46; mag_len = 0.2
-				"sting": length = 0.26; mag_len = 0.15; stock = false
-			_box(root, Vector3(0.055, 0.08, length), Vector3(0, 0, -length * 0.5 + 0.08), accent)
-			_box(root, Vector3(0.058, 0.025, length * 0.9), Vector3(0, 0.05, -length * 0.5 + 0.08), black)
-			_cyl(root, 0.012, 0.12, Vector3(0, 0.005, -length + 0.02), steel)
-			_box(root, Vector3(0.04, 0.11, 0.045), Vector3(0, -0.085, 0.03), black)
-			if mag_len > 0.0:
-				_box(root, Vector3(0.035, mag_len, 0.05), Vector3(0, -0.04 - mag_len * 0.5, -0.1), black)
-			else:   # P90: magazine on top
-				_box(root, Vector3(0.05, 0.03, 0.26), Vector3(0, 0.075, -0.12), _mat(Color(0.2, 0.22, 0.2), 0.1, 0.6))
-			if stock:
-				_box(root, Vector3(0.03, 0.06, 0.16), Vector3(0, -0.01, 0.17), black)
-			# iron sights: rear notch and front post (SMGs are iron sights only)
-			_box(root, Vector3(0.03, 0.025, 0.012), Vector3(0, 0.075, 0.04), steel)
-			_box(root, Vector3(0.008, 0.03, 0.01), Vector3(0, 0.077, -length + 0.12), steel)
-			_muzzle(root, Vector3(0, 0.005, -length - 0.04))
+			if id in GUN_IDS:
+				_add_gun(root, id, skin)
 	return root

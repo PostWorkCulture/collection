@@ -1270,10 +1270,14 @@ func _update_view(dt: float) -> void:
 			_gloves[i].position = Vector3(0.17 * side, -0.19 + (0.06 * jab if active else 0.0), -0.48 - (0.3 * jab if active else 0.0))
 		if _view_model:
 			_view_model.visible = not (on_ladder and not is_on_floor())   # put away on a ladder
-			# aimed: the sights sit just under the centre of the screen so you look over the front post, not
-			# through the gun; the whole hand is pushed out as the view zooms so the gun keeps its size on screen
+			# aimed: the gun's sight line (its "Sight" marker, the rear sight) on the centre of the screen, SIGHT_EYE in
+			# front of the eye; the whole hand is pushed out as the view zooms so the gun keeps its size on screen
 			var hip := Vector3(0.2, -0.2, -0.5)
 			var aimed := Vector3(0.0, -0.097, -0.5)
+			var zoom_k := tan(deg_to_rad(Settings.fov) * 0.5) / tan(deg_to_rad(cam.fov) * 0.5)
+			var sight := _view_model.get_node_or_null("Sight") as Node3D
+			if sight:   # (only its distance grows with the zoom, so the sight line stays on the centre)
+				aimed = Vector3(-sight.position.x, -sight.position.y, -SIGHT_EYE * zoom_k - sight.position.z) / zoom_k
 			if current_weapon() == "duals":
 				hip = Vector3(0.0, -0.2, -0.5)
 				aimed = Vector3(0.0, -0.15, -0.5)
@@ -1288,11 +1292,11 @@ func _update_view(dt: float) -> void:
 				var e := u * u * (3.0 - 2.0 * u)
 				_view_model.rotation = Vector3(-0.6 * sin(u * PI), lerpf(1.25, -1.45, e) if swing_t > 0.0 else -0.5, -0.8 * sin(u * PI) if swing_t > 0.0 else -0.3)
 				hip += Vector3(lerpf(0.05, -0.5, e), 0.1 * sin(u * PI), -0.14 * sin(u * PI)) if swing_t > 0.0 else Vector3.ZERO
-			var zoom_k := tan(deg_to_rad(Settings.fov) * 0.5) / tan(deg_to_rad(cam.fov) * 0.5)
 			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
 			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
 				vm_off = Vector3(-_sway.x * 0.25 * sway_k, _sway.y * 0.2 * sway_k, _kick_back * kick_t) + bob
-				_view_model.rotation = Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k)
+				# (at the hip it's turned in a little, so you see its side, and comes square as it's aimed)
+				_view_model.rotation = HIP_TURN * (1.0 - ads_k) + Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k)
 			_view_model.position = (hip.lerp(aimed, ads_k) + vm_off) * zoom_k
 	if model:
 		model.tick(dt, self)
@@ -1336,7 +1340,8 @@ func _track_swing(dt: float) -> void:
 const GUN_SCALE := 1.7
 const GUN_GRIP := Vector3(0.0, -0.08, 0.03)      # where the right hand holds an SMG, in the gun model
 const PISTOL_GRIP := Vector3(0.0, -0.05, 0.0)
-const GUN_LEN := {"mp5": 0.42, "uzi": 0.3, "vector": 0.38, "p90": 0.45, "ump": 0.46, "sting": 0.26, "crossbow": 0.45}   # weapon_model.gd
+const SIGHT_EYE := 0.085                         # first person, aimed: how far in front of the eye the rear sight sits (1v1's)
+const HIP_TURN := Vector3(0.0, 0.16, 0.06)       # first person, at the hip: the gun turned in towards the centre
 const BAT_TILT := 0.52                           # the bat model points this far above its -Z
 func _hold_in_hand() -> void:
 	var w := current_weapon()
@@ -1386,7 +1391,8 @@ func _hold_in_hand() -> void:
 	var gb2 := _aim_basis((fw + Vector3.DOWN * 0.3).normalized(), Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 	var grip_at: Vector3 = model.bone_world("Spine2") - lf * 0.14 + fw * 0.3 + Vector3.DOWN * 0.24
 	_held.global_transform = Transform3D(gb2, grip_at - gb2 * GUN_GRIP)
-	var fore := _held.global_transform * Vector3(0.0, -0.035, -minf(0.24, float(GUN_LEN.get(w, 0.42)) * 0.6))
+	var fm := _held_model.get_node_or_null("Fore") as Node3D   # the gun's handguard (weapon_model.gd)
+	var fore := _held.global_transform * (fm.position if fm else Vector3(0.0, -0.035, -0.24))
 	model.hik.targets = [grip_at - (model.hand_dir(true) as Vector3) * 0.07, fore - (model.hand_dir(false) as Vector3) * 0.07]
 	model.hik.weights = [1.0, 1.0]
 

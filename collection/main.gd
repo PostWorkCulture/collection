@@ -804,6 +804,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _valley_detail_checks()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
+	if cfg.get("guns", false):
+		await _gun_shots(cfg)
 	# screenshots
 	if cfg.get("uncapped", false):   # measure the frame rate without v-sync or a cap (this run only, not saved)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -844,6 +846,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 					best = i
 			if best >= 0:
 				vf.fell(best, Vector3(sh.fell[2], 0, sh.fell[3]), game)
+		var hud_was: bool = hud.visible
+		if not sh.get("hud", true):   # "hud": false: the frame without the HUD (for drawing new HUD designs over)
+			hud.visible = false
 		await get_tree().create_timer(sh.get("wait", 2.5)).timeout
 		if sh.has("gun"):   # "gun": id, "fire": seconds held before the picture (mid-burst), "hurt_from": [x, y, z]
 			player.give_gun(String(sh.gun), Weapons.AMMO)
@@ -893,6 +898,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if DisplayServer.get_name() != "headless":   # no pictures without a screen (the checks still run)
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
+		hud.visible = hud_was
 		if eye_cam:
 			eye_cam.queue_free()
 			player.cam.current = true
@@ -1345,6 +1351,64 @@ func _face(f: Node, target: Vector3) -> void:
 	var d: Vector3 = target - f.eye_pos()
 	f.yaw = atan2(d.x, d.z)
 	f.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+
+## the guns (1v1's models, 1 Dec): each one in first person at the hip and aimed, in your character's hands from the side
+## (carried and aimed), and floating as a pickup, on the front lawn. Writes shots/gun_<id>_<n>_<view>.png ("guns": true;
+## "gun_ids" picks some; "gun_skins" adds first-person shots in those skins).
+func _gun_shots(cfg: Dictionary) -> void:
+	var p := player
+	p.invulnerable = true
+	var at := Vector3(0, 0.05, -44)
+	var ids: Array = cfg.get("gun_ids", Weapons.CO_GUNS)
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	add_child(cam)
+	for id in ids:
+		p.place(at, 0.0)
+		p.pitch = -0.02
+		Settings.camera_mode = "first"
+		p.apply_camera_mode()
+		p.give_gun(id)
+		await _wait(0.8)
+		await _snap("gun_%s_1_hip.png" % id)
+		Input.action_press("aim")
+		await _wait(0.5)
+		await _snap("gun_%s_2_aimed.png" % id)
+		_log("AUTOTEST gun %s aimed: view %.0f deg (hip %.0f, the gun's zoom %.0f)" % [id, p.cam.fov, Settings.fov, float(Weapons.stat(id).get("zoom", 0.0))])
+		Input.action_release("aim")
+		for sk in cfg.get("gun_skins", []):
+			p.give_gun(id, Weapons.AMMO, sk)
+			await _wait(0.5)
+			await _snap("gun_%s_1_hip_%s.png" % [id, sk])
+		p.give_gun(id)
+		Settings.camera_mode = "third"
+		p.apply_camera_mode()
+		await _wait(0.6)
+		var fw: Vector3 = p.forward()
+		var rt: Vector3 = p.right()
+		cam.global_position = at + rt * 1.5 + fw * 1.0 + Vector3.UP * 1.45
+		cam.look_at(at + fw * 0.3 + Vector3.UP * 1.15)
+		cam.current = true
+		await _wait(0.4)
+		await _snap("gun_%s_3_carried.png" % id)
+		Input.action_press("aim")
+		await _wait(0.6)
+		await _snap("gun_%s_4_aimed_third.png" % id)
+		Input.action_release("aim")
+		if not game.pickups.is_empty():
+			var pk: Node = game.pickups[0]
+			pk.skin = "classic"
+			pk.show_at(at + fw * 3.0, id)
+			cam.global_position = at + fw * 1.6 + rt * 0.9 + Vector3.UP * 1.35
+			cam.look_at(at + fw * 3.0 + Vector3.UP * 0.8)
+			await _wait(0.9)
+			await _snap("gun_%s_5_pickup.png" % id)
+			game.place_pickup(pk)
+		p.cam.current = true
+	cam.queue_free()
+	Settings.camera_mode = "third"
+	p.apply_camera_mode()
+	_log("AUTOTEST gun shots: %d guns" % ids.size())
 
 func _snap(file: String) -> void:
 	if DisplayServer.get_name() == "headless":   # no pictures without a screen (the checks still run)

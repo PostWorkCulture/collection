@@ -4,11 +4,12 @@ from playwright.async_api import async_playwright
 ROOT=os.environ['ROOT']                      # a checkout of PostWorkCulture/1v1 at collection-v1 (76738cc)
 PATCH=os.environ.get('PATCH',os.path.join(HERE,'index_patched.html'))
 THREE=os.environ['THREE']                    # three@0.158.0 build/three.min.js
-srv=subprocess.Popen(['python3','-m','http.server','8765','--bind','127.0.0.1'],cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+CHROME=os.environ.get('CHROME','/usr/bin/google-chrome')   # on Windows: C:\Program Files\Google\Chrome\Application\chrome.exe
+srv=subprocess.Popen([sys.executable,'-m','http.server','8765','--bind','127.0.0.1'],cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 time.sleep(1)
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required'])
+        b=await p.chromium.launch(executable_path=CHROME,headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required'])
         pg=await b.new_page(viewport={'width':1280,'height':720})
         logs=[]
         pg.on('console',lambda m: logs.append(m.text))
