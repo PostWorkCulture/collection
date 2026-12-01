@@ -201,7 +201,12 @@ func _perceive() -> void:
 			continue
 		var p: Vector3 = it.global_position
 		var d := p - f.global_position
-		if absf(d.y) > 4.0 or Vector2(d.x, d.z).length() > sight:
+		var flat := Vector2(d.x, d.z).length()
+		if absf(d.y) > 4.0 or flat > sight:
+			continue
+		# only in front of it (half of all round), like a person; anything within 4 m it hears or glimpses anyway
+		# (AAA phase 7: the bots were finding stars behind them)
+		if flat > 4.0 and Vector3(d.x, 0, d.z).normalized().dot(f.forward()) < 0.0:
 			continue
 		if _clear_line(eye, p + Vector3.UP * 1.0):
 			seen[it] = p
@@ -305,7 +310,7 @@ func _think() -> void:
 			_set_state("shop", sg)
 	elif _take_cover(tdist):
 		_set_state("cover", _cover)
-	elif target and tdist < fight_r:
+	elif target and tdist < fight_r and _worth_fighting(tdist, fight_r):
 		_set_state("fight", target.global_position)
 	else:
 		var it: Variant = _best_item()
@@ -338,6 +343,18 @@ func _think() -> void:
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
+
+## a person busy with something doesn't chase everyone they see (AAA phase 7, tuning the match length: the bots were
+## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,
+## just hit it, are downed (to finish), are marked or carry far more stars, or when it has nothing else to do
+func _worth_fighting(tdist: float, fight_r: float) -> bool:
+	if tdist < fight_r * 0.5 or target.downed or target.marked or bool(target.alive) == false:
+		return true
+	if f.last_by == target and _now() - f.last_hurt < 4.0:
+		return true
+	if int(target.stars) >= f.stars + 3:
+		return true
+	return _best_item() == null and _heard_t <= 0.0
 
 ## whether to get out of its attacker's sight: hurt below its caution (its personality), or a bat being shot at from
 ## range by a gun. Against a gun only, and only one it can see
@@ -590,7 +607,8 @@ func _physics_process(dt: float) -> void:
 			if melee:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
 			else:
-				fire = tdist < GUN_REACH and _gun_rhythm(dt)
+				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
+				fire = tdist < (GUN_REACH if fighting or f.last_by == target else 20.0) and _gun_rhythm(dt)
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw

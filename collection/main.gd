@@ -2157,6 +2157,16 @@ func _bots_match(cfg: Dictionary) -> void:
 	Engine.time_scale = float(cfg.get("speed", 1.0))
 	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d, %d window links" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size(), game.window_links])
 	_log("AUTOTEST bots: difficulty %s, styles %s" % [Settings.bots, ", ".join(game.fighters.map(func(f): return "%s=%s" % [f.display_name, _brain(f).style]))])
+	if cfg.has("sight"):   # try another star-spotting distance for this difficulty (tuning the match length)
+		for f in game.fighters:
+			var bb := _brain(f)
+			if bb:
+				bb._d = bb._d.duplicate()
+				bb._d.sight = float(cfg.sight)
+		_log("AUTOTEST bots spot stars and weapons from %.0f m (tuning)" % float(cfg.sight))
+	if cfg.has("star_wait"):
+		game.star_wait = Vector2(float(cfg.star_wait[0]), float(cfg.star_wait[1]))
+		_log("AUTOTEST stars come back after %.0f-%.0f s (tuning)" % [game.star_wait.x, game.star_wait.y])
 	var t0: float = game.clock
 	var next_report := 15.0
 	var stuck := {}

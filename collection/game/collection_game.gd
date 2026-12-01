@@ -43,6 +43,7 @@ const STAR_FAR := 25.0        # a replacement appears at least this far from the
 const STAR_WAIT := Vector2(8.0, 14.0)   # and only after this many seconds (was at once); spread out in place and time
 const STAR_TRIES := 40        # candidate spots weighed for each star: the one furthest from the other stars wins
 var _star_wait := {}          # hidden star -> seconds until it comes back
+var star_wait := STAR_WAIT     # (the checks may try others when tuning the match length)
 var _star_from := {}          # hidden star -> where it was taken
 const STAR_R := 1.2           # pick-up reach, across
 const STAR_H := 1.6           # and up/down
@@ -251,7 +252,7 @@ func _take_star(f: Node, s: Node) -> void:
 	else:
 		s.hide_star()
 		_star_from[s] = at
-		_star_wait[s] = randf_range(STAR_WAIT.x, STAR_WAIT.y)
+		_star_wait[s] = randf_range(star_wait.x, star_wait.y)
 	add_stars(f, 1)
 	Sfx.play(self, "bing", at, 0.0, 1.25, 14.0)
 	if f.is_player:
