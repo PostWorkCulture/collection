@@ -10,6 +10,13 @@ extends Node3D
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
+const Valley := preload("res://level/valley.gd")
+
+## the Valley map (level/valley.gd; set before build()): the plot opens onto the valley. Its boundary walls and hedge
+## (10-13) and the walls closing off the side lawns (0-3 and their invisible tops 5, 6, 8, 9) go.
+var valley := false
+var valley_map: Node3D = null
+const VALLEY_OPEN := [0, 1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13]
 
 var layout: Dictionary = {}
 var ladders: Array[AABB] = []
@@ -52,7 +59,7 @@ func build() -> void:
 	add_child(_removed)
 	for i in layout.boxes.size():
 		var b: Dictionary = layout.boxes[i]
-		if MansionEdits.removed(b):
+		if MansionEdits.removed(b) or (valley and VALLEY_OPEN.has(i)):
 			if box_nodes.has(i):
 				(box_nodes[i] as Node).reparent(_removed, true)
 				box_nodes.erase(i)
@@ -73,6 +80,10 @@ func build() -> void:
 	_make_loose()
 	if dressed:
 		_add_skirting()
+	if valley:
+		valley_map = Valley.new()
+		add_child(valley_map)
+		valley_map.build(self)
 
 ## skirting boards (AAA phase 3): a satin-white board along the foot of every inside wall face on both floors,
 ## so walls meet floors the way they do in a real house. One MultiMesh, so it costs a single draw.
@@ -390,19 +401,22 @@ const POOL_FLOOR := -0.8
 
 func _build_ground() -> void:
 	var bd: Dictionary = layout.bounds
-	var w: float = bd.x1 - bd.x0 + 80.0
-	var d: float = bd.z1 - bd.z0 + 80.0
+	# (the Valley: the ground stops at the plot's edge and its side is the ha-ha, 2 m deep; level/valley.gd)
+	var w: float = bd.x1 - bd.x0 + (0.0 if valley else 80.0)
+	var d: float = bd.z1 - bd.z0 + (0.0 if valley else 80.0)
 	var x0 := -w * 0.5
 	var x1 := w * 0.5
 	var z0 := -d * 0.5
 	var z1 := d * 0.5
 	var pr := POOL
+	var base := -2.0 if valley else -1.0
 	for r in [Rect2(x0, z0, w, pr.position.y - z0), Rect2(x0, pr.end.y, w, z1 - pr.end.y),
 			Rect2(x0, pr.position.y, pr.position.x - x0, pr.size.y), Rect2(pr.end.x, pr.position.y, x1 - pr.end.x, pr.size.y)]:
-		_ground_box(r, -1.0, 0.0)
+		_ground_box(r, base, 0.0)
 	_ground_box(pr, POOL_FLOOR - 1.0, POOL_FLOOR)
 	if dressed:
-		_edge_walls(bd, w, d)
+		if not valley:
+			_edge_walls(bd, w, d)
 		return
 	var mi := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -422,7 +436,8 @@ func _build_ground() -> void:
 		fl.position = Vector3(0, -0.01, 0)
 		fl.material_override = _mat("#c8c4bc", false)
 		add_child(fl)
-	_edge_walls(bd, w, d)
+	if not valley:
+		_edge_walls(bd, w, d)
 
 ## an invisible ramp over a staircase, its top surface touching the front edge of every step, so you glide up and down
 ## instead of popping up each step (the steps still show; Pete, 24 Nov: stairs felt rough)

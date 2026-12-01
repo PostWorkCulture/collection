@@ -95,6 +95,7 @@ func _ready() -> void:
 	await loading.step(0.06, "Building the house")
 	level = LevelBuilder.new()
 	level.name = "Level"
+	level.valley = LevelBuilder.Valley.wanted(_autotest())   # the Valley round the house (grey box, `--map=valley`)
 	add_child(level)
 	level.build()
 	await loading.step(0.55, "Lighting the rooms")
@@ -774,6 +775,21 @@ func _run_autotest(cfg: Dictionary) -> void:
 		player.apply_camera_mode()
 		player.place(Vector3(sh.pos[0], sh.pos[1], sh.pos[2]), sh.yaw)
 		player.pitch = sh.get("pitch", 0.0)
+		# "eye" and "look" (with optional "fov"): a fixed camera instead of yours, for overviews; "ground": true puts the
+		# eye 1.7 m above the Valley's ground at that x/z
+		var eye_cam: Camera3D = null
+		if sh.has("eye"):
+			eye_cam = Camera3D.new()
+			eye_cam.far = 2000.0
+			eye_cam.fov = float(sh.get("fov", 60.0))
+			add_child(eye_cam)
+			var ep := Vector3(sh.eye[0], sh.eye[1], sh.eye[2])
+			if sh.get("ground", false) and level.valley_map:
+				ep.y = level.valley_map.height(ep.x, ep.z) + 1.7
+			eye_cam.global_position = ep
+			var lk := Vector3(sh.look[0], sh.look[1], sh.look[2])
+			eye_cam.look_at(lk, Vector3.BACK if absf((lk - ep).normalized().y) > 0.99 else Vector3.UP)   # (straight down: north at the top)
+			eye_cam.current = true
 		await get_tree().create_timer(sh.get("wait", 2.5)).timeout
 		if sh.get("bat", false):   # mid-swing with the bat
 			player.force_input = true
@@ -800,6 +816,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if DisplayServer.get_name() != "headless":   # no pictures without a screen (the checks still run)
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
+		if eye_cam:
+			eye_cam.queue_free()
+			player.cam.current = true
 		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls, %dk triangles" % [sh.file, frames, worst, draws, tris / 1000])
 		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
@@ -2174,6 +2193,17 @@ func _bots_match(cfg: Dictionary) -> void:
 	var shot_i := 0
 	var shots: Array = cfg.get("match_shots", [])
 	var outdoor := [0, 0, 0, 0]   # outside, all, on the roof, after the first 10 s outside
+	var in_valley := [0, 0.0]     # (the Valley map) samples off the plot, and the furthest anyone got from the house
+	if level.valley_map:
+		var vm: Node3D = level.valley_map
+		_log("AUTOTEST valley: %d ground chunks, %d triangles, %d blocks, %d explore spots, nav %d ms" % [vm.chunks, vm.tris, vm.blocks.size(), vm.spots.size(), game.nav_ms])
+		for line in vm.routes(get_world_3d().navigation_map):
+			_log("AUTOTEST   route %s" % line)
+		if cfg.has("valley_explore"):   # send the bots out into the valley more, to test getting about it
+			for f in game.fighters:
+				if _brain(f):
+					_brain(f).valley_explore = float(cfg.valley_explore)
+			_log("AUTOTEST bots explore the valley %.0f%% of the time (test)" % (100.0 * float(cfg.valley_explore)))
 	# "shop_hunt": one bot starts with 10 stars, to watch it look for the open shop corner by corner (Pete, 30 Nov)
 	var hunter: Node = null
 	var hunt_seen := ""
@@ -2209,6 +2239,9 @@ func _bots_match(cfg: Dictionary) -> void:
 						outdoor[2] += 1
 					if game.clock - t0 > 10.0:
 						outdoor[3] += 1
+					if absf(p.x) > 60.0 or absf(p.z) > 45.0:
+						in_valley[0] += 1
+						in_valley[1] = maxf(in_valley[1], Vector2(p.x, p.z).length())
 		var t: float = game.clock - t0
 		if t >= next_report:
 			next_report += 15.0
@@ -2236,6 +2269,8 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
+	if level.valley_map:
+		_log("AUTOTEST valley: time off the plot %d%%, furthest from the house %.0f m, explore trips into the valley %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), in_valley[1], game.fighters.reduce(func(a, f): return a + (_brain(f).valley_trips if _brain(f) else 0), 0)])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	var wk := {}
 	for f in game.fighters:

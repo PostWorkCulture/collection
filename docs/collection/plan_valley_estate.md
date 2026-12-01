@@ -1,6 +1,8 @@
 # Plan: Valley Estate, a small battle-royale map round the Mansion
 
-**Status (1 Dec 2026): proposal for Pete. Nothing built.** DESIGN.md still says "Map: The Mansion only (Pete)" and 8 players, so none of this goes into code until Pete agrees the decisions in section 1 and it moves into DESIGN.md.
+**Status (1 Dec 2026): Pete chose to start with the Valley round the house; the arenas come later. Phase 1 (grey box) built as a dev-only map (`--map=valley`), waiting for Pete's look.** The game itself still has only The Mansion, with 8 players; the mode, player count and arenas (section 1) are still his to decide before the Valley becomes a real map.
+
+**Order now (Pete, 1 Dec):** the Valley round the house first (phases 1–3 below), playable with no arenas; the arenas (phase 4) only after that.
 
 Layout sketch: [`valley_estate_map.svg`](valley_estate_map.svg) (north up, 2 px = 1 m).
 
@@ -52,6 +54,11 @@ A billionaire's estate in a mountain valley. The Mansion and its grounds stay ex
 | Throughout | the four big outcrops, lift ziplines and cross ziplines (wood kit), trees that fall when shot, grass, flowers | more outcrops to fill the bigger floor |
 
 In 1v1 the cliffs, trees and lookout platforms outside the edge are darker and duller than the rock you can climb, so you can see what's out of bounds. That rule stays.
+
+**Pete's changes to 1v1's Valley pieces (1 Dec):**
+- Nobody sinks into the rocks: every rock's collider follows its look (1v1's rocks look bigger than their colliders, so characters melt into them).
+- Fewer huts in the village group, bigger, each with two doors (opposite ends) so they're easy to get in and out of. Grey box: three cabins of 11 × 8 m instead of five.
+- The tops of the rocks you zip up to get a wooden fence along a couple of sides, for cover. Grey box: two outcrops with a vertical zip up the face towards the house and a fence along that face (open where the zip sets you down) and the side beside it.
 
 ## 4. Arenas beyond the cliffs (concepts)
 Each arena is about 100–150 m across, has its own fighting style, and connects to the basin through one choke point and to its neighbours on the outer loop. They keep the same premium, realistic look: real materials, no toy colours, white ladders, and red spray for hits.
@@ -114,13 +121,13 @@ Each arena is about 100–150 m across, has its own fighting style, and connects
 
 ## 6. Phases (each ends with preview images for Pete before pushing)
 0. **Decisions** (section 1). DESIGN.md gets the agreed rules, and this plan's status moves on.
-1. **Grey box, about a week.** This gives the first real numbers on size and pace.
-   - The terrain basin with the house dropped in.
-   - River and lake as flat water.
-   - The cliff ring with its four gaps, and the arenas as boxes.
-   - The ha-ha and the opened side gardens.
-   - Walk it, run 8 bots on it, and time the routes.
-   - Top-down and eye-level shots.
+1. **Grey box. Built 1 Dec (`level/valley.gd`, run with `--map=valley`), waiting for Pete.**
+   - The terrain basin (260 × 220 m inside the cliffs) with the house dropped in unchanged.
+   - River, lake and plunge pool as one flat water level; a flat waterfall sheet.
+   - The cliff ring, closed for now (its gaps come with the arenas).
+   - The ha-ha with a ramp in the middle of each side, and the side lawns opened.
+   - 1v1's Valley pieces as labelled grey blocks, with Pete's changes (section 3).
+   - Measured: front lawn to any landmark 4–18 s at run speed, across the valley 24–29 s; bots explore it; looking at the house from the valley runs at 28–37 fps (DESIGN.md Known issues), so the house's frame-rate work moves up to phase 3.
 2. **Valley port.** Export from 1v1 and re-place everything round the estate: water, waterfall, rope bridges, zips and village.
 3. **Estate integration.** The ha-ha, gardens, causeway, bridges and the drive to the gatehouse; materials matched; first frame-rate pass.
 4. **Arenas, one at a time.** Each goes grey box → preview → art → frame rate. The recommended order is Rail Yard, Estate Village, Dam, Quarry.
