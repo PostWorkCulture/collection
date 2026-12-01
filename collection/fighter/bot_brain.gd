@@ -28,14 +28,32 @@ const DIFF := {
 	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0},
 	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0},
 }
-## strafe = side-to-side while fighting, jump = chance per second of a hop, react/err scale the difficulty values
+## strafe = side-to-side while fighting, jump = chance per second of a hop, react/err scale the difficulty values.
+## Calmer than 1v1's (Pete, 1 Dec: "calmer"; they were 0.1–0.35 hops a second and quick jukes): a hop now and then, and
+## a dodge hop just after being hit (DODGE)
 const STYLES := {
-	"rusher": {"strafe": 1.3, "jump": 0.35, "react": 0.75, "err": 1.25},     # charges straight in, jukes and jumps
-	"lurker": {"strafe": 0.9, "jump": 0.1, "react": 0.85, "err": 1.0},       # holds still until you're within 13 m, then springs
-	"flanker": {"strafe": 1.15, "jump": 0.2, "react": 0.95, "err": 1.0},     # comes at you from the side
-	"duelist": {"strafe": 1.0, "jump": 0.15, "react": 1.0, "err": 1.0},      # strafes and trades shots at mid range
-	"hunter": {"strafe": 1.1, "jump": 0.2, "react": 0.9, "err": 1.0},        # keeps tracking where it last saw you
-	"breacher": {"strafe": 1.2, "jump": 0.3, "react": 0.8, "err": 1.1},      # closes in with hops
+	"rusher": {"strafe": 1.15, "jump": 0.1, "react": 0.75, "err": 1.25},     # charges straight in
+	"lurker": {"strafe": 0.8, "jump": 0.02, "react": 0.85, "err": 1.0},      # holds still until you're within 13 m, then springs
+	"flanker": {"strafe": 1.0, "jump": 0.04, "react": 0.95, "err": 1.0},     # comes at you from the side
+	"duelist": {"strafe": 0.9, "jump": 0.03, "react": 1.0, "err": 1.0},      # strafes and trades shots at mid range
+	"hunter": {"strafe": 0.95, "jump": 0.04, "react": 0.9, "err": 1.0},      # keeps tracking where it last saw you
+	"breacher": {"strafe": 1.05, "jump": 0.08, "react": 0.8, "err": 1.1},    # closes in hard
+}
+const DODGE := 0.9             # chance a second of a hop in the half second after a hit (to throw off aim)
+## Personalities (AAA phase 7; Pete, 1 Dec: each character's look matched to a play style, Claude's pick, his to change):
+## style; aggro = how far out it picks a fight (× the fight range); caution = health it falls back to cover at (share of
+## 100); roof = how keen it is on the roof (× the roof chances)
+const PERSONALITIES := {
+	"wednesday": {"style": "lurker", "aggro": 0.85, "caution": 0.45, "roof": 0.8},      # deadpan, waits in the dark
+	"lilpink": {"style": "rusher", "aggro": 1.2, "caution": 0.2, "roof": 1.0},          # bubbly, straight in
+	"northwest": {"style": "duelist", "aggro": 1.0, "caution": 0.35, "roof": 1.0},      # cool, trades shots
+	"johnnyrotten": {"style": "breacher", "aggro": 1.3, "caution": 0.15, "roof": 0.7},  # punk, picks every fight
+	"emobunny": {"style": "hunter", "aggro": 0.95, "caution": 0.4, "roof": 0.9},        # broods, follows you
+	"glitch": {"style": "duelist", "aggro": 1.05, "caution": 0.3, "roof": 1.3},         # precise, likes high ground
+	"kitty": {"style": "flanker", "aggro": 1.0, "caution": 0.35, "roof": 1.2},          # a cat: round the side
+	"puffa": {"style": "rusher", "aggro": 1.15, "caution": 0.25, "roof": 0.6},          # big jacket, charges
+	"raven": {"style": "hunter", "aggro": 1.0, "caution": 0.4, "roof": 1.6},            # a bird: perches up high, stalks
+	"toxic": {"style": "breacher", "aggro": 1.2, "caution": 0.2, "roof": 1.0},          # loud, closes in hard
 }
 const THINK := 0.3
 const SEE_FAR := 60.0          # how far it can spot another player
@@ -88,11 +106,13 @@ var _side := 1.0
 var _ladder_t := 0.0
 var _wiggle_t := 0.0
 var _wiggle_dir := Vector3.ZERO
+var _p: Dictionary = PERSONALITIES["northwest"]   # its personality (by character)
+var _dodge_t := 0.0                # just hit: a dodge hop may come
 
 func _ready() -> void:
 	f = get_parent()
 	_d = DIFF.get(difficulty, DIFF["normal"])
-	_s = STYLES.get(style, STYLES["duelist"])
+	set_personality(String(f.character) if f.character != "" else String(f.display_name).to_lower().replace(" ", ""))
 	f.dmg_mul = float(_d.dmg)
 	f.can_headshot = difficulty != "easy"
 	agent = NavigationAgent3D.new()
@@ -109,6 +129,7 @@ func _ready() -> void:
 		game.noise.connect(_on_noise)
 		game.shop_moved.connect(_on_shop_moved)
 	f.died.connect(func(src): killer = src; seen.clear())
+	f.hurt.connect(func(_a, _src, _h): _dodge_t = 0.5)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
@@ -129,6 +150,12 @@ func _ready() -> void:
 	_path_mesh.material_override = pm
 	_path_mesh.visible = false
 	f.add_child.call_deferred(_path_mesh)
+
+## its personality from its character (and the style that goes with it); a character swap (character select) calls it again
+func set_personality(cid: String) -> void:
+	_p = PERSONALITIES.get(cid, {"style": style, "aggro": 1.0, "caution": 0.3, "roof": 1.0})
+	style = String(_p.style)
+	_s = STYLES.get(style, STYLES["duelist"])
 
 func set_difficulty(d: String) -> void:
 	difficulty = d
@@ -246,7 +273,7 @@ func _think() -> void:
 	var tdist := INF
 	if target:
 		tdist = target.global_position.distance_to(f.global_position)
-	var fight_r := GUN_FIGHT if _armed() else MELEE_FIGHT
+	var fight_r: float = (GUN_FIGHT if _armed() else MELEE_FIGHT) * float(_p.aggro)
 	if f.stars >= game.STARS:
 		_set_state("shop", _shop_goal())
 	elif target and tdist < fight_r:
@@ -280,9 +307,12 @@ func _roof_trip() -> bool:
 		if _roof_left > 0.0 and f.global_position.distance_to(_roof_goal) > 2.0:
 			return true
 		_roof_goal = Vector3.INF
-		_roof_t = randf_range(ROOF_EVERY[0], ROOF_EVERY[1])
+		_roof_t = randf_range(ROOF_EVERY[0], ROOF_EVERY[1]) / maxf(1.0, float(_p.roof))   # (Raven goes up more often)
 		return false
 	if _roof_t > 0.0 or game.cand_roof.is_empty() or f.global_position.y > 10.0:
+		return false
+	if randf() > clampf(float(_p.roof), 0.0, 1.0):   # one less keen on the roof skips this check
+		_roof_t = randf_range(ROOF_EVERY[0], ROOF_EVERY[1])
 		return false
 	_roof_goal = game.cand_roof[randi() % game.cand_roof.size()]
 	_roof_left = 28.0
@@ -368,7 +398,7 @@ func _explore_spot() -> Variant:
 	# the roof too (Pete, 29 Nov: use the roof more): from inside or the lawns a roof spot 30% of the time, any
 	# distance (it's a ride up a zip); once up there, another roof spot 40% of the time, else back down and inside
 	var on_roof: bool = f.global_position.y > 10.0
-	if not game.cand_roof.is_empty() and randf() < (ROOF_STAY if on_roof else ROOF_EXPLORE):
+	if not game.cand_roof.is_empty() and randf() < (ROOF_STAY if on_roof else ROOF_EXPLORE) * float(_p.roof):
 		list = game.cand_roof
 		if not on_roof:
 			far = INF
@@ -545,11 +575,13 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 	var dir := to.normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
 	_strafe_t -= dt
-	if _strafe_t <= 0.0:
-		_strafe_t = randf_range(0.5, 1.3)
+	if _strafe_t <= 0.0:   # steadier than 1v1's 0.5–1.3 s (Pete, 1 Dec: calmer)
+		_strafe_t = randf_range(1.0, 2.2)
 		_strafe_dir = -_strafe_dir
 	var strafe: float = float(_s.strafe) * float(_d.get("strafe_k", 1.0))
-	if randf() < float(_s.jump) * dt and f.is_on_floor():
+	_dodge_t -= dt
+	var hop: float = float(_s.jump) + (DODGE if _dodge_t > 0.0 and not melee else 0.0)
+	if randf() < hop * dt and f.is_on_floor():
 		f.in_jump = true
 	var path := _path_dir()
 	if melee:

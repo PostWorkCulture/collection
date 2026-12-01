@@ -372,6 +372,9 @@ func _use_character(cid: String) -> void:
 				f.band_color = Color(c[1])
 				f.switch_character(to)
 				used[to] = true
+				for c2 in f.get_children():   # its personality goes with the character (AAA phase 7)
+					if c2.has_method("set_personality"):
+						c2.set_personality(to)
 
 func _new_fighter(nm: String, col := Color(0.91, 0.27, 0.23)) -> CharacterBody3D:
 	var f := Fighter.new()
