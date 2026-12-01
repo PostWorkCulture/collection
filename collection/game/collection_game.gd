@@ -174,6 +174,7 @@ func _set_state(s: String) -> void:
 func _physics_process(dt: float) -> void:
 	_t += dt
 	_tick_props(dt)
+	_tick_holes(dt)
 	_tick_shop_cue()
 	match state:
 		"countdown":
@@ -776,16 +777,17 @@ func respawn(f: Node) -> void:
 # ---------------------------------------------------------------- the world getting hit
 
 ## a bullet or punch hitting the level: upright glass and roof skylights break in one hit; everything else gets dust
-func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: float = 10.0) -> void:
+func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: float = 10.0, melee := false) -> void:
 	if col is RigidBody3D:
 		knock(col, dir * clampf(dmg, 5.0, 60.0) * 0.12, pos)
 	if col is CollisionObject3D and col.has_meta("prop"):
 		damage_prop(int(col.get_meta("prop")), dmg, pos, dir)
-		Effects.impact(self, pos, normal)
+		Effects.impact_on(self, pos, normal, surface_of(col, normal))
 		return
 	if col is StaticBody3D and col.has_meta("tree") and level and level.valley_map:   # (the Valley) a trunk: it falls at 320
 		level.valley_map.features.hit_tree(col, dmg, dir, self)
-		Effects.impact(self, pos, normal)
+		Effects.impact_on(self, pos, normal, "wood")
+		bullet_hole(col, pos, normal, "wood")
 		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
@@ -796,9 +798,87 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		if upright or skylight:
 			break_glass(body, pos)
 			return
-	Effects.impact(self, pos, normal)
+	var surf := surface_of(col, normal)
+	Effects.impact_on(self, pos, normal, surf)
+	if not melee:   # (fists and the bat don't leave holes)
+		bullet_hole(col, pos, normal, surf)
 	if randf() < 0.35:
 		Sfx.play(self, "impact", pos, -10.0, 1.0, 9.0, 0.1)
+
+## what a shot hit, for its impact and mark (AAA phase 2): the Mansion's walls are plaster, its floors stone-hard;
+## props by their kind; the Valley's ground is dirt, its rocks stone, its trunks wood
+func surface_of(col: Object, normal: Vector3) -> String:
+	if col is Node:
+		var n := col as Node
+		if n.has_meta("prop") and level and int(n.get_meta("prop")) < level.props.size():
+			match String(level.props[int(n.get_meta("prop"))].kind):
+				"bush": return "leaves"
+				"lamp": return "metal"
+				_: return "wood"
+		if n.has_meta("tree"):
+			return "wood"
+		if n is RigidBody3D:
+			return "wood"
+		if level and level.valley_map:
+			if n.name.begins_with("GroundCollider"):
+				return "dirt"
+			if n.get_parent() and String(n.get_parent().name).begins_with("rock_"):
+				return "stone"
+			return "wood" if normal.y < 0.7 else "stone"   # (the Valley's huts, barn and fences are timber)
+	return "plaster" if absf(normal.y) < 0.7 else "stone"
+
+# ---------------------------------------------------------------- bullet holes
+
+const HOLES := 80                 # marks kept at once (the oldest is reused)
+const HOLE_LIFE := 12.0           # seconds a mark stays, the last 3 fading
+var _holes: Array[Decal] = []
+var _hole_t: Array[float] = []
+var _hole_i := 0
+var holes_made := 0
+
+## a small dark mark where a bullet hit something solid that doesn't move (AAA phase 2)
+func bullet_hole(col: Object, pos: Vector3, normal: Vector3, surf: String) -> void:
+	if col is RigidBody3D or (col is Node and (col as Node).has_meta("glass")):
+		return
+	var tint: Color = Effects.SURF.get(surf, Effects.SURF.plaster).hole
+	if tint.a <= 0.0:
+		return
+	var d: Decal
+	if _holes.size() < HOLES:
+		d = Decal.new()
+		d.texture_albedo = Effects.hole_texture()
+		d.cull_mask = 1   # the level only, not people
+		d.upper_fade = 0.2
+		d.lower_fade = 0.2
+		add_child(d)
+		_holes.append(d)
+		_hole_t.append(0.0)
+		_hole_i = _holes.size() - 1
+	else:
+		_hole_i = (_hole_i + 1) % HOLES
+		d = _holes[_hole_i]
+	var s := randf_range(0.07, 0.09) * (1.3 if surf == "dirt" else 1.0)
+	d.size = Vector3(s, 0.12, s)
+	d.modulate = tint
+	d.visible = true
+	var up := normal.normalized()
+	var ref := Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT
+	var x := ref.cross(up).normalized()
+	var z := x.cross(up)
+	d.global_transform = Transform3D(Basis(x, up, z).rotated(up, randf() * TAU), pos)
+	_hole_t[_hole_i] = HOLE_LIFE
+	holes_made += 1
+
+func _tick_holes(dt: float) -> void:
+	for i in _holes.size():
+		if _hole_t[i] <= 0.0:
+			continue
+		_hole_t[i] -= dt
+		var d := _holes[i]
+		if _hole_t[i] <= 0.0:
+			d.visible = false
+		elif _hole_t[i] < 3.0:
+			d.modulate.a = (Effects.SURF.plaster.hole as Color).a * _hole_t[i] / 3.0
 
 # ---------------------------------------------------------------- glass
 

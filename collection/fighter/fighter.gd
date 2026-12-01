@@ -161,6 +161,16 @@ var _trail: MeshInstance3D       # the faint streak behind a swung bat (weapons/
 var _bat_marks: Array = []       # the visible bat's tip and middle: [view tip, view mid, held tip, held mid]
 var kick_t := 0.0
 var shots := 0
+## combat feel (AAA phase 2): the view's jolt (pitch, yaw, roll; springs back), the aim's climb still to come back
+## down once you stop firing, the gun's sway behind your turns and its bob as you move
+var punch := Vector3.ZERO
+var _climb_debt := 0.0
+var _since_shot := 9.0
+var _sway := Vector2.ZERO
+var _last_look := Vector2.ZERO
+var _bob_ph := 0.0
+var _kick_rise := 0.05
+var _kick_back := 0.03
 
 var _shape: CapsuleShape3D
 var _cs: CollisionShape3D
@@ -567,6 +577,7 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	last_hurt = _now()
 	last_by = src
 	hurt.emit(dmg, src, head)
+	_flinch(dmg, src)
 	if model and not downed:
 		model.hurt(dmg >= 40 or head)   # the bigger flinch for a heavy hit or a headshot
 	if downed:
@@ -767,7 +778,7 @@ func _melee(id: String, g: Dictionary) -> void:
 		var q2 := PhysicsRayQueryParameters3D.create(o, o + forward() * reach, LAYER_WORLD, [get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q2)
 		if hit and game:
-			game.hit_world(hit.collider, hit.position, hit.normal, forward(), 25.0)
+			game.hit_world(hit.collider, hit.position, hit.normal, forward(), 25.0, true)
 			return
 
 ## where you're actually aiming: for you, the point under the crosshair (so third person shots go where the
@@ -819,8 +830,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 			game.bolts.fire(self, start, (to - start).normalized())
 		var snd0: Array = g.sound
 		Sfx.play(world, snd0[0], mzp, -4.0, float(snd0[1]), 25.0, 0.03)
-		if is_player:
-			pitch = clamp(pitch + float(g.kick) * (0.6 if ads else 1.0), -1.45, 1.45)
+		_recoil(id, g)
 		_after_shot(world)
 		return
 	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 250.0, SHOT_MASK, [get_rid()])
@@ -843,17 +853,55 @@ func _shoot(id: String, g: Dictionary) -> void:
 	var mz := muzzle_pos()
 	if shots % 2 == 1:   # a thin streak on every other bullet
 		Effects.tracer(world, mz, end)
-	Effects.muzzle_flash(world, mz)
+	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
+	Effects.muzzle_flash(world, mz, bdir)
+	# a spent case out of the right side, for you and anyone near the camera
+	var vcam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if is_player or (vcam and vcam.global_position.distance_to(mz) < 18.0):
+		var right := bdir.cross(Vector3.UP).normalized()
+		Effects.shell(world, mz - bdir * (0.22 if id != "duals" else 0.12) + Vector3.UP * 0.02, right)
 	var snd: Array = g.sound
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
 	if game and shots % 3 == 1:
 		game.make_noise(global_position, 40.0, self)
-	if is_player:
-		var k: float = g.kick
-		pitch = clamp(pitch + k * (0.6 if ads else 1.0), -1.45, 1.45)
-		yaw += (randf() - 0.5) * k * 0.4
+	_recoil(id, g)
 	_after_shot(world)
+
+## each gun's kick (weapons.gd RECOIL): the aim climbs and drifts its own way, the view jolts and springs back, the gun
+## kicks back and tips up in your hands; aiming takes 40% off
+func _recoil(id: String, g: Dictionary) -> void:
+	var r := Weapons.recoil(id)
+	_kick_rise = float(r.get("rise", 0.05))
+	_kick_back = float(r.get("back", 0.03))
+	if not is_player:
+		return
+	var m := 0.6 if ads else 1.0
+	var climb := float(g.kick) * m
+	var side := float(r.get("side", 0.0))
+	if r.get("alt", false):
+		side *= -1.0 if dual_left else 1.0
+	var dx := (side + (randf() - 0.5) * 2.0 * float(r.get("jit", 0.0))) * m
+	pitch = clamp(pitch + climb, -1.45, 1.45)
+	yaw -= dx   # (yaw grows to the left)
+	if _since_shot > 0.25:
+		_climb_debt = 0.0
+	_climb_debt += climb
+	_since_shot = 0.0
+	var p := float(r.get("punch", 0.0)) * m
+	punch += Vector3(p, (randf() - 0.5) * p * 0.6, (randf() - 0.5) * p * 0.8)
+
+## a hit on you jolts the view, harder for bigger hits (AAA phase 2)
+func _flinch(dmg: int, src: Node) -> void:
+	if not is_player:
+		return
+	var k := clampf(dmg / 40.0, 0.25, 1.0) * 0.035
+	var side := randf() - 0.5
+	if src is Node3D:   # a little away from where it came from
+		var to := ((src as Node3D).global_position - global_position)
+		var left := Vector3(cos(yaw), 0, -sin(yaw))   # (facing is sin yaw, cos yaw)
+		side = -signf(to.dot(left)) * 0.5   # + turns the view left
+	punch += Vector3(k * 0.7, side * k, side * k * 1.4)
 
 ## out of bullets: back to the bat
 func _after_shot(world: Node) -> void:
@@ -1186,6 +1234,31 @@ func _update_view(dt: float) -> void:
 			_arm.spring_length = lerpf(4.2, 3.2, ads_k) if not downed else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = Vector3(lerpf(0.9, 1.45, ads_k), lerpf(0.55, 0.35, ads_k), 0)
+	# the view's jolt springs back; the aim's climb comes 65% of the way back down once you stop firing
+	if is_player:
+		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))
+		cam.rotation = punch * (1.0 if fp else 0.5)
+		_since_shot += dt
+		if _since_shot > 0.1 and _climb_debt > 0.0:
+			var back := minf(_climb_debt * 0.65, dt * 0.5)
+			pitch = clamp(pitch - back, -1.45, 1.45)
+			_climb_debt = maxf(0.0, _climb_debt - back / 0.65)
+	# the gun sways behind your turns and bobs as you move (less when aiming)
+	var look := Vector2(yaw, pitch)
+	var d_look := look - _last_look
+	_last_look = look
+	if absf(d_look.x) > 1.0:   # (a respawn or a teleport)
+		d_look = Vector2.ZERO
+	# (x: + while turning right, so the gun trails to the left; y: - while looking up, so it trails below)
+	_sway = _sway.lerp(Vector2(clampf(-d_look.x * 1.6, -0.09, 0.09), clampf(-d_look.y * 1.6, -0.07, 0.07)), minf(1.0, dt * 10.0))
+	var hv := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hv > 0.5:
+		_bob_ph += dt * (4.0 + hv * 0.9)
+	else:
+		_bob_ph = lerpf(_bob_ph, roundf(_bob_ph / PI) * PI, minf(1.0, dt * 6.0))
+	var bob_k := clampf(hv / 8.0, 0.0, 1.0) * (1.0 - 0.85 * ads_k) * (1.0 if is_on_floor() else 0.0)
+	var bob := Vector3(sin(_bob_ph) * 0.011, -absf(cos(_bob_ph)) * 0.009, 0) * bob_k
+	var sway_k := 1.0 - 0.7 * ads_k
 	# first person hands: punches jab forward, guns kick back and come to the centre when aiming
 	swing_t = maxf(0.0, swing_t - dt)
 	kick_t = maxf(0.0, kick_t - dt * 14.0)
@@ -1216,7 +1289,11 @@ func _update_view(dt: float) -> void:
 				_view_model.rotation = Vector3(-0.6 * sin(u * PI), lerpf(1.25, -1.45, e) if swing_t > 0.0 else -0.5, -0.8 * sin(u * PI) if swing_t > 0.0 else -0.3)
 				hip += Vector3(lerpf(0.05, -0.5, e), 0.1 * sin(u * PI), -0.14 * sin(u * PI)) if swing_t > 0.0 else Vector3.ZERO
 			var zoom_k := tan(deg_to_rad(Settings.fov) * 0.5) / tan(deg_to_rad(cam.fov) * 0.5)
-			_view_model.position = (hip.lerp(aimed, ads_k) + Vector3(0, 0, 0.045 * kick_t)) * zoom_k
+			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
+			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
+				vm_off = Vector3(-_sway.x * 0.25 * sway_k, _sway.y * 0.2 * sway_k, _kick_back * kick_t) + bob
+				_view_model.rotation = Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k)
+			_view_model.position = (hip.lerp(aimed, ads_k) + vm_off) * zoom_k
 	if model:
 		model.tick(dt, self)
 		_hold_in_hand()

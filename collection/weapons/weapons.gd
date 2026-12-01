@@ -31,6 +31,27 @@ const STATS := {
 	"duals": {"name": "Dual Pistols", "dmg": 30.0, "head": 1.8, "rate": 0.16, "spread": 1.6, "ads_spread": 0.9, "fall": [10.0, 28.0], "zoom": 70.0, "kick": 0.015, "bloom": 0.18, "weight": 1.08, "sound": ["pistol", 1.08], "color": "#e9edf5"},
 }
 
+## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
+## own way). climb = how far the aim rises (kick above); side = a steady drift sideways (+ right), jit = random
+## sideways; punch = a jolt of the view that springs back; back / rise = the gun in your hands kicking back (m) and
+## tipping up; alt = the drift swaps side every shot (the two pistols). 65% of the climb comes back down by itself
+## once you stop firing. Aiming takes 40% off. Each gun reads as itself: the MP5 climbs steadily with a slight pull
+## right, the Uzi jumps about, the Vector barely moves but chatters, the P90 is smooth with a slight pull left, the UMP
+## is a heavy slow thump, the Sting a fast buzz, the pistols a big alternating jolt, the crossbow one hard kick.
+const RECOIL := {
+	"mp5": {"side": 0.0012, "jit": 0.0016, "punch": 0.006, "back": 0.03, "rise": 0.05},
+	"uzi": {"side": 0.0, "jit": 0.0045, "punch": 0.009, "back": 0.035, "rise": 0.07},
+	"vector": {"side": 0.0004, "jit": 0.0012, "punch": 0.004, "back": 0.022, "rise": 0.03},
+	"p90": {"side": -0.0009, "jit": 0.0012, "punch": 0.005, "back": 0.025, "rise": 0.04},
+	"ump": {"side": 0.0, "jit": 0.002, "punch": 0.011, "back": 0.045, "rise": 0.08},
+	"sting": {"side": 0.0, "jit": 0.0022, "punch": 0.004, "back": 0.018, "rise": 0.03},
+	"duals": {"side": 0.004, "jit": 0.002, "punch": 0.016, "back": 0.05, "rise": 0.16, "alt": true},
+	"crossbow": {"side": 0.0, "jit": 0.0, "punch": 0.03, "back": 0.08, "rise": 0.2},
+}
+
+static func recoil(id: String) -> Dictionary:
+	return RECOIL.get(id, {"side": 0.0, "jit": 0.0, "punch": 0.0, "back": 0.03, "rise": 0.04})
+
 static func stat(id: String) -> Dictionary:
 	return STATS.get(id, STATS["fists"])
 
