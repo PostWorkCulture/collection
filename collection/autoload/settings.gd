@@ -11,6 +11,20 @@ var quality := "high"        # graphics: "low", "medium" or "high"
 var aa := "msaa2"            # anti-aliasing: "off", "fxaa", "msaa2", "msaa4", "taa"
 var render_scale := 100      # % of the screen's resolution the 3D view is drawn at
 var brightness := 100        # %
+var preset := "high"         # graphics preset: "low", "medium", "high", "ultra", or "custom" once one of its settings is changed
+var shadows := "high"        # "low" (sun's only, shorter), "medium", "high", "ultra" (further, softer edges)
+var ssao := true             # ambient occlusion
+var ssil := true             # indirect light (screen-space)
+var ssr := true              # reflections (screen-space, and the rooms' reflection probes)
+var fog := true              # light shafts: the faint haze the sun lights
+var glow := true             # glow round bright lamps and signs
+## what each graphics preset sets (Settings → Graphics); render resolution, field of view and brightness are left alone
+const PRESETS := {
+	"low": {"quality": "low", "aa": "off", "shadows": "low", "ssao": false, "ssil": false, "ssr": false, "fog": false, "glow": false},
+	"medium": {"quality": "medium", "aa": "msaa2", "shadows": "medium", "ssao": true, "ssil": false, "ssr": false, "fog": false, "glow": true},
+	"high": {"quality": "high", "aa": "msaa2", "shadows": "high", "ssao": true, "ssil": true, "ssr": true, "fog": true, "glow": true},
+	"ultra": {"quality": "high", "aa": "msaa4", "shadows": "ultra", "ssao": true, "ssil": true, "ssr": true, "fog": true, "glow": true},
+}
 # ---- display
 var window_mode := "windowed"   # "windowed", "borderless" (full screen without a border) or "fullscreen"
 var vsync := true
@@ -57,7 +71,9 @@ const PATH := "user://settings.cfg"
 ## what's saved: [section, key, property]
 const SAVED := [
 	["view", "camera", "camera_mode"], ["view", "fov", "fov"], ["view", "quality", "quality"], ["view", "aa", "aa"],
-	["view", "render_scale", "render_scale"], ["view", "brightness", "brightness"],
+	["view", "render_scale", "render_scale"], ["view", "brightness", "brightness"], ["view", "preset", "preset"],
+	["view", "shadows", "shadows"], ["view", "ssao", "ssao"], ["view", "ssil", "ssil"], ["view", "ssr", "ssr"],
+	["view", "fog", "fog"], ["view", "glow", "glow"],
 	["display", "window_mode", "window_mode"], ["display", "vsync", "vsync"], ["display", "max_fps", "max_fps"],
 	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "ui_scale", "ui_scale"],
 	["audio", "master", "vol_master"], ["audio", "weapons", "vol_weapons"], ["audio", "sfx", "vol_sfx"],
@@ -82,6 +98,33 @@ func _ready() -> void:
 	if c.load(PATH) == OK:
 		for s in SAVED:
 			set(s[2], c.get_value(s[0], s[1], get(s[2])))
+		if not c.has_section_key("view", "preset"):   # saved before the presets: the preset its quality was
+			var aa_was: String = aa
+			apply_preset(quality if PRESETS.has(quality) else "high")
+			if aa_was != aa:
+				aa = aa_was
+				preset = "custom"
+
+## set every graphics setting a preset covers
+func apply_preset(p: String) -> void:
+	if not PRESETS.has(p):
+		return
+	preset = p
+	var d: Dictionary = PRESETS[p]
+	for k in d:
+		set(k, d[k])
+
+## the preset whose settings match the ones now, or "custom" (its base quality isn't a setting you see, so it isn't compared)
+func matching_preset() -> String:
+	for p in PRESETS:
+		var same := true
+		for k in PRESETS[p]:
+			if k != "quality" and get(k) != PRESETS[p][k]:
+				same = false
+				break
+		if same:
+			return p
+	return "custom"
 
 func save() -> void:
 	var c := ConfigFile.new()

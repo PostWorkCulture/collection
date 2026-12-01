@@ -892,18 +892,45 @@ func _pct(v: float) -> String:
 	return "%d%%" % roundi(v)
 
 func _tab_graphics(p: Node) -> void:
-	_row(p, "Quality", "Low is plain and fast; High adds bounce and indirect light, reflections and light shafts",
-		_seg([["low", "Low"], ["medium", "Medium"], ["high", "High"]], Settings.quality, func(v):
-			Settings.aa = "off" if v == "low" else "msaa2"   # a preset sets anti-aliasing too; change it below after
-			_changed("quality", v, "quality")
+	# a preset sets everything down to Glow; changing any of those afterwards makes it Custom (AAA phase 6)
+	var presets := [["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]
+	if Settings.preset == "custom":
+		presets.append(["custom", "Custom"])
+	_row(p, "Preset", "sets everything below down to Glow: Low is plain and fast, Ultra the sharpest and softest",
+		_seg(presets, Settings.preset, func(v):
+			if v == "custom":
+				return
+			Settings.apply_preset(String(v))
+			Settings.save()
+			settings_changed.emit("quality")
+			settings_changed.emit("display")
 			show_settings("", "gfx")))
-	_opt(p, "Anti-aliasing", "smooths jagged edges; MSAA is the sharpest, TAA the smoothest", "aa",
+	_gfx(p, "Anti-aliasing", "smooths jagged edges; MSAA is the sharpest, TAA the smoothest", "aa",
 		[["off", "Off"], ["fxaa", "FXAA"], ["msaa2", "MSAA 2×"], ["msaa4", "MSAA 4×"], ["taa", "TAA"]], "display")
+	_gfx(p, "Shadows", "how far the sun's shadows reach; Low turns off the room lights' shadows, Ultra softens the edges", "shadows",
+		[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]])
+	_gfx(p, "Ambient occlusion", "soft shade where things meet", "ssao", [[true, "On"], [false, "Off"]])
+	_gfx(p, "Indirect light", "light bouncing off nearby surfaces", "ssil", [[true, "On"], [false, "Off"]])
+	_gfx(p, "Reflections", "glossy floors and glass reflect the room", "ssr", [[true, "On"], [false, "Off"]])
+	_gfx(p, "Light shafts", "a faint haze the sun lights through the windows", "fog", [[true, "On"], [false, "Off"]])
+	_gfx(p, "Glow", "round bright lamps and signs", "glow", [[true, "On"], [false, "Off"]])
 	_opt(p, "Resolution", "the 3D view drawn at a lower resolution and sharpened back up (FSR): faster", "render_scale",
 		[[50, "50%"], [67, "67%"], [77, "77%"], [85, "85%"], [100, "100%"]], "display")
 	_slide(p, "Field of view", "how wide you see, in degrees", "fov", 60, 110, 1, func(v): return "%d°" % int(v), "view")
 	_slide(p, "Brightness", "", "brightness", 50, 150, 5, _pct, "display")
 	_opt(p, "Camera", "V switches in a match", "camera_mode", [["third", "Third person"], ["first", "First person"]], "view")
+
+## a graphics choice a preset covers: changing it applies at once and the preset becomes Custom (or the one it now matches)
+func _gfx(parent: Node, title: String, note: String, prop: String, options: Array, what := "quality") -> void:
+	_row(parent, title, note, _seg(options, Settings.get(prop), func(v):
+		var was: String = Settings.preset
+		Settings.set(prop, v)
+		Settings.preset = Settings.matching_preset()
+		if Settings.preset != "custom":
+			Settings.quality = Settings.PRESETS[Settings.preset].quality
+		_changed(prop, v, what)
+		if Settings.preset != was:
+			show_settings("", "gfx")))
 
 func _tab_display(p: Node) -> void:
 	_opt(p, "Window", "borderless fills the screen and switches away quickly", "window_mode",

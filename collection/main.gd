@@ -101,7 +101,7 @@ func _ready() -> void:
 		lights = MansionLights.new()
 		lights.name = "MansionLights"
 		add_child(lights)
-		lights.setup(level.layout, String(Settings.quality), _lightmap != null)
+		lights.setup(level.layout, String(Settings.shadows), _lightmap != null)
 		lights.level_ref = level
 	else:
 		_house_lights()
@@ -283,13 +283,13 @@ func _on_settings_changed(what: String) -> void:
 		"quality":
 			_apply_quality()
 			if lights:
-				lights.set_quality(String(Settings.quality))
+				lights.set_quality(String(Settings.shadows))
 		"display":
 			_apply_display()
 		"all":   # Reset all settings
 			_apply_quality()
 			if lights:
-				lights.set_quality(String(Settings.quality))
+				lights.set_quality(String(Settings.shadows))
 			_apply_display()
 			player.apply_camera_mode()
 			Sfx.apply_volumes()
@@ -490,9 +490,11 @@ func _environment() -> void:
 
 ## Low / Medium / High (Settings → Graphics)
 func _apply_quality() -> void:
+	# (the preset's base quality sets the ambient light and the real-time bounce; each effect has its own setting since
+	# the graphics presets, AAA phase 6)
 	var q: String = Settings.quality
-	var high := q == "high"
 	var low := q == "low"
+	var sh: String = Settings.shadows
 	# Low has no bounce light, so it uses a neutral warm ambient instead of the blue sky's
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if low else Environment.AMBIENT_SOURCE_SKY
 	_env.ambient_light_color = Color(0.66, 0.64, 0.6)
@@ -501,27 +503,32 @@ func _apply_quality() -> void:
 	_indoors = -1   # _process sets the reflections again
 	_env.sdfgi_use_occlusion = true
 	_env.sdfgi_energy = 1.2
-	_env.ssao_enabled = not low
+	_env.ssao_enabled = Settings.ssao
 	_env.ssao_intensity = 1.6
-	_env.ssil_enabled = high
+	_env.ssil_enabled = Settings.ssil
 	_env.ssil_intensity = 0.8
-	_env.ssr_enabled = high
+	var ultra := sh == "ultra"   # Ultra: ambient occlusion and indirect light at full resolution, softer shadow edges
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if ultra else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, not ultra, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if ultra else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, not ultra, 0.5, 4, 50.0, 300.0)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if ultra else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH if ultra else RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	_env.ssr_enabled = Settings.ssr
 	_env.ssr_max_steps = 48
 	_env.ssr_fade_out = 2.5
-	_env.volumetric_fog_enabled = high
+	_env.volumetric_fog_enabled = Settings.fog
 	_env.volumetric_fog_density = 0.0012   # a touch of haze for the light shafts, not a mist over the house (Pete, 25 Nov)
 	_env.volumetric_fog_albedo = Color(1.0, 0.96, 0.9)
 	_env.volumetric_fog_ambient_inject = 0.05
-	_env.glow_enabled = not low
+	_env.glow_enabled = Settings.glow
 	_env.glow_intensity = 0.4
 	_env.glow_bloom = 0.0                   # bloom lifted the whole picture: only bright lamps and signs glow now
 	_env.glow_hdr_threshold = 1.1
 	_sun.light_volumetric_fog_energy = 0.8
-	_sun.directional_shadow_max_distance = 60.0 if low else 120.0
-	_sun.shadow_blur = 1.0 if low else 1.5
+	_sun.directional_shadow_max_distance = {"low": 60.0, "ultra": 160.0}.get(sh, 120.0)
+	_sun.shadow_blur = 1.0 if sh == "low" else 1.5
 	_apply_aa()
 	if _probes:
-		_probes.visible = high
+		_probes.visible = Settings.ssr
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, MSAA 2× / 4×, or TAA
 func _apply_aa() -> void:
@@ -614,7 +621,7 @@ func _add_probes() -> void:
 				p.intensity = 0.8
 				p.position = Vector3(-hx + cw * (i + 0.5), (0.0 if fl == 0 else 5.8) + 2.8, -hz + cd * (j + 0.5))
 				_probes.add_child(p)
-	_probes.visible = Settings.quality == "high"
+	_probes.visible = Settings.ssr
 
 ## soft ceiling lights through the house on both floors (no shadows, so 100-odd of them stay cheap), so rooms
 ## away from the windows aren't black; the art pass replaces these with the real lamps
@@ -716,9 +723,11 @@ func _run_autotest(cfg: Dictionary) -> void:
 	var perf_rows: PackedStringArray = []
 	for sh in cfg.get("shots", []):
 		player.invulnerable = true   # nobody spoils a screenshot
-		if sh.has("quality") and sh.quality != Settings.quality:
-			Settings.quality = sh.quality
+		if sh.has("quality") and sh.quality != Settings.preset:   # a preset for the shot (low, medium, high, ultra)
+			Settings.apply_preset(String(sh.quality))
 			_apply_quality()
+			if lights:
+				lights.set_quality(String(Settings.shadows))
 		Settings.camera_mode = sh.get("cam", "third")
 		player.apply_camera_mode()
 		player.place(Vector3(sh.pos[0], sh.pos[1], sh.pos[2]), sh.yaw)
@@ -750,7 +759,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
 		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms, %d draw calls, %dk triangles" % [sh.file, frames, worst, draws, tris / 1000])
-		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.quality, frames, worst, draws, tris])
+		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
 		var pf := FileAccess.open(ProjectSettings.globalize_path("res://shots/perf.csv"), FileAccess.WRITE)
 		if pf:
@@ -2186,11 +2195,16 @@ func _menu_checks() -> void:
 		rows[t[0]] = menu._root.find_children("*", "HSlider", true, false).size() + menu._root.find_children("*", "Button", true, false).filter(func(b): return (b as Button).toggle_mode).size()
 		await _snap("p5_02_settings_%s.png" % t[0])
 	_log("AUTOTEST settings tabs: %s (sliders + choice buttons each)" % str(rows))
-	for q in ["low", "medium", "high"]:
-		Settings.quality = q
+	var preset_was: String = Settings.preset
+	for q in ["low", "medium", "high", "ultra"]:
+		Settings.apply_preset(q)
 		_on_settings_changed("quality")
 		await get_tree().process_frame
-		_log("AUTOTEST quality %s: sdfgi=%s ssr=%s fog=%s ssil=%s probes=%s msaa=%d" % [q, _env.sdfgi_enabled, _env.ssr_enabled, _env.volumetric_fog_enabled, _env.ssil_enabled, _probes.visible if _probes else false, get_viewport().msaa_3d])
+		_log("AUTOTEST preset %s: sdfgi=%s ssao=%s ssr=%s fog=%s ssil=%s glow=%s probes=%s msaa=%d sun shadows %.0f m, room shadows %s" % [q, _env.sdfgi_enabled, _env.ssao_enabled, _env.ssr_enabled, _env.volumetric_fog_enabled, _env.ssil_enabled, _env.glow_enabled, _probes.visible if _probes else false, get_viewport().msaa_3d, _sun.directional_shadow_max_distance, lights._shadows if lights else false])
+	Settings.ssr = false   # one effect changed: the preset reads Custom
+	_log("AUTOTEST preset custom: after turning reflections off it reads %s" % Settings.matching_preset())
+	Settings.apply_preset(preset_was if preset_was != "custom" else "high")
+	_on_settings_changed("quality")
 	# display options take effect
 	var keep := {"aa": Settings.aa, "max_fps": Settings.max_fps, "render_scale": Settings.render_scale, "brightness": Settings.brightness, "ui_scale": Settings.ui_scale}
 	Settings.aa = "fxaa"

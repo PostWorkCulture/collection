@@ -254,6 +254,13 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pictures:** `docs/screenshots/aaa_phase6/28_tutorial_move.png` to `33_tutorial_marked.png`.
 - **Next in phase 6:** the settings extras (graphics presets, colour-blind-safe markers, subtitles, a controller pass).
 
+### Phase 6 · Settings extras: graphics presets (1 Dec 2026)
+
+- **Pete:** said to start the settings extras (tutorial on GitHub in `8a8c1a7`).
+- **Presets:** Settings → Graphics opens with Low, Medium, High and Ultra, and each thing they set is its own row (anti-aliasing, shadows, ambient occlusion, indirect light, reflections, light shafts, glow); changing one reads Custom. High is the default and the same as before.
+- **Pictures:** `docs/screenshots/aaa_phase6/34_settings_graphics_presets.png`.
+- **Next:** colour-blind-safe markers, then subtitles and the controller pass.
+
 ## How progress is tracked
 
 - **This file:** each phase gets a results section, as `plan.md` did.
