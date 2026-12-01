@@ -4,14 +4,14 @@ Each one photographed in place in the game (`sheet_1.png` to `sheet_4.png`, `she
 
 | Model | Room | /10 | Notes |
 |---|---|---|---|
-| Steel side-by-side fridge | Kitchen | 3 | Crumpled-foil look, dents and torn patches |
-| Wooden back bar with brass | Bar | 3 | Splintered, jagged edges; holes and shards seen from behind the counter |
-| White glass pendants | Bar | 4 | Read as beige eggs on a rail, not glass shades |
-| Long box hedge | Lawns | 5 | Flat jagged leaf cards; reads low-poly next to the lawn |
-| Mahogany nightstands | Master bedroom | 5 | Dark, little detail; mostly hidden by the lamps |
-| Walnut chest of drawers | Master bedroom | 5 | Blurry texture, small |
-| Oak tree | Grounds | 5 | Sparse, flat leaf cards |
-| Palm in terracotta pot | Hall | 6 | Thin and sparse; behind a pillar from most of the hall |
+| ~~Steel side-by-side fridge~~ | Kitchen | 3 | Crumpled-foil look, dents and torn patches  (taken out 1 Dec) |
+| ~~Wooden back bar with brass~~ | Bar | 3 | Splintered, jagged edges; holes and shards seen from behind the counter  (taken out 1 Dec) |
+| ~~White glass pendants~~ | Bar | 4 | Read as beige eggs on a rail, not glass shades  (taken out 1 Dec) |
+| ~~Long box hedge~~ | Lawns | 5 | Flat jagged leaf cards; reads low-poly next to the lawn  (taken out 1 Dec) |
+| ~~Mahogany nightstands~~ | Master bedroom | 5 | Dark, little detail; mostly hidden by the lamps  (taken out 1 Dec) |
+| ~~Walnut chest of drawers~~ | Master bedroom | 5 | Blurry texture, small  (taken out 1 Dec) |
+| ~~Oak tree~~ | Grounds | 5 | Sparse, flat leaf cards  (taken out 1 Dec) |
+| ~~Palm in terracotta pot~~ | Hall | 6 | Thin and sparse; behind a pillar from most of the hall  (taken out 1 Dec) |
 | White classical bust | Hall | 6 | Fine, but hidden behind a pillar from almost everywhere |
 | Sage range cooker | Kitchen | 6 | Fine; small and blends into the units |
 | Black stool, caned back | Kitchen | 6 | Fine; thin |

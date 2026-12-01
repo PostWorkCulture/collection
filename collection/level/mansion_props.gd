@@ -11,6 +11,9 @@ extends RefCounted
 ## it), standing on the same floor. Long pieces (the bar, the weights rack, hedges) are a row of copies.
 ## Things are found by where they stand (box centre within 0.3 m), like mansion_edits.gd, so a re-export doesn't break this.
 ## "alt" lists the other models bought for the same spot (Pete picks; swap "model" and "alt" to try one).
+## Taken out 1 Dec (Pete, after rating every model in place: those at 5/10 or under, and the hall palms): the bed, the
+## fridge, the back bar, the bar's pendants, the lawn hedges, the nightstands, the chest of drawers and the plain oak
+## trees; the web's own pieces show again where those stood (the oaks were extra scenery and just go).
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const ROOT := "res://props/"
@@ -30,25 +33,17 @@ const SWAPS := [
 	{"at": Vector3(-7.35, 1.35, 4.2), "model": "hall/walnut_grandfather_clock", "alt": ["hall/black_grandfather_clock"]},
 	{"at": Vector3(-6.6, 1.2, -6.9), "model": "hall/white_classical_bust", "hide_from": 0.48, "alt": ["hall/stone_head_with_curls"]},
 	{"at": Vector3(6.6, 1.2, -8.19), "model": "hall/stone_head_with_curls", "hide_from": 0.48, "alt": ["hall/white_classical_bust"]},
-	{"at": Vector3(-6.8, 1.3, 7.4), "model": "hall/palm_in_terracotta_pot", "by_height": true, "alt": ["hall/palm_in_grey_planter", "hall/fan_palm_in_clay_pot"]},
-	{"at": Vector3(6.8, 1.3, 7.4), "model": "hall/palm_in_terracotta_pot", "by_height": true, "alt": ["hall/palm_in_grey_planter", "hall/fan_palm_in_clay_pot"]},
 	# kitchen
 	{"at": Vector3(-33.5, 0.55, -10.36), "model": "kitchen/oak_island_brass_tap", "tile": true, "rows": 2, "alt": ["kitchen/walnut_island_marble_top"]},
-	{"at": Vector3(-25.0, 1.2, -25.8), "model": "kitchen/steel_side_by_side_fridge", "alt": ["kitchen/white_french_door_fridge"]},
 	{"at": Vector3(-34.74, 0.55, -25.4), "model": "kitchen/sage_range_cooker", "hide": ["Mesh246", "Mesh247", "Mesh261"], "floor": true, "out": 0.04, "alt": ["kitchen/black_six_burner_range"]},
 	{"at": Vector3(-24.51, 0.48, -17.1), "model": "kitchen/black_stool_caned_back", "alt": ["kitchen/black_stool_white_seat"]},
 	# bar
-	{"at": Vector3(-35.95, 0.58, 22.24), "model": "bar/wooden_back_bar_brass", "tile": true, "alt": ["bar/dark_bar_counter"]},
 	{"at": Vector3(-27.0, 0.5, 26.3), "model": "bar/wooden_wine_rack", "alt": ["bar/brass_wall_wine_rack"]},
 	{"at": Vector3(-36.74, 0.6, 12.86), "model": "bar/tan_leather_sofa", "alt": ["bar/brown_leather_sofa"]},
 	{"at": Vector3(-34.24, 0.6, 22.36), "model": "bar/tan_leather_sofa", "alt": ["bar/brown_leather_sofa"]},
 	{"at": Vector3(-30.24, 0.52, 13.76), "model": "bar/wood_top_pedestal_table"},
 	{"at": Vector3(-27.24, 0.52, 18.26), "model": "bar/wood_top_pedestal_table"},
 	{"at": Vector3(-33.74, 0.52, 19.26), "model": "bar/wood_top_pedestal_table"},
-	{"at": Vector3(-34.5, 3.48, 24.6), "model": "bar/white_glass_pendant", "h": 1.6},
-	{"at": Vector3(-32.5, 3.48, 24.6), "model": "bar/white_glass_pendant", "h": 1.6},
-	{"at": Vector3(-30.5, 3.48, 24.6), "model": "bar/white_glass_pendant", "h": 1.6},
-	{"at": Vector3(-28.5, 3.48, 24.6), "model": "bar/white_glass_pendant", "h": 1.6},
 	{"at": Vector3(-37.0, 0.42, 26.49), "model": "kitchen/black_stool_white_seat"},
 	{"at": Vector3(-37.6, 0.42, 26.49), "model": "kitchen/black_stool_white_seat"},
 	{"at": Vector3(-25.2, 0.42, 26.49), "model": "kitchen/black_stool_white_seat"},
@@ -64,38 +59,22 @@ const SWAPS := [
 	{"at": Vector3(39.0, 1.3, 8.34), "model": "gym/red_punching_bag", "alt": ["gym/punching_bag_on_stand"]},
 	# master bedroom
 	# (the oak bed with linen was taken out, Pete 1 Dec: the web's own bed is back)
-	{"at": Vector3(-24.61, 6.12, -10.6), "model": "master/mahogany_nightstand", "keep_from": 0.62, "alt": ["master/rustic_oak_nightstand"]},
-	{"at": Vector3(-24.61, 6.12, -9.9), "model": "master/mahogany_nightstand", "keep_from": 0.62, "alt": ["master/rustic_oak_nightstand"]},
-	{"at": Vector3(-39.44, 6.2, -24.5), "model": "master/walnut_chest_of_drawers", "alt": ["master/cream_carved_chest"]},
 	{"at": Vector3(-34.5, 6.3, -9.81), "model": "master/grey_armchair", "tile": true, "alt": ["master/black_leather_chesterfield"]},
 	# the lawn hedges: a row of clipped box hedge along each
-	{"at": Vector3(-24, 0.8, -36), "model": "outside/long_box_hedge", "tile": true, "alt": ["outside/box_hedge", "outside/dense_leafy_hedge"]},
-	{"at": Vector3(24, 0.8, -36), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(-46, 0.8, -34), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(46, 0.8, -34), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(-46, 0.8, 34), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(46, 0.8, 34), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(-24, 0.8, 36), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(24, 0.8, 36), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(-14, 0.8, 38), "model": "outside/long_box_hedge", "tile": true},
-	{"at": Vector3(14, 0.8, 38), "model": "outside/long_box_hedge", "tile": true},
 ]
 
 ## the grounds: trees beyond the boundary hedge (new, scenery only, out of reach: oaks round the back and sides, Italian
 ## cypresses along the front) and clipped topiary in the lawns' five white urns. pos (its foot), model, height, turn
 const GROUNDS := [
-	[Vector3(-46, 0, 54), "outside/oak_tree", 11.0, 0.0], [Vector3(-14, 0, 56), "outside/spreading_oak", 12.0, 40.0],
-	[Vector3(18, 0, 55), "outside/oak_tree", 10.5, 120.0], [Vector3(47, 0, 53), "outside/mature_oak", 12.0, 200.0],
+	[Vector3(-14, 0, 56), "outside/spreading_oak", 12.0, 40.0], [Vector3(47, 0, 53), "outside/mature_oak", 12.0, 200.0],
 	[Vector3(-70, 0, 18), "outside/mature_oak", 12.0, 80.0], [Vector3(70, 0, -16), "outside/spreading_oak", 11.5, 260.0],
-	[Vector3(-70, 0, -22), "outside/oak_tree", 10.0, 300.0], [Vector3(70, 0, 22), "outside/oak_tree", 11.0, 30.0],
 	[Vector3(-9, 0, -52), "outside/italian_cypress", 9.0, 0.0], [Vector3(9, 0, -52), "outside/italian_cypress", 9.0, 90.0],
 	[Vector3(-19, 0, -52), "outside/italian_cypress", 8.5, 45.0], [Vector3(19, 0, -52), "outside/italian_cypress", 8.5, 135.0],
 	[Vector3(-36, 1.55, -38), "outside/spiral_topiary", 1.7, 0.0], [Vector3(36, 1.55, -38), "outside/spiral_topiary", 1.7, 90.0],
 	[Vector3(-36, 1.55, 38), "outside/spiral_topiary", 1.7, 180.0], [Vector3(36, 1.55, 40), "outside/spiral_topiary", 1.7, 270.0],
 	[Vector3(0, 1.55, 40), "outside/spiral_topiary", 1.7, 45.0],
 ]
-const GROUNDS_ALT := {"outside/spiral_topiary": "outside/ball_topiary", "outside/italian_cypress": "outside/dark_cypress",
-	"outside/oak_tree": "outside/mature_oak"}
+const GROUNDS_ALT := {"outside/spiral_topiary": "outside/ball_topiary", "outside/italian_cypress": "outside/dark_cypress"}
 ## the web's cartoon topiary balls in the five white urns on the lawns: one batched mesh (found by its colour and bounds),
 ## hidden so the topiary above can stand in the urns
 const TOPIARY_BATCH := {"colour": "3f8f3a", "y": [1.5, 3.1], "min_span": 60.0}
