@@ -199,8 +199,13 @@ func _ready() -> void:
 			line_up.pick(i))
 	menu.select_back.connect(func():
 		if line_up:
+			line_up.hold(INF)
 			line_up.stop()
 		backdrop.start())
+	menu.select_drag.connect(func(at: float):
+		if line_up:
+			line_up.hold(at))
+	menu.pick_at = func(p: Vector2) -> int: return line_up.index_at(p) if line_up else -1
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
@@ -2443,6 +2448,28 @@ func _press(key: int) -> void:
 	Input.parse_input_event(up)
 	await get_tree().process_frame
 
+## a left mouse press or release at a screen point (a touch arrives the same way)
+func _mouse(at: Vector2, down: bool) -> void:
+	var m := InputEventMouseButton.new()
+	m.button_index = MOUSE_BUTTON_LEFT
+	m.pressed = down
+	m.position = at
+	m.global_position = at
+	m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	Input.parse_input_event(m)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+## the mouse moving to a screen point with the left button held, at this speed (pixels a second)
+func _mouse_move(at: Vector2, v: Vector2) -> void:
+	var m := InputEventMouseMotion.new()
+	m.position = at
+	m.global_position = at
+	m.velocity = v
+	m.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(m)
+	await get_tree().process_frame
+
 func _menu_checks() -> void:
 	var cfg_before := FileAccess.get_file_as_string(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else ""   # (character select saves)
 	var char_before: String = Settings.character
@@ -2474,9 +2501,51 @@ func _menu_checks() -> void:
 	menu._select_back()
 	await _wait(0.3)
 	_log("AUTOTEST select back: screen=%s line-up running=%s backdrop running=%s" % [menu.screen, line_up.running, backdrop.running])
+	# dragging the row, a flick, a tap on a neighbour and the big arrows (Pete, 1 Dec: drag to choose, big arrows on mobile)
+	menu.big_arrows = true
+	menu.show_select()
+	menu._select_to(2)
+	await _wait(1.6)
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var kpx: float = vs.y / 1080.0
+	var from := Vector2(vs.x * 0.72, vs.y * 0.5)
+	await _mouse(from, true)
+	for s in 12:
+		await _mouse_move(from - Vector2(2.2 * menu.DRAG_PX * kpx * (s + 1) / 12.0, 0), Vector2(-300, 0))
+	var mid_sel: int = menu._sel
+	await _mouse(from - Vector2(2.2 * menu.DRAG_PX * kpx, 0), false)
+	_log("AUTOTEST select drag: from %s, dragged two to the left: chose %s on the way, settled on %s (want %s)" % [menu._cid(2), menu._cid(mid_sel), menu._cid(menu._sel), menu._cid(4)])
+	await _wait(1.2)
+	await _mouse(from, true)
+	var flick_on: bool = menu._drag_on
+	await _mouse_move(from + Vector2(40 * kpx, 0), Vector2(2400, 0))
+	var flick_at: float = menu._drag_at
+	await _mouse(from + Vector2(40 * kpx, 0), false)
+	_log("AUTOTEST select flick: a short quick flick right moved to %s (want %s); window %v, press seen=%s, row at %.2f" % [menu._cid(menu._sel), menu._cid(3), vs, flick_on, flick_at])
+	await _wait(1.8)
+	var nb: Vector2 = line_up.cam.unproject_position((line_up._stands[wrapi(menu._sel + 1, 0, line_up._stands.size())] as Node3D).global_position + Vector3.UP * 1.0)
+	await _mouse(nb, true)
+	await _mouse(nb, false)
+	_log("AUTOTEST select tap: tapped the next one in the row at %v: now on %s (want %s)" % [nb, menu._cid(menu._sel), menu._cid(4)])
+	await _wait(1.8)
+	var bl: Node = menu.find_child("BigArrowLeft", true, false)
+	var br: Node = menu.find_child("BigArrowRight", true, false)
+	_log("AUTOTEST select big arrows: shown=%s size %s, touch screen here=%s" % [bl != null and br != null and (br as Control).is_visible_in_tree(), str((br as Control).size) if br else "-", DisplayServer.is_touchscreen_available()])
+	if br and vs.x < 400.0:   # (headless: the window is too small to lay the screen out, so press it directly)
+		(br as Button).pressed.emit()
+		await get_tree().process_frame
+		_log("AUTOTEST select big arrow right: now on %s (want %s)" % [menu._cid(menu._sel), menu._cid(5)])
+	elif br:
+		await _mouse((br as Control).get_global_rect().get_center(), true)
+		await _mouse((br as Control).get_global_rect().get_center(), false)
+		_log("AUTOTEST select big arrow right: now on %s (want %s)" % [menu._cid(menu._sel), menu._cid(5)])
+	await _wait(1.8)
+	await _snap("p6_39_select_big_arrows.png")
+	menu.big_arrows = false
 	menu.show_select()
 	menu._select_to(5)
 	await _wait(1.8)
+	_log("AUTOTEST select big arrows on desktop: shown=%s (want false: phones and tablets only, Pete)" % [menu.find_child("BigArrowLeft", true, false) != null])
 	await _snap("p6_13_select_%s.png" % menu._cid(5))
 	menu._select_play()   # what PLAY on character select does
 	await get_tree().process_frame

@@ -21,6 +21,7 @@ var _stands: Array = []
 var _models: Array = []
 var _idle: Array = []      # each one's pose while they aren't chosen
 var _cam_x := 0.0
+var _hold := INF           # being dragged (menu.gd): the camera follows this (fractional) character instead
 var _pick_t := -1.0        # below 0 until the chosen one has arrived at the front and started their pose
 var _key: SpotLight3D
 var _rim: SpotLight3D
@@ -73,6 +74,29 @@ func pick(i: int) -> void:
 	m.stop_emote()
 	_pick_t = -1.0
 
+## dragging the row: the camera follows the finger (INF: let go, it settles on the chosen one)
+func hold(at: float) -> void:
+	_hold = at
+
+## the character in the row under this screen point (a tap on them chooses them), or -1
+func index_at(p: Vector2) -> int:
+	if not running or cam == null:
+		return -1
+	var best := -1
+	var best_d := INF
+	for j in _stands.size():
+		var s: Node3D = _stands[j]
+		var feet := cam.unproject_position(s.global_position)
+		var head := cam.unproject_position(s.global_position + Vector3.UP * 1.9)
+		var half: float = maxf(40.0, (feet.y - head.y) * 0.22)
+		if p.y < head.y - 20.0 or p.y > feet.y + 20.0 or absf(p.x - feet.x) > half:
+			continue
+		var d := absf(p.x - feet.x)
+		if d < best_d:
+			best_d = d
+			best = j
+	return best
+
 func _rest(j: int) -> void:
 	var m: CharacterModel = _models[j]
 	m.stop_emote()
@@ -92,7 +116,10 @@ func _process(dt: float) -> void:
 
 func _place(dt: float) -> void:
 	var x := float(sel) * GAP
-	_cam_x = lerpf(_cam_x, x, 1.0 - exp(-dt * 4.5)) if dt > 0.0 else x
+	if _hold != INF:   # dragged: follow the finger closely
+		_cam_x = lerpf(_cam_x, _hold * GAP, 1.0 - exp(-dt * 18.0)) if dt > 0.0 else _hold * GAP
+	else:
+		_cam_x = lerpf(_cam_x, x, 1.0 - exp(-dt * 4.5)) if dt > 0.0 else x
 	_aim(cam, Vector3(_cam_x - SHIFT, 1.42, 5.4), Vector3(_cam_x - SHIFT, 1.12, 0.0))
 	var lx := _cam_x
 	_aim(_key, Vector3(lx + 1.6, 4.4, 3.6), Vector3(lx, 1.1, STEP))

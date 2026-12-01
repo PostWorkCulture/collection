@@ -22,6 +22,7 @@ signal settings_changed(what: String)
 signal select_shown(i: int)   # character select opened on cast[i] (main.gd shows the line-up)
 signal select_pick(i: int)    # moved to cast[i]
 signal select_back            # back to the start screen
+signal select_drag(at: float) # dragging the row: the camera at this (fractional) character; INF when let go
 
 const Crosshair := preload("res://ui/crosshair.gd")
 const Weapons := preload("res://weapons/weapons.gd")
@@ -76,6 +77,21 @@ var _sel := 0
 var _sel_name: Label
 var _sel_count: Label
 var _sel_bars: Array = []
+## dragging the row (Pete, 1 Dec: "we should be able to drag the characters left and right to choose"): press anywhere
+## that isn't a button and drag; the row follows, choosing as it passes each one, and settles on the nearest when you let
+## go (a quick flick moves one along). A tap on someone in the row chooses them. Touch works the same (it arrives as the
+## mouse). Big arrows either side of the chosen one on phones and tablets only (Pete: "big arrows on mobile").
+const DRAG_PX := 260.0        # screen pixels (at 1080 high) per character
+const DRAG_START := 12.0      # pixels before a press counts as a drag rather than a tap
+const FLICK := 900.0          # pixels a second: a release this fast moves one along
+var pick_at: Callable         # main.gd: screen point → the character there in the row, or -1
+var big_arrows := false       # show the big arrows on desktop too (the checks, previews only)
+var _drag_on := false
+var _drag_moved := false
+var _drag_from := Vector2.ZERO
+var _drag_sel := 0
+var _drag_at := 0.0
+var _drag_v := 0.0
 
 func _ready() -> void:
 	layer = 10
@@ -652,6 +668,10 @@ func show_select() -> void:
 	spare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(spare)
+	if touch_ui():
+		spare.add_child(_big_arrow(-1))
+		spare.add_child(_big_arrow(1))
+	_drag_on = false
 	_select_show(false)
 	_hints()
 	_focus()
@@ -670,6 +690,88 @@ func _arrow(t: String, d: int) -> Button:
 		a.add_theme_color_override(k, GOLD)
 	a.pressed.connect(func(): _select_to(_sel + d))
 	return a
+
+## a phone or tablet (or asked for): no mouse to aim at the small arrows, so big ones go either side of the chosen
+## character. Never on desktop, touch-screen laptops included (Pete, 1 Dec: "only mobile/tablets")
+func touch_ui() -> bool:
+	return big_arrows or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+## a big round arrow at the left or right edge of the row's side of the screen, level with the characters' chests
+func _big_arrow(d: int) -> Button:
+	var a := Button.new()
+	a.name = "BigArrowLeft" if d < 0 else "BigArrowRight"
+	a.text = "‹" if d < 0 else "›"
+	a.focus_mode = Control.FOCUS_NONE
+	a.add_theme_font_override("font", UI.title())
+	a.add_theme_font_size_override("font_size", 92)
+	a.add_theme_color_override("font_color", WHITE)
+	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		a.add_theme_color_override(k, GOLD)
+	var sb := _box(Color(0, 0, 0, 0.42), EDGE, 0, 64)
+	sb.content_margin_bottom = 14   # the chevron sits a little high in the font
+	var hi := _box(Color(0, 0, 0, 0.6), GOLD, 0, 64)
+	hi.content_margin_bottom = 14
+	a.add_theme_stylebox_override("normal", sb)
+	a.add_theme_stylebox_override("focus", sb)
+	a.add_theme_stylebox_override("hover", hi)
+	a.add_theme_stylebox_override("pressed", hi)
+	a.add_theme_stylebox_override("hover_pressed", hi)
+	a.anchor_left = 0.0 if d < 0 else 1.0
+	a.anchor_right = a.anchor_left
+	a.anchor_top = 0.52
+	a.anchor_bottom = 0.52
+	a.offset_left = 0.0 if d < 0 else -128.0
+	a.offset_right = a.offset_left + 128.0
+	a.offset_top = -64.0
+	a.offset_bottom = 64.0
+	a.pressed.connect(func(): _select_to(_sel + d))
+	return a
+
+## pressing, dragging and letting go on character select (see DRAG_PX); true when the event was used
+func _select_drag(e: InputEvent) -> bool:
+	var k: float = get_viewport().get_visible_rect().size.y / 1080.0
+	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := e as InputEventMouseButton
+		if mb.pressed:
+			if _root and _root.find_children("*", "BaseButton", true, false).any(func(b): return (b as Control).is_visible_in_tree() and (b as Control).get_global_rect().has_point(mb.position)):
+				return false   # on a button: the buttons work as usual (a touch has no hover to go by)
+			_drag_on = true
+			_drag_moved = false
+			_drag_from = mb.position
+			_drag_sel = _sel
+			_drag_at = float(_sel)
+			_drag_v = 0.0
+			return false
+		if not _drag_on:
+			return false
+		_drag_on = false
+		if not _drag_moved:   # a tap: on someone in the row, choose them
+			var at: int = pick_at.call(mb.position) if pick_at.is_valid() else -1
+			if at >= 0:
+				_select_to(at)
+			return at >= 0
+		var to := clampi(roundi(_drag_at), 0, cast.size() - 1)
+		if to == _drag_sel and absf(_drag_v) > FLICK * k:
+			to = clampi(_drag_sel - int(signf(_drag_v)), 0, cast.size() - 1)
+		_select_to(to)
+		select_drag.emit(INF)
+		return true
+	if e is InputEventMouseMotion and _drag_on:
+		var mm := e as InputEventMouseMotion
+		var dx: float = mm.position.x - _drag_from.x
+		if not _drag_moved and absf(dx) > DRAG_START * k:
+			_drag_moved = true
+		if not _drag_moved:
+			return false
+		# drag the row left and the camera moves on to the next one, as if you'd pushed the row along
+		_drag_at = clampf(float(_drag_sel) - dx / (DRAG_PX * k), -0.35, float(cast.size() - 1) + 0.35)
+		_drag_v = mm.velocity.x
+		var i := clampi(roundi(_drag_at), 0, cast.size() - 1)
+		if i != _sel:
+			_select_to(i)
+		select_drag.emit(_drag_at)
+		return true
+	return false
 
 func _select_to(i: int) -> void:
 	if cast.is_empty():
@@ -1153,6 +1255,9 @@ func _input(e: InputEvent) -> void:
 		if not visible:
 			return
 		if screen == "select":
+			if _select_drag(e):
+				get_viewport().set_input_as_handled()
+				return
 			var d := 0
 			if e.is_action_pressed("ui_left", true) or e.is_action_pressed("move_left", true):
 				d = -1
