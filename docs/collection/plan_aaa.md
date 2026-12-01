@@ -286,7 +286,8 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pete's calls:** a Normal match 4–6 minutes; calmer movement; Claude picks the personalities.
 - **Personalities:** each character plays one style with its own leanings (DESIGN.md §7).
 - **Calmer:** far fewer hops and slower side-steps, with a dodge hop just after being hit.
-- **Next:** cover and flanking, doors and windows, smarter cash-in runs, then tuning to 4–6 minutes.
+- **Cover, flanking, doors and windows** (second commit): hurt bots fall back out of sight and heal; flankers and hunters circle; bats curve in at guns; lurkers wait beside doorways; bots go out through the windows when it's quicker (DESIGN.md §7).
+- **Next:** smarter cash-in runs, then tuning to 4–6 minutes.
 
 ## How progress is tracked
 

@@ -123,6 +123,8 @@ func _ready() -> void:
 	player = Fighter.new()
 	player.name = "Player"
 	player.character = String(Settings.character) if CharacterModel.exists(String(Settings.character)) else PLAYER_CHARACTER
+	if dev_character() != "":
+		player.character = dev_character()
 	player.ladders = level.ladders
 	player.ladder_normals = level.ladder_normals
 	player.lifts = level.lifts
@@ -206,7 +208,7 @@ func _ready() -> void:
 			f.model.emote("cel_victory", CharacterModel.DANCES.pick_random())
 		hud.show_results = false
 		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
-	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now
+	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != ""
 	Settings.play_now = false
 	if not skip_menu:   # character select's line-up, built now so PLAY opens it at once
 		await loading.step(0.86, "Lining up the cast")
@@ -236,12 +238,21 @@ func _ready() -> void:
 		_music("menu")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+## a dev run as any character in characters/, the generic template too (godot --path collection -- --character=template):
+## straight into the match as them, past the start screen; nothing is saved and the bots are still the cast of ten
+static func dev_character() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--character="):
+			var cid := a.trim_prefix("--character=")
+			return cid if CharacterModel.exists(cid) else ""
+	return ""
+
 func _on_play() -> void:
 	backdrop.stop()
 	if line_up:
 		line_up.queue_free()   # not needed again this match
 		line_up = null
-	_use_character(String(Settings.character))
+	_use_character(dev_character() if dev_character() != "" else String(Settings.character))
 	player.cam.current = true
 	hud.visible = true
 	music.stop()
@@ -2144,7 +2155,7 @@ func _star_checks() -> void:
 func _bots_match(cfg: Dictionary) -> void:
 	var limit: float = cfg.get("match_secs", 300.0)
 	Engine.time_scale = float(cfg.get("speed", 1.0))
-	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size()])
+	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d, %d window links" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size(), game.window_links])
 	_log("AUTOTEST bots: difficulty %s, styles %s" % [Settings.bots, ", ".join(game.fighters.map(func(f): return "%s=%s" % [f.display_name, _brain(f).style]))])
 	var t0: float = game.clock
 	var next_report := 15.0
@@ -2215,6 +2226,13 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
+	_log("AUTOTEST bots 2.0: cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	var wk := {}
+	for f in game.fighters:
+		if _brain(f):
+			for k in _brain(f).window_kinds:
+				wk[k] = int(wk.get(k, 0)) + int(_brain(f).window_kinds[k])
+	_log("AUTOTEST window trips by kind and what for: %s" % str(wk))
 	for f in game.standings():
 		_log("AUTOTEST   %s: %d stars, %d kills, %d deaths" % [f.display_name, f.stars, f.kills, f.deaths])
 	_log("AUTOTEST props broken in the match: %d" % game.props_broken)

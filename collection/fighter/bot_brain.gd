@@ -108,6 +108,15 @@ var _wiggle_t := 0.0
 var _wiggle_dir := Vector3.ZERO
 var _p: Dictionary = PERSONALITIES["northwest"]   # its personality (by character)
 var _dodge_t := 0.0                # just hit: a dodge hop may come
+var _cover := Vector3.INF          # where it's falling back to, out of its attacker's sight (AAA phase 7)
+var _cover_t := 0.0
+var _cover_cd := 0.0               # no cover found: don't look again for a moment
+var cover_uses := 0                # (counted for the checks)
+var _ambush_face := Vector3.INF    # a lurker waiting beside a doorway: the doorway it watches
+var ambushes := 0
+var window_trips := 0
+var window_kinds := {}             # (the checks) "up out", "in", "out" → count
+var _in_window := false
 
 func _ready() -> void:
 	f = get_parent()
@@ -274,8 +283,12 @@ func _think() -> void:
 	if target:
 		tdist = target.global_position.distance_to(f.global_position)
 	var fight_r: float = (GUN_FIGHT if _armed() else MELEE_FIGHT) * float(_p.aggro)
+	if state != "ambush":
+		_ambush_face = Vector3.INF
 	if f.stars >= game.STARS:
 		_set_state("shop", _shop_goal())
+	elif _take_cover(tdist):
+		_set_state("cover", _cover)
 	elif target and tdist < fight_r:
 		_set_state("fight", target.global_position)
 	else:
@@ -290,14 +303,106 @@ func _think() -> void:
 			_set_state("listen", _heard)
 		else:
 			_explore_t -= THINK
-			if state != "explore" or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
+			if state == "ambush" and _explore_t > 0.0:
+				pass   # still waiting beside the doorway
+			elif state not in ["explore", "ambush"] or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
 				_explore_t = randf_range(10.0, 16.0)
+				# a lurker sometimes waits beside a doorway instead, watching it (AAA phase 7: doors)
+				if style == "lurker" and randf() < 0.45:
+					var amb: Variant = _ambush_spot()
+					if amb != null:
+						_explore_t = randf_range(7.0, 11.0)
+						_ambush_face = amb[1]
+						ambushes += 1
+						_set_state("ambush", amb[0])
+						return
 				var spot: Variant = _explore_spot()
 				if spot != null and spot.y > 10.0 and f.global_position.y < 10.0:
 					_explore_t = randf_range(20.0, 28.0)   # a trip up to the roof takes longer
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
+
+## whether to get out of its attacker's sight: hurt below its caution (its personality), or a bat being shot at from
+## range by a gun. Against a gun only, and only one it can see
+func _wants_cover(tdist: float) -> bool:
+	if target == null or not is_instance_valid(target) or not visible_foes.has(target) or String(target.gun_id) == "" or tdist > GUN_REACH:
+		return false
+	if f.hp < float(_p.caution) * 100.0:
+		return true
+	return not _armed() and tdist > 5.0 and f.last_by == target and _now() - f.last_hurt < 2.0
+
+## falls back to cover and stays until it has healed (health comes back 3 s after the last hit) or 9 s pass
+func _take_cover(tdist: float) -> bool:
+	_cover_t -= THINK
+	_cover_cd -= THINK
+	if _cover != Vector3.INF and _cover_t > 0.0 and not f.downed:
+		if f.hp >= 85.0 and not _wants_cover(tdist):
+			_cover = Vector3.INF
+			return false
+		return true
+	_cover = Vector3.INF
+	if f.downed or _cover_cd > 0.0 or not _wants_cover(tdist):
+		return false
+	var c := _find_cover(target)
+	if c == Vector3.INF:
+		_cover_cd = 2.0
+		return false
+	_cover = c
+	_cover_t = 9.0
+	cover_uses += 1
+	return true
+
+## the nearest walkable spot 3–11 m away that the threat can't see (a doorway, a corner, furniture), leaning away from them
+func _find_cover(threat: Node) -> Vector3:
+	if not agent.is_inside_tree():
+		return Vector3.INF
+	var map := agent.get_navigation_map()
+	var eye: Vector3 = threat.eye_pos()
+	var me := f.global_position
+	var tp: Vector3 = threat.global_position
+	var best := Vector3.INF
+	var best_s := INF
+	for i in 16:
+		var a := TAU * float(i) / 16.0 + randf() * 0.2
+		for r in [3.5, 7.0, 10.5]:
+			var p := me + Vector3(cos(a) * r, 0.0, sin(a) * r)
+			var c := NavigationServer3D.map_get_closest_point(map, p)
+			if c.distance_to(p) > 1.5 or absf(c.y - me.y) > 1.2:
+				continue
+			if _clear_line(eye, c + Vector3.UP * 1.3) or _clear_line(eye, c + Vector3.UP * 0.6):
+				continue   # they'd still see it
+			var s := c.distance_to(me) - 0.4 * c.distance_to(tp)
+			if s < best_s:
+				best_s = s
+				best = c
+	return best
+
+## a spot beside a doorway within 15 m on its floor, on its own side of the wall, and the doorway to watch
+func _ambush_spot() -> Variant:
+	if not agent.is_inside_tree():
+		return null
+	var map := agent.get_navigation_map()
+	var me := f.global_position
+	var best: Variant = null
+	var bd := 15.0
+	for dr in game.level.layout.get("doors", []):
+		var dp := Vector3(float(dr.x), float(dr.y), float(dr.z))
+		if absf(dp.y - me.y) > 2.0:
+			continue
+		var d := dp.distance_to(me)
+		if d > bd or d < 3.0:
+			continue
+		var along := Vector3(1, 0, 0) if bool(dr.ax) else Vector3(0, 0, 1)
+		var across := Vector3(0, 0, 1) if bool(dr.ax) else Vector3(1, 0, 0)
+		var mine := 1.0 if (me - dp).dot(across) >= 0.0 else -1.0
+		var p := dp + along * (float(dr.w) * 0.5 + 1.1) * (1.0 if randf() < 0.5 else -1.0) + across * mine * 1.4
+		var c := NavigationServer3D.map_get_closest_point(map, p)
+		if c.distance_to(p) > 0.8:
+			continue
+		bd = d
+		best = [c, dp + Vector3.UP * 1.3]
+	return best
 
 ## a check of the roof for stars and weapons every 40–70 s (Pete, 29 Nov: bots use the roof more): when nothing it
 ## knows of is worth fetching, it heads up a roof zip to a random roof spot; done on arrival or after 28 s
@@ -477,6 +582,9 @@ func _physics_process(dt: float) -> void:
 		want_pitch = atan2(d.y, Vector2(d.x, d.z).length()) + deg_to_rad(_aim_err.y)
 	elif move_dir.length() > 0.1:
 		want_yaw = atan2(move_dir.x, move_dir.z)
+	elif state == "ambush" and _ambush_face != Vector3.INF:   # waiting: watching the doorway
+		var fd := _ambush_face - f.global_position
+		want_yaw = atan2(fd.x, fd.z)
 	var turn: float = float(_d.turn) * dt * (1.6 if state != "fight" else 1.0)
 	f.yaw += clampf(wrapf(want_yaw - f.yaw, -PI, PI), -turn, turn)
 	f.pitch = move_toward(f.pitch, want_pitch, turn)
@@ -549,6 +657,36 @@ func _path_dir() -> Vector3:
 				and Vector2(f.global_position.x - a.x, f.global_position.z - a.z).length() < 3.0 and absf(f.global_position.y - a.y) < 1.0:
 			nxt = Vector3(w.t[0], a.y, w.t[1])
 			break
+	# through a window (AAA phase 7): straight across it, jumping at the glass if it's still in; upstairs, over the sill
+	# and down onto the lawn
+	var went := false
+	for w in game.level.windows:
+		if not bool(w.ax):
+			continue
+		var at: float = w.at
+		var dm: float = f.global_position.z - at
+		var dn: float = nxt.z - at
+		# the path really goes through this window: the next point is well across (not a doorway on the wall line), close
+		# (a window link is 3–4 m), and the line to it crosses the wall inside the opening
+		if absf(dm) > 2.6 or absf(dn) < 0.5 or signf(dm) == signf(dn) or absf(f.global_position.y - (float(w.s0) - 0.45)) > 1.0:
+			continue
+		if Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() > 4.5:
+			continue
+		var u: float = lerpf(f.global_position.x, nxt.x, dm / (dm - dn))
+		if u < float(w.a) + 0.3 or u > float(w.b) - 0.3:
+			continue
+		var glass: bool = w.body != null and is_instance_valid(w.body) and not (w.body as Node).is_queued_for_deletion()
+		if glass and absf(dm) < 1.5 and f.is_on_floor():
+			f.in_jump = true
+		went = true
+		if not _in_window:
+			window_trips += 1
+			var kind := "up out" if float(w.s0) > 1.0 else ("in" if absf(nxt.z) < absf(f.global_position.z) else "out")
+			window_kinds[kind + " " + state] = int(window_kinds.get(kind + " " + state, 0)) + 1
+		_in_window = true
+		return Vector3(0, 0, -signf(dm))
+	if not went:
+		_in_window = false
 	# taking a roof zip up (Pete, 29 Nov): from its foot, stand on the ring and jump to grab the handle
 	for z in game.level.roof_zips:
 		var box: AABB = z.box
@@ -587,6 +725,8 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 	if melee:
 		if target.downed or tdist < 2.2:
 			return dir if tdist > 1.4 else side * _strafe_dir * 0.4
+		if String(target.gun_id) != "" and tdist > 3.5 and style != "lurker":   # at a gun: curve in, harder to hit (AAA phase 7)
+			return (dir + side * _side * 0.6).normalized()
 		match style:
 			"flanker":
 				return (dir + side * _side * 0.9).normalized() if tdist > 3.5 else dir
@@ -602,6 +742,8 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 	elif tdist < want - 2.0:
 		push = -0.7
 	var m := dir * push + side * _strafe_dir * 0.6 * strafe
+	if style == "flanker" or style == "hunter":   # round to their side and keep circling one way (AAA phase 7: flanking)
+		m = dir * push * 0.7 + side * _side * 0.95 * strafe
 	if push > 0.0 and path != Vector3.ZERO and path.dot(dir) < 0.5:
 		m = path + side * _strafe_dir * 0.3   # follow the path round corners when closing in
 	return m.normalized() if m.length() > 0.05 else Vector3.ZERO

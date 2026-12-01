@@ -86,6 +86,7 @@ var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
 var ladder_links := 0
 var warp_links := 0
+var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
 var _pad_mat: StandardMaterial3D
 var _t := 0.0
@@ -507,6 +508,27 @@ func _bake_nav() -> void:
 		wl.start_position = a
 		wl.end_position = b
 		warp_links += 1
+	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
+	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage). One way: back in is by the
+	# doors, which keeps them mostly indoors (both ways had them cutting out one window and in another, outside a third
+	# of the time). The side windows are fixed. Dearer than walking, so they're taken when they save real time.
+	for w in level.windows:
+		if not bool(w.ax):
+			continue
+		var u: float = (float(w.a) + float(w.b)) * 0.5
+		var into := 1.0 if float(w.at) < 0.0 else -1.0   # towards the house (z = 0)
+		var fl: float = 0.0 if float(w.s0) < 1.0 else float(w.s0) - 0.45
+		var wa := _nav_floor(map, Vector3(u, fl, float(w.at) + into * 1.3), Vector3(0, 0, into))
+		var wb := _nav_floor(map, Vector3(u, 0.0, float(w.at) - into * (1.5 if fl < 1.0 else 2.5)), Vector3(0, 0, -into))
+		if wa == Vector3.INF or wb == Vector3.INF:
+			continue
+		var lk := NavigationLink3D.new()
+		lk.bidirectional = false
+		lk.enter_cost = 8.0   # (3 had them in and out of windows four times a minute each, and outside a third of the time)
+		add_child(lk)
+		lk.start_position = wa
+		lk.end_position = wb
+		window_links += 1
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 
