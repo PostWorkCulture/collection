@@ -70,5 +70,5 @@ Update DESIGN.md → "Build status" when a part moves forward.
 ## Publishing
 - Auto publish **(Pete, 30 Nov 2026)**: once the checks pass, commit and push (or merge) to `main` without waiting for his approval. Anything new that Pete will see (models, rooms, effects, UI) still gets preview images sent to him. Say what was pushed and the commit hash.
 - Other sessions share this checkout: before pushing, check `git log origin/main..main` and push only up to your own commit (`git push origin <sha>:main`).
-- End every reply with "Published" or "Unpublished".
+- End every reply with one of: "Published" (this reply pushed to `main`), "Unpublished" (this reply changed files that aren't pushed yet) or "Nothing to publish" (this reply changed no files).
 - Platforms and build publishing aren't decided yet (DESIGN.md → "Open questions"); don't set up exports until Pete picks.
