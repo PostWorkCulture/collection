@@ -45,7 +45,7 @@ const WeaponModel := preload("res://weapons/weapon_model.gd")
 const DUMMIES := [
 	["Wednesday", Vector3(-9, 0.05, -31), PI, false],
 	["Lil Pink", Vector3(-13, 0.05, -33), PI, true],
-	["North West", Vector3(3, 0.05, -40), -PI * 0.5, false],
+	["North West", Vector3(3, 0.05, -33.5), -PI * 0.5, false],
 	["Johnny Rotten", Vector3(0, 0.05, -18), PI, true],
 	["Emo Bunny", Vector3(-30, 0.05, -15), 1.2, false],
 	["Glitch", Vector3(13, 5.85, 1), -2.4, false],
@@ -140,7 +140,7 @@ func _ready() -> void:
 		var s0: Dictionary = level.spawns[0]
 		player.place(Vector3(float(s0.x), float(s0.y) + 0.05, float(s0.z)), float(s0.yaw))
 	else:
-		player.place(Vector3(-6, 0.05, -36), 0.0)
+		player.place(Vector3(-8, 0.05, -32), 0.0)
 	var auto := _autotest()
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
@@ -382,7 +382,7 @@ func _add_bots() -> void:
 			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
 			f.place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
 		else:
-			f.place(Vector3(-24.0 + i * 8.0, 0.05, -42.0), 0.0)   # spread out on the front lawn until the real spawns are picked
+			f.place(Vector3(-24.0 + i * 8.0, 0.05, -32.0), 0.0)   # spread out on the front lawn until the real spawns are picked
 		_add_brain(f, styles[i % styles.size()])
 		bots.append(f)
 
@@ -952,7 +952,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 
 func _movement_checks(cfg: Dictionary) -> void:
 	# movement checks: run forward 1 s on the lawn, jump, double jump
-	player.place(Vector3(-6, 0.05, -38), 0.0)
+	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
 	await get_tree().create_timer(0.3).timeout
 	var p0: Vector3 = player.global_position
 	Input.action_press("move_forward")
@@ -1226,7 +1226,7 @@ func _mansion_checks() -> void:
 	await get_tree().create_timer(0.3).timeout
 	_log("AUTOTEST portal upstairs: now at %v" % player.global_position)
 	var runs: Array = []
-	for at in [Vector3(-6, 0.05, -38), Vector3(12.6, -0.75, -3.0)]:
+	for at in [Vector3(-30, 0.05, -35), Vector3(12.6, -0.75, -3.0)]:
 		player.place(at, 0.0)
 		await get_tree().create_timer(0.6).timeout
 		var p0: Vector3 = player.global_position
@@ -1379,7 +1379,7 @@ func _mansion_checks() -> void:
 		await get_tree().create_timer(0.5).timeout
 		_log("AUTOTEST prop (%.0f hp): broke after %d hits of 12, look hidden=%s, solid=%s" % [target.hp0, shots, not (target.node as Node3D).visible, (target.body as CollisionObject3D).collision_layer != 0])
 		target.back = 0.01
-		player.place(Vector3(0, 0.05, -40), 0.0)
+		player.place(Vector3(-14, 0.05, -33), 0.0)
 		await get_tree().create_timer(0.6).timeout
 		_log("AUTOTEST prop grew back: solid=%s visible=%s size %.2f" % [(target.body as CollisionObject3D).collision_layer != 0, (target.node as Node3D).visible, float(target.get("grow", 1.0))])
 	# loose things (Pete, 27 Nov): run into one and it's shoved along or falls over; a bat hit knocks one too
@@ -1395,7 +1395,8 @@ func _mansion_checks() -> void:
 			var st: Vector3 = Vector3(hp.x, fy + 0.05, hp.z) + dv * 3.0
 			var ok := not space.intersect_ray(PhysicsRayQueryParameters3D.create(st + Vector3.UP * 0.5, st + Vector3.DOWN * 0.3, 1)).is_empty()
 			for hy in [0.5, 1.2, 1.7]:
-				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(st + Vector3.UP * hy, Vector3(hp.x, st.y + hy, hp.z) + dv * 0.7, 1)).is_empty():
+				# (all the way to it, not counting itself: stopping 0.7 m short missed a wall it stands against, 1 Dec)
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(st + Vector3.UP * hy, Vector3(hp.x, st.y + hy, hp.z), 1, [(l.body as RigidBody3D).get_rid()])).is_empty():
 					ok = false
 			var beyond := PhysicsRayQueryParameters3D.create(Vector3(hp.x, fy + 0.5, hp.z), Vector3(hp.x, fy + 0.5, hp.z) - dv * 1.8, 1, [(l.body as RigidBody3D).get_rid()])
 			if not space.intersect_ray(beyond).is_empty():
@@ -1418,7 +1419,7 @@ func _mansion_checks() -> void:
 		await _wait(0.8)
 		var shoved: float = Vector2(rb.global_position.x - home.x, rb.global_position.z - home.z).length()
 		var tilt: float = rad_to_deg(acos(clampf(rb.global_basis.y.normalized().dot(Vector3.UP), -1.0, 1.0)))
-		_log("AUTOTEST loose: %d loose things; ran into one %.2f m tall (%.0f kg): moved %.2f m, tilted %.0f deg" % [level.loose.size(), float(lz.h), rb.mass, shoved, tilt])
+		_log("AUTOTEST loose: %d loose things; ran into one %.2f m tall (%.0f kg) at %v from %v: moved %.2f m, tilted %.0f deg" % [level.loose.size(), float(lz.h), rb.mass, home, from, shoved, tilt])
 		var lc := Camera3D.new()   # looking at it from where you ran in
 		add_child(lc)
 		lc.global_position = home + (from - home).normalized() * 2.2 + Vector3.UP * 1.3
@@ -1471,7 +1472,7 @@ func _face(f: Node, target: Vector3) -> void:
 func _gun_shots(cfg: Dictionary) -> void:
 	var p := player
 	p.invulnerable = true
-	var at := Vector3(0, 0.05, -44)
+	var at := Vector3(-14, 0.05, -33)
 	var ids: Array = cfg.get("gun_ids", Weapons.CO_GUNS)
 	var cam := Camera3D.new()
 	cam.fov = 40.0
@@ -1993,7 +1994,7 @@ func _combat_checks() -> void:
 	# you: go down, get finished, respawn at the spawn point furthest from everyone with a 2 s shield
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 	await _wait(0.3)
 	player.take_damage(150, dummies[1])
 	await _wait(0.6)
@@ -2018,7 +2019,7 @@ func _gadget_checks() -> void:
 			kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
 	_log("AUTOTEST gadget pickups: %s" % [kinds])
 	# firing a gun aims by itself
-	player.place(Vector3(-20, 0.05, -40), 0.0)
+	player.place(Vector3(-20, 0.05, -32), 0.0)
 	player.give_gun("mp5")
 	player.select_slot("gun")
 	await _wait(0.4)
@@ -2033,7 +2034,7 @@ func _gadget_checks() -> void:
 	var dm: Node = dummies[3]
 	dm.shield_t = 0.0
 	var hp0: int = dm.hp
-	player.place(Vector3(-20, 0.05, -40), 0.0)
+	player.place(Vector3(-20, 0.05, -32), 0.0)
 	player.has_mine = true
 	await _wait(0.2)
 	var laid: bool = player.use_mine()
@@ -2060,7 +2061,7 @@ func _gadget_checks() -> void:
 		await get_tree().physics_frame
 	_log("AUTOTEST stun: thrown=%s, dummy stunned up to %.2f s, your flash %.2f" % [thrown, most, player.flash_a])
 	# right click uses your item (Pete, 27 Nov): the one picked up last, then the other, then it aims again
-	player.place(Vector3(-24, 0.05, -40), 0.0)
+	player.place(Vector3(-24, 0.05, -32), 0.0)
 	player.give_gun("mp5", 20)
 	player.has_mine = true
 	player.has_stun = true
@@ -2085,12 +2086,12 @@ func _gadget_checks() -> void:
 	player.gun_id = ""
 	player.select_slot("melee")
 	# a speed boost: half as fast again for 10 s
-	player.place(Vector3(-30, 0.05, -40), PI * 0.5)
+	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
 	await _wait(0.3)
 	var a0: Vector3 = player.global_position
 	await _hold("move_forward", 1.0)
 	var plain := player.global_position.distance_to(a0)
-	player.place(Vector3(-30, 0.05, -40), PI * 0.5)
+	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
 	player.boost_t = player.BOOST_T
 	await _wait(0.3)
 	a0 = player.global_position
@@ -2101,7 +2102,7 @@ func _gadget_checks() -> void:
 	var WM := preload("res://weapons/weapon_model.gd")
 	var shelf := Node3D.new()
 	add_child(shelf)
-	shelf.global_position = Vector3(-20, 1.0, -41)
+	shelf.global_position = Vector3(-20, 1.0, -33)
 	var i := 0
 	for sk in WM.SKINS:
 		var bat: Node3D = WM.make("bat", sk)
@@ -2183,7 +2184,7 @@ func _tutorial_checks() -> void:
 	tutorial.setup(player, game)
 	var t: Node = tutorial
 	player.invulnerable = true
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 	await _wait(1.4)
 	_log("AUTOTEST tutorial move: on=%s card=%s" % [t.current, t._box.visible])
 	await _snap("p6_40_tutorial_move.png")
@@ -2194,7 +2195,7 @@ func _tutorial_checks() -> void:
 	Input.action_release("jump")
 	await _wait(0.5)
 	Input.action_release("move_forward")
-	player.place(Vector3(-6, 0.05, -36), 0.0)   # back where the view of the house is clear
+	player.place(Vector3(-8, 0.05, -32), 0.0)   # back where the view of the house is clear
 	await _wait(1.6)
 	_log("AUTOTEST tutorial bat: after %.1f m and a jump, on=%s" % [t._moved, t.current])
 	await _snap("p6_41_tutorial_bat.png")
@@ -2237,7 +2238,7 @@ func _tutorial_checks() -> void:
 	player.gun_id = ""
 	player.select_slot("melee")
 	player.invulnerable = false
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 	Settings.tips = tips_before
 	Settings.save()
 	t.queue_free()
@@ -2256,7 +2257,7 @@ func _colour_checks() -> void:
 		return
 	var was: String = Settings.colour_blind
 	player.invulnerable = true
-	player.place(Vector3(-2, 0.05, -40), 0.0)
+	player.place(Vector3(-2, 0.05, -33), 0.0)
 	player.pitch = 0.05
 	other.place(Vector3(-11, 0.05, -24), PI)   # in the foyer, behind the front wall
 	game.add_stars(other, 8)
@@ -2275,7 +2276,7 @@ func _colour_checks() -> void:
 	game._update_mark(other, 8)
 	player.hp = 100.0
 	player.invulnerable = false
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 
 ## subtitles (AAA phase 6): sounds round you named with which way they are, a star humming close by, the gong
 func _caption_checks() -> void:
@@ -2309,7 +2310,7 @@ func _caption_checks() -> void:
 	_log("AUTOTEST subtitles off: caption layer shown=%s" % cap.visible)
 	Settings.subtitles = was
 	player.invulnerable = false
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 
 ## the controller pass (AAA phase 6): the sticks' deadzones, the look curve, the controls line for a pad, vibration on
 func _pad_checks() -> void:
@@ -2372,7 +2373,7 @@ func _star_checks() -> void:
 	await _wait(1.0)
 	await _snap("p3_03_marked_xray_third.png")
 	# down costs 2 (dropped where you fell), death costs the rest
-	player.place(Vector3(-6, 0.05, -36), 0.0)
+	player.place(Vector3(-8, 0.05, -32), 0.0)
 	await _wait(0.3)
 	player.take_damage(150, dummies[1])
 	await _wait(0.4)
@@ -2871,7 +2872,7 @@ func _menu_checks() -> void:
 		player.give_gun("mp5", 20)
 		Settings.camera_mode = "first"   # (so the crosshair is on the line _face aims down)
 		player.apply_camera_mode()
-		player.place(dx.global_position + Vector3(0, 0.05, -10.0), 0.0)
+		player.place(dx.global_position + Vector3(10.0, 0.05, 0), 0.0)   # (along the front lawn: in front of it is the hedge since 1 Dec)
 		_face(player, dx.global_position + Vector3.UP * 1.2)
 		await _wait(0.5)
 		var red_on: bool = hud._on_target

@@ -34,7 +34,7 @@ const SWAPS := [
 	{"at": Vector3(-6.6, 1.2, -6.9), "model": "hall/white_classical_bust", "hide_from": 0.48, "alt": ["hall/stone_head_with_curls"]},
 	{"at": Vector3(6.6, 1.2, -8.19), "model": "hall/stone_head_with_curls", "hide_from": 0.48, "alt": ["hall/white_classical_bust"]},
 	# kitchen
-	{"at": Vector3(-33.5, 0.55, -10.36), "model": "kitchen/oak_island_brass_tap", "tile": true, "rows": 2, "alt": ["kitchen/walnut_island_marble_top"]},
+	# (the oak island at the foot of the back stairs went with its unit, Pete 1 Dec: mansion_edits.gd REMOVE)
 	{"at": Vector3(-34.74, 0.55, -25.4), "model": "kitchen/sage_range_cooker", "hide": ["Mesh246", "Mesh247", "Mesh261"], "floor": true, "out": 0.04, "alt": ["kitchen/black_six_burner_range"]},
 	{"at": Vector3(-24.51, 0.48, -17.1), "model": "kitchen/black_stool_caned_back", "alt": ["kitchen/black_stool_white_seat"]},
 	# bar

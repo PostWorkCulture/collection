@@ -4,13 +4,13 @@ extends Node3D
 
 ## each shot: camera from, camera to, looking at (from), looking at (to), seconds
 const SHOTS := [
-	[Vector3(-15, 1.9, -47), Vector3(-8, 2.3, -45.5), Vector3(0, 4.5, -27), Vector3(2, 4.5, -27), 11.0],     # front lawn and the house
+	[Vector3(-15, 1.9, -35), Vector3(-8, 2.3, -34.5), Vector3(0, 4.5, -27), Vector3(2, 4.5, -27), 11.0],     # front lawn and the house
 	[Vector3(-6.5, 1.6, -7.5), Vector3(-4.0, 2.0, -7.8), Vector3(2, 3.6, 4), Vector3(3, 3.9, 4), 10.0],       # grand hall
 	[Vector3(22.5, 1.7, -7.5), Vector3(21.0, 1.9, -8.2), Vector3(12, 0.2, 2), Vector3(11, 0.2, 1), 10.0],      # indoor pool
 	[Vector3(-20.8, 1.7, 12.6), Vector3(-19.2, 1.85, 12.3), Vector3(-12, 1.3, 22), Vector3(-11.5, 1.3, 21.5), 10.0],  # ballroom
 	[Vector3(-36.8, 1.7, 12.6), Vector3(-35.0, 1.85, 12.4), Vector3(-28, 1.4, 22), Vector3(-27, 1.4, 21.5), 10.0],    # bar
 	[Vector3(27.2, 1.7, -23.4), Vector3(28.8, 1.85, -23.6), Vector3(36, 1.4, -14), Vector3(36.5, 1.4, -14.5), 10.0],  # conservatory
-	[Vector3(10, 2.0, 44), Vector3(3, 2.3, 45), Vector3(0, 4.5, 27), Vector3(-2, 4.5, 27), 11.0],              # back lawn
+	[Vector3(10, 2.0, 35), Vector3(3, 2.3, 34.5), Vector3(0, 4.5, 27), Vector3(-2, 4.5, 27), 11.0],              # back lawn
 ]
 var shots: Array = SHOTS   # (the Valley gives its own: level/valley.gd backdrop_shots())
 const DIP := 0.9   # seconds to fade out and back in at each cut

@@ -27,7 +27,7 @@ Each one photographed in place in the game (`sheet_1.png` to `sheet_4.png`, `she
 | Spiral topiary | Lawn urns | 7 | Clean |
 | Mature oak | Grounds | 7 | Best of the trees |
 | Stone head with curls | Hall | 8 | Good detail |
-| Oak island with brass taps | Kitchen | 8 | Good |
+| ~~Oak island with brass taps~~ | Kitchen | 8 | Good; taken out 1 Dec with the unit it stood on (Pete: "the huge brown unit at the bottom of the stairs") |
 | Treadmill with console | Gym | 8 | Good |
 | Three-tier dumbbell rack | Gym | 8 | Good |
 | Grey armchairs | Master bedroom | 8 | Good |
