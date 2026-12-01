@@ -24,10 +24,17 @@ const Weapons := preload("res://weapons/weapons.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
 
 const DIFF := {
-	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7},
-	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0},
-	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0},
+	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7,
+		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0},
+	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0,
+		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0},
+	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0,
+		"cover": 1.0, "flank": true, "ambush": 0.6, "clear": 16.0, "dodge": 1.3, "potshot": 20.0},
 }
+## The Bots 2.0 tactics scale with the level too (AAA phase 7, 1 Dec; Pete: "scale the difficulty levels"; Normal is as
+## tuned): cover = × its caution (and on Easy a bat under fire doesn't run for cover), flank = flankers and hunters circle
+## and bats curve in at guns, ambush = chance a lurker waits by a doorway, clear = how far out it fights people off at the
+## shop before cashing in, dodge = × DODGE, potshot = how far it shoots while busy with something else
 ## strafe = side-to-side while fighting, jump = chance per second of a hop, react/err scale the difficulty values.
 ## Calmer than 1v1's (Pete, 1 Dec: "calmer"; they were 0.1–0.35 hops a second and quick jukes): a hop now and then, and
 ## a dodge hop just after being hit (DODGE)
@@ -299,7 +306,7 @@ func _think() -> void:
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
 		var sg := _shop_goal()
 		var near_shop: bool = _shop_known >= 0 and f.global_position.distance_to(sg) < 9.0
-		if target and visible_foes.has(target) and tdist < 12.0 and near_shop and not target.downed:
+		if target and visible_foes.has(target) and tdist < float(_d.clear) and near_shop and not target.downed:
 			if not _clearing:
 				shop_clears += 1
 			_clearing = true
@@ -331,7 +338,7 @@ func _think() -> void:
 			elif state not in ["explore", "ambush"] or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
 				_explore_t = randf_range(10.0, 16.0)
 				# a lurker sometimes waits beside a doorway instead, watching it (AAA phase 7: doors)
-				if style == "lurker" and randf() < 0.45:
+				if style == "lurker" and randf() < float(_d.ambush):
 					var amb: Variant = _ambush_spot()
 					if amb != null:
 						_explore_t = randf_range(7.0, 11.0)
@@ -368,9 +375,9 @@ func _wants_cover(tdist: float) -> bool:
 	var caution: float = float(_p.caution) + (0.2 if f.marked else 0.0)   # marked: everyone's after it, so it backs off sooner
 	if f.stars >= game.STARS:
 		caution = maxf(caution, 0.4)
-	if f.hp < caution * 100.0:
+	if f.hp < caution * float(_d.cover) * 100.0:
 		return true
-	return not _armed() and tdist > 5.0 and f.last_by == target and _now() - f.last_hurt < 2.0
+	return float(_d.cover) >= 1.0 and not _armed() and tdist > 5.0 and f.last_by == target and _now() - f.last_hurt < 2.0
 
 ## falls back to cover and stays until it has healed (health comes back 3 s after the last hit) or 9 s pass
 func _take_cover(tdist: float) -> bool:
@@ -612,7 +619,7 @@ func _physics_process(dt: float) -> void:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
-				fire = tdist < (GUN_REACH if fighting or f.last_by == target else 14.0) and _gun_rhythm(dt)
+				fire = tdist < (GUN_REACH if fighting or f.last_by == target else float(_d.potshot)) and _gun_rhythm(dt)
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw
@@ -759,17 +766,18 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 		_strafe_dir = -_strafe_dir
 	var strafe: float = float(_s.strafe) * float(_d.get("strafe_k", 1.0))
 	_dodge_t -= dt
-	var hop: float = float(_s.jump) + (DODGE if _dodge_t > 0.0 and not melee else 0.0)
+	var hop: float = float(_s.jump) + (DODGE * float(_d.dodge) if _dodge_t > 0.0 and not melee else 0.0)
+	var flank: bool = bool(_d.flank)
 	if randf() < hop * dt and f.is_on_floor():
 		f.in_jump = true
 	var path := _path_dir()
 	if melee:
 		if target.downed or tdist < 2.2:
 			return dir if tdist > 1.4 else side * _strafe_dir * 0.4
-		if String(target.gun_id) != "" and tdist > 3.5 and style != "lurker":   # at a gun: curve in, harder to hit (AAA phase 7)
+		if flank and String(target.gun_id) != "" and tdist > 3.5 and style != "lurker":   # at a gun: curve in, harder to hit (AAA phase 7)
 			return (dir + side * _side * 0.6).normalized()
 		match style:
-			"flanker":
+			"flanker" when flank:
 				return (dir + side * _side * 0.9).normalized() if tdist > 3.5 else dir
 			"lurker":
 				return Vector3.ZERO if tdist > 13.0 else dir
@@ -783,7 +791,7 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 	elif tdist < want - 2.0:
 		push = -0.7
 	var m := dir * push + side * _strafe_dir * 0.6 * strafe
-	if style == "flanker" or style == "hunter":   # round to their side and keep circling one way (AAA phase 7: flanking)
+	if flank and (style == "flanker" or style == "hunter"):   # round to their side and keep circling one way (AAA phase 7: flanking)
 		m = dir * push * 0.7 + side * _side * 0.95 * strafe
 	if push > 0.0 and path != Vector3.ZERO and path.dot(dir) < 0.5:
 		m = path + side * _strafe_dir * 0.3   # follow the path round corners when closing in
