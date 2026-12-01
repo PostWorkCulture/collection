@@ -2226,7 +2226,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
-	_log("AUTOTEST bots 2.0: cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	var wk := {}
 	for f in game.fighters:
 		if _brain(f):

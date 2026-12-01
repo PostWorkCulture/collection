@@ -117,6 +117,8 @@ var ambushes := 0
 var window_trips := 0
 var window_kinds := {}             # (the checks) "up out", "in", "out" → count
 var _in_window := false
+var shop_clears := 0               # (the checks) times it fought someone off at the shop before cashing in
+var _clearing := false
 
 func _ready() -> void:
 	f = get_parent()
@@ -286,7 +288,21 @@ func _think() -> void:
 	if state != "ambush":
 		_ambush_face = Vector3.INF
 	if f.stars >= game.STARS:
-		_set_state("shop", _shop_goal())
+		# the cash-in run (AAA phase 7): heal in cover first if it's badly hurt and being shot at; at the shop, fight off
+		# anyone close before standing still (a hit stops the cash-in and moves the shop)
+		var sg := _shop_goal()
+		var near_shop: bool = _shop_known >= 0 and f.global_position.distance_to(sg) < 9.0
+		if target and visible_foes.has(target) and tdist < 12.0 and near_shop and not target.downed:
+			if not _clearing:
+				shop_clears += 1
+			_clearing = true
+			_set_state("fight", target.global_position)
+		elif f.hp < 40.0 and _take_cover(tdist):
+			_clearing = false
+			_set_state("cover", _cover)
+		else:
+			_clearing = false
+			_set_state("shop", sg)
 	elif _take_cover(tdist):
 		_set_state("cover", _cover)
 	elif target and tdist < fight_r:
@@ -328,7 +344,10 @@ func _think() -> void:
 func _wants_cover(tdist: float) -> bool:
 	if target == null or not is_instance_valid(target) or not visible_foes.has(target) or String(target.gun_id) == "" or tdist > GUN_REACH:
 		return false
-	if f.hp < float(_p.caution) * 100.0:
+	var caution: float = float(_p.caution) + (0.2 if f.marked else 0.0)   # marked: everyone's after it, so it backs off sooner
+	if f.stars >= game.STARS:
+		caution = maxf(caution, 0.4)
+	if f.hp < caution * 100.0:
 		return true
 	return not _armed() and tdist > 5.0 and f.last_by == target and _now() - f.last_hurt < 2.0
 
