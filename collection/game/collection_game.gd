@@ -508,7 +508,7 @@ func _bake_nav() -> void:
 			var zn: Vector3 = z.n
 			var zc := zb.get_center()
 			var zfoot := _nav_floor(map, Vector3(zc.x, zb.position.y, zc.z) + zn * 0.9, zn)
-			var ztop := _nav_floor(map, Vector3(zc.x, zb.end.y, zc.z) - zn * 1.2, -zn)
+			var ztop := _nav_floor(map, (z.over as Vector3) if z.has("over") else Vector3(zc.x, zb.end.y, zc.z) - zn * 1.2, -zn)
 			if zfoot == Vector3.INF or ztop == Vector3.INF:
 				continue
 			var zl := NavigationLink3D.new()

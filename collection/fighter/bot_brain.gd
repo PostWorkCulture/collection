@@ -739,7 +739,8 @@ func _path_dir() -> Vector3:
 	for z in game.level.roof_zips:
 		var box: AABB = z.box
 		var pad := Ziplines.roof_pad(z)
-		if nxt.y > box.end.y - 1.0 and Vector2(nxt.x - pad.x, nxt.z - pad.z).length() < 3.0 \
+		var land: Vector3 = z.over if z.has("over") else pad   # (the Valley's rock lifts land a few metres in)
+		if nxt.y > box.end.y - 1.0 and Vector2(nxt.x - land.x, nxt.z - land.z).length() < 3.0 \
 				and absf(f.global_position.y - pad.y) < 1.0 and Vector2(f.global_position.x - pad.x, f.global_position.z - pad.z).length() < 3.0:
 			var to := Vector3(pad.x - f.global_position.x, 0, pad.z - f.global_position.z)
 			if to.length() < 0.35:
