@@ -291,7 +291,8 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Tuning (fourth commit):** 26 measured matches; the bot-side levers leave a Normal match at about 3–3½ minutes, because a dying bot's whole pile goes to its killer. Kept: bots notice items only in front of them, and pick their fights. The rule-level options are for Pete (DESIGN.md Known issues).
 - **Dying drops half** (Pete's pick, 1 Dec): tried and taken out; at the bots' kill pace (a kill every 3 s) it stalls matches (DESIGN.md Known issues).
 - **Kill pace cut** (Pete, 1 Dec): a kill every 6–8 s instead of 3. Dying drops half retried on top: it still stalls (DESIGN.md Known issues), so it's out. Normal matches run about 2–4 minutes.
-- **Next:** waiting on Pete for the length: dropped stars lasting 10 s, a longer respawn, or the length as it is.
+- **Dropped stars last 10 s** (Pete's pick): in; Normal matches still about 2–4 minutes.
+- **Next:** Pete's play-through of the bots; the length is still short of 4–6 minutes.
 
 ## How progress is tracked
 

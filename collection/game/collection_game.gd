@@ -6,7 +6,7 @@ extends Node3D
 ## Rules (DESIGN §2–6): 6 stars hidden inside the house (both floors, never the roof), each at least 7 m from other
 ## stars, pickups and players and as far from the other stars as it can be; a taken star comes back 8-14 s later at
 ## least 25 m away. Hold 10 and you can't pick up more: get to the open shop and stand at it.
-## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 20 s (approved improvement).
+## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 10 s (approved improvement; 20 s until Pete, 1 Dec).
 ## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 2 s standing
 ## still at the shop (approved improvement; getting hurt or moving away starts it again). First to cash in wins.
 ## Four shops, one in each lawn corner against the boundary hedge; only one is open. It moves to another corner every
@@ -47,7 +47,8 @@ var star_wait := STAR_WAIT     # (the checks may try others when tuning the matc
 var _star_from := {}          # hidden star -> where it was taken
 const STAR_R := 1.2           # pick-up reach, across
 const STAR_H := 1.6           # and up/down
-const DROP_LIFE := 20.0       # lost stars and dropped bats lie there this long
+const DROP_LIFE := 20.0       # swapped-out guns lie there this long
+const STAR_DROP_LIFE := 10.0  # lost stars lie there this long (Pete, 1 Dec: was 20; less of a pile for the killer, a longer match)
 const CASH_TIME := 2.0
 const CASH_R := 2.2
 const SHOP_MOVE := 60.0       # the open shop moves to another corner after this long (Pete, 26 Nov)
@@ -202,7 +203,7 @@ func _tick_stars(dt: float) -> void:
 			if Vector2(d.x, d.z).length() < STAR_R and absf(d.y) < STAR_H:
 				_take_star(f, s)
 				break
-	# dropped stars fade out after 20 s
+	# dropped stars fade out after 10 s
 	for s in drops.duplicate():
 		s.life -= dt
 		if s.life <= 0.0:
@@ -279,7 +280,7 @@ func _update_mark(f: Node, before: int) -> void:
 		Sfx.play_ui(self, "gong", -6.0)
 		leader_marked.emit(f)
 
-## lose up to n stars; they drop where you fell as pickups for 20 s
+## lose up to n stars; they drop where you fell as pickups for 10 s
 func lose_stars(f: Node, n: int) -> void:
 	var k: int = mini(n, f.stars)
 	if k <= 0:
@@ -295,7 +296,7 @@ func lose_stars(f: Node, n: int) -> void:
 	for i in k:
 		var s := Star.new()
 		s.dropped = true
-		s.life = DROP_LIFE
+		s.life = STAR_DROP_LIFE
 		add_child(s)
 		drops.append(s)
 		# spread them in a small ring so each one shows, kept on the floor and out of walls

@@ -3,7 +3,7 @@ extends Node3D
 ## (#ffc83a, metalness 0.85, roughness 0.22, emissive #a8700a at 0.55). Floats 1.05 m up, spins 1.6 rad/s, bobs
 ## ±0.08 m. Nothing under it: no glow disc (Pete, 24 Nov: minimal and clean). It hums quietly in 3D so you can find
 ## one by ear (approved improvement). No particle bursts when taken (studio rule).
-## A `dropped` star is one a player lost: it lies where they fell for 20 s and is never replaced.
+## A `dropped` star is one a player lost: it lies where they fell for 10 s and is never replaced.
 
 const OUTER := 0.425
 const INNER := 0.18
