@@ -919,16 +919,26 @@ func _after_shot(world: Node) -> void:
 			game.feed_out_of_ammo(self)
 		_refresh_weapon_models()
 
-## jumping on a roof skylight breaks it (Pete, 30 Nov): you go up, and come back down through the hole
+## jumping on glass breaks it (Pete, 30 Nov / 1 Dec): jump off a roof skylight and you come back down through the
+## hole; land on one from a jump or a drop and you go straight through. A ray down finds it (standing still on the
+## glass leaves no slide contact to read, which is why the first version missed most jumps).
 func _jump_off_glass() -> void:
 	if game == null:
 		return
-	for i in get_slide_collision_count():
-		var c := get_slide_collision(i)
-		var col := c.get_collider() as StaticBody3D
-		if col and c.get_normal().y > 0.7 and col.has_meta("glass") and col.global_position.y > 10.0:
-			game.break_glass(col, global_position)
-			return
+	var col := _glass_below()
+	if col:
+		game.break_glass(col, global_position)
+
+func _glass_below() -> StaticBody3D:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.3, 0), global_position - Vector3(0, 0.35, 0))
+	q.exclude = [get_rid()]
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty() or r.normal.y < 0.7:
+		return null
+	var col := r.collider as StaticBody3D
+	if col and col.has_meta("glass") and not col.is_queued_for_deletion():
+		return col
+	return null
 
 # ---------------------------------------------------------------- crouch
 
@@ -1093,6 +1103,8 @@ func _physics_process(dt: float) -> void:
 	if not downed:
 		_push_loose(pre_v)
 		_step_up(before, hv * dt, grounded)
+		if not grounded and is_on_floor() and _air_t > 0.25:   # landed on glass from a jump or a drop: through it
+			_jump_off_glass()
 	_footsteps(dt, grounded)
 	if downed:
 		_set_pose_downed()

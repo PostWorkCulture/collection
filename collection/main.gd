@@ -1017,6 +1017,40 @@ func _valley_zip_checks() -> void:
 		await _wait(1.0)
 		var want: Vector3 = line.over if line.roof and line.has("over") else (line.b as Vector3) - Vector3.UP * Ziplines.HANG
 		_log("AUTOTEST valley zip %s from %v: grabbed=%s, ride %.1f s, ended %.1f m from its landing, on floor=%s" % ["up" if line.roof else "across", line.pad, rode, secs, player.global_position.distance_to(want), player.is_on_floor()])
+	# as you'd play it: start 4 m back on the real ground, run to the handle and jump
+	for line in ziplines.lines:
+		var pad: Vector3 = line.pad
+		var out: Vector3 = pad - (line.a as Vector3) if line.roof else (line.a as Vector3) - (line.b as Vector3)
+		out.y = 0
+		out = out.normalized()
+		var from := pad + out * 4.0
+		var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 3.0, from - Vector3.UP * 8.0)
+		q.exclude = [player.get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			from = hit.position
+		player.place(from + Vector3(0, 0.05, 0), atan2(-out.x, -out.z))
+		await _wait(0.4)
+		Input.action_press("move_forward")
+		var t1 := Time.get_ticks_msec()
+		var near := 99.0
+		while Time.get_ticks_msec() - t1 < 2500:
+			await get_tree().physics_frame
+			var dd := player.global_position - pad
+			near = Vector2(dd.x, dd.z).length()
+			if near < 0.3:
+				break
+		Input.action_release("move_forward")
+		await _wait(0.25)
+		var at := player.global_position
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		var got: bool = player.zip_ride
+		while player.zip_ride and Time.get_ticks_msec() - t1 < 12000:
+			await get_tree().physics_frame
+		await _wait(0.6)
+		_log("AUTOTEST valley zip run-up %s to %v: got within %.2f m (reach %.1f), feet %.2f m from the pad's height, grabbed=%s" % ["up" if line.roof else "across", pad, Vector2(at.x - pad.x, at.z - pad.z).length(), float(line.pad_r), at.y - pad.y, got])
 
 ## the Valley's detail (valley_features.gd): what was found in the export, a window broken by one shot, a tree shot
 ## down (falls, lies, sinks, its collider gone), and the countdown standing it again
@@ -1900,6 +1934,20 @@ func _combat_checks() -> void:
 		_log("AUTOTEST skylight jump: stood on it=%s, broken=%s, fell through to y=%.1f (skylight %.1f)" % [stood, not is_instance_valid(sky), player.global_position.y, top])
 	else:
 		_log("AUTOTEST skylight jump: no skylight found!")
+	# ...and landing on one from a jump goes straight through it (Pete, 1 Dec)
+	var sky2: StaticBody3D = null
+	for c in level.get_children():
+		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.has_meta("rebuild") \
+				and not c.is_queued_for_deletion():
+			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
+			if minf(sz.x, sz.z) > 1.2:
+				sky2 = c
+				break
+	if sky2:
+		var top2: float = sky2.global_position.y + ((sky2.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
+		player.place(Vector3(sky2.global_position.x, top2 + 1.6, sky2.global_position.z), 0.0)
+		await _wait(2.0)
+		_log("AUTOTEST skylight landing: broken=%s, fell through to y=%.1f (skylight %.1f)" % [not is_instance_valid(sky2), player.global_position.y, top2])
 	# you: go down, get finished, respawn at the spawn point furthest from everyone with a 2 s shield
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
