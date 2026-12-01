@@ -411,7 +411,7 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 			hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		grid.add_child(hl)
 	for f in game.standings():
-		var col: Color = BLUE if f.is_player else RED
+		var col: Color = UI.col("you") if f.is_player else UI.col("them")
 		if not f.alive:
 			col = col.darkened(0.55)
 		var cells := [f.display_name, str(f.stars), str(f.kills), str(f.deaths)]
@@ -489,7 +489,7 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 	n.font = UI.title()
 	n.font_size = 52
 	n.outline_size = 8
-	n.modulate = RED if head else WHITE
+	n.modulate = UI.col("head") if head else WHITE
 	n.outline_modulate = Color(0, 0, 0, 0.85)
 	n.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	n.no_depth_test = true
@@ -518,15 +518,15 @@ func _process(dt: float) -> void:
 	# health
 	if player.downed:
 		_hp_title.text = "DOWN"
-		_hp_title.add_theme_color_override("font_color", RED)
+		_hp_title.add_theme_color_override("font_color", UI.col("danger"))
 		_hp_num.text = str(ceili(player.dhp))
-		_hp_bar.color = RED
+		_hp_bar.color = UI.col("danger")
 		_hp_bar.size.x = 230.0 * clampf(player.dhp / 30.0, 0.0, 1.0)
 	else:
 		_hp_title.text = "HEALTH"
 		_hp_title.add_theme_color_override("font_color", GREY)
 		_hp_num.text = str(ceili(player.hp)) if player.alive else "0"
-		_hp_bar.color = WHITE if player.hp > 30.0 else RED
+		_hp_bar.color = WHITE if player.hp > 30.0 else UI.col("danger")
 		_hp_bar.size.x = 230.0 * clampf(player.hp / 100.0, 0.0, 1.0) if player.alive else 0.0
 	_st_bar.size.x = 230.0 * clampf(player.stamina / 100.0, 0.0, 1.0)
 	# weapon
@@ -538,7 +538,7 @@ func _process(dt: float) -> void:
 		_wpn_ammo.text = "—"
 	else:
 		_wpn_ammo.text = "%d / %d" % [player.ammo, Weapons.full(player.gun_id)]
-	_wpn_ammo.add_theme_color_override("font_color", RED if not Weapons.is_melee(id) and player.ammo <= 5 else WHITE)
+	_wpn_ammo.add_theme_color_override("font_color", UI.col("danger") if not Weapons.is_melee(id) and player.ammo <= 5 else WHITE)
 	var melee_name := "BAT" if player.has_bat else "FISTS"   # (everyone carries a bat now)
 	var gun_name := String(Weapons.stat(player.gun_id).name).to_upper() if player.gun_id != "" else "—"
 	_wpn_slots.text = "1  %s     2  %s" % [melee_name, gun_name]

@@ -31,6 +31,7 @@ var vsync := true
 var max_fps := 0             # 0 = no limit
 var show_fps := true
 var show_help := true        # the controls line along the bottom of the screen
+var colour_blind := "off"    # the markers' colours (ui/ui_style.gd PALETTES): "off", "red_green" or "blue_yellow"
 var ui_scale := 100          # % size of the HUD and menus
 # ---- sound
 var vol_master := 10         # volumes 0-10 (each step is 10%)
@@ -75,7 +76,7 @@ const SAVED := [
 	["view", "shadows", "shadows"], ["view", "ssao", "ssao"], ["view", "ssil", "ssil"], ["view", "ssr", "ssr"],
 	["view", "fog", "fog"], ["view", "glow", "glow"],
 	["display", "window_mode", "window_mode"], ["display", "vsync", "vsync"], ["display", "max_fps", "max_fps"],
-	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "ui_scale", "ui_scale"],
+	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "colour_blind", "colour_blind"], ["display", "ui_scale", "ui_scale"],
 	["audio", "master", "vol_master"], ["audio", "weapons", "vol_weapons"], ["audio", "sfx", "vol_sfx"],
 	["audio", "music", "vol_music"], ["audio", "voice", "vol_voice"], ["audio", "hit_sound", "hit_sound"],
 	["audio", "mute_unfocused", "mute_unfocused"],

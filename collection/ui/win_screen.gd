@@ -189,7 +189,7 @@ func _build_results() -> void:
 		_label(v, String(a[0]).to_upper(), 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		_gap(v, 8)
 		var f: Node = b[0]
-		_label(v, ("You" if f.is_player else String(f.display_name)).to_upper(), 34, UI.BLUE if f.is_player else UI.WHITE, UI.tight(UI.title(), -6, -5))
+		_label(v, ("You" if f.is_player else String(f.display_name)).to_upper(), 34, UI.col("you") if f.is_player else UI.WHITE, UI.tight(UI.title(), -6, -5))
 		_gap(v, 6)
 		_label(v, String(a[2] if int(b[1]) == 1 else a[3]) % int(b[1]), 14, UI.GOLD, UI.text(500))
 	_gap(col, 22)
@@ -249,7 +249,7 @@ func _table() -> Control:
 		var s: Dictionary = _stats.of(f)
 		var top3 := i < 3
 		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
-		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, UI.BLUE if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
+		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.custom_minimum_size.x = 190
 		for x in [f.stars, s.found, s.lost, f.kills, s.downs, f.deaths, s.damage, s.heads]:
 			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
@@ -281,7 +281,7 @@ func _standings(rows: Array) -> Control:
 		var f: Node = rows[i]
 		var top3 := i < 3
 		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
-		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, UI.BLUE if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
+		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for v in [f.stars, f.kills, f.deaths]:
 			var c := _label(g, str(v), 15, Color(1, 1, 1, 0.85), UI.text(500))

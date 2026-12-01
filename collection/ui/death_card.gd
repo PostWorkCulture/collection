@@ -134,6 +134,7 @@ func _on_died(src: Node) -> void:
 	visible = true
 	if killer:
 		_eyebrow.text = "ELIMINATED BY"
+		_eyebrow.add_theme_color_override("font_color", UI.col("them"))
 		_name.text = String(killer.display_name).to_upper()
 		var id: String = killer.current_weapon()
 		var skin: String = killer.bat_skin if id == "bat" else killer.gun_skin

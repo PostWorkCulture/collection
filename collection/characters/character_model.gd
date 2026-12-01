@@ -1050,7 +1050,7 @@ func head_position() -> Vector3:
 func set_marked(on: bool) -> void:
 	for m in _mats:
 		m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY if on else BaseMaterial3D.STENCIL_MODE_DISABLED
-		m.stencil_color = Color(0.91, 0.16, 0.16, 0.85)
+		m.stencil_color = preload("res://ui/ui_style.gd").col("marked")   # red, or the colour-blind palette's
 
 ## first person: only your shadow shows
 func set_shadow_only(on: bool) -> void:

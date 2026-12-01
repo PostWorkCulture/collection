@@ -261,6 +261,12 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pictures:** `docs/screenshots/aaa_phase6/34_settings_graphics_presets.png`.
 - **Next:** colour-blind-safe markers, then subtitles and the controller pass.
 
+### Phase 6 · Settings extras: colour-blind markers (1 Dec 2026)
+
+- **The option:** Settings → Display → Colour-blind markers: Off, Red-green or Blue-yellow. It changes every colour that means something: you and the others, marked players through walls, the crosshair on target, headshots, low health and ammo.
+- **Pictures:** `docs/screenshots/aaa_phase6/35_colours_off.png`, `36_colours_red_green.png`, `37_colours_blue_yellow.png`.
+- **Next:** subtitles, then the controller pass.
+
 ## How progress is tracked
 
 - **This file:** each phase gets a results section, as `plan.md` did.

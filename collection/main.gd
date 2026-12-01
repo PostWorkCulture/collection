@@ -35,6 +35,7 @@ const WinScreen := preload("res://ui/win_screen.gd")
 const DeathCard := preload("res://ui/death_card.gd")
 const MatchStats := preload("res://game/match_stats.gd")
 const Tutorial := preload("res://ui/tutorial.gd")
+const UI := preload("res://ui/ui_style.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -133,7 +134,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -300,6 +301,9 @@ func _on_settings_changed(what: String) -> void:
 			Sfx.apply_volumes()
 		"bots":
 			set_bot_difficulty(Settings.bots)
+		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
+			for f in game.fighters:
+				f.refresh_mark()
 
 ## the web game's menu and match-end music on the Music bus, looping
 func _music(which: String) -> void:
@@ -707,6 +711,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await get_tree().physics_frame
 	if cfg.get("tutorial", false):   # first, while the match is fresh
 		await _tutorial_checks()
+	if cfg.get("colours", false):
+		await _colour_checks()
 	if cfg.get("character", false):
 		await _character_preview(cfg)
 	if cfg.get("movement", true):
@@ -1863,6 +1869,39 @@ func _tutorial_checks() -> void:
 	t.queue_free()
 	tutorial = null
 	await _wait(0.5)
+
+## colour-blind markers (AAA phase 6): a marked player behind the front wall, the leaderboard, low health and a
+## headshot number in each palette
+func _colour_checks() -> void:
+	var other: Node = null
+	for f in game.fighters:
+		if f != player:
+			other = f
+			break
+	if other == null:
+		return
+	var was: String = Settings.colour_blind
+	player.invulnerable = true
+	player.place(Vector3(-2, 0.05, -40), 0.0)
+	player.pitch = 0.05
+	other.place(Vector3(-11, 0.05, -24), PI)   # in the foyer, behind the front wall
+	game.add_stars(other, 8)
+	for cb in ["off", "red_green", "blue_yellow"]:
+		player.hp = 24.0   # (low health shows the danger colour)
+		Settings.colour_blind = cb
+		_on_settings_changed("colours")
+		hud._on_dealt_hit(other, 42, true, false)
+		await _wait(0.25)
+		_log("AUTOTEST colours %s: marked see-through %s, them %s, you %s" % [cb, other._body_mat.stencil_color.to_html(false), UI.col("them").to_html(false), UI.col("you").to_html(false)])
+		await _snap("p6_50_colours_%s.png" % cb)
+		await _wait(0.6)
+	Settings.colour_blind = was
+	_on_settings_changed("colours")
+	other.stars = 0
+	game._update_mark(other, 8)
+	player.hp = 100.0
+	player.invulnerable = false
+	player.place(Vector3(-6, 0.05, -36), 0.0)
 
 func _star_checks() -> void:
 	player.force_input = true

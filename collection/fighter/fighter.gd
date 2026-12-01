@@ -506,8 +506,13 @@ func set_marked(on: bool) -> void:
 	if on == marked:
 		return
 	marked = on
+	refresh_mark()
+
+## the marked colour again (the colour-blind setting changed)
+func refresh_mark() -> void:
+	var on := marked
 	_body_mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY if on else BaseMaterial3D.STENCIL_MODE_DISABLED
-	_body_mat.stencil_color = Color(0.91, 0.16, 0.16, 0.85)
+	_body_mat.stencil_color = preload("res://ui/ui_style.gd").col("marked")
 	if model:
 		model.set_marked(on)
 

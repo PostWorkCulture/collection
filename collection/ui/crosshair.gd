@@ -11,7 +11,7 @@ const STYLES := [["crossdot", "Cross + dot"], ["cross", "Cross"], ["tee", "T"], 
 const COLOURS := [["#ffffff", "White"], ["#3dff6e", "Green"], ["#ffe53d", "Yellow"], ["#3de0ff", "Cyan"], ["#ff4fd8", "Pink"]]
 const SIZES := {"s": 0.75, "m": 1.0, "l": 1.35}
 const THICK := {"s": 1.5, "m": 2.0, "l": 3.0}
-const RED := Color(0.95, 0.22, 0.2)
+const UI := preload("res://ui/ui_style.gd")   # (red is the colour-blind palette's "them" and "head")
 
 ## settings: the Settings node (style, colour, size, thickness, opacity, outline); spread_px: how far the arms open
 ## (0 = closed); melee: a dot whatever the style; on_target: draw it red
@@ -19,7 +19,7 @@ static func draw(ci: CanvasItem, c: Vector2, settings: Node, spread_px: float, m
 	var k: float = SIZES.get(String(settings.xh_size), 1.0)
 	var w: float = THICK.get(String(settings.xh_thick), 2.0)
 	var a: float = clampf(float(settings.xh_opacity) / 100.0, 0.1, 1.0)
-	var col: Color = RED if on_target else Color.html(String(settings.xh_color))
+	var col: Color = UI.col("them") if on_target else Color.html(String(settings.xh_color))
 	col.a = a
 	var outline: bool = settings.xh_outline
 	var ol := Color(0, 0, 0, 0.6 * a)
@@ -52,7 +52,7 @@ static func draw(ci: CanvasItem, c: Vector2, settings: Node, spread_px: float, m
 ## the hit marker: t runs 1 → 0 over its life; head: a headshot; down: the hit put them down or finished them
 static func draw_hit(ci: CanvasItem, c: Vector2, settings: Node, t: float, head: bool, down: bool) -> void:
 	var k: float = SIZES.get(String(settings.xh_size), 1.0)
-	var col := RED if head or down else Color(1, 1, 1)
+	var col := UI.col("head") if head or down else Color(1, 1, 1)
 	col.a = clampf(t * 1.4, 0.0, 1.0)
 	var big := 1.35 if down else 1.0
 	var r0 := (7.0 + 3.0 * (1.0 - t)) * k * big
