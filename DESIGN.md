@@ -445,3 +445,4 @@ Newest first. Date — decision — why.
 ## Parking lot
 Ideas not yet approved. Nothing here gets built until moved into a section above.
 - Online multiplayer (8 players; bots fill empty slots).
+- Valley Estate (Pete, 1 Dec: plan asked for): a small battle-royale map with the Mansion in the middle of 1v1's Valley, grown to fit round it, and arenas beyond the cliffs (Rail Yard, Estate Village, Dam, Quarry). Plan and decisions for Pete: [`docs/collection/plan_valley_estate.md`](docs/collection/plan_valley_estate.md).
