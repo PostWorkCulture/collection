@@ -34,6 +34,7 @@ var layout: Dictionary = {}
 var ladders: Array[AABB] = []
 var ladder_normals: Array[Vector3] = []   # per ladder: out from the wall, towards whoever climbs it
 var lifts: Array = []            # the 2 lifts and the fireman's pole: {box, nx, nz, rung}; ridden, not climbed
+var cross_zips: Array = []       # (the Valley) zips from rock to rock, one entry each way: {pad, to, sag} (ziplines.gd)
 var roof_zips: Array = []        # the ladders up to the roof, now fast vertical zips (Pete, 29 Nov; ziplines.gd): {box, n (out from the wall)}
 var dressed := false             # mansion.glb loaded
 var dressing: Node3D = null

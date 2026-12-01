@@ -112,6 +112,9 @@ func setup(g: Node, lv: Node3D) -> void:
 	if level != null and "roof_zips" in level:
 		for z in level.roof_zips:
 			_add_roof_zip(z)
+	if level != null and "cross_zips" in level:
+		for c in level.cross_zips:
+			_add_cross(c)
 
 ## a vertical zip where a roof ladder was (Pete, 29 Nov): a steel davit on the roof beside the parapet gap holds a
 ## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the handle
@@ -223,7 +226,43 @@ func _rod_local(parent: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -
 	parent.add_child(mi)
 
 func _hook(line: Dictionary) -> Vector3:
-	return (line.a as Vector3).lerp(line.b, float(line.t))
+	var t := float(line.t)
+	return (line.a as Vector3).lerp(line.b, t) - Vector3.UP * float(line.get("sag", 0.0)) * 4.0 * t * (1.0 - t)
+
+## a zip from one rock to another (the Valley, 1v1's: both ways, Pete 1 Dec): stand on the start's pad and jump to grab
+## the handle; it carries you along the cable (sagging as 1v1's does) at the same 11 m/s and lets go over the far pad.
+## c: {pad (feet at the start), to (feet at the end), sag}. The cable, posts and pads are in the Valley's own look
+func _add_cross(c: Dictionary) -> void:
+	var pad: Vector3 = c.pad
+	var to: Vector3 = c.to
+	var a := pad + Vector3.UP * HANG
+	var b := to + Vector3.UP * HANG
+	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var line := {"a": a, "b": b, "pad": pad, "pad_r": 1.3, "off": Vector3.ZERO, "yaw": atan2(d.x, d.z),
+			"exit": d * 3.0 + Vector3.UP * 1.5, "pane": null, "pane_at": null, "handle": null, "t": 0.0, "rider": null,
+			"roof": false, "sag": float(c.get("sag", 0.0))}
+	var h := Node3D.new()
+	add_child(h)
+	var tro := MeshInstance3D.new()
+	var trb := BoxMesh.new()
+	trb.size = Vector3(0.12, 0.14, 0.3)
+	tro.mesh = trb
+	tro.material_override = _dark
+	h.add_child(tro)
+	var bar := MeshInstance3D.new()
+	var bc := CylinderMesh.new()
+	bc.top_radius = 0.022
+	bc.bottom_radius = 0.022
+	bc.height = 0.55
+	bar.mesh = bc
+	bar.rotation.z = PI * 0.5
+	bar.position = Vector3(0, -0.3, 0)
+	bar.material_override = _yellow
+	h.add_child(bar)
+	_rod_local(h, Vector3(0, -0.05, 0), Vector3(0, -0.3, 0), 0.012, _steel)
+	line.handle = h
+	lines.append(line)
+	_place_handle(line)
 
 func _place_handle(line: Dictionary) -> void:
 	var h: Node3D = line.handle

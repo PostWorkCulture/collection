@@ -793,6 +793,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _combat_checks()
 	if cfg.get("stars", false):
 		await _star_checks()
+	if cfg.get("valley_zips", false):
+		await _valley_zip_checks()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	# screenshots
@@ -916,6 +918,23 @@ func _movement_checks(cfg: Dictionary) -> void:
 		Input.action_release("move_forward")
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
 	await _roof_zip_checks()
+
+## (the Valley, "valley_zips" in the autotest file) every zip: stand on its pad, jump, ride it; where you end up
+func _valley_zip_checks() -> void:
+	for line in ziplines.lines:
+		player.place(line.pad + Vector3(0, 0.05, 0), float(line.yaw))
+		await _wait(0.4)
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		var rode: bool = player.zip_ride
+		var t0 := Time.get_ticks_msec()
+		while player.zip_ride and Time.get_ticks_msec() - t0 < 9000:
+			await get_tree().physics_frame
+		var secs := (Time.get_ticks_msec() - t0) / 1000.0
+		await _wait(1.0)
+		var want: Vector3 = line.over if line.roof and line.has("over") else (line.b as Vector3) - Vector3.UP * Ziplines.HANG
+		_log("AUTOTEST valley zip %s from %v: grabbed=%s, ride %.1f s, ended %.1f m from its landing, on floor=%s" % ["up" if line.roof else "across", line.pad, rode, secs, player.global_position.distance_to(want), player.is_on_floor()])
 
 ## the roof zips (Pete, 29 Nov, in place of the roof ladders): stand on the ring, jump, and it pulls you up the wall
 ## and puts you on the roof (or the terrace's onto the roof) in about a second

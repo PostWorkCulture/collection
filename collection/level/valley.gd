@@ -168,10 +168,12 @@ func _colliders() -> void:
 		body.add_child(cs)
 		body.position = box.get_center()
 		add_child(body)
-	for l in layout.ladders:   # the barn's loft ladder
+	for l in layout.ladders:   # the barn's loft ladder: a vertical zip, as the Mansion's roof ladders became (29 Nov)
 		var box := AABB(Vector3(l.x0, l.y0, l.z0) * S, (Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)) * S)
-		level.ladders.append(box)
-		level.ladder_normals.append(-Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0))))
+		var n := -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))   # out from the wall (1v1's points over it)
+		var z := {"box": box, "n": n, "over": Vector3(box.get_center().x, box.end.y + 0.02, box.get_center().z) - n * 1.2}
+		level.roof_zips.append(z)
+		zips.append(z)
 
 func _water() -> void:
 	var mi := MeshInstance3D.new()
@@ -205,7 +207,12 @@ func _zips() -> void:
 	_mat_fence.albedo_color = Color("#8a6a48")
 	_mat_fence.roughness = 0.85
 	for zd in layout.zips:
-		if not zd.get("vert", false):
+		if not zd.get("vert", false):   # from rock to rock: ridden both ways (ziplines.gd _add_cross)
+			var pa := Vector3(zd.a.x, zd.a.y, zd.a.z) * S
+			var pb := Vector3(zd.b.x, zd.b.y, zd.b.z) * S
+			var sag := float(zd.get("sag", 0.0)) * S
+			level.cross_zips.append({"pad": pa, "to": pb, "sag": sag})
+			level.cross_zips.append({"pad": pb, "to": pa, "sag": sag})
 			continue
 		var a := Vector3(zd.a.x, zd.a.y, zd.a.z) * S
 		var b := Vector3(zd.b.x, zd.b.y, zd.b.z) * S

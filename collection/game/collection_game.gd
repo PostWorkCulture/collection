@@ -88,6 +88,7 @@ var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
 var nav_ms := 0                      # how long the navigation bake took
 var ladder_links := 0
+var cross_links := 0                 # (the Valley) nav links along the rock-to-rock zips
 var warp_links := 0
 var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
@@ -517,6 +518,19 @@ func _bake_nav() -> void:
 			zl.start_position = zfoot
 			zl.end_position = ztop
 			ladder_links += 1
+	# (the Valley) the zips from rock to rock, each way: from its start pad to the far pad
+	for c in level.cross_zips:
+		var ca := _nav_floor(map, c.pad, Vector3.ZERO)
+		var cb := _nav_floor(map, c.to, Vector3.ZERO)
+		if ca == Vector3.INF or cb == Vector3.INF:
+			continue
+		var cl := NavigationLink3D.new()
+		cl.bidirectional = false
+		cl.enter_cost = 2.0
+		add_child(cl)
+		cl.start_position = ca
+		cl.end_position = cb
+		cross_links += 1
 	# one-way short cuts (phase 6): the launch trampoline up to the trophy room and the two portal pairs.
 	# Bots walk to the start, then step onto the trampoline / into the portal (bot_brain._path_dir)
 	for w in level.layout.get("warps", []):
