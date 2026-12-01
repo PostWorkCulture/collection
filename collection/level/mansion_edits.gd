@@ -31,6 +31,7 @@ const REMOVE := [
 	[Vector3(37.5, 0.55, 9.76), "garage: the shelf at the foot of the stairs"],
 	[Vector3(-37.9, 0.53, -9.47), "kitchen: the fuel drum at the foot of the back stairs"],
 	[Vector3(-36.5, 0.48, -9.51), "kitchen: the crate at the foot of the back stairs"],
+	[Vector3(-33.5, 0.55, -10.36), "kitchen: the big unit (the oak island) at the foot of the back stairs (Pete, 1 Dec)"],
 	[Vector3(-39.2, 7.1, -19.5), "master bedroom: the wardrobe at the top of the back stairs"],
 	[Vector3(34.0, 6.05, 24.5), "terrace: sun lounger"],
 	[Vector3(36.0, 6.05, 24.5), "terrace: sun lounger"],
