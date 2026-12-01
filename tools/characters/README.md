@@ -56,7 +56,9 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
      North West's hoodie) moves up to it, with the clips' keys for where the hips are.
    - Hair that hangs on the hair bones rides the head and those bones only (the rig left North West's tails partly
      on the neck, and one lock wholly on it).
-   - A collar or headphones round the neck ride the chest, not the head (the `COLLAR_ON_CHEST` list: Puffa).
+   - A collar or headphones round the neck ride the chest, not the head (the `COLLAR_ON_CHEST` list: Puffa). The
+     rolled top of his stand-up collar, which the 1v1 cut put in the head part, rides the chest too, and the jacket
+     next to it gives up its share of the shoulder and arm (it pulled into spikes when he aimed).
    - Copies of one vertex (split along a texture seam or where two 1v1 parts meet) get the same weights, so the
      surface can't crack or pull a spike there; hair wins, otherwise the average. The legs' inner faces are left.
    - Each upper arm and forearm gets a twist bone at its top (`LeftArmUntwist`, `LeftForeArmUntwist`, and the

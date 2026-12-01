@@ -487,6 +487,40 @@ def main(src_p, game_p, out_p=None):
         new[sel, ni] = 0.0
         print(f'BODY {cid}: {int(sel.sum())} collar vertices taken off the head and neck (they ride the chest)')
 
+    # ---- the top of a stand-up collar that the 1v1 cut put in the head part rides the chest too (1 Dec: Puffa aiming
+    # the SMG, jagged yellow spikes at the collar by his right shoulder). The 1v1 cut runs through his collar at 2.35:
+    # its rolled top, round the back from one front point to the other (284 vertices, up to 2.50), is in the head part,
+    # so the rigid-head rule gave it all to the Head. The collar under it rides the chest, and where it meets the
+    # jacket's shoulders the rig gave it 0.5-0.8 of the Shoulder. Aiming, the head tips 32 degrees onto the stock and
+    # the right Shoulder bone rolls 42 degrees about its own length (the jacket over it swings 0.3 back): the 93
+    # triangles joining the rolled top to the collar under it were pulled to 3-22x, the spikes. Now the rolled top is
+    # the chest's (easing into the Head over the 0.10 next to the neck's skin, inside the collar), and the jacket near
+    # it gives up its share of the shoulder and arm: none within 0.08 of the rolled top, all it had from 0.25 on.
+    if cid in ('puffa',) and col is not None:
+        rim_band, d0, d1 = 0.10, 0.08, 0.25     # model units (the body is about 3 tall)
+        h_i, s2 = names.index('Head'), names.index('Spine2')
+        arm_ix = [k for k, nm in enumerate(names) if 'Shoulder' in nm or 'Arm' in nm]
+        torso_m = in_part(P, parts['torso'])
+        jc = np.median(col[torso_m & ~head & ~skin & (new[:, arm_ix].sum(1) > 0.3)], 0)   # the jacket's colour
+        like = ((col @ jc) / np.maximum(np.linalg.norm(col, axis=1) * np.linalg.norm(jc), 1e-9) > 0.97) & (col.max(1) > 0.15) & ~skin
+        rim = np.nonzero(head & like)[0]                    # the jacket's colour in the head part: the collar's top
+        if len(rim):
+            inner = np.nonzero(head & ~like & (P[:, 1] < P[rim, 1].max() + 0.1))[0]   # the neck and hair it meets
+            k_rim = ss(np.sqrt(((P[rim][:, None, :] - P[inner][None, :, :]) ** 2).sum(2).min(1)) / rim_band)
+            new[rim] = 0.0
+            new[rim, h_i] = 1.0 - k_rim
+            new[rim, s2] = k_rim
+            near = np.nonzero(like & ~head)[0]
+            dr = np.sqrt(((P[near][:, None, :] - P[rim][None, :, :]) ** 2).sum(2).min(1))
+            near, cap = near[dr < d1], ss((dr[dr < d1] - d0) / (d1 - d0))   # the most of the shoulder and arm a vertex may keep
+            share = new[near][:, arm_ix].sum(1)
+            over = share > cap + 0.01
+            near, f = near[over], (cap[over] / share[over])[:, None]
+            new[near, s2] += share[over] - cap[over]
+            new[np.ix_(near, arm_ix)] *= f
+            head = head & ~like                             # (the collar's top is no longer counted as head below)
+            print(f'BODY {cid}: {len(rim)} vertices of the collar\'s top in the 1v1 head part ride the chest; {len(near)} jacket vertices next to it give up shoulder')
+
     # ---- a collar that the 1v1 cut put in the head part blends into the chest (1 Dec, r10 review: Johnny Rotten's open
     # vest pulled into flat, creased dark planes across the chest, crouched and running). On him the 1v1 head part runs
     # down to the shoulders: it holds the whole of the vest's collar, from the cut (2.07-2.14) up to where it meets the
