@@ -70,6 +70,12 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
      but the 1v1 arms hang about 30 degrees out, so it sat beside the cuff), and the hand's skin blends over the
      wrist by height. Weapons and the hand IK follow the bone.
    - Locks of hair that the 1v1 cut put in the arm parts hang with the body (the `HAIR_ON_ARMS` list: Raven).
+   - Hip, knee and ankle move onto the leg's middle line where the rig put them at its front face (Kitty, Glitch,
+     Toxic, Wednesday, Lil Pink: 0.14-0.20), and the knee's bend is shared over a longer stretch of the leg.
+   - Nothing above the elbow follows the forearm (bone heat, solved with the arms hanging, gave sleeve hems and
+     armpits up to eight tenths of it).
+   - The head's turn against the chest is spread below the 1v1 cut where one row of triangles took all of it (Lil
+     Pink's neck), and a collar the cut left in the head part blends into the chest (Johnny Rotten's vest).
    - Looping clips start at their first key (retarget.py keys from frame 1, which left a frame's hold at every
      loop), and loops whose last pose isn't their first are eased to join.
 

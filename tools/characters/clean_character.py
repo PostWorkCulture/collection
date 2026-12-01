@@ -487,6 +487,61 @@ def main(src_p, game_p, out_p=None):
         new[sel, ni] = 0.0
         print(f'BODY {cid}: {int(sel.sum())} collar vertices taken off the head and neck (they ride the chest)')
 
+    # ---- a collar that the 1v1 cut put in the head part blends into the chest (1 Dec, r10 review: Johnny Rotten's open
+    # vest pulled into flat, creased dark planes across the chest, crouched and running). On him the 1v1 head part runs
+    # down to the shoulders: it holds the whole of the vest's collar, from the cut (2.07-2.14) up to where it meets the
+    # jaw (2.20), and `chin` above finds the bottom of that collar (2.08), not his chin (2.17). So the rigid-head rule
+    # gave the collar to the Head while the vest under it rides the chest, and all of the head's turn against the chest
+    # (60 degrees in the sneak, 40-50 running) fell on the one row of triangles under the collar, all the way round:
+    # the lapels were dragged up to the chin as planes. Now the head part under the jaw blends by height: all Head at
+    # the jaw, none a NECK_BAND lower, and the rest of each vertex is what the nearest vertex of the torso part has.
+    # The face above the jaw stays one rigid piece. (The closing "face: Head + hair bones" line counts from `chin`, so
+    # for him it now reports the collar's share, under 1.)
+    jaw_y = {'johnnyrotten': 2.20}.get(cid)   # where the collar meets the jaw (model units; the body is about 3 tall)
+    if jaw_y is not None:
+        h_i = names.index('Head')
+        hair_i = [names.index(h) for h in HAIR if h in names]
+        k_jaw = ss((P[:, 1] - (jaw_y - NECK_BAND)) / NECK_BAND)
+        sel = np.nonzero(head & (k_jaw < 1.0) & (new[:, hair_i].sum(1) < 0.25))[0]
+        donor = np.nonzero(in_part(P, parts['torso']) & ~head)[0]
+        if len(sel) and len(donor):
+            d = ((P[sel][:, None, :] - P[donor][None, :, :]) ** 2).sum(2)
+            body = new[donor[d.argmin(1)]].copy()
+            body[:, h_i] = 0.0
+            body[body.sum(1) < 1e-6, names.index('Spine2')] = 1.0
+            body[(body < np.sort(body, 1)[:, -3:-2]) & (k_jaw[sel] > 0.002)[:, None]] = 0.0   # (the file keeps four bones a vertex: the Head and three of these)
+            body /= body.sum(1)[:, None]
+            new[sel] = body * (1.0 - k_jaw[sel])[:, None]
+            new[sel, h_i] = k_jaw[sel]
+            print(f'BODY {cid}: {len(sel)} vertices of the head part under the jaw ({jaw_y:.2f}: the collar, the neck) blended into the chest over {NECK_BAND:.2f}')
+
+    # ---- the head's turn is spread below the cut (1 Dec, r10 review: Lil Pink crouched, a flat grey-white panel from
+    # the chin to the chest). The head is one rigid piece down to the 1v1 cut between the head and torso parts, and
+    # the torso part's vertices one edge under the cut had no Head at all, so the whole of the head's turn against the
+    # chest (60 degrees in the sneak, 40-50 running) fell on one row of triangles all the way round. On her that row
+    # is the strip of neck skin between the chin and the top's neckline (0.03 high, drawn out to 0.3: the panel), the
+    # top of the two locks that hang over her shoulders (a kink) and her hair where it lies on her back. Each vertex of
+    # the torso part now takes a share of the Head that falls off smoothly with its distance from the cut, down to
+    # none at 0.20, so the neckline, the locks and the hair follow the head part of the way and nothing is drawn flat.
+    if cid in ('lilpink',):
+        spread_band = 0.20                    # model units (the body is about 3 tall)
+        h_i = names.index('Head')
+        torso_m = in_part(P, parts['torso'])
+        cut = np.nonzero(head & torso_m)[0]   # the vertices both parts have: the cut
+        sel = np.nonzero(torso_m & ~head)[0]
+        if len(cut) and len(sel):
+            d = np.sqrt(((P[sel][:, None, :] - P[cut][None, :, :]) ** 2).sum(2))
+            k_cut = (1.0 - ss(d.min(1) / spread_band)) * new[cut[d.argmin(1)], h_i]
+            sel, k_cut = sel[k_cut > 0.002], k_cut[k_cut > 0.002]   # (the rest of the body is left as it is)
+            body = new[sel].copy()
+            body[:, h_i] = 0.0
+            body[body.sum(1) < 1e-6, names.index('Neck')] = 1.0
+            body[body < np.sort(body, 1)[:, -3:-2]] = 0.0   # (the file keeps four bones a vertex: the Head and three of these)
+            body /= body.sum(1)[:, None]
+            new[sel] = body * (1.0 - k_cut)[:, None]
+            new[sel, h_i] = k_cut
+            print(f'BODY {cid}: {len(sel)} vertices of the torso part within {spread_band:.2f} of the cut take a share of the Head (the neck is spread, not one row of triangles)')
+
     # ---- trouser chains ride with the trousers (30 Nov review). They had bones of their own that swung on springs,
     # and what the rig took for chain was told by its grey colour vertex by vertex: parts of one link swung and parts
     # didn't, and Kitty's pale knee rips counted as chain and stayed with the thigh when the knee bent. Either way
@@ -549,6 +604,73 @@ def main(src_p, game_p, out_p=None):
         new[lower, fi] = tot[lower] * kf[lower]
         new[lower, ti] = 0.0
     print(f'BODY {cid}: shoes moved onto the feet (uppers were on the shins), soles rigid')
+
+    # ---- the leg's joints onto the leg's middle line (LEG_MIN). The rig put hip, knee and ankle on one upright line
+    # at the median depth of the leg part's upper half, and where the front of the leg is busy (Kitty's rips and
+    # chains, pockets, laces) that median is the leg's front face: Kitty's knee sat 0.19 in front of the middle of a
+    # leg 0.49 deep (0.06 behind its front), Glitch's 0.20 (in front of the leg altogether). A knee bent 110-130
+    # degrees in the run then swung the shin and boot about the kneecap, up through the thigh: the dark angular lump.
+    # All three joints of both legs move back by the same amount (the mean of the two legs, so they stay a pair), in
+    # the bind, so nothing moves at rest, bone lengths and every clip's turns stay as they are and a flat foot under
+    # upright hips lands where it did. What hangs off the legs (chains, toes) stays put. The cost: the sole now turns
+    # about an ankle further back, so a foot pitched toe-down reaches lower at push-off (Kitty's walk: 0.07 on average).
+    LEG_MIN = 0.12       # leg joints this far or more in front of (or behind) the middle of the knee are moved onto it
+    KNEE_BAND = 0.14     # the knee's bend is shared between thigh and shin this far above and below the joint (it was 0.09)
+    Wm, parent = world_mats(js)
+    leg_off = []
+    for side in ('Left', 'Right'):
+        ui, li = names.index(side + 'UpLeg'), names.index(side + 'Leg')
+        knee = np.linalg.inv(ibm[li])[:3, 3]
+        ring = (new[:, ui] + new[:, li] > 0.9) & (np.abs(P[:, 1] - knee[1]) < 0.06)   # the leg's own skin round the knee
+        if ring.sum() >= 6:
+            leg_off.append(float((P[ring, 2].min() + P[ring, 2].max()) / 2 - knee[2]))
+    leg_dz = float(np.mean(leg_off)) if len(leg_off) == 2 else 0.0
+    if abs(leg_dz) >= LEG_MIN:
+        d = np.array([0.0, 0.0, leg_dz])
+        moved_w = {}   # node -> its new rest matrix in the model's space
+        for side in ('Left', 'Right'):
+            for b in ('UpLeg', 'Leg', 'Foot'):
+                k = names.index(side + b)
+                node = joints[k]
+                T = np.eye(4); T[:3, 3] = (Wm[node] @ ibm[k])[:3, :3] @ d   # (through the rest's skin matrix, as the wrist)
+                moved_w[node] = T @ Wm[node]
+                Tb = np.eye(4); Tb[:3, 3] = d
+                ibm[k] = np.linalg.inv(Tb @ np.linalg.inv(ibm[k]))
+        shift = {}     # node -> the change in its own translation (the moved bones and what hangs off them)
+        for node in sorted(set(moved_w) | {ch for m_ in moved_w for ch in js['nodes'][m_].get('children', [])}):
+            nd = js['nodes'][node]
+            assert 'matrix' not in nd
+            t = (np.linalg.inv(moved_w.get(parent[node], Wm[parent[node]])) @ moved_w.get(node, Wm[node]))[:3, 3]
+            old = np.array(nd.get('translation', [0, 0, 0]), float)
+            if np.abs(t - old).max() > 1e-7:
+                shift[node] = t - old
+                nd['translation'] = [float(x) for x in t]
+        g.put(sk['inverseBindMatrices'], ibm.transpose(0, 2, 1).reshape(-1, 16))
+        users = {}
+        for an in js.get('animations', []):
+            for ch in an['channels']:
+                if ch['target']['path'] == 'translation':
+                    users.setdefault(an['samplers'][ch['sampler']]['output'], set()).add(ch['target']['node'])
+        done = 0
+        for acc, nodes in users.items():
+            if not (nodes & set(shift)):
+                continue
+            assert len(nodes) == 1, 'a translation track shared between bones'
+            g.put(acc, g.get(acc).astype(float) + shift[next(iter(nodes))])
+            done += 1
+        print(f'BODY {cid}: leg joints moved {leg_dz:+.3f} onto the middle of the legs; {done} clip tracks moved with them')
+        # and on those legs the knee's bend is taken over a longer stretch: with the joint in the middle the front
+        # of the knee has to stretch round it, and over the rig's band (0.09 either side) big trouser triangles
+        # pulled to 3.8x (2.6x now). Legs whose joints stay where they are keep the rig's band (it made no clear
+        # difference there). A second run finds the joints in the middle and leaves both alone.
+        for side in ('Left', 'Right'):
+            ui, li = names.index(side + 'UpLeg'), names.index(side + 'Leg')
+            knee_y = float(np.linalg.inv(ibm[li])[1, 3])
+            tot = new[:, ui] + new[:, li]
+            sel = (tot > 0.5) & (np.abs(P[:, 1] - knee_y) < KNEE_BAND)
+            up = ss((P[:, 1] - (knee_y - KNEE_BAND)) / (2 * KNEE_BAND))
+            new[sel, ui] = tot[sel] * up[sel]
+            new[sel, li] = tot[sel] * (1.0 - up[sel])
 
     # ---- locks of hair that the 1v1 cut put in the arm parts hang with the body (HAIR_ON_ARMS; her hair and coat are
     # one black, so Kitty's colour test can't find them). They took the shoulder's and arm's weights at the top and
@@ -665,6 +787,25 @@ def main(src_p, game_p, out_p=None):
         joined += 1
     if joined:
         print(f'BODY {cid}: {joined} vertices whose copies had different weights now move as one')
+
+    # ---- nothing above the elbow follows the forearm. Blender's bone-heat weights were solved with the arms hanging,
+    # the forearm lying along the body: the hem of a short sleeve, the armpit and the top of the sleeve under it took
+    # up to eight tenths of the ForeArm (Lil Pink: 87 + 79 vertices of her tee, 0.3 on average, as high as the
+    # shoulder joint). With the elbow bent 70-120 degrees (the victory, every run) the forearm dragged them round with
+    # it: the sleeve's hem pulled to 4x, a pinched shoulder. Above the elbow that share now goes to the upper arm,
+    # easing in over the last third of the upper arm so the elbow keeps its bend.
+    for side in ('Left', 'Right'):
+        ai, fi, hb = names.index(side + 'Arm'), names.index(side + 'ForeArm'), names.index(side + 'Hand')
+        top = np.linalg.inv(ibm[ai])[:3, 3]
+        along = np.linalg.inv(ibm[fi])[:3, 3] - top
+        u = ((P - top) @ along) / float(along @ along)        # 0 at the shoulder joint, 1 at the elbow
+        keep = ss((u - 0.45) / 0.35)                          # how much of its forearm share a vertex keeps
+        gone = (new[:, fi] + new[:, hb]) * (1.0 - keep)
+        sel = gone > 0.002
+        new[sel, fi] *= keep[sel]
+        new[sel, hb] *= keep[sel]
+        new[sel, ai] += gone[sel]
+        print(f'BODY {cid}: {side} forearm share taken off {int(sel.sum())} vertices above the elbow (they follow the upper arm)')
 
     # ---- twist bones in the arms (30 Nov, third review round). The clips roll the upper arm about its own length by
     # 60-130 degrees (hand on hip, the victory, the crawl, the sprint, the bat) and the forearm by up to 130, and with
