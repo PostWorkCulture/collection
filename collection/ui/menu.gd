@@ -1061,12 +1061,12 @@ func _tab_sound(p: Node) -> void:
 	_onoff(p, "Subtitles", "there's no speech, so they name the sounds you'd otherwise only hear (gunfire, a star humming, glass, mines, the gong) and which way they are", "subtitles")
 
 func _tab_input(p: Node) -> void:
-	_slide(p, "Mouse sensitivity", "", "sensitivity", 0, 10, 0.5, func(v): return "%.1f" % v)
+	_slide(p, "Mouse sensitivity", "", "sensitivity", 0, 40, 0.5, func(v): return "%.1f" % v)
 	_slide(p, "Aim sensitivity", "how fast you look while aiming down sights, against the hip", "ads_sensitivity", 30, 150, 5, _pct)
 	_onoff(p, "Invert mouse", "push the mouse forward to look down", "invert_y")
 	_opt(p, "Aim", "hold the aim button, or press it once to aim and again to stop", "aim_toggle", [[false, "Hold"], [true, "Toggle"]])
 	_opt(p, "Crouch", "", "crouch_hold", [[false, "Toggle"], [true, "Hold"]])
-	_slide(p, "Controller look speed", "the right stick", "pad_sensitivity", 0, 10, 0.5, func(v): return "%.1f" % v)
+	_slide(p, "Controller look speed", "the right stick", "pad_sensitivity", 0, 20, 0.5, func(v): return "%.1f" % v)
 	_onoff(p, "Invert controller", "", "pad_invert_y")
 	_opt(p, "Aim assist", "controller only: your aim drifts onto anyone close to it", "aim_assist", [["off", "Off"], ["easy", "Easy bots only"], ["on", "On"]])
 	_onoff(p, "Vibration", "the controller rumbles when you fire, land a hit, get hit, go down or are stunned", "vibration")
