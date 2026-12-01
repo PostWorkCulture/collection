@@ -13,17 +13,18 @@ const BLUE := Color(0.35, 0.62, 1.0)
 const BLACK := Color(0, 0, 0)
 
 ## the colours that carry meaning, per colour-blind setting (Settings → Display → Colour-blind markers, AAA phase 6):
-## you, other players, marked players through walls, headshots, and danger (low health, low ammo, down). Red-green
+## you, other players, marked players through walls, headshots, danger (low health, low ammo, down) and the HUD's health
+## bar (green, Pete 1 Dec; a bluish green for red-green so it never looks like the danger colour). Red-green
 ## (protanopia, deuteranopia) swaps red for a vermillion darker than the gold, a sky blue and a bright orange see-through
 ## outline that stands out on the lawns and the brick (Okabe-Ito); blue-yellow (tritanopia) keeps red,
 ## moved towards pink, against cyan
 const PALETTES := {
 	"off": {"you": Color(0.35, 0.62, 1.0), "them": Color(0.91, 0.27, 0.23), "marked": Color(0.91, 0.16, 0.16, 0.85),
-		"head": Color(0.95, 0.22, 0.2), "danger": Color(0.91, 0.27, 0.23)},
+		"head": Color(0.95, 0.22, 0.2), "danger": Color(0.91, 0.27, 0.23), "health": Color("#3fcf72")},
 	"red_green": {"you": Color("#56b4e9"), "them": Color("#f0641e"), "marked": Color(1.0, 0.62, 0.1, 0.9),
-		"head": Color("#f0641e"), "danger": Color("#f0641e")},
+		"head": Color("#f0641e"), "danger": Color("#f0641e"), "health": Color("#14b8a0")},
 	"blue_yellow": {"you": Color("#1fd1d6"), "them": Color("#ff4f74"), "marked": Color(1.0, 0.3, 0.46, 0.9),
-		"head": Color("#ff4f74"), "danger": Color("#ff4f74")},
+		"head": Color("#ff4f74"), "danger": Color("#ff4f74"), "health": Color("#3fcf72")},
 }
 
 ## a colour by what it means, in the colour-blind setting's palette

@@ -882,6 +882,20 @@ func _run_autotest(cfg: Dictionary) -> void:
 			await _wait(0.12)
 			Input.action_release("fire")
 			player.force_input = false
+		if sh.has("stars"):   # a HUD preview: "stars" (the last one arrives now, so its banner shows), "others" (the
+			# rest's stars, in order), "hp", "feed": [[text, mine], ...]
+			player.stars = int(sh.stars) - 1
+			var oi := 0
+			for f in game.fighters:
+				if f != player and oi < sh.get("others", []).size():
+					f.stars = int(sh.others[oi])
+					oi += 1
+			for fl in sh.get("feed", []):
+				hud.add_feed(String(fl[0]), bool(fl[1]))
+			await _wait(0.4)
+			player.stars = int(sh.stars)
+			if sh.has("hp"):
+				player.hp = float(sh.hp)
 		# performance at this spot: frames over one second, the worst frame, and what was drawn
 		var frames := 0
 		var worst := 0.0

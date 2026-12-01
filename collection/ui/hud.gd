@@ -9,8 +9,16 @@ extends CanvasLayer
 ## AAA phase 6 (30 Nov): the same layout in the menus' look (ui/ui_style.gd): dark glass cards with a faint top edge
 ## instead of grey outlined boxes, Barlow Condensed for the numbers (clock, health, ammo, stars, the countdown and big
 ## messages), Inter for words, small spaced capitals for labels, thinner bars.
+## AAA phase 6 (1 Dec, Pete picked "Broadcast" with "Collectible" health and ammo from three mock-ups): slanted plates
+## like a sports broadcast for the top and the left and right edges: the clock beside the star count on solid gold
+## with ten pips, a banner under them when your stars change ("+1 STAR · 3 TO GO", red when you drop them; the shop
+## hint at 10), one plate per player (the leader gold, you edged blue), feed chips edged gold for star news and red for
+## eliminations. Health and ammo are chunky rounded pills with white outlines: your character's face and a green bar
+## that drains (a pale trail shows the hit), the gun's name, a tick per bullet and the count. They slide in when the
+## fight starts.
 
 const UI := preload("res://ui/ui_style.gd")
+const Portrait := preload("res://ui/portrait.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const Minimap := preload("res://ui/minimap.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -23,6 +31,25 @@ const RED := Color(0.91, 0.27, 0.23)
 const EDGE := Color(0.42, 0.42, 0.42)
 const GOLD := Color("#ffc83a")
 const BLUE := UI.BLUE   # (lighter than the web's 0.18, 0.5, 0.88, which was hard to read on the dark glass)
+const PLATE := Color(0.03, 0.035, 0.045, 0.82)   # the broadcast plates' dark glass
+const INK := Color(0.07, 0.065, 0.06)            # text on gold
+const SLANT := 0.25                               # how far the plates lean (about 14°)
+const BAR_W := 210.0                              # the health bar
+
+const FACE_SHADER := """
+shader_type canvas_item;
+uniform vec4 back : source_color = vec4(0.16, 0.17, 0.21, 1.0);
+uniform vec4 ring : source_color = vec4(1.0);
+uniform vec4 tint : source_color = vec4(1.0);
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float aa = fwidth(d) * 1.2;
+	vec4 t = texture(TEXTURE, UV);
+	vec3 c = mix(back.rgb, t.rgb * tint.rgb, t.a);
+	c = mix(c, ring.rgb, smoothstep(0.86 - aa, 0.86, d));
+	COLOR = vec4(c, 1.0 - smoothstep(1.0 - aa, 1.0, d));
+}
+"""
 
 const EDGE_SHADER := """
 shader_type canvas_item;
@@ -45,13 +72,43 @@ var _pf_time := 0.0
 var _pf_worst := 0.0
 var _pf_text := ""
 var _hp_num: Label
-var _hp_bar: ColorRect
-var _hp_back: ColorRect
+var _hp_bar: Panel
+var _hp_trail: Panel       # the pale part behind the bar that catches up a moment after a hit
+var _hp_back: Panel
 var _st_bar: ColorRect
 var _hp_title: Label
+var _hp_show := 1.0        # what the bar shows (it eases to the real health), and the trail
+var _hp_trail_k := 1.0
+var _hp_trail_wait := 0.0
+var _face: Control
+var _portrait: SubViewport
+var _wpn_chip: PanelContainer
 var _wpn_name: Label
 var _wpn_ammo: Label
-var _wpn_slots: Label
+var _wpn_of: Label
+var _mag: Control          # a tick per bullet
+var _mag_full := 0
+var _mag_cur := 0
+var _mag_low := false
+var _slot_m: PanelContainer
+var _slot_g: PanelContainer
+var _top: HBoxContainer    # clock plate and star plate, top centre
+var _star_plate: PanelContainer
+var _star_num: Label
+var _star_of: Label
+var _pips: Array = []
+var _banner: PanelContainer
+var _ban_a: Label
+var _ban_b: Label
+var _ban_t := 0.0
+var _ban_col := Color.WHITE
+var _ban_ta := ""
+var _ban_tb := ""
+var _last_stars := -1
+var _lb_box: VBoxContainer
+var _lb_rows: Array = []   # {plate, name, mk, stars, k, d}
+var _state_was := ""
+var _corners: Array = []   # [control, slide-in offset]
 var _gadget_lbl: Label   # "Q  MINE   G  STUN   BOOST 7" (what you carry, and the boost left)
 var _white: ColorRect      # a stun grenade's flash over the whole screen
 var _feed: VBoxContainer
@@ -70,13 +127,8 @@ var _hit_down := false
 var _on_target := false    # an enemy under the crosshair, in reach (it turns red)
 var _fps: Label
 var _shield: Label
-var _lb: GridContainer
 var _lb_t := 0.0
 var _clock: Label
-var _score_card: PanelContainer
-var _star_card: PanelContainer
-var _star_lbl: Label
-var _shop_hint: Label
 var _cash_card: PanelContainer
 var _cash_bar: ColorRect
 var _edge_mat: ShaderMaterial
@@ -116,7 +168,7 @@ func _ready() -> void:
 	add_child(edge)
 	# F3: performance readout (AAA plan phase 0) under the players card
 	_perf = _label(12, Color(0.85, 0.9, 0.85, 0.95))
-	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 236, false, false)
+	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 300, false, false)
 	_perf.visible = false
 	add_child(_perf)
 	_help = _label(11, Color(0.6, 0.6, 0.6, 0.8))
@@ -128,69 +180,22 @@ func _ready() -> void:
 	add_child(_fps)
 	add_child(_help)
 	_build_phase3()
-	for l in [_shop_hint, _win_title, _win_sub]:
+	for l in [_win_title, _win_sub]:
 		_float(l)
-	# health card, bottom left
-	var hc := _card()
-	_pin(hc, Control.PRESET_BOTTOM_LEFT, 20, -20, false, true)
-	add_child(hc)
-	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 6)
-	hc.add_child(hv)
-	var row := HBoxContainer.new()
-	hv.add_child(row)
-	_hp_title = _label(11, GREY, "cap")
-	_hp_title.text = "HEALTH"
-	_hp_title.custom_minimum_size.x = 84
-	_hp_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(_hp_title)
-	_hp_num = _label(38, WHITE, "num")
-	row.add_child(_hp_num)
-	_hp_back = ColorRect.new()
-	_hp_back.color = Color(1, 1, 1, 0.14)
-	_hp_back.custom_minimum_size = Vector2(230, 4)
-	hv.add_child(_hp_back)
-	_hp_bar = ColorRect.new()
-	_hp_bar.color = WHITE
-	_hp_bar.size = Vector2(230, 4)
-	_hp_back.add_child(_hp_bar)
-	var sb := ColorRect.new()
-	sb.color = Color(1, 1, 1, 0.08)
-	sb.custom_minimum_size = Vector2(230, 2)
-	hv.add_child(sb)
-	_st_bar = ColorRect.new()
-	_st_bar.color = Color(1, 1, 1, 0.5)
-	_st_bar.size = Vector2(230, 2)
-	sb.add_child(_st_bar)
-	# weapon card, bottom right
-	var wc := _card()
-	_pin(wc, Control.PRESET_BOTTOM_RIGHT, -20, -20, true, true)
-	add_child(wc)
-	var wv := VBoxContainer.new()
-	wv.alignment = BoxContainer.ALIGNMENT_END
-	wc.add_child(wv)
-	_wpn_name = _label(13, WHITE, "cap")
-	_wpn_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wv.add_child(_wpn_name)
-	_wpn_ammo = _label(44, WHITE, "num")
-	_wpn_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wv.add_child(_wpn_ammo)
-	_wpn_slots = _label(10, GREY, "cap")
-	_wpn_slots.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wv.add_child(_wpn_slots)
-	_gadget_lbl = _label(11, GOLD, "cap")
-	_gadget_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wv.add_child(_gadget_lbl)
+	_build_health()
+	_build_ammo()
 	_white = ColorRect.new()
 	_white.color = Color(1, 1, 1, 0)
 	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_white)
-	# kill feed, top right
+	# kill feed, top right, under the minimap
 	_feed = VBoxContainer.new()
 	_pin(_feed, Control.PRESET_TOP_RIGHT, -20, 250, true, false)
 	_feed.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_feed.add_theme_constant_override("separation", 4)
 	add_child(_feed)
+	_corners.append([_feed, Vector2(60, 0)])
 	# crosshair and hit marker
 	_cross = Control.new()
 	_cross.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -267,44 +272,87 @@ func _pin(c: Control, preset: int, ox: float, oy: float, grow_h_begin: bool, gro
 
 ## leaderboard, scoreboard and star counter, minimap, cash-in bar, loading card, win screen
 func _build_phase3() -> void:
-	# leaderboard, top left
-	var lc := _card()
-	_pin(lc, Control.PRESET_TOP_LEFT, 20, 20, false, false)
-	add_child(lc)
-	_lb = GridContainer.new()
-	_lb.columns = 4
-	_lb.add_theme_constant_override("h_separation", 16)
-	_lb.add_theme_constant_override("v_separation", 3)
-	lc.add_child(_lb)
-	# scoreboard: clock and goal, top centre; the star counter under it
-	var sc := _card()
-	_score_card = sc
-	_pin(sc, Control.PRESET_CENTER_TOP, -85, 20, false, false)
-	sc.custom_minimum_size.x = 170
-	add_child(sc)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 2)
-	sc.add_child(sv)
-	_clock = _label(36, WHITE, "num")
+	# players, top left: one slanted plate each, filled in by _fill_players; a header row with no plate
+	_lb_box = VBoxContainer.new()
+	_lb_box.add_theme_constant_override("separation", 3)
+	_pin(_lb_box, Control.PRESET_TOP_LEFT, 22, 20, false, false)
+	add_child(_lb_box)
+	var head := _player_row()
+	(head.plate.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = Color(0, 0, 0, 0)
+	for k in ["name", "stars", "k", "d"]:
+		var hl: Label = head[k]
+		hl.add_theme_font_override("font", UI.spaced(UI.text(600), 2))
+		hl.add_theme_font_size_override("font_size", 9)
+		hl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+		_float(hl)
+	head.name.text = "PLAYERS"
+	head.stars.text = "★"
+	head.k.text = "K"
+	head.d.text = "D"
+	_corners.append([_lb_box, Vector2(-80, 0)])
+	# top centre: the clock plate and the star plate side by side, the banner under them
+	_top = HBoxContainer.new()
+	_top.add_theme_constant_override("separation", 4)
+	_pin(_top, Control.PRESET_CENTER_TOP, 0, 20, false, false)
+	_top.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(_top)
+	_corners.append([_top, Vector2(0, -90)])
+	var clp := _plate(PLATE, 22, 7)
+	_top.add_child(clp)
+	var clv := VBoxContainer.new()
+	clv.add_theme_constant_override("separation", 3)
+	clp.add_child(clv)
+	_clock = _label(40, WHITE, "num")
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sv.add_child(_clock)
-	var goal := _label(10, GREY, "cap")
+	_clock.custom_minimum_size.x = 96
+	clv.add_child(_clock)
+	var goal := _label(9, GREY, "cap")
 	goal.text = "CASH IN 10 STARS"
 	goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sv.add_child(goal)
-	_star_card = _card()
-	_pin(_star_card, Control.PRESET_CENTER_TOP, -65, 106, false, false)
-	_star_card.custom_minimum_size.x = 130
-	add_child(_star_card)
-	_star_lbl = _label(30, WHITE, "num")
-	_star_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_star_card.add_child(_star_lbl)
-	_shop_hint = _label(14, GOLD, "strong")
-	_shop_hint.text = "Cash in at the shop outside"
-	_pin(_shop_hint, Control.PRESET_CENTER_TOP, -250, 170, false, false)
-	_shop_hint.custom_minimum_size.x = 500
-	_shop_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_shop_hint)
+	clv.add_child(goal)
+	_star_plate = _plate(GOLD, 22, 7)
+	_top.add_child(_star_plate)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 4)
+	sv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_star_plate.add_child(sv)
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 6)
+	sr.alignment = BoxContainer.ALIGNMENT_CENTER
+	sv.add_child(sr)
+	_star_num = _label(40, INK, "num")
+	sr.add_child(_star_num)
+	_star_of = _label(22, Color(INK, 0.55), "num")
+	_star_of.size_flags_vertical = Control.SIZE_SHRINK_END
+	sr.add_child(_star_of)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 3)
+	pr.alignment = BoxContainer.ALIGNMENT_CENTER
+	sv.add_child(pr)
+	for i in 10:
+		var p := ColorRect.new()
+		p.custom_minimum_size = Vector2(12, 5)
+		p.color = Color(INK, 0.22)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr.add_child(p)
+		_pips.append(p)
+	_banner = _plate(PLATE, 20, 6)
+	var bs := _banner.get_theme_stylebox("panel") as StyleBoxFlat
+	bs.border_width_left = 5
+	bs.border_color = GOLD
+	_pin(_banner, Control.PRESET_CENTER_TOP, 0, 104, false, false)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	add_child(_banner)
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 8)
+	_banner.add_child(bh)
+	_ban_a = _label(19, GOLD, "num")
+	bh.add_child(_ban_a)
+	_ban_b = _label(19, WHITE, "num")
+	bh.add_child(_ban_b)
+	for l in [_ban_a, _ban_b]:
+		l.add_theme_font_override("font", UI.spaced(UI.title(), 1))
+	_banner.visible = false
 	# minimap, top right (the kill feed sits under it)
 	minimap = Minimap.new()
 	minimap.player = player
@@ -313,6 +361,7 @@ func _build_phase3() -> void:
 	minimap.font = UI.spaced(UI.text(600), 1)
 	_pin(minimap, Control.PRESET_TOP_RIGHT, -220, 20, false, false)
 	add_child(minimap)
+	_corners.append([minimap, Vector2(80, 0)])
 	# cash-in bar, low centre
 	_cash_card = _card()
 	_pin(_cash_card, Control.PRESET_CENTER_BOTTOM, -130, -130, false, true)
@@ -470,15 +519,331 @@ func _card() -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return p
 
+## a slanted broadcast plate: dark glass (or gold), leaning like a sports graphic; what's on it stays upright
+func _plate(bg: Color, mx: int, my: int) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.skew = Vector2(SLANT, 0)
+	s.anti_aliasing = true
+	s.content_margin_left = mx
+	s.content_margin_right = mx
+	s.content_margin_top = my
+	s.content_margin_bottom = my
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+## a chunky rounded pill with a white outline and a hard drop shadow (health and ammo)
+func _pill() -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.085, 0.09, 0.115, 0.9)
+	s.border_color = Color(1, 1, 1, 0.92)
+	s.set_border_width_all(2)
+	s.set_corner_radius_all(99)
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 1
+	s.shadow_offset = Vector2(0, 3)
+	s.anti_aliasing = true
+	s.content_margin_left = 16
+	s.content_margin_right = 18
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+## a small rounded chip with a word on it (the gun's name, the weapon slots); outlined like the pills when it sits on
+## the game
+func _chip(size: int, outlined: bool) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(1, 1, 1, 0.12) if not outlined else Color(0.085, 0.09, 0.115, 0.88)
+	if outlined:
+		s.border_color = Color(1, 1, 1, 0.92)
+		s.set_border_width_all(2)
+		s.shadow_color = Color(0, 0, 0, 0.4)
+		s.shadow_size = 1
+		s.shadow_offset = Vector2(0, 2)
+	s.set_corner_radius_all(99)
+	s.anti_aliasing = true
+	s.content_margin_left = 11
+	s.content_margin_right = 11
+	s.content_margin_top = 3
+	s.content_margin_bottom = 3
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := _label(size, WHITE, "num")
+	l.add_theme_font_override("font", UI.spaced(UI.title(), 1))
+	p.add_child(l)
+	return p
+
+func _chip_on(c: PanelContainer, on: bool) -> void:
+	(c.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GOLD if on else Color(0.085, 0.09, 0.115, 0.88)
+	(c.get_child(0) as Label).add_theme_color_override("font_color", INK if on else Color(1, 1, 1, 0.75))
+
+## health, bottom left: your face, the bar (and the stamina line under it), the number
+func _build_health() -> void:
+	var hc := _pill()
+	(hc.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 6
+	_pin(hc, Control.PRESET_BOTTOM_LEFT, 20, -22, false, true)
+	add_child(hc)
+	_corners.append([hc, Vector2(-120, 0)])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	hc.add_child(row)
+	_face = _make_face()
+	row.add_child(_face)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 5)
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(hv)
+	_hp_title = _label(9, GREY, "cap")
+	_hp_title.text = "HEALTH"
+	hv.add_child(_hp_title)
+	_hp_back = Panel.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(1, 1, 1, 0.12)
+	bs.border_color = Color(1, 1, 1, 0.5)
+	bs.set_border_width_all(2)
+	bs.set_corner_radius_all(11)
+	bs.anti_aliasing = true
+	_hp_back.add_theme_stylebox_override("panel", bs)
+	_hp_back.custom_minimum_size = Vector2(BAR_W + 4.0, 20)
+	_hp_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_child(_hp_back)
+	_hp_trail = _bar_fill(Color(1, 1, 1, 0.55))
+	_hp_back.add_child(_hp_trail)
+	_hp_bar = _bar_fill(UI.col("health"))
+	_hp_back.add_child(_hp_bar)
+	var sb := ColorRect.new()
+	sb.color = Color(1, 1, 1, 0.1)
+	sb.custom_minimum_size = Vector2(BAR_W + 4.0, 3)
+	sb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hv.add_child(sb)
+	_st_bar = ColorRect.new()
+	_st_bar.color = Color(1, 1, 1, 0.5)
+	_st_bar.size = Vector2(BAR_W + 4.0, 3)
+	sb.add_child(_st_bar)
+	_hp_num = _label(38, WHITE, "num")
+	_hp_num.custom_minimum_size.x = 52
+	_hp_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_hp_num)
+
+func _bar_fill(col: Color) -> Panel:
+	var p := Panel.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = col
+	s.set_corner_radius_all(8)
+	s.anti_aliasing = true
+	p.add_theme_stylebox_override("panel", s)
+	p.position = Vector2(2, 2)
+	p.size = Vector2(BAR_W, 16)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+## your character's face in a round white-rimmed frame (ui/portrait.gd), or their initial if they have no model
+func _make_face() -> Control:
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(62, 62)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = FACE_SHADER
+	mat.shader = sh
+	tr.material = mat
+	var cid := ""
+	if player and player.get("model") != null:
+		cid = String(player.model.get("id"))
+	if cid != "":
+		_portrait = Portrait.new()
+		add_child(_portrait)
+		_portrait.build(cid)
+	if _portrait and _portrait.ok:
+		tr.texture = _portrait.get_texture()
+	else:
+		var img := Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+		tr.texture = ImageTexture.create_from_image(img)
+		var l := _label(30, WHITE, "num")
+		l.text = String(player.display_name).left(1).to_upper() if player else "?"
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tr.add_child(l)
+	return tr
+
+## weapon, bottom right: what you carry and the slots over the pill with the gun's name, a tick per bullet and the count
+func _build_ammo() -> void:
+	var wv := VBoxContainer.new()
+	wv.alignment = BoxContainer.ALIGNMENT_END
+	wv.add_theme_constant_override("separation", 7)
+	_pin(wv, Control.PRESET_BOTTOM_RIGHT, -20, -22, true, true)
+	add_child(wv)
+	_corners.append([wv, Vector2(120, 0)])
+	_gadget_lbl = _label(11, GOLD, "cap")
+	_gadget_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_float(_gadget_lbl)
+	wv.add_child(_gadget_lbl)
+	var slots := HBoxContainer.new()
+	slots.alignment = BoxContainer.ALIGNMENT_END
+	slots.add_theme_constant_override("separation", 5)
+	wv.add_child(slots)
+	_slot_m = _chip(12, true)
+	_slot_g = _chip(12, true)
+	slots.add_child(_slot_m)
+	slots.add_child(_slot_g)
+	var pill := _pill()
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_END
+	wv.add_child(pill)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	pill.add_child(row)
+	_wpn_chip = _chip(15, false)
+	_wpn_name = _wpn_chip.get_child(0)
+	row.add_child(_wpn_chip)
+	_mag = Control.new()
+	_mag.custom_minimum_size = Vector2(0, 24)
+	_mag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_mag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mag.draw.connect(_draw_mag)
+	row.add_child(_mag)
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 5)
+	row.add_child(nr)
+	_wpn_ammo = _label(42, WHITE, "num")
+	_wpn_ammo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nr.add_child(_wpn_ammo)
+	_wpn_of = _label(22, Color(1, 1, 1, 0.55), "num")
+	_wpn_of.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nr.add_child(_wpn_of)
+
+## the magazine: a gold tick per bullet left, faint ones for the spent (one tick for several in a big magazine)
+func _draw_mag() -> void:
+	if _mag_full <= 0:
+		return
+	var per := maxi(1, ceili(_mag_full / 30.0))
+	var n := ceili(float(_mag_full) / per)
+	var on := ceili(float(_mag_cur) / per)
+	var col := UI.col("danger") if _mag_low else GOLD
+	for i in n:
+		_mag.draw_rect(Rect2(i * 6.0, 0.0, 4.0, _mag.size.y), col if i < on else Color(1, 1, 1, 0.2))
+
+## a player plate for the list (top left): name, MARKED, stars, kills, deaths
+func _player_row() -> Dictionary:
+	var p := _plate(PLATE, 13, 3)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 9)
+	p.add_child(h)
+	var nm := _label(13, WHITE, "strong")
+	nm.custom_minimum_size.x = 104
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(nm)
+	var mk := _label(8, UI.col("marked"), "cap")
+	mk.text = "MARKED"
+	mk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mk.visible = false
+	h.add_child(mk)
+	var d := {"plate": p, "name": nm, "mk": mk}
+	for k in ["stars", "k", "d"]:
+		var l := _label(17 if k == "stars" else 15, GOLD if k == "stars" else Color(1, 1, 1, 0.6), "num")
+		l.custom_minimum_size.x = 22 if k == "stars" else 18
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(l)
+		d[k] = l
+	_lb_box.add_child(p)
+	return d
+
+## everyone by stars (then kills): the leader on gold, you edged blue, the marked tagged, the dead dimmed
+func _fill_players() -> void:
+	var list: Array = game.standings()
+	while _lb_rows.size() < list.size():
+		_lb_rows.append(_player_row())
+	for i in _lb_rows.size():
+		var r: Dictionary = _lb_rows[i]
+		var plate: PanelContainer = r.plate
+		plate.visible = i < list.size()
+		if not plate.visible:
+			continue
+		var f = list[i]
+		var lead: bool = i == 0 and f.stars > 0
+		var st := plate.get_theme_stylebox("panel") as StyleBoxFlat
+		st.bg_color = GOLD if lead else Color(PLATE, 0.74)
+		st.border_width_left = 4 if f.is_player else 0
+		st.border_color = UI.col("you")
+		(r.name as Label).text = String(f.display_name)
+		(r.name as Label).add_theme_color_override("font_color", INK if lead else (UI.col("you") if f.is_player else WHITE))
+		(r.stars as Label).text = str(f.stars)
+		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
+		(r.k as Label).text = str(f.kills)
+		(r.d as Label).text = str(f.deaths)
+		for k in ["k", "d"]:
+			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
+		(r.mk as Label).visible = f.marked
+		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else UI.col("marked"))
+		plate.modulate.a = 1.0 if f.alive else 0.45
+
+## the corners slide in from their edges when the fight starts
+func _slide_in() -> void:
+	var i := 0
+	for c in _corners:
+		var ctl: Control = c[0]
+		var home := ctl.position
+		ctl.position = home + (c[1] as Vector2)
+		ctl.modulate.a = 0.0
+		var tw := ctl.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(ctl, "position", home, 0.5).set_delay(0.05 * i)
+		tw.tween_property(ctl, "modulate:a", 1.0, 0.3).set_delay(0.05 * i)
+		i += 1
+
+## the banner under the star count, for a few seconds
+func _show_banner(a: String, b: String, col: Color, secs := 2.4) -> void:
+	_ban_ta = a
+	_ban_tb = b
+	_ban_col = col
+	_ban_t = secs
+	_banner.visible = true
+	_banner.pivot_offset = _banner.size * 0.5
+	_banner.scale = Vector2(1.3, 1.3)
+	var tw := _banner.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_banner, "scale", Vector2.ONE, 0.35)
+
+## a quick punch: up and back with a little overshoot
+func _pop(c: Control) -> void:
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(1.14, 1.14), 0.08)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## a feed line: a slanted chip, edged gold for star news and red for eliminations and lost stars
 func add_feed(text: String, mine: bool) -> void:
-	var c := _card()
-	var l := _label(13, WHITE if mine else Color(1, 1, 1, 0.78), "strong" if mine else "text")
+	var low := text.to_lower()
+	var edge := Color(0, 0, 0, 0)
+	if "eliminated" in low or " lost " in low:
+		edge = UI.col("danger")
+	elif "star" in low or "cashed" in low or "shop" in low:
+		edge = GOLD
+	var c := _plate(Color(PLATE, 0.78), 14, 5)
+	if edge.a > 0.0:
+		var s := c.get_theme_stylebox("panel") as StyleBoxFlat
+		s.border_width_right = 4
+		s.border_color = edge
+	c.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var l := _label(13, WHITE if mine else Color(1, 1, 1, 0.82), "strong" if mine else "text")
 	l.text = text
 	c.add_child(l)
 	_feed.add_child(c)
 	while _feed.get_child_count() > 6:
 		_feed.get_child(0).free()
+	c.modulate.a = 0.0
 	var tw := c.create_tween()
+	tw.tween_property(c, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(5.0)
 	tw.tween_property(c, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(c.queue_free)
@@ -564,33 +929,67 @@ func _process(dt: float) -> void:
 	_dirc.queue_redraw()
 	var id: String = player.current_weapon()
 	var g := Weapons.stat(id)
-	# health
+	# health: the bar eases down after a hit, a pale trail waits a moment and follows (and jumps up with healing)
+	var want := 0.0
+	var danger := false
 	if player.downed:
 		_hp_title.text = "DOWN"
 		_hp_title.add_theme_color_override("font_color", UI.col("danger"))
 		_hp_num.text = str(ceili(player.dhp))
-		_hp_bar.color = UI.col("danger")
-		_hp_bar.size.x = 230.0 * clampf(player.dhp / 30.0, 0.0, 1.0)
+		want = clampf(player.dhp / 30.0, 0.0, 1.0)
+		danger = true
 	else:
 		_hp_title.text = "HEALTH"
 		_hp_title.add_theme_color_override("font_color", GREY)
 		_hp_num.text = str(ceili(player.hp)) if player.alive else "0"
-		_hp_bar.color = WHITE if player.hp > 30.0 else UI.col("danger")
-		_hp_bar.size.x = 230.0 * clampf(player.hp / 100.0, 0.0, 1.0) if player.alive else 0.0
-	_st_bar.size.x = 230.0 * clampf(player.stamina / 100.0, 0.0, 1.0)
+		want = clampf(player.hp / 100.0, 0.0, 1.0) if player.alive else 0.0
+		danger = player.hp <= 30.0
+	if want < _hp_show - 0.002:
+		_hp_trail_wait = 0.5
+	_hp_show = lerpf(_hp_show, want, 1.0 - exp(-dt * 16.0))
+	_hp_trail_wait -= dt
+	if _hp_trail_k < _hp_show:
+		_hp_trail_k = _hp_show
+	elif _hp_trail_wait <= 0.0:
+		_hp_trail_k = move_toward(_hp_trail_k, _hp_show, dt * 0.9)
+	_hp_bar.size.x = BAR_W * _hp_show
+	_hp_bar.visible = _hp_show > 0.01
+	_hp_trail.size.x = BAR_W * _hp_trail_k
+	_hp_trail.visible = _hp_trail_k > 0.01
+	(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.col("danger") if danger else UI.col("health")
+	_hp_num.add_theme_color_override("font_color", UI.col("danger") if danger and player.alive else WHITE)
+	if _face.material:   # grey when you're out, reddish when you're down
+		(_face.material as ShaderMaterial).set_shader_parameter("tint", Color(0.35, 0.35, 0.35) if not player.alive else (Color(1.0, 0.55, 0.5) if player.downed else WHITE))
+	_st_bar.size.x = (BAR_W + 4.0) * clampf(player.stamina / 100.0, 0.0, 1.0)
 	# weapon
 	var skin: String = player.bat_skin if id == "bat" else player.gun_skin
 	var sk: String = String(WeaponModel.SKIN_NAMES.get(skin, "")) if id != "fists" else ""
 	_wpn_name.text = ((sk + " ") if sk != "" else "").to_upper() + String(g.name).to_upper()
 	_wpn_name.add_theme_color_override("font_color", GOLD if skin == "gold" and sk != "" else WHITE)   # the gold bat glows gold
-	if Weapons.is_melee(id):
-		_wpn_ammo.text = "—"
-	else:
-		_wpn_ammo.text = "%d / %d" % [player.ammo, Weapons.full(player.gun_id)]
-	_wpn_ammo.add_theme_color_override("font_color", UI.col("danger") if not Weapons.is_melee(id) and player.ammo <= 5 else WHITE)
+	var melee := Weapons.is_melee(id)
+	var full: int = 0 if melee else Weapons.full(player.gun_id)
+	var cur: int = 0 if melee else int(player.ammo)
+	var low: bool = not melee and cur <= 5
+	_wpn_ammo.visible = not melee
+	_wpn_of.visible = not melee
+	_mag.visible = not melee
+	if not melee:
+		_wpn_ammo.text = str(cur)
+		_wpn_of.text = "/ %d" % full
+		_wpn_ammo.add_theme_color_override("font_color", UI.col("danger") if low else WHITE)
+	if full != _mag_full or cur != _mag_cur or low != _mag_low:
+		_mag_full = full
+		_mag_cur = cur
+		_mag_low = low
+		var per := maxi(1, ceili(full / 30.0))
+		_mag.custom_minimum_size.x = maxf(0.0, ceili(float(full) / per) * 6.0 - 2.0)
+		_mag.queue_redraw()
 	var melee_name := "BAT" if player.has_bat else "FISTS"   # (everyone carries a bat now)
 	var gun_name := String(Weapons.stat(player.gun_id).name).to_upper() if player.gun_id != "" else "—"
-	_wpn_slots.text = "1  %s     2  %s" % [melee_name, gun_name]
+	(_slot_m.get_child(0) as Label).text = "1  " + melee_name
+	(_slot_g.get_child(0) as Label).text = "2  " + gun_name
+	_chip_on(_slot_m, melee)
+	_chip_on(_slot_g, not melee)
 	var gl: Array[String] = []
 	# right click uses the item picked up last (or the only one), so its key line says so
 	var rmb := "stun" if player.has_stun and (player.last_item == "stun" or not player.has_mine) else "mine"
@@ -668,23 +1067,63 @@ func _key_of(action: String) -> String:
 func _process_phase3(dt: float) -> void:
 	if game == null:
 		return
+	# the corners wait out the countdown and slide in when the fight starts
+	if game.state != _state_was:
+		if game.state == "fight" and _state_was == "countdown":
+			_slide_in()
+		_state_was = game.state
+	if game.state == "countdown":
+		for c in _corners:
+			(c[0] as Control).modulate.a = 0.0
 	_lb_t -= dt
 	if _lb_t <= 0.0:
 		_lb_t = 0.25
-		_fill_table(_lb, 13)
+		_fill_players()
 	var secs := int(game.clock)
 	_clock.text = "%d:%02d" % [secs / 60, secs % 60]
 	var n: int = player.stars
-	_star_lbl.text = "★ %d / %d" % [n, game.STARS]
-	_star_lbl.add_theme_color_override("font_color", GOLD if n > 0 else WHITE)
-	var st := _star_card.get_theme_stylebox("panel") as StyleBoxFlat
-	st.border_color = GOLD if n >= game.STARS else Color(1, 1, 1, 0.09)   # a gold edge all round at 10
+	_star_num.text = "★ %d" % n
+	_star_of.text = "/ %d" % game.STARS
+	if n != _last_stars:
+		if _last_stars >= 0 and game.state == "fight":
+			var dn := n - _last_stars
+			if dn > 0:
+				_show_banner("+%d STAR%s" % [dn, "" if dn == 1 else "S"], ("·  %d TO GO" % (game.STARS - n)) if n < game.STARS else "·  10 OF 10", GOLD)
+				_pop(_star_plate)
+			else:
+				_show_banner("−%d STAR%s" % [-dn, "" if dn == -1 else "S"], "·  DROPPED", UI.col("danger"))
+		for i in _pips.size():   # the pips fill; a new one flashes white
+			var pip: ColorRect = _pips[i]
+			var pc: Color = INK if i < n else Color(INK, 0.22)
+			if i < n and _last_stars >= 0 and i >= _last_stars:
+				pip.color = WHITE
+				pip.create_tween().tween_property(pip, "color", pc, 0.6)
+			else:
+				pip.color = pc
+		_last_stars = n
+	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
+	st.border_color = WHITE   # a white edge all round at 10
 	st.set_border_width_all(2 if n >= game.STARS else 0)
-	if n < game.STARS:
-		st.border_width_top = 1
-	_shop_hint.visible = n >= game.STARS and game.state == "fight"
-	if _shop_hint.visible:   # it doesn't say which corner (Pete, 30 Nov: you find it close up)
-		_shop_hint.text = game.level.text("shop_hint") if game and game.level else "Find the open shop on a lawn corner and cash in"
+	# the banner: a star change for a moment, else the shop hint while you hold 10 (it doesn't say which corner:
+	# Pete, 30 Nov, you find it close up)
+	_ban_t -= dt
+	var bcol := _ban_col
+	if _ban_t > 0.0:
+		_ban_a.text = _ban_ta
+		_ban_b.text = _ban_tb
+		_banner.modulate.a = clampf(_ban_t / 0.35, 0.0, 1.0)
+		_banner.visible = true
+	elif n >= game.STARS and game.state == "fight":
+		_ban_a.text = "10 STARS"
+		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop on a lawn corner and cash in").to_upper()
+		_banner.modulate.a = 1.0
+		_banner.visible = true
+		bcol = GOLD
+	else:
+		_banner.visible = false
+	_ban_a.add_theme_color_override("font_color", bcol)
+	(_banner.get_theme_stylebox("panel") as StyleBoxFlat).border_color = bcol
+	_banner.pivot_offset = _banner.size * 0.5
 	var cp: float = game.cash_progress(player)
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
 	_cash_bar.size.x = 230.0 * cp
@@ -705,9 +1144,8 @@ func _process_phase3(dt: float) -> void:
 		_win_t += dt
 		_center.text = ""
 		_center_sub.text = ""
-		_score_card.visible = false   # the win title takes the top of the screen
-		_star_card.visible = false
-		_shop_hint.visible = false
+		_top.visible = false   # the win title takes the top of the screen
+		_banner.visible = false
 		if _win_t > 2.5 and not _results_card.visible and show_results:
 			_results_card.visible = true
 			_fill_table(_results, 16)

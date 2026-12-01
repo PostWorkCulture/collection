@@ -244,6 +244,7 @@ Nothing new gets built until Pete approves it. The new features below were appro
 
 - **The look:** the HUD now matches the menus. The cards are dark glass, the numbers are in Barlow Condensed and the words in Inter, with small spaced capitals for labels and thinner bars. What it shows and where is unchanged, apart from the big centre messages, which moved under the star counter.
 - **Pictures:** `docs/screenshots/aaa_phase6/24_hud_ten_stars.png` to `27_hud_cashing_in.png`.
+- **1 Dec, redone:** Pete found it "a bit boring" and picked "Broadcast" (slanted plates, the star count on gold with pips, a banner when your stars change) with "Collectible" health and ammo (rounded pills, your face, a green bar, a tick per bullet) from three mock-ups. Pictures: `40_hud_lawn.png` to `42_hud_hurt.png`.
 - **Next in phase 6:** the first-run tutorial.
 
 ### Phase 6 · First-run tutorial (30 Nov 2026)
