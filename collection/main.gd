@@ -2374,6 +2374,15 @@ func _bots_match(cfg: Dictionary) -> void:
 				if f.alive and not f.downed and moved < 1.0:
 					stuck[f] = int(stuck.get(f, 0)) + 1
 					_log("AUTOTEST   still: %s %s at %v goal %v ladder=%s floor=%s target=%s" % [f.display_name, b.state if b else "-", f.global_position, b.goal if b else Vector3.ZERO, f.on_ladder, f.is_on_floor(), b.target.display_name if b and b.target else "-"])
+					# why (the gym stuck spot): what it's pressing, how it's moving, what it's touching, where its path goes
+					var hits: Array = []
+					for i in f.get_slide_collision_count():
+						var col: Object = f.get_slide_collision(i).get_collider()
+						if col is Node and not hits.has((col as Node).name):
+							hits.append((col as Node).name)
+					if b:
+						var pts: PackedVector3Array = b.agent.get_current_navigation_path()
+						_log("AUTOTEST     why: move %v vel %v crouch=%s touching %s next %v path %s" % [f.in_move, f.velocity, f.crouching, str(hits), b.agent.get_next_path_position(), str(Array(pts).slice(0, 4).map(func(q): return "(%.1f,%.1f,%.1f)" % [q.x, q.y, q.z]))])
 				last_pos[f] = f.global_position
 				parts.append("%s %d★ %dk/%dd %s y%.0f" % [f.display_name, f.stars, f.kills, f.deaths, b.state if b else "-", f.global_position.y])
 			_log("AUTOTEST t=%ds %d fps stars out %d | %s" % [int(t), Engine.get_frames_per_second(), _active_stars().size(), " | ".join(parts)])
@@ -2394,6 +2403,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
 	for f in game.fighters:
 		if _brain(f):

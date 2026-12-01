@@ -126,6 +126,7 @@ var window_trips := 0
 var window_kinds := {}             # (the checks) "up out", "in", "out" → count
 var _in_window := false
 var shop_clears := 0               # (the checks) times it fought someone off at the shop before cashing in
+var replans := 0                   # (the checks) paths planned again because they started on another floor
 var _clearing := false
 ## shop fights (Pete, 1 Dec: "when someone has 10 stars they are heading for a shop!"): when a player holds 10, each bot
 ## decides once whether to stop them at the shop ("guard", its level's contest chance) or leave them to it and keep
@@ -308,6 +309,16 @@ func _think() -> void:
 				_explore_t = 0.0
 			"roof":
 				_roof_left = 0.0
+	# a path that starts on another floor: plan again from where it stands (the gym stuck spot, 1 Dec: hopping onto one of
+	# the 1.4 m blocks by the conservatory door, the agent took it to be on the floor above, and back on the ground it
+	# walked at a point 6 m overhead for minutes, hopping back onto the block each time it felt stuck)
+	if agent.is_inside_tree() and goal != Vector3.INF and f.is_on_floor() and not f.zip_ride and not f.on_ladder \
+			and absf(f.velocity.y) < 1.0:
+		var pts := agent.get_current_navigation_path()
+		if pts.size() > 0 and absf(pts[0].y - f.global_position.y) > 2.0:
+			replans += 1
+			agent.target_position = goal + Vector3(0.001, 0, 0)
+			agent.target_position = goal
 	_roof_t -= THINK
 	_perceive()
 	_look_at_shops()
