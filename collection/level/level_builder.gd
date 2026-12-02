@@ -261,8 +261,8 @@ const SKIRT_D := 0.022
 func _add_skirting() -> void:
 	var xf: Array[Transform3D] = []
 	for bx in layout.boxes:
-		if String(bx.p) != "":
-			continue
+		if String(bx.p) != "" or MansionEdits.removed(bx):
+			continue   # (a wall Pete had taken out keeps no board: the see-through side walls' boards lay on the brick and flickered)
 		var b: Array = bx.b
 		var y0: float = b[1]
 		var sx: float = float(b[3]) - float(b[0])
@@ -374,6 +374,10 @@ func _set_ranges(n: Node) -> void:
 					floor_things[1 if cp.y > 5.75 else 0].append(mi)
 		_set_ranges(c)
 
+## the outside brick's texture repeat: under 1 makes each brick bigger (0.8: a quarter bigger; Pete, 2 Dec: "slightly
+## bigger per brick"). Only the colour, normal and roughness maps move; the baked light (second UVs) doesn't.
+const BRICK_UV := 0.8
+
 ## the web drew its light beams and glows additively (faint, never solid); glTF has no additive blend, so the faint unlit
 ## see-through materials go back to additive here
 func _fix_materials(n: Node, seen: Dictionary) -> void:
@@ -388,6 +392,9 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 				if m == null or seen.has(m):
 					continue
 				seen[m] = true
+				if m.has_meta("extras") and str(m.get_meta("extras")).contains("\"brick\""):
+					m.uv1_scale = Vector3(BRICK_UV, BRICK_UV, 1.0)   # the outside walls' red brick, a size up (Pete, 2 Dec; set, not
+					# multiplied: the imported material is shared, so a second build of the house mustn't grow it again)
 				if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and m.albedo_color.a < 0.3:
 					m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

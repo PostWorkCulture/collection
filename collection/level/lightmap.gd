@@ -50,8 +50,8 @@ static func make_node() -> LightmapGI:
 	return lm
 
 static func _static(level: Node3D, mi: MeshInstance3D) -> bool:
-	if mi.mesh == null or mi.mesh.get_surface_count() == 0:
-		return false
+	if not mi.mesh is ArrayMesh or mi.mesh.get_surface_count() == 0:
+		return false   # (a box or other shape made in code has no surface format to ask, nor lightmap UVs)
 	if not (mi.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV2):
 		return false   # made in code, no lightmap UVs
 	var p: Node = mi
