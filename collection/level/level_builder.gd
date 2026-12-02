@@ -261,8 +261,8 @@ const SKIRT_D := 0.022
 func _add_skirting() -> void:
 	var xf: Array[Transform3D] = []
 	for bx in layout.boxes:
-		if String(bx.p) != "":
-			continue
+		if String(bx.p) != "" or MansionEdits.removed(bx):
+			continue   # (a wall Pete had taken out keeps no board: the see-through side walls' boards lay on the brick and flickered)
 		var b: Array = bx.b
 		var y0: float = b[1]
 		var sx: float = float(b[3]) - float(b[0])
