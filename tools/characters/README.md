@@ -94,3 +94,9 @@ round, so the bar doesn't move.
 Checking: `anim_frames.py <anim.blend> <out dir> <clip>:<view>:<frames> ...` renders frames of clips (views front,
 side, three_q, back); `pose_test.py` renders the rest pose. In the game, `autotest.json` with `"character": true`
 plays every action on the lawn and saves side, front and gameplay shots to `shots/char_*.png`.
+
+8. **Emo Bunny's hood** — `hood_detail.py <collection/characters/emobunny/emobunny.glb>` (plain Python, numpy and
+   Pillow; run from this folder, after the clean-up) paints the bunny emblem on the back of her hood and the bands
+   near her ear tips into the file's own texture (Pete, 2 Dec). It marks the file, so a second run changes nothing.
+   Then re-import (`godot --headless --path collection --import`), which writes `emobunny_colour.jpg` again.
+   `--stats` prints what it measures; `--colour=r,g,b` (0-255) replaces the accent taken from her ears' insides.
