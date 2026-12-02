@@ -33,6 +33,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models), hit/gun effects
 /collection/pickups/       weapon pickups
 /collection/stars/         the gold star (mesh, hum, dropped stars)
+/collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files)
 /collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,

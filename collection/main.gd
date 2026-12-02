@@ -12,6 +12,7 @@ const Fighter := preload("res://fighter/fighter.gd")
 const LevelBuilder := preload("res://level/level_builder.gd")
 const MansionFeatures := preload("res://level/mansion_features.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
+const Crown := preload("res://crown/crown.gd")
 const MansionLights := preload("res://level/mansion_lights.gd")
 const Lightmap := preload("res://level/lightmap.gd")
 const CollectionGame := preload("res://game/collection_game.gd")
@@ -55,6 +56,7 @@ const DUMMIES := [
 var level: Node3D
 var features: Node3D
 var ziplines: Node3D
+var crown: Node3D             # the gold crown over whoever has the most stars (crown/crown.gd)
 var lights: Node3D
 var game: Node3D
 var player: CharacterBody3D
@@ -147,7 +149,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -159,6 +161,10 @@ func _ready() -> void:
 	hud.player = player
 	hud.game = game
 	add_child(hud)
+	crown = Crown.new()
+	crown.name = "Crown"
+	add_child(crown)
+	crown.setup(game, player)
 	var dc := DeathCard.new()   # "who got you" and the kill-cam (AAA phase 6)
 	dc.name = "DeathCard"
 	add_child(dc)
@@ -811,6 +817,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _mansion_checks()
 	if cfg.get("combat", false):
 		await _combat_checks()
+	if cfg.get("crown", false):
+		await _crown_checks()
 	if cfg.get("stars", false):
 		await _star_checks()
 	if cfg.get("valley_zips", false):
@@ -2424,6 +2432,43 @@ func _pad_checks() -> void:
 	_log("AUTOTEST pad controls line: %s" % hud.help_text(true))
 	_log("AUTOTEST keys controls line: %s" % hud.help_text(false))
 	_log("AUTOTEST vibration setting: %s (pads connected %d)" % [Settings.vibration, Input.get_connected_joypads().size()])
+
+## the leader's crown (Pete, 2 Dec; "crown" in the autotest file): nobody wears it with no stars; it sits over whoever
+## has the most; yours is hidden in first person; a tie leaves it where it is; more stars takes it
+func _crown_checks() -> void:
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	player.place(Vector3(-8, 0.05, -32), 0.0)
+	await _wait(0.6)
+	var none: bool = crown.holder == null and not crown.visible
+	game.add_stars(player, 3)
+	await _wait(1.0)
+	var on_you: bool = crown.holder == player and crown.visible
+	var over: float = crown.global_position.y - (player.model.head_ball()[0] as Vector3).y - float(player.model.head_ball()[1])
+	await _snap("crown_01_yours_third.png")
+	Settings.camera_mode = "first"
+	player.apply_camera_mode()
+	await _wait(0.3)
+	var hidden_fp: bool = not crown.visible
+	var other: Node = dummies[2]   # (North West, standing on the front lawn)
+	game.add_stars(other, 3)
+	await _wait(0.8)
+	var tie_stays: bool = crown.holder == player
+	game.add_stars(other, 2)
+	await _wait(1.0)
+	var taken: bool = crown.holder == other and crown.visible
+	player.place(other.global_position + Vector3(-4.0, 0, 0), PI * 0.5)
+	await _wait(0.6)
+	await _snap("crown_02_leader_first.png")
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	player.place(other.global_position + Vector3(-2.6, 0, 0.6), PI * 0.5)
+	await _wait(0.6)
+	await _snap("crown_03_leader_third.png")
+	game.add_stars(other, -5)
+	game.add_stars(player, -3)
+	await _wait(0.6)
+	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
 
 func _star_checks() -> void:
 	player.force_input = true
