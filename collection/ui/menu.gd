@@ -578,7 +578,7 @@ func show_start() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.alignment = BoxContainer.ALIGNMENT_END
 	h.add_child(right)
-	var how := _panel(right, "How it plays")
+	var how := _panel(right, "Rules")   # (Pete, 2 Dec: was "How it plays")
 	_pairs(how, [["Stars", _map_text("stars")], ["Cash in", _map_text("shop")],
 		["Lose them", "Go down and you drop 2; die and you drop them all"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
 		["Weapons", "Everyone has a bat; SMGs, a crossbow, mines, stuns and speed boosts lie around"]])
