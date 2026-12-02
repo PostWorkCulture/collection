@@ -1,21 +1,46 @@
 extends RefCounted
 ## Weapon stats for Collection, copied from the web game (1v1 collection-v1, GUNS table; damage values are final). The
 ## MP5, UMP and Vector take 1v1's current hip spread and the crossbow its current stats (Pete, 27 Nov: bring the SMGs
-## and crossbow over).
+## and crossbow over); the SPAS-12 and the Rocket Launcher are 1v1's too (Pete, 2 Dec).
 ## dmg per hit on 100 HP players · head = headshot multiplier · rate = seconds between shots · spread / ads_spread in
 ## degrees · fall = full damage up to fall[0] m, down to 45% by fall[1] m · zoom = field of view while aiming ·
 ## kick = camera kick per shot · bloom = extra spread per shot (decays) · weight = movement multiplier while held.
 
 const AMMO := 20            # every gun pickup holds 20 bullets, no reload
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
-const ADS_TIME := 0.07      # SMGs aim in 0.07 s
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
-const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow"]
+const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket"]
 const BOLTS := 10           # a crossbow pickup holds 10 bolts (the SMGs hold AMMO)
+const FULL := {"crossbow": BOLTS, "shotgun": 8, "rocket": 2}   # (Pete, 2 Dec: the rocket launcher with 2 rockets)
+const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
 
 ## what a fresh pickup of this gun holds
 static func full(id: String) -> int:
-	return BOLTS if id == "crossbow" else AMMO
+	return int(FULL.get(id, AMMO))
+
+## what its ammo is called ("20 bullets", "8 shells")
+static func unit(id: String) -> String:
+	return String(UNIT.get(id, "bullets"))
+
+## Aiming down sights, by kind of gun (Pete, 2 Dec: "a better ADS aim that's slightly different for SMGs, shotguns
+## and crossbow/rocket launcher"). time = seconds to aim (eased in and out); move = walking speed while aimed, against
+## ADS_SPEED; look = look speed while aimed, against the usual 65%; sight = what's on the screen once aimed in first
+## person: "dot" a small red dot on the iron sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens,
+## "rpg" the launcher's optic (the gun gives way to the lens); raise = how far the gun swings up onto the eye.
+## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher).
+const ADS := {
+	"smg": {"time": 0.12, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.03},
+	"shotgun": {"time": 0.16, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.045},
+	"crossbow": {"time": 0.24, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.07, "release": true},
+	"rocket": {"time": 0.42, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.1, "release": true},
+}
+
+static func ads(id: String) -> Dictionary:
+	return ADS.get(id, ADS["smg"])
+
+## fires when the trigger is let go (the bow and the launcher), not when it's pulled
+static func on_release(id: String) -> bool:
+	return ads(id).get("release", false)
 
 const STATS := {
 	"fists": {"name": "Fists", "melee": true, "dmg": 34.0, "head": 1.0, "rate": 0.36, "reach": 2.7, "arc": 1.15, "lunge": 3.0, "knock": 5.0, "zoom": 62.0},
@@ -29,6 +54,11 @@ const STATS := {
 	# the crossbow (1v1's current GUNS table): a silent high-velocity bolt, 2x headshot, one shot then its 1.8 s reload
 	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 2.0, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
 	"duals": {"name": "Dual Pistols", "dmg": 30.0, "head": 1.8, "rate": 0.16, "spread": 1.6, "ads_spread": 0.9, "fall": [10.0, 28.0], "zoom": 70.0, "kick": 0.015, "bloom": 0.18, "weight": 1.08, "sound": ["pistol", 1.08], "color": "#e9edf5"},
+	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
+	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 13.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
+	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the
+	# blast up to 68 over 4.5 m (yourself included); 1.6 s between the two
+	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 4.5, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.12, "sound": ["rpg", 1.0], "color": "#3bb54a"},
 }
 
 ## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
@@ -47,6 +77,8 @@ const RECOIL := {
 	"sting": {"side": 0.0, "jit": 0.0022, "punch": 0.004, "back": 0.018, "rise": 0.03},
 	"duals": {"side": 0.004, "jit": 0.002, "punch": 0.016, "back": 0.05, "rise": 0.16, "alt": true},
 	"crossbow": {"side": 0.0, "jit": 0.0, "punch": 0.03, "back": 0.08, "rise": 0.2},
+	"shotgun": {"side": 0.0, "jit": 0.006, "punch": 0.045, "back": 0.1, "rise": 0.28},
+	"rocket": {"side": 0.0, "jit": 0.004, "punch": 0.05, "back": 0.14, "rise": 0.12},
 }
 
 static func recoil(id: String) -> Dictionary:

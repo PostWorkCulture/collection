@@ -119,20 +119,25 @@ func _boom_mine(m: Dictionary) -> void:
 	explode(m.f, (m.pos as Vector3) + Vector3.UP * 0.35, MINE_DMG, MINE_R)
 
 ## a blast: damage to everyone in reach that it can see (full at the middle, 40% at the edge), fire, smoke, a flash;
-## other mines in it go off too
-func explode(src: Node, at: Vector3, dmg: float, radius: float) -> void:
+## other mines in it go off too. skip: someone it leaves alone (a rocket's direct hit already took theirs); gun: what
+## did it (a rocket: the shooter gets hit markers for the blast, and the kill card names it)
+func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = null, gun := "") -> void:
 	Sfx.play(self, "explode", at, 2.0, 1.0, 70.0)
 	_fireball(at, radius)
 	if game:
 		game.noise.emit(at, 40.0, src)
 		for o in game.fighters:
-			if not o.alive:
+			if not o.alive or o == skip:
 				continue
 			var c: Vector3 = o.global_position + Vector3.UP * 0.9
 			var d := c.distance_to(at)
 			if d > radius or not _space().intersect_ray(PhysicsRayQueryParameters3D.create(at, c, 1)).is_empty():
 				continue
-			o.take_damage(dmg * lerpf(1.0, 0.4, d / radius), src if is_instance_valid(src) else null)
+			var amount := dmg * lerpf(1.0, 0.4, d / radius)
+			var by: Node = src if is_instance_valid(src) else null
+			var fin: bool = o.take_damage(amount, by, false, gun)
+			if gun != "" and by and o != by:
+				by.dealt_hit.emit(o, roundi(amount), false, fin)
 		if game.level and game.level.valley_map:   # (the Valley) trees close by fall away from it
 			game.level.valley_map.features.blast(at, radius, game)
 		if game.level:   # loose things in reach are thrown about

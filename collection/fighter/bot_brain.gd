@@ -722,6 +722,10 @@ func _physics_process(dt: float) -> void:
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
 				fire = tdist < (GUN_REACH if fighting or f.last_by == target or _shop_fight(target) else float(_d.potshot)) and _gun_rhythm(dt)
+				# (Pete, 2 Dec) the launcher not inside its own blast, the shotgun only where its pellets still hurt (1v1's)
+				var gid: String = f.current_weapon()
+				if (gid == "rocket" and tdist < 6.0) or (gid == "shotgun" and tdist > 18.0):
+					fire = false
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw

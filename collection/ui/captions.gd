@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Subtitles (AAA phase 6 settings extras; Settings → Sound → Subtitles, off by default). The game has no speech, so
-## they name the sounds you'd otherwise only hear, and which way they are: gunfire, a crossbow, bat hits, a mine going
-## off, a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong. Low in the
+## they name the sounds you'd otherwise only hear, and which way they are: gunfire, a shotgun, a crossbow, a rocket
+## launched, bat hits, an explosion (a mine or a rocket), a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong. Low in the
 ## middle, above the controls line, up to four lines in the menus' look; each fades 2.4 s after its sound, and the same
 ## sound from the same way just stays up. Your own shots and swings aren't captioned.
 
@@ -12,7 +12,7 @@ const MAX_LINES := 4
 const HEARD := 0.75        # captioned within this share of a sound's range (where it's still plainly heard)
 const NAMES := {
 	"smgnova": "Gunfire", "pistol": "Gunfire", "crossbow": "Crossbow", "swordhit": "Bat hit", "fisthit": "Punch",
-	"explode": "Mine going off", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
+	"spas": "Shotgun", "rpg": "Rocket launched", "explode": "Explosion", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
 	"kill": "Someone eliminated", "gong": "Gong",
 }
 

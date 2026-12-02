@@ -118,6 +118,7 @@ var _swap_card: PanelContainer   # "E  Swap your MP5 (14) for the UMP (20)", und
 var _swap_text: Label
 var _hurt: ColorRect
 var _cross: Control
+var _optic: Control
 var _dirc: Control               # damage direction markers (AAA phase 2)
 var _dirs: Array = []            # {src, at, t, k}
 const DIR_T := 1.6
@@ -202,6 +203,13 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	add_child(_cross)
+	# the crossbow's lens and the launcher's optic, under everything else on the HUD
+	_optic = Control.new()
+	_optic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_optic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_optic.draw.connect(_draw_optic_layer)
+	add_child(_optic)
+	move_child(_optic, 0)
 	_dirc = Control.new()
 	_dirc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dirc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1031,6 +1039,7 @@ func _process(dt: float) -> void:
 	_on_target = _enemy_in_sights()
 	_process_phase3(dt)
 	_cross.queue_redraw()
+	_optic.queue_redraw()
 
 ## the controls line: the controller's buttons when one is plugged in (controller pass, AAA phase 6), else your keys as
 ## they're bound now
@@ -1159,14 +1168,91 @@ func _draw_cross() -> void:
 	var id: String = player.current_weapon()
 	var melee: bool = Weapons.is_melee(id) or player.downed
 	var aimed_fp: bool = player.first_person() and player.ads_k > 0.8
+	var sight := String(Weapons.ads(id).sight)
+	var spread_px := tan(deg_to_rad(player.current_spread())) / tan(deg_to_rad(player.cam.fov * 0.5)) * _cross.size.y * 0.5
 	if melee or not aimed_fp:
-		var spread_px := 0.0
-		if not melee and Settings.xh_dynamic:
-			var fov: float = player.cam.fov
-			spread_px = tan(deg_to_rad(player.current_spread())) / tan(deg_to_rad(fov * 0.5)) * _cross.size.y * 0.5
-		Crosshair.draw(_cross, c, Settings, spread_px, melee, _on_target and Settings.xh_red)
+		Crosshair.draw(_cross, c, Settings, spread_px if not melee and Settings.xh_dynamic else 0.0, melee, _on_target and Settings.xh_red)
+	elif player.scoped():
+		pass   # (the lens is drawn under the HUD: _draw_optic_layer)
+	elif sight == "ring":
+		_draw_pellet_ring(c, maxf(spread_px, 6.0))
+	elif sight == "dot":
+		_red_dot(c, 3.0)
 	if _hit_t > 0.0 and Settings.hit_marker:
 		Crosshair.draw_hit(_cross, c, Settings, _hit_t / 0.22, _hit_head, _hit_down)
+
+## ---- the sights once aimed in first person (Pete, 2 Dec: a better ADS, different for SMGs, the shotgun and the
+## crossbow / launcher; weapons.gd ADS)
+const RED_DOT := Color(1.0, 0.165, 0.165)   # 1v1's reticle red (#ff2a2a)
+const LENS_DARK := Color(0.043, 0.047, 0.063)
+
+func _draw_optic_layer() -> void:
+	if player == null or not player.alive or (game and game.state == "won") or not player.scoped():
+		return
+	var sight := String(Weapons.ads(player.current_weapon()).sight)
+	_draw_optic(_optic.size * 0.5, sight, clampf((player.ads_k - 0.9) / 0.1, 0.0, 1.0))
+
+## the SMGs' and pistols': a small glowing red dot on the iron sights (1v1's red-dot reticle)
+func _red_dot(c: Vector2, r: float, cv: Control = null) -> void:
+	var to := cv if cv else _cross
+	to.draw_circle(c, r + 2.6, Color(RED_DOT, 0.12))
+	to.draw_circle(c, r + 1.2, Color(RED_DOT, 0.3))
+	to.draw_circle(c, r + 0.6, Color(0.04, 0.07, 0.13, 0.55))
+	to.draw_circle(c, r, RED_DOT)
+
+## the shotgun's: a thin ring the size of its pellet spread (it tightens as you aim and settle), four short ticks and
+## the dot, so you see where the 9 pellets will land
+func _draw_pellet_ring(c: Vector2, r: float) -> void:
+	var dark := Color(0.04, 0.07, 0.13, 0.5)
+	var lite := Color(1, 1, 1, 0.85)
+	_cross.draw_arc(c, r, 0.0, TAU, 64, dark, 3.2, true)
+	_cross.draw_arc(c, r, 0.0, TAU, 64, lite, 1.4, true)
+	for a in 4:
+		var d := Vector2.from_angle(a * PI * 0.5 + PI * 0.25)
+		_cross.draw_line(c + d * (r + 3.0), c + d * (r + 9.0), dark, 3.2)
+		_cross.draw_line(c + d * (r + 3.0), c + d * (r + 9.0), lite, 1.4)
+	_red_dot(c, 1.8)
+
+## the crossbow's lens and the launcher's optic: the screen goes dark outside a round lens that closes in as it comes
+## up (k 0..1); the crossbow's a fine cross with heavy posts and the red dot, the launcher's 1v1's: an amber glass, a
+## range ladder of chevrons under the dot and a scale above it, turning red with a ring when someone's under it
+func _draw_optic(c: Vector2, kind: String, k: float) -> void:
+	var sz := _optic.size
+	var r := minf(sz.x, sz.y) * (0.4 if kind == "scope" else 0.44) * lerpf(1.35, 1.0, k * k * (3.0 - 2.0 * k))
+	var w := sz.length() * 1.2
+	_optic.draw_arc(c, r + w * 0.5, 0.0, TAU, 128, Color(LENS_DARK, k), w)   # outside the lens
+	if kind == "scope":
+		_optic.draw_circle(c, r, Color(0.12, 0.85, 0.4, 0.035 * k))   # a faint green coating
+		_optic.draw_arc(c, r - 6.0, 0.0, TAU, 128, Color(0, 0, 0, 0.35 * k), 12.0, true)   # the lens edge shading in
+		var ink := Color(0.035, 0.04, 0.05, 0.9 * k)
+		_optic.draw_line(c - Vector2(r, 0), c + Vector2(r, 0), ink, 1.5)
+		_optic.draw_line(c - Vector2(0, r), c + Vector2(0, r), ink, 1.5)
+		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:   # heavy posts in from the edge, open at the top
+			_optic.draw_line(c + d * r, c + d * r * 0.3, ink, 5.0)
+		for i in range(1, 4):   # three short stadia marks under the dot
+			var y := r * 0.07 * i
+			_optic.draw_line(c + Vector2(-r * 0.035, y), c + Vector2(r * 0.035, y), ink, 1.5)
+		_red_dot(c, 3.0, _optic)
+		return
+	# the launcher (1v1's d-rpg)
+	var on := _on_target
+	var tint := Color(1.0, 0.16, 0.16, 0.16 * k) if on else Color(1.0, 0.67, 0.24, 0.12 * k)
+	_optic.draw_circle(c, r, tint)
+	_optic.draw_arc(c, r - 9.0, 0.0, TAU, 128, Color(0.08, 0.05, 0.02, 0.55 * k), 18.0, true)
+	var u := r / 100.0   # 1v1's optic was drawn on 200 x 200
+	var ink2 := Color(RED_DOT, k) if on else Color(0.08, 0.08, 0.094, 0.95 * k)
+	for row in [[14.0, 8.0, 2.0], [12.0, 22.0, 16.0], [10.0, 36.0, 30.0], [8.0, 50.0, 44.0]]:
+		var pts := PackedVector2Array([c + Vector2(-row[0], row[1]) * u, c + Vector2(0, row[2]) * u, c + Vector2(row[0], row[1]) * u])
+		_optic.draw_polyline(pts, ink2, maxf(1.5, 1.6 * u), true)
+	for x in range(-30, 31, 10):
+		var top := -44.0 if x == 0 else -42.0
+		var bot := -34.0 if x == 0 else (-36.0 if absi(x) == 30 else -38.0)
+		_optic.draw_line(c + Vector2(x, top) * u, c + Vector2(x, bot) * u, ink2, maxf(1.5, 1.6 * u))
+	_optic.draw_circle(c, 1.6 * u + 1.0, Color(RED_DOT, k))
+	if on:   # someone under it: a red ring round the dot, breathing
+		var pr := 32.0 + 3.0 * sin(Time.get_ticks_msec() * 0.0126)
+		_optic.draw_arc(c, pr, 0.0, TAU, 64, Color(RED_DOT, 0.35 * k), 8.0, true)
+		_optic.draw_arc(c, pr, 0.0, TAU, 64, Color(RED_DOT, k), 3.0, true)
 
 ## an enemy right under the crosshair and in reach: guns 150 m, the bat (or fists) its reach
 func _enemy_in_sights() -> bool:

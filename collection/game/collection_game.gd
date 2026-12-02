@@ -725,7 +725,7 @@ func forget_pickup(p: Node) -> void:
 
 func feed_pickup(f: Node, p: Node) -> void:
 	var sk: String = WeaponModel.SKIN_NAMES.get(p.skin, "")
-	var what := "a bat" if p.kind == "bat" else "a %s%s (%d %s)" % [(sk + " ") if sk != "" else "", Weapons.stat(p.id).name, p.ammo, "bolts" if p.id == "crossbow" else "bullets"]
+	var what := "a bat" if p.kind == "bat" else "a %s%s (%d %s)" % [(sk + " ") if sk != "" else "", Weapons.stat(p.id).name, p.ammo, Weapons.unit(p.id)]
 	match String(p.kind):
 		"mine": what = "a proximity mine"
 		"stun": what = "a stun grenade"
@@ -864,8 +864,15 @@ func warm_up() -> void:
 	var holes_before := holes_made - 1
 	var shards_before := _shards.size()
 	_shatter(at, Vector3(0.4, 0.4, 0.05))
+	var rk: Node3D = null   # a rocket, its glow and its smoke (the launcher, 2 Dec)
+	if bolts:
+		rk = bolts._rocket_mesh()
+		add_child(rk)
+		rk.global_position = at
 	for i in 3:
 		await get_tree().process_frame
+	if rk:
+		rk.queue_free()
 	for i in range(shards_before, _shards.size()):
 		var sh := _shards[i]
 		sh.linear_velocity = Vector3.ZERO

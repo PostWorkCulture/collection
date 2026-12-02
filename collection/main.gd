@@ -1458,10 +1458,14 @@ func _pull_once() -> void:
 	Input.action_press("fire")
 	for i in 60:
 		await get_tree().physics_frame
-		if player.ammo < a0:
+		# (the crossbow and the launcher fire on letting go: hold until they're up)
+		if player.ammo < a0 or (Weapons.on_release(player.current_weapon()) and player.ads_k >= 1.0):
 			break
 	Input.action_release("fire")
-	await get_tree().physics_frame
+	for i in 3:
+		await get_tree().physics_frame
+		if player.ammo < a0:
+			break
 
 func _face(f: Node, target: Vector3) -> void:
 	var d: Vector3 = target - f.eye_pos()
@@ -1833,14 +1837,17 @@ func _combat_checks() -> void:
 	hits[0] = 0
 	await _attack_until(hall, func(): return player.ammo <= 12, 3.0, 2, "p2_05_duals_third.png")
 	_log("AUTOTEST duals: 8 shots, %d hits at ~7 m on a strafing target" % hits[0])
-	# every gun fires its 20 and drops back to the bat
+	# every gun fires its 20 and drops back to the bat (one shot a pull ones: 2, pulled again and again)
+	var was_inv: bool = player.invulnerable
+	player.invulnerable = true   # (rockets go off close by)
 	for id in Weapons.CO_GUNS:
-		player.give_gun(id, Weapons.AMMO if id != "crossbow" else 2)
+		var semi: bool = Weapons.stat(id).get("semi", false)
+		player.give_gun(id, 2 if semi else Weapons.AMMO)
 		var t1 := Time.get_ticks_msec()
 		Input.action_press("fire")
 		while player.gun_id != "" and Time.get_ticks_msec() - t1 < 6000:
 			await get_tree().physics_frame
-			if id == "crossbow":   # one bolt a pull: let go and pull again (for a few frames, so a slow frame still sees it)
+			if semi:   # one shot a pull: let go and pull again (for a few frames, so a slow frame still sees it)
 				Input.action_release("fire")
 				await _wait(0.05)
 				Input.action_press("fire")
@@ -1848,6 +1855,7 @@ func _combat_checks() -> void:
 		Input.action_release("fire")
 		_log("AUTOTEST %s: emptied in %.2f s, back to %s" % [id, (Time.get_ticks_msec() - t1) / 1000.0, player.current_weapon()])
 		await _wait(0.4)
+	player.invulnerable = was_inv
 	# the crossbow (Pete, 27 Nov): a bolt at a dummy 15 m off, in the body, then one in the head
 	var xd: Node = dummies[4]
 	xd.place(Vector3(-2, 0.05, -31), PI * 0.5)   # out on the front path, a clear line 15 m along it
@@ -1856,17 +1864,20 @@ func _combat_checks() -> void:
 	player.place(Vector3(13, 0.05, -31), -PI * 0.5)
 	player.give_gun("crossbow", Weapons.BOLTS)
 	player.select_slot("gun")
+	# (in first person: aimed over the shoulder, shots go where the crosshair is, 1.45 m to the side of the eye's line)
+	Settings.camera_mode = "first"
+	player.apply_camera_mode()
 	_face(player, xd.global_position + Vector3.UP * 0.9)
 	await _wait(0.5)
 	await _pull_once()
 	await _wait(0.4)
 	var body_dmg: int = xhp - xd.hp
-	await _snap("p2_11_crossbow_third.png")
-	Settings.camera_mode = "first"
-	player.apply_camera_mode()
-	await _wait(0.3)
 	await _snap("p2_11b_crossbow_first.png")
 	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	await _wait(0.3)
+	await _snap("p2_11_crossbow_third.png")
+	Settings.camera_mode = "first"
 	player.apply_camera_mode()
 	await _wait(1.3)
 	xd.hp = 100
@@ -1875,6 +1886,49 @@ func _combat_checks() -> void:
 	await _pull_once()
 	await _wait(0.4)
 	_log("AUTOTEST crossbow: body bolt %d damage, head bolt downed=%s (hp %d), bolts left %d, stuck bolts on it %d, daze %.2f" % [body_dmg, xd.downed, xd.hp, player.ammo, xd.find_children("*", "Node3D", false, false).filter(func(n): return n.get_child_count() == 3).size(), player.daze_t])
+	# hold to aim, let go to shoot (Pete, 2 Dec: the crossbow and the launcher): holding fires nothing, letting go one
+	await _wait(1.9)
+	var a1: int = player.ammo
+	Input.action_press("fire")
+	await _wait(0.6)
+	var held_shots: int = a1 - player.ammo
+	var held_k: float = player.ads_k
+	Input.action_release("fire")
+	await _wait(0.1)
+	_log("AUTOTEST release: crossbow held 0.6 s fired %d (aimed %.2f), let go fired %d" % [held_shots, held_k, a1 - player.ammo - held_shots])
+	# the shotgun (Pete, 2 Dec: 1v1's SPAS-12): one pull at the dummy 6 m off; 9 pellets land as one hit
+	var reset_xd := func(p: Vector3) -> void:
+		xd.respawn_at(p, PI * 0.5)
+		xd.shield_t = 0.0
+	reset_xd.call(Vector3(7, 0.05, -31))
+	player.give_gun("shotgun", Weapons.full("shotgun"))
+	_face(player, xd.global_position + Vector3.UP * 1.2)
+	await _wait(0.5)
+	var sg_hits := [0, 0]
+	var sg_cb := func(_t, a, _h, _f): sg_hits[0] += 1; sg_hits[1] += a
+	player.dealt_hit.connect(sg_cb)
+	await _pull_once()
+	await _wait(0.2)
+	player.dealt_hit.disconnect(sg_cb)
+	_log("AUTOTEST shotgun: one pull at 6 m, %d hit(s) for %d damage, dummy hp %d downed=%s, shells left %d" % [sg_hits[0], sg_hits[1], xd.hp, xd.downed, player.ammo])
+	# the rocket launcher (Pete, 2 Dec: 2 rockets): a direct hit at 15 m, then one at the ground beside it (the blast)
+	reset_xd.call(Vector3(-2, 0.05, -31))
+	player.give_gun("rocket", Weapons.full("rocket"))
+	_face(player, xd.global_position + Vector3.UP * 1.0)
+	await _wait(0.6)
+	await _pull_once()
+	await _wait(0.8)
+	var direct_hp: int = xd.hp
+	var direct_down: bool = xd.downed
+	reset_xd.call(Vector3(-2, 0.05, -31))
+	_face(player, xd.global_position + Vector3(2.0, 0.05, 0.0))   # the path 2 m short of it
+	await _wait(1.7)
+	await _pull_once()
+	await _wait(0.9)
+	_log("AUTOTEST rocket: direct hit -> hp %d downed=%s; blast 2 m off -> hp %d downed=%s; rockets left %d, now holding %s" % [direct_hp, direct_down, xd.hp, xd.downed, player.ammo, player.current_weapon()])
+	reset_xd.call(Vector3(-2, 0.05, -31))
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
 	player.gun_id = ""
 	player.select_slot("melee")
 	xd.place(xd.home[0], xd.home[1])

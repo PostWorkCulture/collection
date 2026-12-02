@@ -581,7 +581,7 @@ func show_start() -> void:
 	var how := _panel(right, "Rules")   # (Pete, 2 Dec: was "How it plays")
 	_pairs(how, [["Stars", _map_text("stars")], ["Cash in", _map_text("shop")],
 		["Lose them", "Go down and you drop 2; die and you drop them all"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
-		["Weapons", "Everyone has a bat; SMGs, a crossbow, mines, stuns and speed boosts lie around"]])
+		["Weapons", "Everyone has a bat; SMGs, a shotgun, a crossbow, a rocket launcher, mines, stuns and speed boosts lie around"]])
 	var keys := _panel(right, "Your keys")
 	_pairs(keys, [[_short("move_forward") + _short("move_left") + _short("move_back") + _short("move_right"), "Move"], [_short("jump"), "Jump"],
 		[key_name("fire"), "Attack"], [key_name("aim"), "Aim, or use your item"], [_short("weapon_melee") + " / " + _short("weapon_gun"), "Bat / gun"],

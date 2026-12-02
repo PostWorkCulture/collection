@@ -195,7 +195,7 @@ static func _bat(root: Node3D, skin: String) -> void:
 ## (PISTOL_GRIP for the pistol), with "Muzzle", "Sight" (the rear sight on the sight line) and "Fore" (the left hand)
 ## markers and the gun's own colour as the "accent" material. Its 60-180 parts are merged here into one mesh, one
 ## surface per distinct material, so a gun costs a few dozen draw calls, not a hundred; built once per gun and shared.
-const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow"]
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket"]
 static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
 
 static func _mat_key(m: Material) -> String:

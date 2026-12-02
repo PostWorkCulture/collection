@@ -148,6 +148,7 @@ var zip_ride := false             # on a zipline (ziplines/ziplines.gd moves you
 var zip_handle := Vector3.INF     # where the handle is, for the hands
 var _fire_was := false            # fire was held last tick (single-shot weapons need a fresh pull)
 var _fire_ads_t := 0.0            # firing aims for you (Pete, 26 Nov): you stay aimed this long after letting go
+var _draw_id := ""                # the bow or launcher being held ready (fires on letting go)
 var slot := "melee"              # "melee" (fists or bat) or "gun"
 var fire_t := 0.0
 var swap_t := 0.0
@@ -415,8 +416,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventJoypadButton or e is InputEventJoypadMotion:
 		_pad_used = true
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		# aiming down sights slows the look to 65% of your sensitivity, times Settings → Aim sensitivity
-		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * Settings.ads_sensitivity / 100.0, ads_k))
+		# aiming down sights slows the look to 65% of your sensitivity, times Settings → Aim sensitivity (less again
+		# through the crossbow's and the launcher's optics, weapons.gd ADS look)
+		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k))
 		yaw -= e.relative.x * s
 		pitch = clamp(pitch - e.relative.y * s * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
 	if e.is_action_pressed("camera_toggle"):
@@ -466,10 +468,21 @@ func _read_player_input(dt: float) -> void:
 	if look != Vector2.ZERO:
 		_pad_used = true
 		var boost := 1.0 + 0.6 * clampf((_tilt_t - 0.2) / 0.35, 0.0, 1.0)
-		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * Settings.ads_sensitivity / 100.0, ads_k) * boost
+		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost
 		yaw -= look.x * r * dt
 		pitch = clamp(pitch - look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0), -1.45, 1.45)
 	_aim_assist(dt)
+
+## how much slower you look while aimed with this gun, on top of the usual (weapons.gd ADS)
+func _ads_look() -> float:
+	return float(Weapons.ads(current_weapon()).look)
+
+## aimed through the crossbow's lens or the launcher's optic in first person: the gun gives way to it (the HUD draws it)
+func scoped() -> bool:
+	if not is_player or not alive or downed or not first_person() or ads_k < 0.9:
+		return false
+	var sight := String(Weapons.ads(current_weapon()).sight)
+	return slot == "gun" and (sight == "scope" or sight == "rpg")
 
 ## the look stick after its deadzone (0.12, measured round the middle) and a curve (power 1.6)
 static func pad_look(raw: Vector2) -> Vector2:
@@ -820,39 +833,66 @@ func _shoot(id: String, g: Dictionary) -> void:
 		model.fired()
 	var world := get_parent()
 	var origin := eye_pos()
-	var dir := Weapons.spread_dir(aim_direction(), current_spread())
-	if g.get("proj", false):   # the crossbow: a bolt that flies (weapons/bolts.gd), silent, no flash
+	var aim := aim_direction()
+	var dir := Weapons.spread_dir(aim, current_spread())
+	if g.get("proj", false):   # the crossbow's bolt or a rocket: they fly (weapons/bolts.gd); the bolt is silent, no flash
 		var mzp := muzzle_pos()
+		var rocket := id == "rocket"
 		if game and game.bolts:
-			# from the bow, aimed where the eye ray lands so the bolt goes where the crosshair is
+			# from the bow or the tube, aimed where the eye ray lands so it goes where the crosshair is
 			var aim_hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(origin, origin + dir * 250.0, SHOT_MASK, [get_rid()]))
 			var to: Vector3 = aim_hit.position if aim_hit else origin + dir * 250.0
 			var start := origin if mzp.distance_to(origin) > 1.5 else mzp
-			game.bolts.fire(self, start, (to - start).normalized())
+			if rocket:
+				game.bolts.fire_rocket(self, start, (to - start).normalized())
+			else:
+				game.bolts.fire(self, start, (to - start).normalized())
 		var snd0: Array = g.sound
-		Sfx.play(world, snd0[0], mzp, -4.0, float(snd0[1]), 25.0, 0.03)
+		Sfx.play(world, snd0[0], mzp, -1.0 if rocket else -4.0, float(snd0[1]), 60.0 if rocket else 25.0, 0.03)
+		if rocket:
+			Effects.muzzle_flash(world, mzp, dir)
+			if game:
+				game.make_noise(global_position, 40.0, self)
 		_recoil(id, g)
 		_after_shot(world)
 		return
-	var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 250.0, SHOT_MASK, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	# bullets, or the shotgun's 9 pellets (each its own spread): a player's pellets add up to one hit on them
+	var pellets := int(g.get("pellets", 1))
+	var on_foe := {}    # foe -> [damage, head, where]
 	var end := origin + dir * 180.0
-	if hit:
-		end = hit.position
-		var col: Object = hit.collider
-		if col and col.has_method("take_damage") and col != self:
-			var foe = col
-			var dist := origin.distance_to(end)
-			var foe_y: float = foe.global_position.y
-			var head: bool = can_headshot and (not foe.downed) and end.y - foe_y > HEIGHT - HEAD_TOP
-			var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * Weapons.falloff(id, dist) * dmg_mul
-			Effects.hit_spray(world, end, dir)
-			var fin: bool = foe.take_damage(dmg, self, head, id)
-			dealt_hit.emit(foe, roundi(dmg), head, fin)
-		elif game:
-			game.hit_world(col, end, hit.normal, dir, float(g.dmg) * Weapons.falloff(id, origin.distance_to(end)) * dmg_mul)
+	var ends: Array[Vector3] = []
+	for i in pellets:
+		if i > 0:
+			dir = Weapons.spread_dir(aim, current_spread())
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 250.0, SHOT_MASK, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		end = origin + dir * 180.0
+		if hit:
+			end = hit.position
+			var col: Object = hit.collider
+			if col and col.has_method("take_damage") and col != self:
+				var foe = col
+				var dist := origin.distance_to(end)
+				var foe_y: float = foe.global_position.y
+				var head: bool = can_headshot and (not foe.downed) and end.y - foe_y > HEIGHT - HEAD_TOP
+				var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * Weapons.falloff(id, dist) * dmg_mul
+				if not on_foe.has(foe):
+					on_foe[foe] = [0.0, false, end]
+				on_foe[foe][0] = float(on_foe[foe][0]) + dmg
+				on_foe[foe][1] = bool(on_foe[foe][1]) or head
+			elif game:
+				game.hit_world(col, end, hit.normal, dir, float(g.dmg) * Weapons.falloff(id, origin.distance_to(end)) * dmg_mul)
+		ends.append(end)
+	for foe in on_foe:
+		var h: Array = on_foe[foe]
+		Effects.hit_spray(world, h[2], dir, pellets > 1)
+		var fin: bool = foe.take_damage(float(h[0]), self, bool(h[1]), id)
+		dealt_hit.emit(foe, roundi(float(h[0])), bool(h[1]), fin)
 	var mz := muzzle_pos()
-	if shots % 2 == 1:   # a thin streak on every other bullet
+	if pellets > 1:   # a few streaks from the pellets
+		for i in mini(3, ends.size()):
+			Effects.tracer(world, mz, ends[i])
+	elif shots % 2 == 1:   # a thin streak on every other bullet
 		Effects.tracer(world, mz, end)
 	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
 	Effects.muzzle_flash(world, mz, bdir)
@@ -906,7 +946,9 @@ func _flinch(dmg: int, src: Node) -> void:
 
 ## out of bullets: back to the bat
 func _after_shot(world: Node) -> void:
-	if gun_id == "crossbow":   # a kick on the controller for each shot (controller pass)
+	if gun_id == "rocket" or gun_id == "shotgun":   # a kick on the controller for each shot (controller pass)
+		rumble(0.5, 0.45, 0.2)
+	elif gun_id == "crossbow":
 		rumble(0.3, 0.2, 0.12)
 	else:
 		rumble(0.14, 0.0, 0.05)
@@ -1001,9 +1043,21 @@ func _physics_process(dt: float) -> void:
 	boost_t = maxf(0.0, boost_t - dt)
 	daze_t = maxf(0.0, daze_t - dt)
 	flash_a = maxf(0.0, flash_a - dt * 1.2)
-	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / Weapons.ADS_TIME)
+	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / float(Weapons.ads(id).time))
 	var semi: bool = Weapons.stat(id).get("semi", false) and is_player and not autopilot
-	if in_fire and fire_t <= 0.0 and can_attack() and not (semi and _fire_was):   # (the crossbow: one bolt per pull)
+	if is_player and not autopilot and not melee and Weapons.on_release(id):
+		# the crossbow and the launcher (Pete, 2 Dec): holding fire raises it and aims, letting go shoots. Let go while
+		# it's still getting ready, after a swap, or because the game took the mouse (a menu) and nothing is fired.
+		if in_fire and not _fire_was:
+			_draw_id = id
+		var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input
+		if _fire_was and not in_fire and _draw_id == id and live and fire_t <= 0.0 and can_attack() and (game == null or game.fighting()):
+			_attack()
+			id = current_weapon()
+			melee = Weapons.is_melee(id)
+		if not in_fire:
+			_draw_id = ""
+	elif in_fire and fire_t <= 0.0 and can_attack() and not (semi and _fire_was):   # (the shotgun: one pump per pull)
 		_attack()
 		id = current_weapon()
 		melee = Weapons.is_melee(id)
@@ -1042,7 +1096,7 @@ func _physics_process(dt: float) -> void:
 				break
 	var speed := RUN * (FISTS_MUL if melee else float(Weapons.stat(id).get("weight", 1.0)))
 	if ads:
-		speed = Weapons.ADS_SPEED * float(Weapons.stat(id).get("weight", 1.0))
+		speed = Weapons.ADS_SPEED * float(Weapons.stat(id).get("weight", 1.0)) * float(Weapons.ads(id).move)
 	if crouching:
 		speed *= CROUCH_MUL
 	if downed:
@@ -1251,12 +1305,18 @@ func _update_view(dt: float) -> void:
 	if not downed:
 		_body_mesh.rotation.y = yaw
 	var fp := first_person()
+	# aiming eases in and out (weapons.gd ADS: each kind of gun its own time)
+	var ae := ads_k * ads_k * (3.0 - 2.0 * ads_k)
+	var adsd := Weapons.ads(current_weapon())
 	if is_player:
-		cam.fov = lerpf(Settings.fov, float(g.get("zoom", Settings.fov)), ads_k) if not Weapons.is_melee(current_weapon()) else Settings.fov
+		var zoom := float(g.get("zoom", Settings.fov))
+		if not fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees
+			zoom = maxf(zoom, minf(45.0, Settings.fov))
+		cam.fov = lerpf(Settings.fov, zoom, ae) if not Weapons.is_melee(current_weapon()) else Settings.fov
 		if not fp:
-			_arm.spring_length = lerpf(4.2, 3.2, ads_k) if not downed else 3.4
+			_arm.spring_length = lerpf(4.2, 3.2, ae) if not downed else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
-			_arm.position = Vector3(lerpf(0.9, 1.45, ads_k), lerpf(0.55, 0.35, ads_k), 0)
+			_arm.position = Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0)
 	# the view's jolt springs back; the aim's climb comes 65% of the way back down once you stop firing
 	if is_player:
 		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))
@@ -1292,7 +1352,8 @@ func _update_view(dt: float) -> void:
 			var active := (i == 0) == punch_left
 			_gloves[i].position = Vector3(0.17 * side, -0.19 + (0.06 * jab if active else 0.0), -0.48 - (0.3 * jab if active else 0.0))
 		if _view_model:
-			_view_model.visible = not (on_ladder and not is_on_floor())   # put away on a ladder
+			# put away on a ladder; gone behind the crossbow's lens and the launcher's optic once they're up
+			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped()
 			# aimed: the gun's sight line (its "Sight" marker, the rear sight) on the centre of the screen, SIGHT_EYE in
 			# front of the eye; the whole hand is pushed out as the view zooms so the gun keeps its size on screen
 			var hip := Vector3(0.2, -0.2, -0.5)
@@ -1318,9 +1379,13 @@ func _update_view(dt: float) -> void:
 			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
 			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
 				vm_off = Vector3(-_sway.x * 0.25 * sway_k, _sway.y * 0.2 * sway_k, _kick_back * kick_t) + bob
+				# on the way up to the eye it dips and rolls in, then settles square on the sights (more for the heavy
+				# ones: weapons.gd ADS raise)
+				var arc := sin(ads_k * PI) * float(adsd.raise)
+				vm_off += Vector3(0.0, -arc, arc * 0.3)
 				# (at the hip it's turned in a little, so you see its side, and comes square as it's aimed)
-				_view_model.rotation = HIP_TURN * (1.0 - ads_k) + Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k)
-			_view_model.position = (hip.lerp(aimed, ads_k) + vm_off) * zoom_k
+				_view_model.rotation = HIP_TURN * (1.0 - ae) + Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k + arc * 3.0)
+			_view_model.position = (hip.lerp(aimed, ae) + vm_off) * zoom_k
 	if model:
 		model.tick(dt, self)
 		_hold_in_hand()

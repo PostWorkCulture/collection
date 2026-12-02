@@ -1,8 +1,9 @@
 # Gun export
 
-Makes `collection/weapons/guns/<id>.glb` (the MP5, Uzi, Vector, P90, UMP, Sting, Dual Pistols and Crossbow) from the
-detailed gun models in imok 1v1 at `collection-v1` (76738cc): its `heroModel`, the one 1v1 draws in first person and in
-the characters' hands. 1v1 has since dropped the Uzi, P90 and Sting, so this commit is the source for all eight.
+Makes `collection/weapons/guns/<id>.glb` (the MP5, Uzi, Vector, P90, UMP, Sting, Dual Pistols, Crossbow, SPAS-12
+`shotgun` and Rocket Launcher `rocket`) from the detailed gun models in imok 1v1 at `collection-v1` (76738cc): its
+`heroModel`, the one 1v1 draws in first person and in the characters' hands. 1v1 has since dropped the Uzi, P90 and
+Sting, so this commit is the source for all ten. To make only some, cut `IDS` in `export.js` down to them first.
 
 1. Get `index.html` at 76738cc into an empty folder (`git -C <1v1> show 76738cc:index.html > ref/index.html`) and
    `three@0.158.0`'s `build/three.min.js` (`npm pack three@0.158.0`).

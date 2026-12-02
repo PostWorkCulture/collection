@@ -7,7 +7,7 @@
 //   - effects that only work in the web game left out: muzzle heat glows, sprites, the fired-state duplicates
 // The Dual Pistols come out as one pistol ("duals"): the game puts one in each hand.
 (async()=>{const X=__X,T=X.THREE; const {GLTFExporter}=await import('/__export/gltf_exporter.js');
-const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',duals:'duals',crossbow:'crossbow'};
+const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',duals:'duals',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket'};
 // metres per 1v1 unit: the SMGs and crossbow share one, so they keep 1v1's sizes against each other (MP5 0.59 m,
 // crossbow 0.97 m); the pistol is drawn smaller so a 1911 is about its real 0.23 m
 const SCALE={duals:0.33}, S0=0.48;
