@@ -41,6 +41,7 @@ const REMOVE := [
 	[Vector3(-17.3, 1.15, -3.1), "cinema: middle row seat 3"],
 	[Vector3(-15.55, 1.15, -3.1), "cinema: middle row seat 4"],
 	[Vector3(-13.8, 1.15, -3.1), "cinema: middle row seat 5"],
+	[Vector3(-19.44, 1.45, -5.6), "cinema: back row middle seat, the way in from the bar's doorway (Pete, 2 Dec)"],
 	# the grounds (Pete, 1 Dec): the sides open, so the hedges across the side yards and the see-through walls that
 	# closed them up past the roof go
 	[Vector3(-50.1, 1.5, -27.45), "grounds: hedge across the left side yard, front"],
@@ -106,6 +107,11 @@ const TUB_DECK := 0.3
 const TUB_RIM := [1.5, 2.1, 0.56]
 const TUB_STEP := [2.1, 2.55, 0.28]     # outside: from, to, height above the deck
 const TUB_SEAT := [1.15, 1.5, 0.28]     # inside, under the water
+## the cinema's way through (Pete, 2 Dec): with the back row's middle seat gone, a step up from the floor behind it
+## (between the bar's doorway and the 0.9 m back riser), so you walk floor 0, step 0.45, back riser 0.9, middle 0.6,
+## front 0.3, floor: every rise within a stride (fighter STEP 0.55)
+const CINEMA_STEP := AABB(Vector3(-20.49, 0.0, -8.0), Vector3(2.1, 0.45, 0.8))
+const CINEMA_RISER := Vector3(-19.44, 0.45, -6.0)
 
 static func box_centre(b: Dictionary) -> Vector3:
 	var a: Array = b.b
@@ -210,6 +216,7 @@ static func apply(level: Node3D) -> Dictionary:
 		return out
 
 	var meshes: Array = level.dressing.find_children("*", "MeshInstance3D", true, false)
+	_cinema_step(level, meshes)
 	out.ladders = _take_out_ladders(level, meshes)
 	out["rug_moved"] = _centre_rug(meshes)
 	out["hedges_moved"] = _move_hedges(level, meshes)
@@ -361,6 +368,36 @@ static func _tub_steps(level: Node3D) -> void:
 				mi.mesh = mesh
 				mi.material_override = ring[1]
 				holder.add_child(mi)
+
+## the step up behind the cinema's back row, in the riser's own carpet when the dressing has it
+static func _cinema_step(level: Node3D, meshes: Array) -> void:
+	var mat: Material = null
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		if ab.get_center().distance_to(CINEMA_RISER) < 0.1 and absf(ab.size.x - 8.6) < 0.1:
+			mat = mi.get_active_material(0)
+			break
+	if mat == null:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.12, 0.06, 0.07)
+		m.roughness = 0.95
+		mat = m
+	var body := StaticBody3D.new()
+	body.name = "CinemaStep"
+	level.add_child(body)
+	body.global_position = CINEMA_STEP.get_center()
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = CINEMA_STEP.size
+	cs.shape = shape
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = CINEMA_STEP.size
+	mi.mesh = bm
+	mi.material_override = mat
+	body.add_child(mi)
 
 ## a flat ring from r0 to r1, h tall, standing on y = 0: its top and both upright faces
 static func _annulus(r0: float, r1: float, h: float, n: int) -> ArrayMesh:
