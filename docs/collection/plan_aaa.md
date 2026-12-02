@@ -196,7 +196,7 @@ Nothing new gets built until Pete approves it. The new features below were appro
 - **Pete's calls:** full screen with no card, a premium bundled typeface (Barlow Condensed and Inter, both OFL), menus and the loading screen first.
 - **Menus:** the start, pause, settings and controls screens redrawn full screen with the same options: big condensed items down the left that light up with a gold bar, dark glass panels on the right, key hints along the bottom (controller buttons when one is plugged in), a short fade and slide between screens.
 - **Behind them:** the start screen has a slow camera through seven spots (front lawn, grand hall, pool, ballroom, bar, conservatory, back lawn); pause blurs the match; settings and controls blur and darken it more.
-- **Loading screen:** from launch, black, the title and loading lines, a gold line that fills as the game is built, then a fade into the menu.
+- **Loading screen:** from launch, black, the title and loading lines, a gold line that fills as the game is built, then a fade into the menu. (2 Dec, Pete: now the rules as four comic panels, and ten stars that fill in place of the gold line; held 7 s or until a key. See DESIGN.md §8.)
 - **Pictures:** `docs/screenshots/aaa_phase6/` (the old menus are in `docs/screenshots/phase5/`).
 - **Next in phase 6:** Pete's look at the menus, then character select with the 3D line-up.
 

@@ -86,6 +86,8 @@ func _ready() -> void:
 	_t_start = Time.get_ticks_msec()
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
+	loading.map = _map_choice()
+	loading.hold = not bool(_autotest().get("enabled", false))   # (the checks don't wait to read the rules)
 	add_child(loading)
 	await loading.shown()
 	_inputs()
@@ -862,6 +864,30 @@ func _run_autotest(cfg: Dictionary) -> void:
 		var hud_was: bool = hud.visible
 		if not sh.get("hud", true):   # "hud": false: the frame without the HUD (for drawing new HUD designs over)
 			hud.visible = false
+		# the loading screen's story panels (ui/loading_screen.gd): "star_ahead": [ahead, right] moves a star there from
+		# you; "at_shop" stands "back" m out from the open shop's pad and "side" m to its left, facing it; "go_down" puts
+		# you down holding 6, so two drop round you
+		if sh.has("star_ahead"):
+			_star_ahead(float(sh.star_ahead[0]), float(sh.star_ahead[1]))
+		if sh.get("at_shop", false):
+			var spd: Dictionary = level.shop_spots[game.shop_i]
+			var face: Vector3 = spd.face
+			var sp: Vector3 = game.cash_point + face * float(sh.get("back", 2.6)) + Vector3(face.z, 0, -face.x) * float(sh.get("side", 0.0))
+			var to_shop: Vector3 = (spd.pos as Vector3) - sp
+			player.place(sp, atan2(to_shop.x, to_shop.z))
+			player.stars = 9
+		if sh.get("go_down", false):
+			player.stars = 6
+			player.shield_t = 0.0
+			player.invulnerable = false
+			var src := Node3D.new()
+			add_child(src)
+			src.global_position = player.global_position + player.forward() * 4.0
+			player.take_damage(player.hp + 5.0, src)
+			player.invulnerable = true
+			src.queue_free()
+			for d in game.drops:
+				d.life = 60.0
 		# the wait, timing the worst frame on arriving (AAA phase 8: the first sight of a place can hitch)
 		var arrive_worst := 0.0
 		var wt0 := Time.get_ticks_usec()
@@ -1734,6 +1760,27 @@ func _clear_at(p: Vector3) -> bool:
 
 func _wait(secs: float) -> void:
 	await get_tree().create_timer(secs).timeout
+
+## (the loading screen's first panel) a star moved to `ahead` m in front of you and `right` m to the right, on the floor
+func _star_ahead(ahead: float, right: float) -> void:
+	var s: Node3D = null
+	for st in game.stars:
+		if st.active:
+			s = st
+			break
+	if s == null:
+		return
+	var p: Vector3 = player.global_position + player.forward() * ahead - player.right() * right
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0, 1)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		p = hit.position
+	s.move_to(p)
+	# held still, turned square on to you (it spins, and edge on it's a sliver)
+	s.set_process(false)
+	var to_you: Vector3 = player.global_position - p
+	(s.get_child(0) as Node3D).rotation.y = atan2(to_you.x, to_you.z)
+	_log("AUTOTEST star ahead: moved a star to %s" % p)
 
 ## hold attack on `target` (re-aiming every tick) until `done` returns true or `secs` pass
 func _attack_until(target: Node, done: Callable, secs: float, snap_at_hit := -1, snap_file := "") -> void:
@@ -2760,11 +2807,19 @@ func _menu_checks() -> void:
 	await _snap("p5_01_start_menu.png")
 	# the loading screen, put up again for a picture (it's gone by the time the checks start)
 	var ls := LoadingScreen.new()
+	ls.map = level.map
 	add_child(ls)
 	await ls.shown()
 	await ls.step(0.55, "Lighting the rooms")
+	await _wait(2.8)   # (all four panels dealt, five stars rolled in)
 	await _snap("p6_00_loading.png")
-	ls.queue_free()
+	# loaded: all ten stars, and it holds for the rest of its seven seconds (or a key)
+	ls.finish()
+	await _wait(1.2)
+	_log("AUTOTEST loading screen: held after loading=%s" % is_instance_valid(ls))
+	await _snap("p6_00_loading_ready.png")
+	if is_instance_valid(ls):
+		ls.queue_free()
 	# each of the backdrop's shots, half way through
 	for i in MenuBackdrop.SHOTS.size():
 		backdrop.jump(i, 0.5)
