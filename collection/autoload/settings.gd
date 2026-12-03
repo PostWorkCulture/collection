@@ -70,6 +70,8 @@ var character := "wednesday" # who you play (character select, AAA phase 6); kep
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
+var quick_load := false      # the start screen's Map choice: the next load doesn't wait to show the rules (not saved)
+var kept := {}               # path -> resource: the models, textures and lightmap already read, kept between reloads (main.gd, not saved)
 
 const PATH := "user://settings.cfg"
 ## what's saved: [section, key, property]

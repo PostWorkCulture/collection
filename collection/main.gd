@@ -89,7 +89,9 @@ func _ready() -> void:
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()
-	loading.hold = not bool(_autotest().get("enabled", false))   # (the checks don't wait to read the rules)
+	loading.hold = not bool(_autotest().get("enabled", false)) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
+	loading.quick = Settings.quick_load
+	Settings.quick_load = false
 	add_child(loading)
 	await loading.shown()
 	_inputs()
@@ -228,6 +230,7 @@ func _ready() -> void:
 	# (AAA phase 8) each effect's look and every sound made once now, under the loading screen: made the first time in
 	# a match they hitched it (the first blood spray 146 ms, a glass break 106, a muzzle flash 75)
 	Sfx.preload_all()
+	await loading.step(0.82, "Warming up")
 	await game.warm_up()
 	game.won.connect(func(f):
 		_music("matchend")
@@ -246,11 +249,13 @@ func _ready() -> void:
 		add_child(line_up)
 		line_up.build(CAST)
 		menu.cast = CAST
+	await loading.step(0.9, "Mapping the paths")
 	await game.start(skip_menu)
 	_lawn_spawns()
 	_add_probes()
 	load_ms = Time.get_ticks_msec() - _t_start   # everything built and the nav ready
 	load_steps = loading.times
+	_keep_loaded()
 	if not skip_menu:
 		backdrop.start()
 	loading.finish()
@@ -266,6 +271,55 @@ func _ready() -> void:
 		menu.show_start()
 		_music("menu")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_read_other_map()
+
+## a faster map switch (Pete, 3 Dec: "Switching between maps in the menu is hella slow"). A switch rebuilds the world
+## (reload_current_scene), which read every model, texture and the lightmap from disk again (6-7 s), then held the
+## rules screen ~7 s more (its minimum counts frames, and the build is a few long ones): about 13.5 s in all. Now the
+## switch skips the rules (Settings.quick_load), everything this load read is kept in Settings.kept (the autoload
+## outlives the reload) so the next build finds it in memory, and while the start screen is up the other map's files
+## are read in the background: 3-4.5 s a switch (the first to the Valley in a session about 6.5 s: its first draw).
+## Both maps stay in memory once read (about 150 MB of files).
+const KEEP_DIRS := ["res://level/", "res://props/", "res://characters/", "res://weapons/", "res://stars/", "res://crown/", "res://ui/", "res://audio/"]
+const KEEP_EXT := ["glb", "scn", "res", "tres", "png", "jpg", "exr", "lmbake", "mp3", "wav", "ttf", "otf", "gdshader"]
+
+func _keep_loaded() -> void:
+	for p in _res_files(KEEP_DIRS):
+		if not Settings.kept.has(p) and ResourceLoader.has_cached(p):
+			Settings.kept[p] = load(p)
+
+static func _res_files(dirs: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for d in dirs:
+		for f in ResourceLoader.list_directory(d):
+			if f.ends_with("/"):
+				out.append_array(_res_files([d + f]))
+			elif KEEP_EXT.has(f.get_extension()):
+				out.append(d + f)
+	return out
+
+## the other map's look, lightmap and props, one file at a time on a loading thread, while the start screen is up
+func _read_other_map() -> void:
+	var to_valley: bool = level.map != "valley"
+	var dirs: Array = ["res://level/valley/"] if to_valley else ["res://level/", "res://props/"]
+	# textures before the models: a model asked for first, with its textures not yet read, never finished on the thread
+	var files := _res_files(dirs)
+	var order: Array = Array(files).filter(func(f: String): return f.get_extension() != "glb") + Array(files).filter(func(f: String): return f.get_extension() == "glb")
+	for p in order:
+		if not to_valley and p.begins_with("res://level/valley/"):
+			continue
+		if Settings.kept.has(p) or ResourceLoader.has_cached(p):
+			continue
+		if game.state != "menu" or ResourceLoader.load_threaded_request(p) != OK:
+			return
+		while ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if not is_inside_tree():
+				return   # (switched map meanwhile: the new build picks the file up from the loader)
+			await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED:
+			Settings.kept[p] = ResourceLoader.load_threaded_get(p)
 
 ## a dev run as any character in characters/, the generic template too (godot --path collection -- --character=template):
 ## straight into the match as them, past the start screen; nothing is saved and the bots are still the cast of ten
@@ -352,8 +406,9 @@ func _on_settings_changed(what: String) -> void:
 			Sfx.apply_volumes()
 		"bots":
 			set_bot_difficulty(Settings.bots)
-		"map":   # another map: saved, then the whole world is built again (back on the start screen)
+		"map":   # another map: saved, then the whole world is built again (back on the start screen), without the rules
 			Settings.save()
+			Settings.quick_load = true
 			get_tree().reload_current_scene.call_deferred()
 		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
 			for f in game.fighters:
@@ -799,7 +854,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("menu", false):
 		await _menu_checks()
 	_test_no_pause = true
-	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s)" % [load_ms, _t_start, ", ".join(load_steps)])
+	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s; nav bake %d ms)" % [load_ms, _t_start, ", ".join(load_steps), game.nav_ms])
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame

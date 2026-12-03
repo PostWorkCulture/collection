@@ -17,6 +17,7 @@ const INK := Color(0.07, 0.07, 0.07)
 
 var map := "mansion"        # set by main.gd before it's added: which panels and captions
 var hold := true            # false for the checks: no waiting after the load
+var quick := false          # a map switch from the start screen (Pete, 3 Dec): no panels (the rules were shown at launch), a quick fade
 var _root: Control
 var _status: Label
 var _p := 0.0
@@ -74,7 +75,8 @@ func _ready() -> void:
 		[map + "_3", "Cash in", "Hold 10 at the open shop for 2 seconds. With 8 or more, you're marked.", "10! CASH IN", true, -0.8, 0.0],
 		["podium", "Win", "The first to cash in takes the top step.", "", false, 1.8, 8.0]]
 	for i in panels.size():
-		strip.add_child(_panel(i + 1, panels[i]))
+		if not quick:
+			strip.add_child(_panel(i + 1, panels[i]))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,7 +244,7 @@ func _process(dt: float) -> void:
 	if _shown_n < want and _roll_t <= 0.0:
 		_on[_shown_n] = 0.0
 		_shown_n += 1
-		_roll_t = ROLL
+		_roll_t = ROLL * (0.4 if quick else 1.0)
 	for i in 10:
 		if float(_on[i]) >= 0.0:
 			_on[i] = float(_on[i]) + dt
@@ -251,7 +253,7 @@ func _process(dt: float) -> void:
 	if _loaded and not _going and _shown_n >= 10 and (_skip or not hold or (_t >= MIN_SHOW and _dealt >= _faces.size())):
 		_going = true
 		var tw := create_tween()
-		tw.tween_property(_root, "modulate:a", 0.0, 0.6).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(_root, "modulate:a", 0.0, 0.25 if quick else 0.6).set_trans(Tween.TRANS_SINE)
 		tw.tween_callback(queue_free)
 
 ## the star track: ten stars, empty outlines until they fill gold (a white flash and a pop as each lands)
