@@ -2636,6 +2636,21 @@ func _star_checks() -> void:
 	await get_tree().physics_frame
 	var lit_after: bool = lights.alert_on() if lights else false
 	_log("AUTOTEST star alarm: went off %d time(s) at 9, rooms flashing at 9=%s, still at 10 after 6 s=%s, after dropping to 0=%s (want 1, true, true, false)" % [game.alarms - al0, lit9, lit10, lit_after])
+	# the aim warning (Pete, 3 Dec): a dummy with a gun aiming at you from ahead, then behind, beside, then aiming away;
+	# along the lawn (you face +x), so nothing stands past the grounds' edge
+	var lawn := Vector3(0, 0.05, -31)
+	var aim_log := []
+	for c in [[Vector3(7, 0, 0), -PI / 2, "ahead"], [Vector3(-7, 0, 0), PI / 2, "behind"], [Vector3(0, 0, 4), PI, "side"], [Vector3(7, 0, 0), PI / 2, "away"]]:
+		player.place(lawn, PI / 2)
+		dm.place(lawn + c[0], c[1])
+		dm.gun_id = "mp5"
+		dm.slot = "gun"
+		await _wait(0.3)
+		var s: Vector4 = hud.aim_seen
+		aim_log.append("%s top %d right %d bottom %d left %d" % [c[2], s.x, s.y, s.z, s.w])
+	dm.gun_id = ""
+	dm.slot = "melee"
+	_log("AUTOTEST aim warning: %s (want ahead top, behind bottom, side right or left, away none)" % ", ".join(aim_log))
 	# cash in: 10 stars, stand still at the shop for 2 s
 	game.add_stars(player, game.STARS - player.stars)
 	face = spots[game.shop_i].face

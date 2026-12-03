@@ -61,6 +61,30 @@ void fragment() {
 }
 """
 
+## someone aiming at you (Pete, 3 Dec: "The yellow highlight when someone aims at you should only display at the top of
+## the screen if they're in front, right, left and bottom if they are aiming at you from behind and only last as long as
+## their aim is on or around/near your body"): a soft yellow glow on the one screen edge facing them, only while their
+## gun points within AIM_NEAR of your body and they can see you
+const AIM_SHADER := """
+shader_type canvas_item;
+uniform vec4 tint : source_color;
+uniform vec4 sides = vec4(0.0);   // top, right, bottom, left
+void fragment() {
+	vec2 u = UV;
+	float a = sides.x * smoothstep(0.16, 0.0, u.y) * smoothstep(0.0, 0.3, min(u.x, 1.0 - u.x))
+		+ sides.y * smoothstep(0.88, 1.0, u.x) * smoothstep(0.0, 0.3, min(u.y, 1.0 - u.y))
+		+ sides.z * smoothstep(0.84, 1.0, u.y) * smoothstep(0.0, 0.3, min(u.x, 1.0 - u.x))
+		+ sides.w * smoothstep(0.12, 0.0, u.x) * smoothstep(0.0, 0.3, min(u.y, 1.0 - u.y));
+	COLOR = vec4(tint.rgb, tint.a * clamp(a, 0.0, 1.0));
+}
+"""
+const AIM_NEAR := 0.9        # m: an aim line this close to your body counts
+const AIM_RANGE := 60.0
+const AIM_COL := Color(1.0, 0.82, 0.22, 0.5)
+var _aim_mat: ShaderMaterial
+var _aim_sides := Vector4.ZERO
+var aim_seen := Vector4.ZERO   # the sides being aimed from this frame (the checks)
+
 var player: Node = null
 var game: Node = null
 
@@ -167,6 +191,16 @@ func _ready() -> void:
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	edge.material = _edge_mat
 	add_child(edge)
+	_aim_mat = ShaderMaterial.new()
+	var ash := Shader.new()
+	ash.code = AIM_SHADER
+	_aim_mat.shader = ash
+	_aim_mat.set_shader_parameter("tint", AIM_COL)
+	var aim_rect := ColorRect.new()
+	aim_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	aim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	aim_rect.material = _aim_mat
+	add_child(aim_rect)
 	# F3: performance readout (AAA plan phase 0) under the players card
 	_perf = _label(12, Color(0.85, 0.9, 0.85, 0.95))
 	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 300, false, false)
@@ -902,6 +936,57 @@ func _on_hurt(amount: int, src: Node, _head: bool) -> void:
 
 ## damage direction (AAA phase 2): a short arc round the crosshair towards whoever hit you, following them as you
 ## turn, fading over DIR_T seconds
+## the aim warning: which edges, eased in fast and out fast so it lasts only as long as the aim does
+func _tick_aim(dt: float) -> void:
+	aim_seen = _aimed_from()
+	var k := clampf(dt * 14.0, 0.0, 1.0)
+	_aim_sides = _aim_sides.lerp(aim_seen, k)
+	_aim_mat.set_shader_parameter("sides", _aim_sides)
+
+func _aimed_from() -> Vector4:
+	var out := Vector4.ZERO
+	if player == null or game == null or not player.alive or game.state != "fight":
+		return out
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return out
+	var body: Vector3 = player.global_position + Vector3.UP * 1.0
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	for o in game.fighters:
+		if o == player or not o.alive or o.downed or String(o.gun_id) == "" or String(o.slot) != "gun":
+			continue
+		var eye: Vector3 = o.eye_pos()
+		var to: Vector3 = body - eye
+		var dist := to.length()
+		if dist > AIM_RANGE or dist < 0.5:
+			continue
+		var dir: Vector3 = o.aim_forward()
+		var along := to.dot(dir)
+		if along <= 0.0:
+			continue
+		# how far the aim line passes from your body (head to feet: the nearest point of a 1.8 m segment)
+		var near := INF
+		for h in [-0.9, -0.45, 0.0, 0.45, 0.75]:
+			var p: Vector3 = body + Vector3.UP * h - eye
+			near = minf(near, (p - dir * p.dot(dir)).length())
+		if near > AIM_NEAR:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(eye, body, 1)
+		if space.intersect_ray(q):
+			continue   # a wall between you
+		# where they are, seen from your view: ahead (top), right, behind (bottom), left
+		var rel: Vector3 = cam.global_basis.inverse() * (o.global_position - player.global_position)
+		var a := atan2(rel.x, -rel.z)
+		if absf(a) <= PI * 0.25:
+			out.x = 1.0
+		elif absf(a) >= PI * 0.75:
+			out.z = 1.0
+		elif a > 0.0:
+			out.y = 1.0
+		else:
+			out.w = 1.0
+	return out
+
 func _draw_dirs() -> void:
 	if player == null or player.cam == null or not player.alive:
 		return
@@ -1138,6 +1223,7 @@ func _process_phase3(dt: float) -> void:
 	_cash_bar.size.x = 230.0 * cp
 	_edge_t = maxf(0.0, _edge_t - dt)
 	_edge_mat.set_shader_parameter("amount", clampf(_edge_t / 1.4, 0.0, 1.0) * 0.9)
+	_tick_aim(dt)
 	_load_card.visible = game.state == "countdown"
 	_load_bots.text = "Bots: %s" % String(Settings.bots).capitalize()
 	_msg_t -= dt
