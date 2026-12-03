@@ -615,6 +615,9 @@ func _inputs() -> void:
 ## quality setting: bounce light through the windows (SDFGI), ambient occlusion (SSAO) and indirect light (SSIL),
 ## screen-space reflections, a reflection probe per room, light shafts and haze (volumetric fog), glow on lamps and
 ## the SHOP sign, gentle colour grading. No vignette: the design stays minimal and clean.
+const EXPOSURE_MIN := 70.0    # ISO-style: 100 is the fixed exposure the house was lit for
+const EXPOSURE_MAX := 200.0
+
 func _environment() -> void:
 	var we := WorldEnvironment.new()
 	_env = Environment.new()
@@ -630,6 +633,16 @@ func _environment() -> void:
 	_env.adjustment_contrast = 1.05
 	_env.adjustment_saturation = 1.04
 	we.environment = _env
+	# eye adaptation (visual review 3 Dec, quick win 1): coming in off the sunny lawn the eye opens up, so the darkest rooms
+	# (cinema, games, garage, observatory) read instead of going near black; outside it settles back. Held to about
+	# -0.5 / +1 stop so a room's own mood stays
+	var ca := CameraAttributesPractical.new()
+	ca.auto_exposure_enabled = true
+	ca.auto_exposure_min_sensitivity = EXPOSURE_MIN
+	ca.auto_exposure_max_sensitivity = EXPOSURE_MAX
+	ca.auto_exposure_scale = 0.4
+	ca.auto_exposure_speed = 0.9
+	we.camera_attributes = ca
 	add_child(we)
 	_sun = DirectionalLight3D.new()
 	_sun.rotation_degrees = Vector3(-48, 35, 0)
