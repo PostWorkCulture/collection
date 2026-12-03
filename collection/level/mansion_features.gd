@@ -131,6 +131,7 @@ func setup(g: Node, lv: Node) -> void:
 		var c: Vector3 = (level.lifts[i].box as AABB).get_center()
 		if Vector2(c.x, c.z).distance_to(POLE) < 1.5:
 			_pole = i
+	_pole_beam()
 	var parts: Dictionary = level.parts
 	for car in parts.get("lift_car", []):
 		var best := -1
@@ -199,6 +200,29 @@ func _process(dt: float) -> void:
 	_animate(dt)
 
 # ---------------------------------------------------------------- pole
+## the pole's top stopped in mid air in the playroom's skylight well, 0.4 m under the glass (visual review 3 Dec): a
+## steel beam now runs across the well under the skylight's middle bar, and the pole meets it
+func _pole_beam() -> void:
+	if level.dressing == null:
+		return
+	for n in level.dressing.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		var c := ab.get_center()
+		if ab.size.x > 0.2 or ab.size.y < 9.0 or Vector2(c.x, c.z).distance_to(POLE) > 0.5:
+			continue
+		var top := ab.end.y
+		var beam := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.12, 0.14, 7.6)      # the skylight's z span (-3.8 to 3.8), under its middle bar
+		beam.mesh = bm
+		beam.material_override = mi.material_override if mi.material_override else mi.mesh.surface_get_material(0)
+		beam.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		level.add_child(beam)
+		beam.global_position = Vector3(ab.get_center().x, top + 0.07, 0.0)
+		return
 
 func _pole_step(f: Node, s: Dictionary) -> void:
 	if _pole < 0 or f.downed or f.ride >= 0 or f.clock < f.ride_cd:
