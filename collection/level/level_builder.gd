@@ -394,7 +394,7 @@ const BRICK_UV := 0.8
 ## the surface pass's bumps toned down by class (visual review 3 Dec, quick win 3): the hedge read as dimpled plastic,
 ## tiled floors sparkled, and floor planks' bevels looked like chocolate bars. Brick, plaster and the rest stay at 1.
 const NORMAL_TONE := {"foliage": 0.35, "grass": 0.6, "stone_tile": 0.55, "pool_tile": 0.6, "glazed_tile": 0.6,
-	"wood_floor": 0.5, "panelling": 0.6, "carpet": 0.7, "terrazzo": 0.5}
+	"wood_floor": 0.5, "panelling": 0.6, "carpet": 0.7, "terrazzo": 0.15}
 
 func _fix_materials(n: Node, seen: Dictionary) -> void:
 	for c in n.get_children():
