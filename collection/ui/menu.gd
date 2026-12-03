@@ -4,7 +4,7 @@ extends CanvasLayer
 ## and options, in Collection's monochrome look with gold as the one accent: Barlow Condensed for titles and items,
 ## Inter for the rest (ui/ui_style.gd).
 ## - Start: over a slow camera through the Mansion (ui/menu_backdrop.gd, run by main.gd): the title and blurb, PLAY,
-##   bot difficulty, Settings, Controls, Quit; on the right how a match plays and your main keys.
+##   map, bot difficulty, Settings, Controls, Quit, in one big column in the middle (Pete, 3 Dec).
 ## - Pause (Esc / Start, and again to resume): the match blurred behind; what's going on (time, your stars, the bots),
 ##   Resume, Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
 ## - Settings: tabs down the left (Graphics, Display, Sound, Mouse & controller, Crosshair & hits, Gameplay), Controls
@@ -282,7 +282,8 @@ func _glide(b: Button, sb: StyleBoxFlat, to: float) -> void:
 		b.update_minimum_size(), from, to, 0.16)
 
 ## an item that picks one of a few values: BOTS  ‹ NORMAL ›; Enter or a click moves on, left and right step through
-func _choice(parent: Node, title: String, options: Array, prop: String, what: String) -> Button:
+func _choice(parent: Node, title: String, options: Array, prop: String, what: String, size := 34) -> Button:
+	var vs := roundi(size * 30.0 / 34.0)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	parent.add_child(row)
@@ -295,7 +296,7 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 		at[0] = wrapi(i, 0, options.size())
 		val.text = String(options[at[0]][1]).to_upper()
 		_changed(prop, options[at[0]][0], what)
-	var b := _item(row, title, func(): setv.call(at[0] + 1))
+	var b := _item(row, title, func(): setv.call(at[0] + 1), size)
 	b.gui_input.connect(func(e: InputEvent):
 		if e.is_action_pressed("ui_left"):
 			setv.call(at[0] - 1)
@@ -309,7 +310,7 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 		a.flat = true
 		a.focus_mode = Control.FOCUS_NONE
 		a.add_theme_font_override("font", UI.title())
-		a.add_theme_font_size_override("font_size", 30)
+		a.add_theme_font_size_override("font_size", vs)
 		for k in ["font_color", "font_focus_color"]:
 			a.add_theme_color_override(k, DIM)
 		for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
@@ -319,9 +320,9 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 	row.add_child(arrow.call("‹", -1))
 	val.text = String(options[at[0]][1]).to_upper()
 	val.add_theme_font_override("font", UI.title())
-	val.add_theme_font_size_override("font_size", 30)
+	val.add_theme_font_size_override("font_size", vs)
 	val.add_theme_color_override("font_color", WHITE)
-	val.custom_minimum_size.x = 96
+	val.custom_minimum_size.x = roundi(96 * vs / 30.0)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(val)
@@ -539,53 +540,51 @@ func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
 	_open("start")
+	# one column in the middle of the screen, bigger type (Pete, 3 Dec: "more centralised/bigger text"); no Rules or
+	# Your keys cards (Pete, 3 Dec: the loading screen and first-match tips teach the rules, Controls lists the keys)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 40)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	_set_screen(h, animate)
-	var left := _vbox(0)
-	left.custom_minimum_size.x = 560
-	h.add_child(left)
-	_eyebrow(left, "imok", GOLD)
-	_gap(left, 10)
-	_title(left, "Collection", 124)
-	_gap(left, 6)
-	_rule(left)
-	_gap(left, 18)
-	_label(left, "8 PLAYERS · " + _map_text("name").to_upper(), 15, GREY, UI.spaced(UI.text(500), 2))
-	_gap(left, 10)
-	var blurb := _label(left, _map_text("blurb"), 16, Color(1, 1, 1, 0.74), UI.text(400), true)
-	blurb.custom_minimum_size.x = 500
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(fill)
-	var items := _vbox(4)
-	left.add_child(items)
+	var col := _vbox(0)
+	col.custom_minimum_size.x = 760
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(col)
+	var mid := func(l: Label) -> void:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.call(_eyebrow(col, "imok", GOLD))
+	_gap(col, 8)
+	mid.call(_title(col, "Collection", 190))
+	_gap(col, 6)
+	_rule(col)
+	(col.get_child(col.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_gap(col, 22)
+	mid.call(_label(col, "8 PLAYERS · " + _map_text("name").to_upper(), 19, GREY, UI.spaced(UI.text(500), 2)))
+	_gap(col, 12)
+	var blurb := _label(col, _map_text("blurb"), 22, Color(1, 1, 1, 0.78), UI.text(400), true)
+	blurb.custom_minimum_size.x = 720
+	mid.call(blurb)
+	_gap(col, 56)
+	var items := _vbox(6)
+	col.add_child(items)
 	_first = null
 	var p := _item(items, "Play", func():
 		if cast.is_empty():
 			hide_menu()
 			play.emit()
 		else:
-			show_select(), 60)
-	_gap(items, 6)
-	_choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map")   # (Pete, 1 Dec: the Valley as a second map; choosing one rebuilds the world)
-	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots")
-	_item(items, "Settings", func(): show_settings("start"))
-	_item(items, "Controls", func(): show_keys("start"))
-	_item(items, "Quit", func(): get_tree().quit())
+			show_select(), 84)
+	_gap(items, 8)
+	_choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map", 46)   # (Pete, 1 Dec: the Valley as a second map; choosing one rebuilds the world)
+	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
+	_item(items, "Settings", func(): show_settings("start"), 46)
+	_item(items, "Controls", func(): show_keys("start"), 46)
+	_item(items, "Quit", func(): get_tree().quit(), 46)
+	for c in items.get_children():
+		if c is HBoxContainer:
+			(c as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+		elif c is Button:
+			(c as Button).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_first = p
-	var right := _vbox(16)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.alignment = BoxContainer.ALIGNMENT_END
-	h.add_child(right)
-	var how := _panel(right, "Rules")   # (Pete, 2 Dec: was "How it plays")
-	_pairs(how, [["Stars", _map_text("stars")], ["Cash in", _map_text("shop")],
-		["Lose them", "Go down and you drop 2; die and you lose them all, 5 dropped for others"], ["Marked", "8 or more and you glow through walls and show on every minimap"],
-		["Weapons", "Everyone has a bat; SMGs, a shotgun, a crossbow, a rocket launcher, mines, stuns and speed boosts lie around"]])
-	var keys := _panel(right, "Your keys")
-	_pairs(keys, [[_short("move_forward") + _short("move_left") + _short("move_back") + _short("move_right"), "Move"], [_short("jump"), "Jump"],
-		[key_name("fire"), "Attack"], [key_name("aim"), "Aim, or use your item"], [_short("weapon_melee") + " / " + _short("weapon_gun"), "Bat / gun"],
-		[_short("interact"), "Swap gun"], ["Esc", "Pause"]])
 	_hints()
 	_focus()
 
