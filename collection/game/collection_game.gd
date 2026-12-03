@@ -20,6 +20,7 @@ extends Node3D
 signal feed_msg(text: String, mine: bool)
 signal center_msg(title: String, sub: String, secs: float)
 signal leader_marked(f: Node)         # someone just reached 8 stars: cue + screen-edge flash
+signal star_alarm(kind: String)       # "nine" (someone just reached 9), "ten" (someone holds 10), "clear" (nobody does)
 signal state_changed(state: String)
 signal won(f: Node)
 signal shop_moved(i: int)            # the open shop is now shop i (level.shop_spots)
@@ -37,6 +38,7 @@ const WeaponModel := preload("res://weapons/weapon_model.gd")
 
 const STARS := 10             # to win
 const LOSE := 2               # lost when you go down
+const DIE_DROP := 5           # dying loses them all, but only this many drop for others to take (Pete, 3 Dec)
 const MARK := 8               # marked from here
 const ON_MAP := 6             # Pete, 24 Nov: fewer stars out (was 14)
 const STAR_GAP := 10.0        # never this close to a player, pickup or another star (Pete, 26 Nov: spread out; was 7)
@@ -278,14 +280,69 @@ func add_stars(f: Node, n: int) -> void:
 
 func _update_mark(f: Node, before: int) -> void:
 	var now: int = f.stars
+	_update_alarm(now, before)
 	f.set_marked(now >= MARK)
 	if now >= MARK and before < MARK:
 		feed_msg.emit("%s %s %d stars: %s marked" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, "you're" if f.is_player else "they're"], f.is_player)
 		Sfx.play_ui(self, "gong", -6.0)
 		leader_marked.emit(f)
 
-## lose up to n stars; they drop where you fell as pickups for 10 s
-func lose_stars(f: Node, n: int) -> void:
+## the 9-star alarm (Pete, 3 Dec: "When someone has collected 9 stars there should be a subtle alarm that goes off and
+## maybe something like a subtle yellow flashing light in every room goes off - it only stays on if someone currently
+## has 10 stars"): a soft two-tone alarm for everyone when anyone reaches 9, and star_alarm for the rooms' lights
+const ALARM_AT := 9
+var alarm_ten := false        # someone holds 10 right now
+var alarms := 0               # how many times it went off (the checks)
+var _alarm_stream: AudioStreamWAV
+
+func _update_alarm(now: int, before: int) -> void:
+	if now >= ALARM_AT and before < ALARM_AT and now < STARS:
+		alarms += 1
+		star_alarm.emit("nine")
+		_play_alarm()
+	var ten := false
+	for o in fighters:
+		if o.stars >= STARS:
+			ten = true
+	if ten != alarm_ten:
+		alarm_ten = ten
+		star_alarm.emit("ten" if ten else "clear")
+
+func _play_alarm() -> void:
+	if _alarm_stream == null:
+		_alarm_stream = _make_alarm()
+	var p := AudioStreamPlayer.new()
+	p.stream = _alarm_stream
+	p.bus = "SFX"
+	p.volume_db = -13.0   # subtle: under the guns and the gong
+	add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+## three soft two-tone pulses (a muted building alarm), made here: 1v1 has no alarm sound
+static func _make_alarm() -> AudioStreamWAV:
+	var rate := 22050
+	var secs := 1.8
+	var n := int(rate * secs)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var t := float(i) / rate
+		var beat := fmod(t, 0.6)
+		var hz := 880.0 if beat < 0.3 else 660.0
+		var env := clampf(beat / 0.02, 0.0, 1.0) * clampf((0.6 - beat) / 0.08, 0.0, 1.0)
+		env *= clampf((secs - t) / 0.3, 0.0, 1.0)
+		var v := (sin(TAU * hz * t) * 0.8 + sin(TAU * hz * 2.0 * t) * 0.12) * env * 0.5
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = data
+	return w
+
+## lose up to n stars; they drop where you fell as pickups for STAR_DROP_LIFE, at most `drop` of them (-1: all)
+func lose_stars(f: Node, n: int, drop := -1) -> void:
 	var k: int = mini(n, f.stars)
 	if k <= 0:
 		return
@@ -296,6 +353,8 @@ func lose_stars(f: Node, n: int) -> void:
 		feed_msg.emit("You lost %d star%s (%d/%d)" % [k, "" if k == 1 else "s", f.stars, STARS], true)
 	else:
 		feed_msg.emit("%s lost %d star%s" % [f.display_name, k, "" if k == 1 else "s"], false)
+	if drop >= 0:
+		k = mini(k, drop)
 	var space := get_world_3d().direct_space_state
 	for i in k:
 		var s := Star.new()
@@ -752,7 +811,7 @@ func _on_died(src: Node, f: Node) -> void:
 		feed_msg.emit("%s eliminated %s" % [src.display_name, victim], src.is_player or f.is_player)
 	else:
 		_feed(f, "bled out")
-	lose_stars(f, f.stars)
+	lose_stars(f, f.stars, DIE_DROP)
 
 func _feed(f: Node, what: String) -> void:
 	feed_msg.emit("%s %s" % [f.display_name, what], f.is_player)

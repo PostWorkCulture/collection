@@ -21,6 +21,15 @@ var _room_lights := {}      # name -> Array of [OmniLight3D, base energy]
 var _accent := {}           # name -> OmniLight3D
 var _tubes: Array = []      # garage: [light, bad, on, timer]
 var _t := 0.0
+## the star alarm (Pete, 3 Dec): a soft yellow light in every room that flashes for ALERT_SECS when someone reaches 9
+## stars and keeps flashing while anyone holds 10 (collection_game.gd star_alarm)
+const ALERT_COL := Color(1.0, 0.78, 0.28)
+const ALERT_ENERGY := 1.4
+const ALERT_SECS := 5.0
+var _alert := {}            # name -> OmniLight3D
+var _room_on := {}          # name -> lit (near you)
+var _alert_t := 0.0         # seconds of flashing left after a 9
+var _alert_hold := false    # someone holds 10
 var _cell := Vector3i(-99, -99, -99)
 var _shadows := true        # the mood light of the room you're in casts shadows (Medium and High)
 var _baked := false         # a lightmap is in: the moving lights are kept out of it
@@ -53,6 +62,10 @@ func setup(layout: Dictionary, quality: String, baked: bool = false) -> void:
 			list.append([l, l.light_energy])
 			_accent[nm] = l
 		_room_lights[nm] = list
+		var al := _light(Vector3(cx, top - 0.6, cz), ALERT_COL, 0.0, 11.0, false)
+		al.light_bake_mode = Light3D.BAKE_DISABLED   # (never in the lightmap)
+		al.visible = false
+		_alert[nm] = al
 	# garage: five strip lights, cool white, humming and stuttering
 	for t in [[28.0, 13.5, false], [32.5, 13.5, false], [28.0, 22.0, true], [32.5, 22.0, false], [36.0, 22.5, false]]:
 		var l := _light(Vector3(t[0], H1 - 0.35, t[1]), Color("#cfe6ff"), 1.3, 7.5, false)
@@ -118,10 +131,36 @@ func _cull(c: Vector3i) -> void:
 			on = on or (c.x >= 1 and c.x <= 3 and c.y == 1)   # the hall void joins both floors
 		for e in _room_lights[nm]:
 			(e[0] as OmniLight3D).visible = on
+		_room_on[nm] = on
 		if _accent.has(nm):   # only the mood light of your own room casts shadows: its colour stays in the room, cheaply
 			(_accent[nm] as OmniLight3D).shadow_enabled = _shadows and rc == c
 
+## collection_game.gd star_alarm
+func on_star_alarm(kind: String) -> void:
+	match kind:
+		"nine":
+			_alert_t = ALERT_SECS
+		"ten":
+			_alert_hold = true
+		"clear":
+			_alert_hold = false
+
+## true while the rooms' yellow lights are flashing
+func alert_on() -> bool:
+	return _alert_hold or _alert_t > 0.0
+
+func _animate_alert(dt: float) -> void:
+	_alert_t = maxf(0.0, _alert_t - dt)
+	var on := alert_on()
+	# a slow soft beacon, about once a second: up quickly, fading out
+	var k := pow(maxf(0.0, sin(_t * PI * 1.1)), 3.0) if on else 0.0
+	for nm in _alert:
+		var l: OmniLight3D = _alert[nm]
+		l.visible = on and bool(_room_on.get(nm, false))
+		l.light_energy = ALERT_ENERGY * k
+
 func _animate(dt: float) -> void:
+	_animate_alert(dt)
 	var t := _t
 	if _accent.has("cinema"):
 		_flex("cinema", (2.2 + sin(t * 3.1) * 0.6 + sin(t * 7.7) * 0.4) / 3.0)

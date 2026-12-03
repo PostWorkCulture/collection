@@ -116,6 +116,8 @@ func _ready() -> void:
 	game.name = "Game"
 	game.level = level
 	add_child(game)
+	if lights:
+		game.star_alarm.connect(lights.on_star_alarm)   # the rooms' yellow lights (Pete, 3 Dec)
 	features = MansionFeatures.new()
 	features.name = "MansionFeatures"
 	add_child(features)
@@ -2605,6 +2607,24 @@ func _star_checks() -> void:
 	player.place(game.drops[game.drops.size() - 1].global_position + Vector3(0, 0.05, 0), 0.0)
 	await _wait(0.2)
 	_log("AUTOTEST shop stars taken near it: moved=%s (now %s)" % [game.shop_i != was, spots[game.shop_i].name])
+	# dying with 8 stars (Pete, 3 Dec): all lost, only 5 dropped
+	dm.place(Vector3(0, 0.05, -30), 0.0)
+	await _wait(0.2)
+	game.add_stars(dm, 8 - dm.stars)
+	var drops_before: int = game.drops.size()
+	game.lose_stars(dm, dm.stars, game.DIE_DROP)
+	_log("AUTOTEST dying with 8 stars: left %d, dropped %d (want 0 and 5)" % [dm.stars, game.drops.size() - drops_before])
+	# the 9-star alarm (Pete, 3 Dec): goes off at 9, the rooms flash; at 10 they stay on until nobody has 10
+	var al0: int = game.alarms
+	game.add_stars(dm, 9)
+	var lit9: bool = lights.alert_on() if lights else false
+	game.add_stars(dm, 1)
+	await _wait(6.0)
+	var lit10: bool = lights.alert_on() if lights else false
+	game.lose_stars(dm, 10, 0)
+	await get_tree().physics_frame
+	var lit_after: bool = lights.alert_on() if lights else false
+	_log("AUTOTEST star alarm: went off %d time(s) at 9, rooms flashing at 9=%s, still at 10 after 6 s=%s, after dropping to 0=%s (want 1, true, true, false)" % [game.alarms - al0, lit9, lit10, lit_after])
 	# cash in: 10 stars, stand still at the shop for 2 s
 	game.add_stars(player, game.STARS - player.stars)
 	face = spots[game.shop_i].face
