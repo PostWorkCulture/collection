@@ -43,6 +43,8 @@ var props: Array = []            # smashable furniture, crates, hedges and lamps
 var loose: Array = []            # the small things that get knocked about: {body (RigidBody3D), home (Transform3D), h, prop (index or -1)}
 var box_nodes := {}              # box index -> the dressing node that draws it
 var bodies := {}                 # box index -> its collider
+var built_boxes: Array = []      # box index -> the box as built (after Pete's edits), null where taken out
+var stair_boxes := {}            # box index -> true for a stair step
 var windows: Array = []          # the 40 big windows: {body, ax (pane runs along x), at, a, b, s0 (sill), s1 (top)}
 var spawns: Array = []
 var house: Dictionary = {}
@@ -74,6 +76,7 @@ func build() -> void:
 	_removed.name = "Removed"
 	_removed.visible = false
 	add_child(_removed)
+	built_boxes.resize(layout.boxes.size())
 	for i in layout.boxes.size():
 		var b: Dictionary = layout.boxes[i]
 		if MansionEdits.removed(b):
@@ -84,7 +87,10 @@ func build() -> void:
 		var moved := MansionEdits.move_boundary(b)   # (its look: MansionEdits._move_hedges)
 		if not moved.is_empty():
 			b = moved
+		if not MansionEdits.stair_step(b, layout.get("stairs", [])).is_empty():
+			stair_boxes[i] = true
 		b = MansionEdits.open_step(MansionEdits.move_scope_box(MansionEdits.move_box(b)), layout.get("stairs", []))
+		built_boxes[i] = b
 		_add_box(b, i)
 	for l in layout.ladders:
 		_add_ladder(l)
@@ -203,9 +209,13 @@ func _add_occluders() -> void:
 	var verts := PackedVector3Array()
 	var idx := PackedInt32Array()
 	for i in layout.boxes.size():
-		var bx: Dictionary = layout.boxes[i]
+		# the boxes as built (moved, stairs cut to their treads), not as exported: built from the export, every open
+		# staircase was a solid wedge here that hid anyone standing under it (review, 2 Dec); stairs never hide anything
+		var bx: Variant = built_boxes[i]
+		if bx == null or stair_boxes.has(i):
+			continue
 		# (v: it breaks, g: glass, s: see-through)
-		if MansionEdits.removed(bx) or String(bx.get("p", "")) != "" or int(bx.g) == 1 or int(bx.get("v", 0)) == 1 or int(bx.get("s", 0)) == 1:
+		if String(bx.get("p", "")) != "" or int(bx.g) == 1 or int(bx.get("v", 0)) == 1 or int(bx.get("s", 0)) == 1:
 			continue
 		var a: Array = bx.b
 		var lo := Vector3(a[0], a[1], a[2])
@@ -260,8 +270,9 @@ const SKIRT_H := 0.13
 const SKIRT_D := 0.022
 func _add_skirting() -> void:
 	var xf: Array[Transform3D] = []
-	for bx in layout.boxes:
-		if String(bx.p) != "" or MansionEdits.removed(bx):
+	for i in layout.boxes.size():
+		var bx: Variant = built_boxes[i]   # (as built: no boards under the open stairs, review 2 Dec)
+		if bx == null or stair_boxes.has(i) or String(bx.p) != "":
 			continue   # (a wall Pete had taken out keeps no board: the see-through side walls' boards lay on the brick and flickered)
 		var b: Array = bx.b
 		var y0: float = b[1]
