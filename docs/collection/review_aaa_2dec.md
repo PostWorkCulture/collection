@@ -13,6 +13,8 @@
 
 ## Fix first (the ten that matter most)
 
+**All ten fixed on 3 Dec** (DESIGN.md → Decision log, 3 Dec). Checked with the headless checks (out of bounds, edge wall) and one 8-bot Normal match on each map. Item 9 (judder) can only be judged by eye on a 144 or 165 Hz screen, and item 8 (camera in walls) wasn't filmed.
+
 1. **✓ You can jump out of the Mansion grounds from the roof and never get back.**
    - The invisible walls round the grounds are 10 m tall. The roof is at 11.35 m, and the front parapet is 8.8 m from the wall.
    - A double jump, or one jump with a speed boost, clears the wall.
