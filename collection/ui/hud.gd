@@ -1132,7 +1132,8 @@ func help_text(pad: bool) -> String:
 	if pad:
 		return "Left stick move · Right stick look · A jump · B crouch · RT attack · LT aim or item · RB bat / gun · X swap gun · D-pad ← mine · D-pad → stun · Back camera · Start pause"
 	var mv := "".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return _btn_of(a)))
-	return "%s move · %s jump · %s crouch · %s camera · %s attack · %s aim or item · %s bat · %s gun · %s swap gun · %s mine · %s stun · F3 bot view · %s pause" % [
+	return ("%s move · %s jump · %s crouch · %s camera · %s attack · %s aim or item · %s bat · %s gun · %s swap gun · %s mine · %s stun · "
+			+ ("F3 bot view · " if Settings.dev_tools() else "") + "%s pause") % [
 		mv, _btn_of("jump"), _btn_of("crouch"), _btn_of("camera_toggle"), _btn_of("fire"), _btn_of("aim"), _btn_of("weapon_melee"),
 		_btn_of("weapon_gun"), _key_of("interact"), _key_of("use_mine"), _key_of("use_stun"), _btn_of("pause").replace("Escape", "Esc")]
 

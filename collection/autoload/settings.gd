@@ -111,6 +111,11 @@ func _ready() -> void:
 				aa = aa_was
 				preset = "custom"
 
+## developer tools (F3's bot view, which names the open shop): run from the editor, or a build started with --dev
+## (review, 2 Dec: it was open to every player and listed on the controls line)
+func dev_tools() -> bool:
+	return OS.has_feature("editor") or OS.get_cmdline_user_args().has("--dev") or OS.get_cmdline_args().has("--dev")
+
 ## set every graphics setting a preset covers
 func apply_preset(p: String) -> void:
 	if not PRESETS.has(p):

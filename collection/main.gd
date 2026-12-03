@@ -815,21 +815,26 @@ func _unhandled_input(e: InputEvent) -> void:
 	if _test_no_pause and e.is_action_pressed("pause"):
 		return   # the checks are running: a key pressed on the PC mustn't freeze them
 
+	# after a win, nothing until the win screen is up: in the 2.2 s winner's moment a jump (Space / A are ui_accept too)
+	# restarted the match and Esc quit, skipping the podium and results (review, 2 Dec)
+	var win_up: bool = win_screen != null and win_screen._root != null
 	if e.is_action_pressed("pause"):
 		if game.state == "won":
-			_on_quit_to_menu()   # results: Esc goes back to the start screen
+			if win_up:
+				_on_quit_to_menu()   # results: Esc goes back to the start screen
 		elif game.state in ["fight", "countdown"]:
 			get_tree().paused = true
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			menu.show_pause()
 	elif e.is_action_pressed("ui_accept") and game.state == "won":
-		Settings.play_now = true   # play again, straight into the countdown
-		get_tree().reload_current_scene()
+		if win_up:
+			Settings.play_now = true   # play again, straight into the countdown
+			get_tree().reload_current_scene()
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and game.state != "won":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()   # the click that grabs the mouse doesn't also punch
-	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3:
-		game.debug = not game.debug
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3 and Settings.dev_tools():
+		game.debug = not game.debug   # (dev only: its labels name the open shop, which §6 keeps hidden; review 2 Dec)
 
 # ---------------- scripted checks (autotest.json) ----------------
 ## autotest.json, or another checks file named on the command line (godot --path collection -- --autotest=<file>),
