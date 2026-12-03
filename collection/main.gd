@@ -2221,6 +2221,31 @@ func _combat_checks() -> void:
 		player.place(Vector3(sky2.global_position.x, top2 + 1.6, sky2.global_position.z), 0.0)
 		await _wait(2.0)
 		_log("AUTOTEST skylight landing: broken=%s, fell through to y=%.1f (skylight %.1f)" % [not is_instance_valid(sky2), player.global_position.y, top2])
+	# out of the grounds (review, 2 Dec): a double jump off the front parapet stays in, and anyone found outside goes down
+	# back inside with their stars dropped there
+	var bd: Dictionary = level.layout.bounds
+	player.place(Vector3(0, 12.6, -26.6), PI)   # on the front parapet, facing out
+	await _wait(0.4)
+	Input.action_press("move_forward")
+	Input.action_press("jump")
+	await _wait(0.1)
+	Input.action_release("jump")
+	await _wait(0.25)
+	Input.action_press("jump")
+	await _wait(0.1)
+	Input.action_release("jump")
+	await _wait(1.8)
+	Input.action_release("move_forward")
+	_log("AUTOTEST edge wall: double jump off the front parapet ended at z %.1f (grounds edge %.1f), alive=%s" % [player.global_position.z, float(bd.z0), player.alive])
+	await _wait(3.6)
+	player.place(Vector3(-6, 0.05, -30), 0.0)
+	await _wait(0.4)
+	player.stars = 3
+	player.global_position = Vector3(-6, 1.0, float(bd.z0) - 6.0)
+	await _wait(0.5)
+	_log("AUTOTEST out of bounds: alive=%s, put back at (%.1f, %.1f), dropped stars %d" % [player.alive, player.global_position.x, player.global_position.z, game.drops.size()])
+	await _wait(3.6)
+	player.shield_t = 0.0   # (back from that with a spawn shield; the next check needs to go down)
 	# you: go down, get finished, respawn at the spawn point furthest from everyone with a 2 s shield
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()

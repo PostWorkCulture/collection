@@ -652,10 +652,14 @@ func _ground_box(r: Rect2, y0: float, y1: float) -> void:
 	body.add_child(cs)
 	add_child(body)
 
-## invisible walls round the edge of the grounds
+## invisible walls round the edge of the grounds, 40 m tall: at 10 m a double jump off the roof (11.35) cleared them
+## and left you outside for good (review, 2 Dec); collection_game.gd's bounds check is the net behind them
+const EDGE_H := 40.0
+
 func _edge_walls(bd: Dictionary, w: float, d: float) -> void:
-	for s in [[Vector3(bd.x0 - 0.5, 5, 0), Vector3(1, 10, d)], [Vector3(bd.x1 + 0.5, 5, 0), Vector3(1, 10, d)],
-			[Vector3(0, 5, bd.z0 - 0.5), Vector3(w, 10, 1)], [Vector3(0, 5, bd.z1 + 0.5), Vector3(w, 10, 1)]]:
+	var cy := EDGE_H * 0.5 - 1.0
+	for s in [[Vector3(bd.x0 - 0.5, cy, 0), Vector3(1, EDGE_H, d)], [Vector3(bd.x1 + 0.5, cy, 0), Vector3(1, EDGE_H, d)],
+			[Vector3(0, cy, bd.z0 - 0.5), Vector3(w, EDGE_H, 1)], [Vector3(0, cy, bd.z1 + 0.5), Vector3(w, EDGE_H, 1)]]:
 		var wb := StaticBody3D.new()
 		wb.position = s[0]
 		var wc := CollisionShape3D.new()

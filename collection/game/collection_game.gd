@@ -194,6 +194,7 @@ func _physics_process(dt: float) -> void:
 				center_msg.emit("GO", "Find 10 stars", 1.0)
 		"fight":
 			clock += dt
+			_tick_bounds(dt)
 			_tick_stars(dt)
 			_tick_cash_in(dt)
 			shop_t -= dt
@@ -829,7 +830,44 @@ func _on_down(_src: Node, f: Node) -> void:
 func _on_up(f: Node) -> void:
 	_feed(f, "got back up")
 
+## the net behind the edge walls (review, 2 Dec): anyone who ends up outside the grounds or falls below the world is
+## put back where they last stood inside and goes down for good there, so their stars drop where others can reach them
+const OUT_MARGIN := 2.0   # (the Valley's walls stand 1 m past its bounds)
+const KILL_Y := -6.0
+var _safe := {}        # fighter -> the last floor it stood on inside the grounds
+var _fell := {}        # fighters going down because they fell out (for the feed)
+var _bounds_t := 0.0
+
+func _tick_bounds(dt: float) -> void:
+	_bounds_t -= dt
+	if _bounds_t > 0.0 or level == null:
+		return
+	_bounds_t = 0.2
+	var bd: Dictionary = level.layout.get("bounds", {})
+	if bd.is_empty():
+		return
+	for f in fighters:
+		if not f.alive:
+			continue
+		var p: Vector3 = f.global_position
+		var out: bool = p.y < KILL_Y or p.x < float(bd.x0) - OUT_MARGIN or p.x > float(bd.x1) + OUT_MARGIN \
+				or p.z < float(bd.z0) - OUT_MARGIN or p.z > float(bd.z1) + OUT_MARGIN
+		if not out:
+			if f.is_on_floor():
+				_safe[f] = p
+			continue
+		f.global_position = _safe.get(f, p if p.y > KILL_Y else Vector3(0, 1, 0))
+		f.velocity = Vector3.ZERO
+		f.teleported()
+		_fell[f] = true
+		f._die(null)   # (a fall isn't anyone's kill)
+
 func _on_died(src: Node, f: Node) -> void:
+	if _fell.has(f):
+		_fell.erase(f)
+		_feed(f, "fell out of the grounds")
+		lose_stars(f, f.stars, DIE_DROP)
+		return
 	if src and src != f:
 		var victim: String = "you" if f.is_player else f.display_name
 		feed_msg.emit("%s eliminated %s" % [src.display_name, victim], src.is_player or f.is_player)
@@ -1213,9 +1251,11 @@ func _tick_props(dt: float) -> void:
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0
+		var bd: Dictionary = level.layout.get("bounds", {"x0": -70, "x1": 70, "z0": -60, "z1": 60})
 		for l in level.loose:
 			var rb: RigidBody3D = l.body
-			if rb.global_position.y < -3.0 or absf(rb.global_position.x) > 70.0 or absf(rb.global_position.z) > 60.0:
+			var q := rb.global_position
+			if q.y < -3.0 or q.x < float(bd.x0) - 2.0 or q.x > float(bd.x1) + 2.0 or q.z < float(bd.z0) - 2.0 or q.z > float(bd.z1) + 2.0:
 				level.send_home(l)
 	for pr in level.props:
 		if pr.back <= 0.0:
