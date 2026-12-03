@@ -2,7 +2,8 @@ extends Node3D
 ## The Mansion's moving parts and toys (DESIGN §9), ported from the web game's mansion() (1v1 collection-v1):
 ## - fireman's pole (games room ↔ playroom): stand on the yellow ring to whizz up, drop into the hole upstairs to slide down
 ## - 2 lifts (ballroom → kids' room, pool → guest room): the cars follow whoever rides them (riding is in fighter.gd)
-## - gym trampolines: two bouncy ones, and the launch one that throws you up through the ceiling into the trophy room
+## - gym trampoline: the launch one that throws you up through the ceiling into the trophy room (the blue and red
+##   bouncy ones are taken out, Pete 3 Dec: mansion_edits.gd)
 ## - 2 portal pairs linking opposite corners (bar ↔ conservatory, panic room ↔ observatory), swirls turning
 ## - indoor pool: wade through it 20% slower; the springboard bounces you out into the water
 ## - playroom ball pit: balls scatter when you walk through and burst out all over the room when you land in it
@@ -31,11 +32,11 @@ const POLE := Vector2(-32, 0)
 var _pole := -1                      # its index in level.lifts
 
 # ---- trampolines: x, z, radius, launch
-const TRAMPS := [[32.0, 0.0, 1.4, true], [27.5, -5.5, 1.2, false], [36.5, 5.5, 1.2, false]]
+const TRAMPS := [[32.0, 0.0, 1.4, true]]   # (the blue and red bouncy ones: mansion_edits.gd GONE_TRAMPS)
 var TRV := sqrt(2.0 * (JUMP * JUMP + pow(JUMP * 1.05, 2)))   # twice a double jump's height
 var LV := sqrt(2.0 * GRAV * 7.2)
-var _tr_t := [9.0, 9.0, 9.0]
-var _tr_mats := [null, null, null]
+var _tr_t := [9.0]
+var _tr_mats := [null]
 var _arrow: Node3D
 
 # ---- portals: [A, A.nx, B, B.nx]

@@ -22,6 +22,7 @@ extends RefCounted
 ## - Master bedroom (1 Dec): the rug moved to sit centred under the bed (it was off to one side of it).
 ## - Grounds (1 Dec): all four sides of the house open, the boundary hedge pulled in to halve the garden's depth, and
 ##   the lawns' bushes taken out (GROUNDS, below).
+## - Gym (3 Dec): the blue and red bouncy trampolines are taken out; the launch one stays (GONE_TRAMPS).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -209,6 +210,24 @@ static func _centre_rug(meshes: Array) -> bool:
 			return true
 	return false
 
+## the gym (Pete, 3 Dec): the blue and red bouncy trampolines go; the yellow launch one up to the trophy room stays.
+## Each is a ring and a mat lying on the floor, with no collider (their bounce was mansion_features.gd TRAMPS).
+const GONE_TRAMPS := [Vector2(27.5, -5.5), Vector2(36.5, 5.5)]
+
+static func _take_out_tramps(level: Node3D, meshes: Array) -> int:
+	var n := 0
+	for m in meshes:
+		var mi := m as MeshInstance3D
+		var p := mi.global_position
+		if p.y > 0.1 or p.y < -0.05:
+			continue
+		for g in GONE_TRAMPS:
+			if Vector2(p.x, p.z).distance_to(g) < 0.2:
+				mi.reparent(level._removed, true)
+				n += 1
+				break
+	return n
+
 static func apply(level: Node3D) -> Dictionary:
 	var out := {"scope": null, "hidden": 0, "tub_meshes": 0, "ladders": []}
 	_tub_steps(level)
@@ -220,6 +239,7 @@ static func apply(level: Node3D) -> Dictionary:
 	out.ladders = _take_out_ladders(level, meshes)
 	out["rug_moved"] = _centre_rug(meshes)
 	out["hedges_moved"] = _move_hedges(level, meshes)
+	out["tramps_out"] = _take_out_tramps(level, meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)

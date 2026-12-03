@@ -1252,7 +1252,7 @@ func _mansion_checks() -> void:
 	_log("AUTOTEST launch trampoline: peak %.1f, ended at %v (trophy room floor 5.8)" % [r[0], r[1]])
 	player.place(Vector3(27.5, 0.05, -5.5), 0.0)
 	r = await _track(1.2)
-	_log("AUTOTEST trampoline: peak %.1f m" % r[0])
+	_log("AUTOTEST where the blue trampoline was (taken out 3 Dec): peak %.1f m (expect ~0)" % r[0])
 	player.place(Vector3(-38.4, 0.05, 18.0), -PI / 2)
 	await _hold("move_forward", 0.6)
 	await get_tree().create_timer(0.3).timeout
