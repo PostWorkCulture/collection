@@ -10,6 +10,20 @@ const AMMO := 20            # every gun pickup holds 20 bullets, no reload
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
 const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket"]
+const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
+
+## a gun for a pickup, SMGs weighted SMG_WEIGHT
+static func random_gun() -> String:
+	var total := 0.0
+	for id in CO_GUNS:
+		total += SMG_WEIGHT if SMG_IDS.has(id) else 1.0
+	var r := randf() * total
+	for id in CO_GUNS:
+		r -= SMG_WEIGHT if SMG_IDS.has(id) else 1.0
+		if r < 0.0:
+			return id
+	return CO_GUNS[0]
+
 const BOLTS := 10           # a crossbow pickup holds 10 bolts (the SMGs hold AMMO)
 const FULL := {"crossbow": BOLTS, "shotgun": 8, "rocket": 2}   # (Pete, 2 Dec: the rocket launcher with 2 rockets)
 const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}

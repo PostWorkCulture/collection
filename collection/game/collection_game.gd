@@ -40,10 +40,10 @@ const STARS := 10             # to win
 const LOSE := 2               # lost when you go down
 const DIE_DROP := 5           # dying loses them all, but only this many drop for others to take (Pete, 3 Dec)
 const MARK := 8               # marked from here
-const ON_MAP := 6             # Pete, 24 Nov: fewer stars out (was 14)
+const ON_MAP := 9             # Pete, 3 Dec: "increase star pickups" (was 6; 24 Nov: fewer stars out, was 14)
 const STAR_GAP := 10.0        # never this close to a player, pickup or another star (Pete, 26 Nov: spread out; was 7)
 const STAR_FAR := 25.0        # a replacement appears at least this far from the star just taken (was 12)
-const STAR_WAIT := Vector2(8.0, 14.0)   # and only after this many seconds (was at once); spread out in place and time
+const STAR_WAIT := Vector2(5.0, 9.0)   # and only after this many seconds (Pete, 3 Dec: was 8-14; at first, at once)
 const STAR_TRIES := 40        # candidate spots weighed for each star: the one furthest from the other stars wins
 var _star_wait := {}          # hidden star -> seconds until it comes back
 var star_wait := STAR_WAIT     # (the checks may try others when tuning the match length)
@@ -759,7 +759,7 @@ func place_pickup(p: Node) -> void:
 		return
 	var id := ""
 	if p.kind == "gun":
-		id = Weapons.CO_GUNS[randi() % Weapons.CO_GUNS.size()]
+		id = Weapons.random_gun()
 		p.skin = WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin)
 		p.ammo = Weapons.full(id)
 	p.show_at(spot, id)
