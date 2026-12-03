@@ -263,6 +263,10 @@ func _ready() -> void:
 	_held.rotation.y = PI    # models point down -Z
 	_body_mesh.add_child(_held)
 	_make_model()
+	# drawn between physics ticks (review, 2 Dec): movement and the view ran at the 120 Hz tick, so on a 144/165 Hz
+	# screen they juddered. Fighters (and their camera) are interpolated; the rest of the game is left as it was
+	# (main.gd turns it off at the root). Teleports call reset_physics_interpolation() so they don't slide.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	# camera rig: pivot at the eyes, spring arm for the third person view (pulls in when a wall is behind you)
 	_pivot = Node3D.new()
 	_pivot.position.y = EYE
@@ -402,6 +406,14 @@ func place(p: Vector3, y: float) -> void:
 	yaw = y
 	pitch = 0.0
 	velocity = Vector3.ZERO
+	teleported()
+
+## a jump to somewhere else (placed, respawned, a portal): drawn there at once, not slid there between ticks
+func teleported() -> void:
+	if _pivot:
+		_pivot.rotation = Vector3(pitch, yaw + PI, 0)
+	if is_inside_tree():
+		reset_physics_interpolation()
 
 func _now() -> float:
 	return Time.get_ticks_msec() * 0.001
@@ -1295,6 +1307,23 @@ func _tick_health(dt: float) -> void:
 	elif hp < HP_MAX and _now() - last_hurt > REGEN_DELAY:
 		hp = minf(HP_MAX, hp + REGEN_RATE * dt)
 
+## the over-the-shoulder offset, pulled in short of any wall between the eyes and it. The spring arm only looks back
+## from the offset, so side-on to a thin wall the camera sat on its far side, in the next room (review, 2 Dec).
+## In at once when blocked, out again smoothly.
+var _shoulder_k := 1.0
+
+func _shoulder_clear(want: Vector3, dt: float) -> Vector3:
+	var from := global_transform * Vector3(0.0, _eye + _step_dy, 0.0)
+	var to := from + Basis(Vector3.UP, yaw + PI) * Basis(Vector3.RIGHT, pitch) * want
+	var dir := to - from
+	var q := PhysicsRayQueryParameters3D.create(from, to + dir.normalized() * 0.35, LAYER_WORLD, [get_rid()])
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	var k := 1.0
+	if not r.is_empty():
+		k = clampf(((r.position as Vector3).distance_to(from) - 0.35) / maxf(0.01, dir.length()), 0.0, 1.0)
+	_shoulder_k = k if k < _shoulder_k else move_toward(_shoulder_k, k, dt * 4.0)
+	return want * _shoulder_k
+
 ## camera, aim zoom, first person hands, shield shell
 func _update_view(dt: float) -> void:
 	var g := Weapons.stat(current_weapon())
@@ -1316,7 +1345,7 @@ func _update_view(dt: float) -> void:
 		if not fp:
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not downed else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
-			_arm.position = Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0)
+			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)
 	# the view's jolt springs back; the aim's climb comes 65% of the way back down once you stop firing
 	if is_player:
 		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))

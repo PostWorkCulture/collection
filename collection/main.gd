@@ -88,6 +88,9 @@ var _test_no_pause := false   # set while the scripted checks run (after the men
 
 func _ready() -> void:
 	_t_start = Time.get_ticks_msec()
+	# physics interpolation is on in project.godot for the fighters and their cameras only (fighter.gd turns it on for
+	# itself); everything else here moves the way it always has
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()

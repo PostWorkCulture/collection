@@ -262,6 +262,7 @@ func _portal_step(f: Node, s: Dictionary) -> void:
 			f.global_position = Vector3(O.x + onx * 1.1, O.y + (p.y - A.y), O.z)
 			f.velocity = Vector3(onx * sp, f.velocity.y, 0)
 			f.yaw = PI / 2 if onx > 0 else -PI / 2
+			f.teleported()
 			s.pt = f.clock
 			uses["portal"] += 1
 			Sfx.play(self, "blink", f.global_position, -4.0, 1.0, 16.0)
