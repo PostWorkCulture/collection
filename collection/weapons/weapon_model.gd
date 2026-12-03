@@ -3,6 +3,9 @@ extends RefCounted
 ## Every gun points down its local -Z and has a "Muzzle" marker at the barrel tip ("Muzzle2" for the second pistol).
 ## Sizes are real-world: an MP5 is about 0.59 m long.
 
+const Weapons := preload("res://weapons/weapons.gd")
+const Optic := preload("res://weapons/optic.gd")
+
 static var _mats := {}
 
 static func _muzzle(parent: Node3D, pos: Vector3, nm := "Muzzle") -> void:
@@ -316,8 +319,18 @@ static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "M
 		for s in g.accent:
 			mi.set_surface_override_material(s, skin_mat(skin, "body"))
 	parent.add_child(mi)
-	for nm in g.marks:
-		_muzzle(parent, g.marks[nm], muzzle_name if nm == "Muzzle" else nm)
+	var marks: Dictionary = g.marks.duplicate()
+	if id in Weapons.SMG_IDS and marks.has("Sight"):   # the SMGs' mini reflex sight (Pete, 3 Dec); you aim through it
+		var o := Optic.for_gun(id, g.mesh, marks["Sight"])
+		mi.mesh = o.gun   # (its iron sights taken off; same surfaces, so the skin above still holds)
+		var om := MeshInstance3D.new()
+		om.name = "Optic"
+		om.mesh = o.mesh
+		om.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(om)
+		marks["Sight"] = o.sight
+	for nm in marks:
+		_muzzle(parent, marks[nm], muzzle_name if nm == "Muzzle" else nm)
 
 ## skin: one of SKINS (the bat's or the gun's finish)
 static func make(id: String, skin := "classic") -> Node3D:

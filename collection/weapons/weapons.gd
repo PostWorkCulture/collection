@@ -25,18 +25,24 @@ static func unit(id: String) -> String:
 ## Aiming down sights, by kind of gun (Pete, 2 Dec: "a better ADS aim that's slightly different for SMGs, shotguns
 ## and crossbow/rocket launcher"). time = seconds to aim (eased in and out); move = walking speed while aimed, against
 ## ADS_SPEED; look = look speed while aimed, against the usual 65%; sight = what's on the screen once aimed in first
-## person: "dot" a small red dot on the iron sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens,
-## "rpg" the launcher's optic (the gun gives way to the lens); raise = how far the gun swings up onto the eye.
+## person: "optic" the SMGs' mini reflex sight (weapons/optic.gd), "dot" a small red dot on the pistols' iron
+## sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens, "rpg" the launcher's optic (the gun gives way
+## to the lens); raise = how far the gun swings up onto the eye.
 ## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher).
+## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"); the heavier ones a touch slower.
 const ADS := {
-	"smg": {"time": 0.12, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.03},
-	"shotgun": {"time": 0.16, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.045},
-	"crossbow": {"time": 0.24, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.07, "release": true},
-	"rocket": {"time": 0.42, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.1, "release": true},
+	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
+	"duals": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
+	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018},
+	"crossbow": {"time": 0.09, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.025, "release": true},
+	"rocket": {"time": 0.11, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
 }
 
 static func ads(id: String) -> Dictionary:
 	return ADS.get(id, ADS["smg"])
+
+## the guns that wear the mini reflex sight (Pete, 3 Dec: "a simple ADS scope for SMGs"; weapons/optic.gd)
+const SMG_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting"]
 
 ## fires when the trigger is let go (the bow and the launcher), not when it's pulled
 static func on_release(id: String) -> bool:

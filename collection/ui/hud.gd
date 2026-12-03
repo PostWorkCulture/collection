@@ -1178,6 +1178,8 @@ func _draw_cross() -> void:
 		_draw_pellet_ring(c, maxf(spread_px, 6.0))
 	elif sight == "dot":
 		_red_dot(c, 3.0)
+	elif sight == "optic":
+		_draw_reflex_dot(c, clampf((player.ads_k - 0.8) / 0.2, 0.0, 1.0))
 	if _hit_t > 0.0 and Settings.hit_marker:
 		Crosshair.draw_hit(_cross, c, Settings, _hit_t / 0.22, _hit_head, _hit_down)
 
@@ -1199,6 +1201,16 @@ func _red_dot(c: Vector2, r: float, cv: Control = null) -> void:
 	to.draw_circle(c, r + 1.2, Color(RED_DOT, 0.3))
 	to.draw_circle(c, r + 0.6, Color(0.04, 0.07, 0.13, 0.55))
 	to.draw_circle(c, r, RED_DOT)
+
+## the SMGs' mini reflex sight (weapons/optic.gd): its red dot on the aim, in the window of the sight on the gun
+## (k fades it in as the gun comes up)
+func _draw_reflex_dot(c: Vector2, k: float) -> void:
+	if k <= 0.0:
+		return
+	var s := _cross.size.y / 1080.0 * 1.5
+	_cross.draw_circle(c, 5.0 * s, Color(RED_DOT, 0.14 * k))
+	_cross.draw_circle(c, 3.4 * s, Color(RED_DOT, 0.35 * k))
+	_cross.draw_circle(c, 2.4 * s, Color(RED_DOT, k))
 
 ## the shotgun's: a thin ring the size of its pellet spread (it tightens as you aim and settle), four short ticks and
 ## the dot, so you see where the 9 pellets will land
