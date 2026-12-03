@@ -83,7 +83,8 @@ var state := "explore"             # shop / fight / item / roof / listen / explo
 var goal := Vector3.INF
 var target: Node = null
 var seen := {}                     # item → where it was when seen
-var visible_foes: Array = []
+var visible_foes: Array = []   # foes it can see right now (a clear line): what it aims and fires at
+var known_foes: Array = []     # those plus the marked, wherever they are (review, 2 Dec: it shot marked players through walls)
 var killer: Node = null            # who eliminated it last (revenge)
 var _d: Dictionary
 var _s: Dictionary
@@ -238,14 +239,17 @@ func _perceive() -> void:
 		if _clear_line(eye, p + Vector3.UP * 1.0):
 			seen[it] = p
 	visible_foes.clear()
+	known_foes.clear()
 	for o in game.fighters:
 		if o == f or not o.alive:
 			continue
 		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else 1.4)
 		var dist := eye.distance_to(top)
-		if o.marked:   # marked players are always known
-			visible_foes.append(o)
+		if o.marked:   # marked players are always known (§7: "seen" for tracking), but only shot at when really in sight
+			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
+			if _clear_line(eye, top):
+				visible_foes.append(o)
 			continue
 		if dist > SEE_FAR:
 			continue
@@ -253,6 +257,7 @@ func _perceive() -> void:
 		var ahead := to.dot(f.aim_forward()) > 0.2 or dist < 5.0   # about 155° ahead, plus anything close (was 215° and 10 m)
 		if ahead and _clear_line(eye, top):
 			visible_foes.append(o)
+			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
 
 func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
@@ -270,7 +275,7 @@ func _armed() -> bool:
 func _pick_target() -> void:
 	var best: Node = null
 	var best_s := -1e9
-	for o in visible_foes:
+	for o in known_foes:   # (marked ones too, wherever they are: it can go after them; aiming and firing need sight)
 		var dist: float = o.global_position.distance_to(f.global_position)
 		var sc := -dist
 		if f.last_by == o and _now() - f.last_hurt < 4.0:
@@ -682,6 +687,7 @@ func _physics_process(dt: float) -> void:
 		f.in_jump = false
 		return
 	f.in_jump = false
+	_count_shots()
 	if agent.is_inside_tree() and goal != Vector3.INF and agent.target_position.distance_to(goal) > 0.5:
 		agent.target_position = goal
 	# after a drop (off the roof through a zip's gap) or a ride up, plan the path again from where it landed: the agent
@@ -721,7 +727,12 @@ func _physics_process(dt: float) -> void:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
-				fire = tdist < (GUN_REACH if fighting or f.last_by == target or _shop_fight(target) else float(_d.potshot)) and _gun_rhythm(dt)
+				var hit_me: bool = f.last_by == target and _now() - f.last_hurt < 4.0
+				fire = tdist < (GUN_REACH if fighting or hit_me or _shop_fight(target) else float(_d.potshot)) and _gun_rhythm(dt)
+				# out to stop a carrier at the shop: no shots on the way, at them or anyone, unless they start it (§7; the
+				# review, 2 Dec, found guards tailing at 12 m inside their 14-20 m potshot range firing at the carrier)
+				if _contest != "" and _carrier != null and not _shop_fight(target) and not hit_me:
+					fire = false
 				# (Pete, 2 Dec) the launcher not inside its own blast, the shotgun only where its pellets still hurt (1v1's)
 				var gid: String = f.current_weapon()
 				if (gid == "rocket" and tdist < 6.0) or (gid == "shotgun" and tdist > 18.0):
@@ -915,19 +926,34 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 		m = path + side * _strafe_dir * 0.3   # follow the path round corners when closing in
 	return m.normalized() if m.length() > 0.05 else Vector3.ZERO
 
-## guns fire in bursts with pauses between them (shorter, faster bursts on harder levels)
+## guns fire in bursts with pauses between them (shorter, faster bursts on harder levels). Shots are counted by the
+## ammo going down: the fighter fires before this runs each tick, so "ready to fire" was almost never seen here and the
+## bursts never ended (review, 2 Dec: every bot emptied its magazine in one go on one aim error)
+var _rh_ammo := -1
+var _rh_gun := ""
+var _rh_shots := 0
+
+func _count_shots() -> void:
+	if f.gun_id == _rh_gun and f.ammo < _rh_ammo:
+		_rh_shots += _rh_ammo - f.ammo
+	_rh_ammo = f.ammo
+	_rh_gun = f.gun_id
+
 func _gun_rhythm(dt: float) -> bool:
 	if _pause_t > 0.0:
 		_pause_t -= dt * (1.0 / float(_d.rof))
+		_rh_shots = 0
 		return false
 	if _burst_left <= 0:
 		_burst_left = int(_d.burst) + randi() % 3
-	if f.fire_t <= 0.0:
-		_burst_left -= 1
+	if _rh_shots > 0:
+		_burst_left -= _rh_shots
+		_rh_shots = 0
 		if _burst_left <= 0:
 			var p: Array = _d.pause
 			_pause_t = randf_range(p[0], p[1])
 			_new_aim_error()
+			return false
 	return true
 
 ## if it hasn't moved for a while when it should have: hop, then pick something else to do
