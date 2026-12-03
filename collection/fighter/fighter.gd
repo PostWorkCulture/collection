@@ -375,9 +375,38 @@ func _refresh_weapon_models() -> void:
 		for m in [_view_model, _held_model]:
 			_bat_marks.append(m.find_child("Tip", true, false))
 			_bat_marks.append(m.find_child("Mid", true, false))
-	for i in _gloves.size():   # gloves show with fists; the right glove also holds a bat; guns hide them
-		_gloves[i].visible = id == "fists" or (id == "bat" and i == 1)
+		_view_model.add_child(_bat_fist())
+	for i in _gloves.size():   # gloves show with fists only; the bat has its own fist on the handle; guns hide them
+		_gloves[i].visible = id == "fists"
 	weapon_changed.emit()
+
+## the first-person hand on the bat: a gloved fist closed round the handle (the bat's origin; it runs up +Y from
+## there), so it swings with the bat. It was the right boxing glove left floating at a fixed spot beside the bat, a
+## plain ball in every first-person frame (review, 2 Dec)
+func _bat_fist() -> Node3D:
+	var fist := Node3D.new()
+	fist.name = "Fist"
+	var mat: Material = _gloves[0].material_override
+	var parts := [
+		# [size, position, rotation]: the closed fingers wrapped across the handle, the back of the hand, the thumb
+		[Vector3(0.05, 0.095, 0.05), Vector3(0.0, -0.005, -0.012), Vector3(0, 0, PI * 0.5)],
+		[Vector3(0.042, 0.085, 0.042), Vector3(0.016, -0.01, 0.02), Vector3(0, 0, PI * 0.5)],
+		[Vector3(0.022, 0.06, 0.022), Vector3(-0.022, 0.03, -0.028), Vector3(0.5, 0, 0.35)],
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var cm := CapsuleMesh.new()
+		cm.radius = (p[0] as Vector3).x * 0.5 + 0.012
+		cm.height = (p[0] as Vector3).y + 0.024
+		cm.radial_segments = 16
+		cm.rings = 6
+		mi.mesh = cm
+		mi.material_override = mat
+		mi.position = p[1]
+		mi.rotation = p[2]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fist.add_child(mi)
+	return fist
 
 ## where shots come from: the barrel tip of the visible weapon
 func muzzle_pos() -> Vector3:
