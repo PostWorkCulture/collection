@@ -35,7 +35,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/stars/         the gold star (mesh, hum, dropped stars)
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
-/collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files)
+/collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
+                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d); aim_warning.gd (the aim warning's sound)
 /collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
                            portals, pool, ball pit, ballroom, windows, hot tubs, Hall of Fame, star ceiling, telescope),
@@ -45,7 +46,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            valley.gd (the Valley, the second map, built from valley/valley.glb and valley_layout.json, exported from 1v1 by tools/valley_export/; `--map=valley` or the start screen's Map),
                            valley_features.gd (its moving water and mill wheel, grass and flowers, falling trees, breaking windows)
 /collection/props/         Tripo props baked for the game, one folder per room (made by tools/tripo/bake_all.ps1)
-/collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
+/collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "sounds" checks the 10th star, cash-in and aim warning sounds; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
 /collection/<feature>/     new features get their own folder
 /docs/screenshots/         preview images for Pete, one folder per phase
 /tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; gun_export: rebuilds weapons/guns/ from 1v1's gun models, see its README; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run;

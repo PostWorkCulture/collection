@@ -82,6 +82,9 @@ var countdown := COUNTDOWN
 var winner: Node = null
 var cash_point := Vector3.ZERO       # where you stand to cash in: just in front of the shop
 var cash_t := {}                     # fighter → seconds stood at the shop
+var _cash_seen := {}                 # fighter → cash_t at the end of the last tick (a drop to 0 means it was cut short)
+var _cash_snd := {}                  # fighter → its depositing sound, stopped if the cash-in is cut short
+const CASH_FAIL_MIN := 0.25          # a cash-in cut shorter than this makes no sound (brushing the pad's edge)
 var cash_stops := 0                  # (the checks) cash-ins cut short by a hit
 var shop_i := 0                      # which of level.shop_spots is open
 var shop_t := SHOP_MOVE              # seconds until it moves on its own
@@ -263,7 +266,10 @@ func _take_star(f: Node, s: Node) -> void:
 		_star_from[s] = at
 		_star_wait[s] = randf_range(star_wait.x, star_wait.y)
 	add_stars(f, 1)
-	Sfx.play(self, "bing", at, 0.0, 1.25, 14.0)
+	if f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
+		Sfx.play(self, "star_last", at, 0.0, 1.0, 20.0)
+	else:
+		Sfx.play(self, "bing", at, 0.0, 1.25, 14.0)
 	if f.is_player:
 		feed_msg.emit("You found a star (%d/%d)" % [f.stars, STARS], true)
 		if f.stars >= STARS:
@@ -457,13 +463,29 @@ func at_shop(f: Node) -> bool:
 func _tick_cash_in(dt: float) -> void:
 	for f in fighters:
 		var standing: bool = f.alive and not f.downed and f.stars >= STARS and at_shop(f) and Vector2(f.velocity.x, f.velocity.z).length() < 2.0
+		var before := float(_cash_seen.get(f, 0.0))
+		var cur := float(cash_t.get(f, 0.0)) if standing else 0.0
+		if cur == 0.0 and before > 0.0:   # cut short since last tick: stepped off, shot, downed, or the shop moved
+			_cash_sound_stop(f)
+			if before > CASH_FAIL_MIN:
+				Sfx.play(self, "cash_fail", f.global_position + Vector3.UP, -4.0, 1.0, 22.0)
 		if standing:
-			cash_t[f] = float(cash_t.get(f, 0.0)) + dt
+			if cur == 0.0:   # depositing (Pete, 3 Dec): 2 s from the shop itself, so others nearby hear it too
+				_cash_snd[f] = Sfx.play(self, "cash_in", cash_point + Vector3.UP, -5.0, 1.0, 28.0)
+			cash_t[f] = cur + dt
+			_cash_seen[f] = cash_t[f]
 			if cash_t[f] >= CASH_TIME:
 				_win(f)
 				return
 		else:
 			cash_t[f] = 0.0
+			_cash_seen[f] = 0.0
+
+func _cash_sound_stop(f: Node) -> void:
+	var p: Variant = _cash_snd.get(f)
+	if p != null and is_instance_valid(p):
+		(p as AudioStreamPlayer3D).queue_free()
+	_cash_snd.erase(f)
 
 func cash_progress(f: Node) -> float:
 	return clampf(float(cash_t.get(f, 0.0)) / CASH_TIME, 0.0, 1.0)
@@ -471,6 +493,8 @@ func cash_progress(f: Node) -> float:
 func _win(f: Node) -> void:
 	winner = f
 	_set_state("won")
+	for g in _cash_snd.keys():
+		_cash_sound_stop(g)
 	Sfx.play_ui(self, "cash", -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
 	feed_msg.emit("%s cashed in %d stars" % ["You" if f.is_player else f.display_name, STARS], f.is_player)

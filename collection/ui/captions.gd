@@ -14,6 +14,8 @@ const NAMES := {
 	"smgnova": "Gunfire", "pistol": "Gunfire", "crossbow": "Crossbow", "swordhit": "Bat hit", "fisthit": "Punch",
 	"spas": "Shotgun", "rpg": "Rocket launched", "explode": "Explosion", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
 	"kill": "Someone eliminated", "gong": "Gong",
+	"star_last": "Tenth star taken", "cash_in": "Cashing in", "cash_fail": "Cash-in stopped",
+	"aim_a": "Aimed at", "aim_b": "Aimed at", "aim_c": "Aimed at", "aim_d": "Aimed at",
 }
 
 var player: Node

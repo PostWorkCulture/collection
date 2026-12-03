@@ -11,6 +11,7 @@ const SKY_SHADER := preload("res://level/sky.gdshader")
 const Fighter := preload("res://fighter/fighter.gd")
 const LevelBuilder := preload("res://level/level_builder.gd")
 const MansionFeatures := preload("res://level/mansion_features.gd")
+const AimWarning := preload("res://audio/aim_warning.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
 const Crown := preload("res://crown/crown.gd")
 const MansionLights := preload("res://level/mansion_lights.gd")
@@ -65,6 +66,7 @@ var bots: Array = []
 var hud: CanvasLayer
 var menu: CanvasLayer
 var backdrop: Node3D        # the start screen's slow camera through the house (ui/menu_backdrop.gd)
+var aim_warn: Node          # audio/aim_warning.gd
 var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
 var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
 var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
@@ -187,6 +189,10 @@ func _ready() -> void:
 	cap.name = "Captions"
 	add_child(cap)
 	cap.setup(player, game)
+	aim_warn = AimWarning.new()   # someone aiming at you: a quiet cue from their side (Pete, 3 Dec)
+	aim_warn.name = "AimWarning"
+	add_child(aim_warn)
+	aim_warn.setup(player, game)
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
 	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
 		tutorial = Tutorial.new()
@@ -849,6 +855,57 @@ func _log(t: String) -> void:
 	_logf.store_line(t)
 	_logf.flush()
 
+## the sound cues added 3 Dec ("sounds": true, with the dummies): the 10th star's chime, the cash-in's depositing sound
+## and the one for a cash-in cut short, and the aim warning's sound from behind but not from ahead
+func _sound_checks() -> void:
+	var heard: Array = []
+	var was_listener := Sfx.listener
+	Sfx.listener = func(nm: String, _at: Vector3, _r: float): heard.append(nm)
+	var lawn := Vector3(0, 0.05, -31)
+	# the 10th star
+	player.place(lawn, 0.0)
+	game.add_stars(player, game.STARS - 1 - player.stars)
+	var st: Node = game.stars.filter(func(s): return s.active)[0]
+	game._take_star(player, st)
+	var tenth := heard.has("star_last")
+	heard.clear()
+	game.add_stars(player, -2)
+	game._take_star(player, game.stars.filter(func(s): return s.active)[0])
+	var ninth := heard.has("bing") and not heard.has("star_last")
+	# depositing, then stepping off half way
+	game.add_stars(player, game.STARS - player.stars)
+	var face: Vector3 = level.shop_spots[game.shop_i].face
+	heard.clear()
+	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
+	await _wait(1.0)
+	var depositing := heard.has("cash_in")
+	var snd_on: bool = game._cash_snd.has(player) and is_instance_valid(game._cash_snd[player])
+	player.place(game.cash_point + face * 6.0 + Vector3(0, 0.05, 0), 0.0)
+	await _wait(0.2)
+	var failed := heard.has("cash_fail")
+	var snd_off: bool = not game._cash_snd.has(player)
+	_log("AUTOTEST sounds: 10th star chime=%s, 9th the usual=%s; cash-in depositing=%s (playing %s), stepped off: fail=%s, depositing stopped=%s (want all true)" % [tenth, ninth, depositing, snd_on, failed, snd_off])
+	# the aim warning: a dummy with a gun behind you, then ahead
+	var live: Array = dummies.filter(func(d): return d.alive and not d.downed)
+	var dm: Node = live[0] if not live.is_empty() else dummies[2]   # (the earlier checks may have taken some down)
+	var res := []
+	for c in [[Vector3(-5, 0, -4), atan2(5.0, 4.0), "behind"], [Vector3(7, 0, 0), -PI / 2, "side"], [Vector3(0, 0, 7), PI, "ahead"]]:   # (not straight back: a hedge)
+		player.place(lawn, 0.0)
+		dm.place(lawn + c[0], c[1])
+		dm.gun_id = "mp5"
+		dm.slot = "gun"
+		aim_warn._next.clear()   # (one dummy for all three: no 4 s gap between cases)
+		var n0: int = aim_warn.played
+		await _wait(0.8)
+		res.append("%s %d" % [c[2], aim_warn.played - n0])
+		dm.place(lawn + Vector3(20, 0, 0), 0.0)
+		await _wait(0.1)
+	dm.gun_id = ""
+	dm.slot = "melee"
+	_log("AUTOTEST aim sound (%s): %s (want behind 1, side 1, ahead 0)" % [AimWarning.SOUND, ", ".join(res)])
+	Sfx.listener = was_listener
+	game.add_stars(player, -player.stars)
+
 func _run_autotest(cfg: Dictionary) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if cfg.get("menu", false):
@@ -860,6 +917,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await get_tree().physics_frame
 	if cfg.get("tutorial", false):   # first, while the match is fresh
 		await _tutorial_checks()
+	if cfg.get("sounds", false):   # (early, while every dummy is still standing)
+		await _sound_checks()
 	if cfg.get("colours", false):
 		await _colour_checks()
 	if cfg.get("captions", false):

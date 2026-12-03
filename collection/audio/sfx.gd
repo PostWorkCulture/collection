@@ -102,11 +102,12 @@ static func _occlusion(world: Node, pos: Vector3) -> Array:
 		exclude.append(hit.rid)
 	return [walls, floor]
 
-## play `name` at `pos`; range = distance where it fades out, rate = pitch, jitter = random pitch spread
-static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate := 1.0, range := 30.0, jitter := 0.0) -> void:
+## play `name` at `pos`; range = distance where it fades out, rate = pitch, jitter = random pitch spread. Returns the
+## player (freed when it ends), so a long sound can be stopped: the shop's cash-in
+static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate := 1.0, range := 30.0, jitter := 0.0) -> AudioStreamPlayer3D:
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
-		return
+		return null
 	if listener.is_valid():
 		listener.call(name, pos, range)
 	setup()
@@ -134,6 +135,7 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	p.global_position = pos
 	p.finished.connect(p.queue_free)
 	p.play()
+	return p
 
 ## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues
 static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX") -> void:
