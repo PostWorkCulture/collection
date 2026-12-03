@@ -7,7 +7,7 @@ extends Node
 ## The four options (made by tools/sfx_synth/make_sfx.py): aim_a focus tick, aim_b low pressure, aim_c glint, aim_d air.
 
 const Sfx := preload("res://audio/sfx.gd")
-const SOUND := "aim_a"       # Pete's pick of the four
+const SOUND := "aim_b"       # Pete's pick of the four (3 Dec: "Go with aim_b")
 const RANGE := 60.0          # metres (as the edge glow)
 const NEAR := 0.9            # their aim passes within this of your body, head to feet (as the edge glow)
 const HOLD := 0.3            # seconds on you before the cue
