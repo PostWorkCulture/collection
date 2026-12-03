@@ -391,6 +391,11 @@ const BRICK_UV := 0.8
 
 ## the web drew its light beams and glows additively (faint, never solid); glTF has no additive blend, so the faint unlit
 ## see-through materials go back to additive here
+## the surface pass's bumps toned down by class (visual review 3 Dec, quick win 3): the hedge read as dimpled plastic,
+## tiled floors sparkled, and floor planks' bevels looked like chocolate bars. Brick, plaster and the rest stay at 1.
+const NORMAL_TONE := {"foliage": 0.35, "grass": 0.6, "stone_tile": 0.55, "pool_tile": 0.6, "glazed_tile": 0.6,
+	"wood_floor": 0.5, "panelling": 0.6, "carpet": 0.7, "terrazzo": 0.5}
+
 func _fix_materials(n: Node, seen: Dictionary) -> void:
 	for c in n.get_children():
 		var mi := c as MeshInstance3D
@@ -403,6 +408,14 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 				if m == null or seen.has(m):
 					continue
 				seen[m] = true
+				var ex = m.get_meta("extras") if m.has_meta("extras") else null
+				if ex is Dictionary and NORMAL_TONE.has(String(ex.get("surface", ""))):
+					m.normal_scale = NORMAL_TONE[String(ex.surface)]   # (set, not multiplied: the material is shared)
+				if ex is Dictionary and String(ex.get("surface", "")) == "terrazzo":
+					# its chips' glossy roughness map lit up as a patch of bubbles under every downlight (observatory,
+					# games room): one even, satin finish instead
+					m.roughness_texture = null
+					m.roughness = 0.32
 				if m.has_meta("extras") and str(m.get_meta("extras")).contains("\"brick\""):
 					m.uv1_scale = Vector3(BRICK_UV, BRICK_UV, 1.0)   # the outside walls' red brick, a size up (Pete, 2 Dec; set, not
 					# multiplied: the imported material is shared, so a second build of the house mustn't grow it again)
