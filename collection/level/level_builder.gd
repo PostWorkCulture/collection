@@ -24,8 +24,8 @@ func text(what: String) -> String:
 	match what:
 		"name": return MAP_NAMES.get(map, "The Mansion")
 		"stars": return "10 are hidden round the valley: in the cabins, the barn and the mill, out in the open and on the rocks you zip up" if v else "10 are hidden around the house and on the roof"
-		"shop": return "Hold 10 and stand at the open shop; one of four round the valley, you only see which up close, and it moves every minute" if v else "Hold 10 and stand at the open shop; one of four lawn corners, you only see which up close, and it moves every minute"
-		"shop_hint": return "Find the open shop and cash in" if v else "Find the open shop on a lawn corner and cash in"
+		"shop": return "Hold 10 and stand at the open shop; one of four round the valley, you only see which up close, and it moves every minute" if v else "Hold 10 and stand at the open shop; three lawn corners or the roof, you only see which up close, and it moves every minute"
+		"shop_hint": return "Find the open shop and cash in" if v else "Find the open shop (a lawn corner or the roof) and cash in"
 		"blurb": return "A bat, then whatever you find. Find 10 of the gold stars hidden round the valley, then get to the open shop and cash them in: first to cash in wins." if v else "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins."
 		"goal": return "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins" if v else "Start with a bat · find 10 hidden stars · cash them in at the shop outside · first to cash in wins"
 	return ""
@@ -707,8 +707,11 @@ func _add_ladder(l: Dictionary) -> void:
 ## boundary hedge and facing the house. Only one is open at a time (CollectionGame moves it). The web Mansion's
 ## kiosk (in the dressing, on the front lawn) is lifted out and copied to each corner; its own collider goes.
 ## (moved in with the boundary hedge, Pete 1 Dec: still 4 m in from the side hedge, backed onto the front or back one)
-const SHOP_SPOTS := [Vector3(-46, 0, -35.1), Vector3(46, 0, -35.1), Vector3(-46, 0, 35.1), Vector3(46, 0, 35.1)]
-const SHOP_NAMES := ["front left", "front right", "back left", "back right"]   # left = -x, seen from the front lawn
+## three lawn corners facing the house, and the roof (Pete, 3 Dec: "Move one of the shops on to the roof", in place of
+## the back right corner): on the east side of the roof, its back to the parapet, facing in, clear of the gym's skylight
+const SHOP_SPOTS := [Vector3(-46, 0, -35.1), Vector3(46, 0, -35.1), Vector3(-46, 0, 35.1), Vector3(38.6, 11.35, -9.0)]
+const SHOP_FACE := [Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
+const SHOP_NAMES := ["front left", "front right", "back left", "roof"]   # left = -x, seen from the front lawn
 const SHOP_SIZE := Vector3(2.34, 4.35, 1.34)
 var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look}
 
@@ -753,8 +756,7 @@ func _add_shop(spots: Array = []) -> void:
 		_merge_look(look)
 	if spots.is_empty():   # the Mansion's four lawn corners, facing the house
 		for i in SHOP_SPOTS.size():
-			var sp: Vector3 = SHOP_SPOTS[i]
-			spots.append([sp, Vector3(0, 0, 1) if sp.z < 0.0 else Vector3(0, 0, -1), SHOP_NAMES[i]])
+			spots.append([SHOP_SPOTS[i], SHOP_FACE[i], SHOP_NAMES[i]])
 	for i in spots.size():
 		var pos: Vector3 = spots[i][0]
 		var face: Vector3 = spots[i][1]

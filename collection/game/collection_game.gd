@@ -9,7 +9,7 @@ extends Node3D
 ## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 10 s (approved improvement; 20 s until Pete, 1 Dec).
 ## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 2 s standing
 ## still at the shop (approved improvement; getting hurt or moving away starts it again). First to cash in wins.
-## Four shops, one in each lawn corner against the boundary hedge; only one is open. It moves to another corner every
+## Four shops: three in lawn corners against the boundary hedge and one on the roof (Pete, 3 Dec); only one is open. It moves to another corner every
 ## minute, when a cash-in there is cut short by a hit, and when stars dropped by a downed or killed player are picked up
 ## near it (Pete, 26 Nov). Which one is open only shows close up: a faint pad and a warm glow on its sign (Pete, 30 Nov).
 ## Weapons: everyone carries a bat (a random colour); 8 gun pickups, 80% indoors, 6 m apart, back somewhere new 15 s
@@ -425,7 +425,7 @@ func _open_shop(i: int) -> void:
 		cash_t[f] = 0.0
 	shop_moved.emit(i)
 
-## the open shop moves to one of the other three corners
+## the open shop moves to one of the other three
 func move_shop(why: String) -> void:
 	var others: Array = []
 	for i in level.shop_spots.size():

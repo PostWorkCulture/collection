@@ -2568,6 +2568,17 @@ func _star_checks() -> void:
 	# the shops (Pete, 26 Nov): one open of four; the clock, a shot cash-in and stars taken nearby each move it
 	var spots: Array = game.level.shop_spots
 	_log("AUTOTEST shops: %d, open the %s one at %v" % [spots.size(), spots[game.shop_i].name, spots[game.shop_i].pos])
+	# the roof shop (Pete, 3 Dec): you stand at it on the roof, and a bot's path from the front lawn reaches it
+	for ri in spots.size():
+		if spots[ri].name == "roof":
+			game._open_shop(ri)
+			player.place(game.cash_point + Vector3(0, 0.05, 0), 0.0)
+			await _wait(0.5)
+			var nav_map := get_world_3d().navigation_map
+			var path := NavigationServer3D.map_get_path(nav_map, Vector3(0, 0.1, -32), game.cash_point, true)
+			var reach: float = path[path.size() - 1].distance_to(game.cash_point) if path.size() > 0 else INF
+			_log("AUTOTEST roof shop: you stand at y %.2f (roof 11.35), %.1f m from its cash point; a path from the front lawn ends %.1f m from it" % [player.global_position.y, Vector2(player.global_position.x - game.cash_point.x, player.global_position.z - game.cash_point.z).length(), reach])
+			await _snap("roof_shop.png")
 	var was: int = game.shop_i
 	game.shop_t = 0.0
 	await _wait(0.1)

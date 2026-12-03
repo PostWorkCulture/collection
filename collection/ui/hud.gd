@@ -1124,7 +1124,7 @@ func _process_phase3(dt: float) -> void:
 		_banner.visible = true
 	elif n >= game.STARS and game.state == "fight":
 		_ban_a.text = "10 STARS"
-		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop on a lawn corner and cash in").to_upper()
+		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop (a lawn corner or the roof) and cash in").to_upper()
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = GOLD
