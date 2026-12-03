@@ -10,6 +10,7 @@ extends Node3D
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
+const MansionEstate := preload("res://level/mansion_estate.gd")
 const Valley := preload("res://level/valley.gd")
 
 ## which map (set before build()): "mansion", or "valley" (level/valley.gd, Pete 1 Dec: a second map). The Valley
@@ -51,6 +52,7 @@ var house: Dictionary = {}
 var shop_pos := Vector3.ZERO
 var edits := {}                  # mansion_edits.gd's result: {scope (the telescope's pivot), ...}
 var dressed_props := {}          # mansion_props.gd's result: {placed, grounds, missing}
+var estate := {}                 # mansion_estate.gd's result: {trees, avenue, missing}
 var _removed: Node3D
 
 var _grid_tex: ImageTexture
@@ -103,6 +105,7 @@ func build() -> void:
 	_add_shop()
 	edits = MansionEdits.apply(self)
 	dressed_props = MansionProps.apply(self)
+	estate = MansionEstate.apply(self)
 	_make_loose()
 	if dressed:
 		_add_skirting()
