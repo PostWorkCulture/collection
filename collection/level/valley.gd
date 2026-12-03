@@ -11,6 +11,7 @@ extends Node3D
 ## The moving water, grass and flowers, trees that fall when shot and window glass that breaks: valley_features.gd.
 
 const ValleyFeatures := preload("res://level/valley_features.gd")
+const Horizon := preload("res://level/horizon.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -138,10 +139,15 @@ func _look() -> void:
 	look.scale = Vector3.ONE * S
 	add_child(look)
 	_look_root = look
+	_horizon()
 	for n in look.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		var nm := String(mi.name)
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		var ab := mi.get_aabb()
+		if ab.size.x > 400.0 and ab.size.y < 0.01:   # 1v1's flat blue sea round the rocks: _horizon() instead
+			mi.visible = false
+			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for si in mi.mesh.get_surface_count():   # its grass, sand and rock colours are per point (1v1 tints the meadow texture with them)
@@ -156,6 +162,20 @@ func _look() -> void:
 			var m := mi.get_active_material(si) as BaseMaterial3D
 			if m:
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+## the world beyond the rock ring (visual review 3 Dec, B2): 1v1 stood the rocks in a flat blue sea that showed from
+## every rock top. Now wooded ground runs out from under the rocks (the sea's height) to a ring of mountains, the
+## farthest with snow on top, fading into the haze (horizon.gd)
+func _horizon() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1122026
+	var root := Node3D.new()
+	root.name = "Horizon"
+	add_child(root)
+	Horizon.ground(root, 2400.0, -1.43, [Color(0.17, 0.27, 0.15), Color(0.24, 0.35, 0.19), Color(0.30, 0.40, 0.22)], 60.0)
+	Horizon.pines(root, rng, 3000, 120.0, 300.0, Vector2(116.0, 112.0), -1.43, 9.0, 17.0, Color(0.13, 0.30, 0.19))
+	Horizon.ring(root, rng, [300.0, 420.0, 600.0, 850.0, 1150.0, 1500.0], [0.0, 12.0, 45.0, 120.0, 210.0, 160.0],
+		Color(0.22, 0.33, 0.23), Color(0.62, 0.70, 0.80), 2.6, 185.0)
 
 ## 1v1's collider boxes, scaled (the look draws them; the tree trunks and window panes are kept for valley_features.gd)
 func _colliders() -> void:

@@ -9,6 +9,7 @@ extends RefCounted
 
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEdits := preload("res://level/mansion_edits.gd")
+const Horizon := preload("res://level/horizon.gd")
 
 const SEED := 3122026
 const BROAD := ["outside/oak_tree", "outside/mature_oak", "outside/spreading_oak"]
@@ -185,58 +186,7 @@ static func _lawn_fade(root: Node3D) -> void:
 	mi.material_override = m
 	root.add_child(mi)
 
-## low wooded hills all round the horizon, from 400 m out, bluer and paler with distance (aerial perspective). Lit by
-## the sun they came out near white whatever their colour, so they're unshaded: the colours are the final ones (sRGB,
-## like the sky's own), with a little shading from the sun's direction worked out here.
-const HILL_NEAR := Color(0.30, 0.40, 0.29)
-const HILL_FAR := Color(0.60, 0.68, 0.78)   # a shade under the sky's horizon (0.74, 0.82, 0.91)
-
+## low wooded hills all round the horizon, from 400 m out, bluer and paler with distance (horizon.gd)
 static func _hills(root: Node3D, rng: RandomNumberGenerator) -> void:
-	var fn := FastNoiseLite.new()
-	fn.seed = rng.randi()
-	fn.frequency = 2.2
-	var radii := [400.0, 470.0, 560.0, 680.0, 830.0, 1000.0]
-	var lift := [0.0, 18.0, 42.0, 70.0, 95.0, 60.0]
-	var to_sun := Basis.from_euler(Vector3(deg_to_rad(-48.0), deg_to_rad(35.0), 0.0)).z   # main.gd's sun
-	var seg := 160
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var grid: Array = []
-	for ri in radii.size():
-		var row: Array = []
-		for si in seg + 1:
-			var a := TAU * float(si % seg) / float(seg)
-			var dir := Vector2(cos(a), sin(a))
-			var nz := fn.get_noise_2d(dir.x * (1.0 + ri * 0.35), dir.y * (1.0 + ri * 0.35)) * 0.5 + 0.5
-			var h: float = float(lift[ri]) * (0.45 + 0.75 * nz)
-			var r: float = float(radii[ri]) * (1.0 + (nz - 0.5) * 0.08)
-			var c := HILL_NEAR.lerp(HILL_FAR, pow(float(ri) / float(radii.size() - 1), 0.8))
-			row.append([Vector3(dir.x * r, h - 0.1, dir.y * r), c])
-		grid.append(row)
-	var last := radii.size() - 1
-	for ri in radii.size():   # sun shading from the slope across and along the ring
-		for si in seg + 1:
-			var across: Vector3 = grid[mini(ri + 1, last)][si][0] - grid[maxi(ri - 1, 0)][si][0]
-			var along: Vector3 = grid[ri][(si + 1) % seg][0] - grid[ri][(si - 1 + seg) % seg][0]
-			var nrm := across.cross(along).normalized()
-			if nrm.y < 0.0:
-				nrm = -nrm
-			var lit := 0.82 + 0.3 * clampf(nrm.dot(to_sun), 0.0, 1.0)
-			var c: Color = grid[ri][si][1]
-			grid[ri][si][1] = Color(minf(c.r * lit, 1.0), minf(c.g * lit, 1.0), minf(c.b * lit, 1.0))
-	for ri in radii.size() - 1:
-		for si in seg:
-			var q := [grid[ri][si], grid[ri][si + 1], grid[ri + 1][si + 1], grid[ri + 1][si]]
-			for k in [0, 2, 1, 0, 3, 2]:
-				st.set_color(q[k][1])
-				st.add_vertex(q[k][0])
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.disable_fog = true
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = m
-	root.add_child(mi)
+	Horizon.ring(root, rng, [400.0, 470.0, 560.0, 680.0, 830.0, 1000.0], [0.0, 18.0, 42.0, 70.0, 95.0, 60.0],
+		Color(0.30, 0.40, 0.29), Color(0.60, 0.68, 0.78))
