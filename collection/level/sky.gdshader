@@ -1,33 +1,48 @@
 // Afternoon sky (AAA phase 3): a blue gradient to a pale horizon, a soft sun and drifting-looking but still
 // fair-weather clouds. Nothing here moves, so the sky light is worked out once, not every frame.
+// (Visual review, 3 Dec) the clouds were hard-edged flat slabs: the old sin() hash lost precision away from overhead and
+// value noise drew straight edges. Now: a precision-safe hash, smooth gradient noise warped by itself so the clouds
+// billow, soft edges, and a thin haze band so the far clouds melt into the horizon.
 shader_type sky;
 
 uniform vec3 top : source_color = vec3(0.30, 0.50, 0.84);
 uniform vec3 horizon : source_color = vec3(0.74, 0.82, 0.91);
 uniform vec3 ground : source_color = vec3(0.62, 0.66, 0.6);
-uniform float cover = 0.48;            // 0 clear .. 1 overcast
+uniform float cover = 0.46;            // 0 clear .. 1 overcast
 uniform float cloud_scale = 0.55;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+vec2 hash2(vec2 p) {   // (Dave Hoskins' hash: no sin(), so no streaks far from the origin)
+	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.xx + p3.yz) * p3.zy) * 2.0 - 1.0;
 }
 
-float vnoise(vec2 p) {
+float gnoise(vec2 p) {   // gradient noise, -1..1
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float a = dot(hash2(i), f);
+	float b = dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
+	float c = dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
+	float d = dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-float fbm(vec2 p) {
+float fbm(vec2 p) {   // 0..1
 	float a = 0.5;
 	float s = 0.0;
+	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));   // each octave turned, so no grid shows
 	for (int i = 0; i < 6; i++) {
-		s += vnoise(p) * a;
-		p = p * 2.03 + vec2(17.3, 9.1);
+		s += gnoise(p) * a;
+		p = r * p * 2.02 + vec2(17.3, 9.1);
 		a *= 0.5;
 	}
-	return s;
+	return s * 0.5 + 0.5;
+}
+
+float clouds(vec2 uv) {
+	vec2 w = vec2(fbm(uv * 0.7 + vec2(1.7, 9.2)), fbm(uv * 0.7 + vec2(8.3, 2.8)));
+	return clamp((fbm(uv + (w - 0.5) * 1.6) - 0.5) * 1.9 + 0.5, 0.0, 1.0);   // (gradient fbm sits near 0.5: spread it)
 }
 
 void sky() {
@@ -44,14 +59,18 @@ void sky() {
 	col += sun_col * (pow(sa, 600.0) * 0.6 + pow(sa, 12.0) * 0.07);   // glare round the sun
 	if (d.y > 0.0) {
 		// clouds on a flat layer overhead, thinning towards the horizon
-		vec2 uv = d.xz / (d.y + 0.12) * cloud_scale;
-		float n = fbm(uv * 1.6 + vec2(3.1, 7.7));
-		float c = smoothstep(1.0 - cover, 1.0 - cover + 0.28, n);
-		float thick = smoothstep(1.0 - cover, 1.0, fbm(uv * 1.6 + vec2(3.1, 7.7) + sun_dir.xz * 0.06));
-		vec3 lit = mix(vec3(1.0, 0.98, 0.95), horizon * 0.82, thick * 0.7);   // sunny tops, grey-blue bellies
-		lit += sun_col * pow(sa, 6.0) * 0.25 * (1.0 - thick);                  // silver lining near the sun
-		c *= smoothstep(0.0, 0.18, d.y);
-		col = mix(col, lit, c * 0.9);
+		vec2 uv = d.xz / (d.y + 0.15) * cloud_scale * 1.6;
+		float n = clouds(uv);
+		float lo = 1.0 - cover;
+		float c = smoothstep(lo, lo + 0.22, n);
+		// light from the sun's side: sample a little towards the sun; denser there means a shaded belly
+		float n2 = clouds(uv + sun_dir.xz * 0.09);
+		float shade = clamp((n2 - n) * 4.0 + smoothstep(lo, 1.0, n) * 0.6, 0.0, 1.0);
+		vec3 lit = mix(vec3(1.0, 0.985, 0.96), mix(horizon, top, 0.25) * 0.86, shade * 0.75);   // sunny tops, grey-blue bellies
+		lit += sun_col * pow(sa, 6.0) * 0.22 * (1.0 - shade);                                     // silver lining near the sun
+		c *= smoothstep(0.0, 0.22, d.y);                     // far clouds fade into the horizon haze
+		col = mix(col, lit, c * 0.85);
+		col = mix(col, horizon, (1.0 - smoothstep(0.0, 0.12, d.y)) * 0.35);   // a thin haze band at the horizon
 	}
 	if (!AT_CUBEMAP_PASS) {
 		col += sun_col * smoothstep(0.99985, 0.99995, sa) * 12.0;   // the disc itself (kept out of the sky light)
