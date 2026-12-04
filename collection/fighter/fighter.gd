@@ -38,6 +38,13 @@ const GRAV := 36.0
 const JUMP := 12.0
 const STEP := 0.55
 const STEP_IN := 0.2             # a step up carries you at least this far onto it (a footing for the rounded capsule)
+## (the Valley) climbing the rocks (Pete, 4 Dec: "smoothly walk up all rocks/ramps and improve the overall jumping on/
+## scaling rocks as sometimes it's a bit tricky/clunky"): in the air and pushing at a ledge whose top is no more than
+## MANTLE_UP above your feet, you're pulled up onto it (_mantle); and slopes up to VALLEY_SLOPE are walked up, not slid
+## down (the rocks' faceted faces were 50–58° in places, each a little slide back)
+const MANTLE_UP := 1.25
+const MANTLE_REACH := 0.45
+const VALLEY_SLOPE := 58.0
 const LADDER_SPEED := 2.0   # (Pete, 27 Nov: 2 m/s so the climb plays at 3x, not 4.5x; 26 Nov: 3, the web's 6 before)
 const LADDER_HOLD := 0.34    # on the rungs the body is held this far out from them, in the middle of the ladder (Pete,
                              # 26 Nov: locked on and straight while climbing; only a jump takes you off)
@@ -116,6 +123,8 @@ var ride_cd := 0.0               # no getting straight back on for 0.6 s
 var clock := 0.0                 # this fighter's own running time (lift, trampoline and portal cooldowns)
 var wading := false
 var _step_dy := 0.0              # camera lag after a step-up (smooths kerbs, sills and odd steps)
+var _climb_help := -1            # (the Valley) mantling and steeper slopes: 1 on, 0 off, -1 not looked yet
+var mantles := 0                 # (the checks)
 var lift_arm := true             # leave a lift before it takes you again              # in the indoor pool: 20% slower (set by the Mansion features)
 
 # health
@@ -1254,8 +1263,18 @@ func _physics_process(dt: float) -> void:
 		stamina = min(STAM_MAX, stamina + STAM_REGEN * dt)
 	var before := global_position
 	var pre_v := velocity
+	if _climb_help < 0:
+		_climb_help = 1 if game and game.get("level") and game.level.get("valley_map") else 0
+		if _climb_help == 1:
+			floor_max_angle = deg_to_rad(VALLEY_SLOPE)
+	# (the Valley) jumping at a ledge just out of reach: pulled up onto it
+	if _climb_help == 1 and not grounded and not downed and not on_ladder and velocity.y < 8.0 and wish.length() > 0.3 and _mantle(wish):
+		velocity.y = 0.0
+		move_and_slide()   # (settles on it)
+		velocity.x = hv.x
+		velocity.z = hv.z
 	# a kerb, sill or ledge in the way: up onto it before moving, so the run carries on at full speed (Pete, 1 Dec)
-	if not downed and not on_ladder and velocity.y <= 1.0 and _step_ahead(hv * dt):
+	elif not downed and not on_ladder and velocity.y <= 1.0 and _step_ahead(hv * dt):
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if velocity.y > 0.0:
@@ -1759,6 +1778,42 @@ func _step_ahead(motion: Vector3) -> bool:
 		return false
 	global_position = to
 	_step_dy = clampf(_step_dy - dy, -1.2, 0.6)
+	return true
+
+## (the Valley) the pull-up: pushing (wish) at a wall too steep to stand on whose top, with standing room, is no more
+## than MANTLE_UP above the feet, the body goes up onto it as a step does (the view and the body's look ease up after
+## it). True when it climbed.
+func _mantle(wish: Vector3) -> bool:
+	var dir := Vector3(wish.x, 0, wish.z).normalized()
+	var t := global_transform
+	var hit := KinematicCollision3D.new()
+	if not test_move(t, dir * MANTLE_REACH, hit):
+		return false   # nothing ahead
+	var n := hit.get_normal()
+	if n.y > cos(floor_max_angle) or Vector3(n.x, 0, n.z).normalized().dot(-dir) < 0.5:
+		return false   # a slope you can walk, or a wall you're not facing
+	var reach := hit.get_travel().length()
+	var rise := MANTLE_UP
+	if test_move(t, Vector3.UP * MANTLE_UP, hit):
+		rise = hit.get_travel().y
+		if rise < 0.3:
+			return false
+	t.origin.y += rise
+	var fwd := dir * (reach + STEP_IN + 0.15)
+	if test_move(t, fwd, hit):
+		return false   # still a wall up there
+	t.origin += fwd
+	if not test_move(t, Vector3.DOWN * (rise + 0.05), hit):
+		return false
+	if hit.get_normal().y < cos(floor_max_angle):
+		return false
+	var to := t.origin + hit.get_travel()
+	var dy := to.y - global_position.y
+	if dy < 0.2:
+		return false
+	global_position = to
+	_step_dy = clampf(_step_dy - dy, -1.6, 0.6)
+	mantles += 1
 	return true
 
 ## stepping down: walking off a kerb or a step, the floor snap drops the body in one frame; the view and the look

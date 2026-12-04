@@ -8,6 +8,11 @@ extends Node3D
 ## (no floor ring or sign since 30 Nov): it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
 ## the gap in the parapet onto the roof. They only go up; the way down is jumping off (there's no fall damage).
 ## The rider is moved here (fighter.gd's zip_ride skips its own movement); the handle slides back down afterwards.
+## (the Valley) jump off any time (Pete, 4 Dec: "You should also be able to jump off them anytime"): a jump while
+## riding lets go with a hop, carrying the ride's speed (off a lift up a wall: a push out from it), double jump still
+## to come. The Mansion's zips are unchanged (asked for the Valley).
+## The Valley's kit is simple (Pete, 4 Dec: "less space, less architecture ... super simple"): no pads, one cable and
+## a handle, a slim timber post with a short arm at the top of each lift, a slim pole at each end of a cross zip.
 
 const Sfx := preload("res://audio/sfx.gd")
 
@@ -28,7 +33,10 @@ const WALK_IN := 1.0          # m/s towards the wall (or pushing that way) on a 
 ## after a ride no zip takes you by standing for 3 s (1v1's, so the far pad doesn't send you straight back)
 const STAND_WAIT := 0.5
 const STAND_CD := 3.0
-const VALLEY_PAD_R := 1.8     # 1v1's pad is 2.8 m square, x 1.3 here
+const VALLEY_PAD_R := 1.2     # under the handle (no pad since 4 Dec; 1v1's was 2.8 m square, x 1.3, and this 1.8)
+const JUMP_OFF_UP := 9.0      # a jump off: this much up (a hop of about 1.1 m; the press is used up, so no jump on top)
+const JUMP_OFF_KEEP := 0.6    # and this share of the ride's speed along it (out from the wall on a lift)
+const REGRAB := 0.6           # seconds after letting go before a jump grabs a handle again
 const BACK := 6.0             # the handle's way back down, m/s
 const VALLEY_BACK := 25.0     # (the Valley's long cables: back in under 2 s, not 7.5)
 const GRAB_EASE := 0.18       # seconds to swing in under the handle from where you grabbed it
@@ -49,6 +57,10 @@ var _look_t := 0.0
 var _steel: StandardMaterial3D
 var _dark: StandardMaterial3D
 var _yellow: StandardMaterial3D
+var _timber: StandardMaterial3D   # (the Valley) its posts and arms
+var _brass: StandardMaterial3D    # (the Valley) its handles
+var jump_offs := 0                # (the checks)
+var _jcd := {}                    # fighter (instance id) → the time (ms) until which a jump doesn't grab
 
 ## where a roof zip's rider stands to grab it (bot_brain.gd heads here): out from the old ladder's middle, on its floor
 static func roof_pad(z: Dictionary) -> Vector3:
@@ -73,6 +85,13 @@ func setup(g: Node, lv: Node3D) -> void:
 	_steel = steel
 	_dark = dark
 	_yellow = yellow
+	_timber = StandardMaterial3D.new()
+	_timber.albedo_color = Color("#7a5a3c")
+	_timber.roughness = 0.85
+	_brass = StandardMaterial3D.new()
+	_brass.albedo_color = Color("#c09a52")
+	_brass.metallic = 0.6
+	_brass.roughness = 0.4
 	for L in (LINES if lv == null or not lv.get("house").is_empty() else []):   # (the hall's two lines: the Mansion only)
 		var a: Vector3 = (L.pad as Vector3) + Vector3.UP * HANG
 		var b: Vector3 = L.end
@@ -153,7 +172,16 @@ func _add_roof_zip(z: Dictionary) -> void:
 		line.back = VALLEY_BACK
 	# cable, anchor plate at the foot, davit (post on the roof behind the parapet, arm out over the wall) and pulley
 	var top := b + Vector3.UP * 0.45
-	if not z.has("over"):   # (the Valley's rock lifts have 1v1's own posts, pads and cables in the look)
+	if z.has("edge"):
+		# (the Valley's rock lifts, 4 Dec: simple) a slim timber post just in from the rock's edge, a short arm out over
+		# the foot, and the cable straight down from its end to a peg in the ground
+		var e: Vector3 = z.edge
+		var arm_y := top.y + 0.05
+		_rod(e, Vector3(e.x, arm_y + 0.12, e.z), 0.07, _timber)
+		_rod(Vector3(e.x, arm_y, e.z), Vector3(cable.x, arm_y, cable.z), 0.05, _timber)
+		_rod(Vector3(cable.x, floor_y + 0.05, cable.z), Vector3(cable.x, arm_y, cable.z), 0.014, _steel)
+		_box(Vector3(cable.x, floor_y + 0.06, cable.z), Vector3(0.16, 0.12, 0.16), _timber)
+	elif not z.has("over"):
 		_rod(Vector3(cable.x, floor_y + 0.12, cable.z), top, 0.014, _steel)
 		_box(Vector3(cable.x, floor_y + 0.04, cable.z) - n * 0.05, Vector3(0.3, 0.08, 0.3), _dark)
 		var post := Vector3(c.x, 0, c.z) - n * 0.64 + side * 1.2   # just inside the parapet, beside the gap
@@ -161,12 +189,17 @@ func _add_roof_zip(z: Dictionary) -> void:
 		_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
 		_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
 	# (no ring on the floor and no sign: Pete, 30 Nov)
-	# the handle: a clamp on the cable with a bar to hold
+	line.handle = _handle(0.3, _brass if z.has("over") else _yellow)
+	lines.append(line)
+	_place_handle(line)
+
+## a handle: a clamp on the cable with a bar to hold
+func _handle(clamp_h: float, bar_mat: Material) -> Node3D:
 	var h := Node3D.new()
 	add_child(h)
 	var cl := MeshInstance3D.new()
 	var clb := BoxMesh.new()
-	clb.size = Vector3(0.12, 0.3, 0.14)
+	clb.size = Vector3(0.12, clamp_h, 0.14)
 	cl.mesh = clb
 	cl.material_override = _dark
 	h.add_child(cl)
@@ -178,12 +211,10 @@ func _add_roof_zip(z: Dictionary) -> void:
 	bar.mesh = bc
 	bar.rotation.z = PI * 0.5
 	bar.position = Vector3(0, -0.3, 0)
-	bar.material_override = _yellow
+	bar.material_override = bar_mat
 	h.add_child(bar)
-	_rod_local(h, Vector3(0, -0.12, 0), Vector3(0, -0.3, 0), 0.012, _steel)
-	line.handle = h
-	lines.append(line)
-	_place_handle(line)
+	_rod_local(h, Vector3(0, -clamp_h * 0.4, 0), Vector3(0, -0.3, 0), 0.012, _steel)
+	return h
 
 func _box(at: Vector3, size: Vector3, m: Material) -> void:
 	var mi := MeshInstance3D.new()
@@ -255,26 +286,21 @@ func _add_cross(c: Dictionary) -> void:
 	var line := {"a": a, "b": b, "pad": pad, "pad_r": VALLEY_PAD_R, "off": Vector3.ZERO, "yaw": atan2(d.x, d.z),
 			"exit": d * 3.0 + Vector3.UP * 1.5, "pane": null, "pane_at": null, "handle": null, "t": 0.0, "rider": null,
 			"roof": false, "sag": float(c.get("sag", 0.0)), "stand": VALLEY_PAD_R, "back": VALLEY_BACK}
-	var h := Node3D.new()
-	add_child(h)
-	var tro := MeshInstance3D.new()
-	var trb := BoxMesh.new()
-	trb.size = Vector3(0.12, 0.14, 0.3)
-	tro.mesh = trb
-	tro.material_override = _dark
-	h.add_child(tro)
-	var bar := MeshInstance3D.new()
-	var bc := CylinderMesh.new()
-	bc.top_radius = 0.022
-	bc.bottom_radius = 0.022
-	bc.height = 0.55
-	bar.mesh = bc
-	bar.rotation.z = PI * 0.5
-	bar.position = Vector3(0, -0.3, 0)
-	bar.material_override = _yellow
-	h.add_child(bar)
-	_rod_local(h, Vector3(0, -0.05, 0), Vector3(0, -0.3, 0), 0.012, _steel)
-	line.handle = h
+	if c.get("kit", false):
+		# (4 Dec: simple) a slim timber pole behind each end and the one cable between them, sagging as the ride does
+		var poles: Array[Vector3] = []
+		for e in [[a, pad, -d], [b, to, d]]:
+			var top: Vector3 = (e[0] as Vector3) + Vector3.UP * 0.12 + (e[2] as Vector3) * 0.7
+			_rod(Vector3(top.x, (e[1] as Vector3).y - 0.05, top.z), top + Vector3.UP * 0.25, 0.08, _timber)
+			poles.append(top)
+		var prev := poles[0]
+		for k in range(0, 25):
+			var s := k / 24.0
+			var q := a.lerp(b, s) - Vector3.UP * (float(line.sag) * 4.0 * s * (1.0 - s) - 0.12)
+			_rod(prev, q, 0.014, _steel)
+			prev = q
+		_rod(prev, poles[1], 0.014, _steel)
+	line.handle = _handle(0.14, _brass)
 	lines.append(line)
 	_place_handle(line)
 
@@ -293,6 +319,12 @@ func _physics_process(dt: float) -> void:
 		if f != null:
 			if not is_instance_valid(f) or not f.alive or f.downed:
 				_let_go(line, false)
+				continue
+			# a jump lets go, any time (once the jump that grabbed it, if any, has been let go of)
+			if not f.in_jump:
+				line.jr = true
+			elif bool(line.get("jr", false)) and float(line.get("stand", 0.0)) > 0.0:   # (the Valley's lines)
+				_jump_off(line, f)
 				continue
 			var hook := _hook(line)
 			if line.roof and float(line.t) >= 1.0:
@@ -330,7 +362,7 @@ func _physics_process(dt: float) -> void:
 					var d: Vector3 = o.global_position - (line.pad as Vector3)
 					if Vector2(d.x, d.z).length() >= float(line.pad_r) or absf(d.y) >= 0.8:
 						continue
-					if o.in_jump:
+					if o.in_jump and Time.get_ticks_msec() >= int(_jcd.get(o.get_instance_id(), 0)):
 						_grab(line, o)
 						break
 					# (the roof zips, where the ladders were) walking into the wall here takes you up, no jump needed
@@ -363,6 +395,7 @@ func _grab(line: Dictionary, f: Node) -> void:
 	line.t = 0.0
 	line.s = 0.0
 	line.on = 0
+	line.jr = false
 	line.g = (f.global_position as Vector3) - (_hook(line) + (line.off as Vector3) - Vector3.UP * HANG)   # swing in from here
 	line.gt = 0.0
 	f.zip_ride = true
@@ -381,3 +414,25 @@ func _let_go(line: Dictionary, at_top: bool) -> void:
 	_cd[f.get_instance_id()] = Time.get_ticks_msec() + int(STAND_CD * 1000.0)
 	if at_top:   # off at the top: a little forward onto the roof (in through the parapet gap for a roof zip)
 		f.velocity = line.exit
+
+## a jump while riding: off with a hop, keeping some of the ride's speed (a lift up a wall: up, and out from the wall)
+func _jump_off(line: Dictionary, f: Node) -> void:
+	var v: Vector3
+	var into: Vector3 = line.get("into", Vector3.ZERO)
+	if line.roof and float(line.t) >= 1.0:   # already stepping over the top: on over it
+		v = into * 3.5 + Vector3.UP * JUMP_OFF_UP
+	elif line.roof:
+		v = -into * 3.5 + Vector3.UP * maxf(JUMP_OFF_UP, SPEED * JUMP_OFF_KEEP)
+	else:
+		var t := float(line.t)
+		var dt := 0.02
+		var ahead := (line.a as Vector3).lerp(line.b, minf(1.0, t + dt)) - Vector3.UP * float(line.get("sag", 0.0)) * 4.0 * minf(1.0, t + dt) * (1.0 - minf(1.0, t + dt))
+		var dir := (ahead - _hook(line)).normalized() if t < 1.0 else ((line.b as Vector3) - (line.a as Vector3)).normalized()
+		v = dir * SPEED * JUMP_OFF_KEEP
+		v.y = maxf(v.y, 0.0) + JUMP_OFF_UP
+	_let_go(line, false)
+	f.velocity = v
+	f.air_jumps = 1
+	f._jump_held = true   # (this press is the hop: the fighter's floor flag is stale from before the ride)
+	_jcd[f.get_instance_id()] = Time.get_ticks_msec() + int(REGRAB * 1000.0)
+	jump_offs += 1

@@ -15,6 +15,7 @@ const Horizon := preload("res://level/horizon.gd")
 const ValleyDressing := preload("res://level/valley_dressing.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
+const Buildings := preload("res://level/valley_buildings.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -53,6 +54,9 @@ var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the r
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
 var ladder_hidden := 0           # the loft ladder's look, taken out (the checks)
+var buildings: Node3D            # valley_buildings.gd: big windows, empty rooms
+var kit_faces := 0               # (the checks) faces of 1v1's zip kit cut out of the look
+var load_ms := ""                # (the checks) what the buildings and the kit cost at load
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -67,6 +71,13 @@ func build(lv: Node3D) -> void:
 	bridges = RopeBridges.new()
 	add_child(bridges)
 	bridges.build(self, _look_root)
+	var t0 := Time.get_ticks_msec()
+	buildings = Buildings.new()
+	add_child(buildings)
+	buildings.build(self, _look_root)
+	var t1 := Time.get_ticks_msec()
+	_zip_kit()
+	load_ms = "buildings %d ms, zip kit %d ms" % [t1 - t0, Time.get_ticks_msec() - t1]
 	for s in layout.spawns:
 		var p := Vector3(float(s.x) * S, float(s.y) * S, float(s.z) * S)
 		spawns.append({"x": p.x, "y": maxf(p.y, height(p.x, p.z)), "z": p.z, "yaw": float(s.get("yaw", atan2(-p.x, -p.z)))})
@@ -216,6 +227,12 @@ func _colliders() -> void:
 		var box := AABB(Vector3(a[0], a[1], a[2]) * S, (Vector3(a[3], a[4], a[5]) - Vector3(a[0], a[1], a[2])) * S)
 		if box.size.x < 0.01 or box.size.y < 0.01 or box.size.z < 0.01:
 			continue
+		if float(a[3]) - float(a[0]) < 0.3 and float(a[5]) - float(a[2]) < 0.3 and float(a[4]) - float(a[1]) > 8.5:
+			continue   # 1v1's zip posts (9 m tall so nobody stands on one): gone with the kit (_zip_kit)
+		if Buildings.drops(box):
+			continue   # a window filled in or made bigger, or something taken out of a building (valley_buildings.gd)
+		if _lift_slab(a) != AABB():
+			continue   # the stone slab at a lift's foot: gone with the kit
 		boxes.append(box)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
@@ -273,21 +290,161 @@ func _zips() -> void:
 	_mat_fence.albedo_color = Color("#8a6a48")
 	_mat_fence.roughness = 0.85
 	for zd in layout.zips:
-		if not zd.get("vert", false):   # from rock to rock: ridden both ways (ziplines.gd _add_cross)
+		if not zd.get("vert", false):   # from rock to rock: ridden both ways (ziplines.gd _add_cross; it draws the first's kit)
 			var pa := Vector3(zd.a.x, zd.a.y, zd.a.z) * S
 			var pb := Vector3(zd.b.x, zd.b.y, zd.b.z) * S
 			var sag := float(zd.get("sag", 0.0)) * S
-			level.cross_zips.append({"pad": pa, "to": pb, "sag": sag})
+			level.cross_zips.append({"pad": pa, "to": pb, "sag": sag, "kit": true})
 			level.cross_zips.append({"pad": pb, "to": pa, "sag": sag})
 			continue
 		var a := Vector3(zd.a.x, zd.a.y, zd.a.z) * S
 		var b := Vector3(zd.b.x, zd.b.y, zd.b.z) * S
 		var n := Vector3(a.x - b.x, 0, a.z - b.z).normalized()   # out from the rock, towards the rider at the foot
-		var z := {"box": AABB(Vector3(a.x - 0.3, a.y, a.z - 0.3), Vector3(0.6, b.y - a.y, 0.6)), "n": n, "over": b + Vector3.UP * 0.02}
+		var z := {"box": AABB(Vector3(a.x - 0.3, a.y, a.z - 0.3), Vector3(0.6, b.y - a.y, 0.6)), "n": n, "over": b + Vector3.UP * 0.02,
+				"edge": _edge(b, n)}
 		level.roof_zips.append(z)
 		zips.append(z)
 		top_spots.append(b)
 		_fence_top(b, n)
+
+## where a lift zip's post stands (ziplines.gd draws it): on the rock top just in from its edge, on the way from the
+## landing `b` out towards the foot (`n`)
+func _edge(b: Vector3, n: Vector3) -> Vector3:
+	var last := b
+	for k in range(1, 120):
+		var q := b + n * (k * 0.1)
+		if floor_at(q.x, q.z, b.y + 0.5) < b.y - 1.0:
+			break
+		last = q
+	last -= n * 0.3
+	last.y = floor_at(last.x, last.z, b.y + 0.5)
+	return last
+
+## one of 1v1's collider boxes (its units: min, max) if it is the 3 m stone slab a lift zip's foot stands on (its
+## top level with the foot), else an empty AABB
+func _lift_slab(a: Array) -> AABB:
+	var lo := Vector3(float(a[0]), float(a[1]), float(a[2]))
+	var hi := Vector3(float(a[3]), float(a[4]), float(a[5]))
+	var sz := hi - lo
+	if sz.x < 2.4 or sz.x > 3.6 or sz.z < 2.4 or sz.z > 3.6 or sz.y > 1.5:
+		return AABB()
+	for zd in layout.zips:
+		if zd.get("vert", false) and float(zd.a.x) > lo.x and float(zd.a.x) < hi.x and float(zd.a.z) > lo.z and float(zd.a.z) < hi.z and absf(hi.y - float(zd.a.y)) < 0.15:
+			return AABB(lo, sz)
+	return AABB()
+
+## 1v1's zip kit (Pete, 4 Dec: "Zip lines take up less space, less architecture and be super simple"): its 2.8 m plank
+## pads, posts, jibs, braces, brass caps, pulleys and cables are cut out of the look (they are merged into bigger meshes
+## by the export, so by where they stand: every face wholly inside the kit's space goes). ziplines.gd draws a slim post
+## with a short arm and one cable in their place, and a handle; no pads.
+func _zip_kit() -> void:
+	if _look_root == null:
+		return
+	var boxes_k: Array[AABB] = []
+	for b in layout.boxes:   # 1v1's stone slab at each lift's foot
+		var sl := _lift_slab(b.b)
+		if sl != AABB():
+			boxes_k.append(sl.grow(0.05))
+	var segs: Array = []   # [from, to, radius] (1v1's units)
+	for zd in layout.zips:
+		var a := Vector3(zd.a.x, zd.a.y, zd.a.z)
+		var b := Vector3(zd.b.x, zd.b.y, zd.b.z)
+		for p in [a, b]:
+			boxes_k.append(AABB((p as Vector3) + Vector3(-1.5, -0.12, -1.5), Vector3(3.0, 0.32, 3.0)))
+		var u := Vector3(float(zd.get("ux", 0.0)), 0, float(zd.get("uz", 0.0)))
+		if zd.get("vert", false):
+			var hy := b.y + 3.15
+			var e := b + u * 1.85
+			var dl := Vector2(b.x - a.x, b.z - a.z).length()
+			var ye := hy + (b.y + 2.2 - hy) * (dl + 1.85) / maxf(dl, 0.1)
+			segs.append([a + Vector3.UP * 1.2, Vector3(a.x, hy + 0.3, a.z), 0.45])   # the cable up and the handle on it
+			segs.append([Vector3(a.x, hy, a.z), Vector3(e.x, ye, e.z), 0.35])        # the cable over to the post
+			segs.append([Vector3(e.x, hy + 0.3, e.z) + u * 0.12, Vector3(a.x, hy + 0.3, a.z) - u * 0.35, 0.35])   # the jib
+			segs.append([Vector3(e.x, b.y + 1.9, e.z), Vector3(e.x, hy + 0.22, e.z) - u * 2.4, 0.3])   # its brace
+			segs.append([Vector3(e.x, b.y - 0.3, e.z), Vector3(e.x, hy + 0.7, e.z), 0.35])   # the post and its cap
+		else:
+			var A := Vector3(zd.A.x, zd.A.y, zd.A.z)
+			var B := Vector3(zd.B.x, zd.B.y, zd.B.z)
+			for pe in [[a, A], [b, B]]:
+				var pp: Vector3 = pe[0]
+				var ee: Vector3 = pe[1]
+				segs.append([Vector3(ee.x, pp.y - 0.1, ee.z), Vector3(ee.x, ee.y + 0.7, ee.z), 0.35])
+			var sag := float(zd.get("sag", 0.0))
+			var prev := A
+			for k in range(1, 49):   # the sagging cable (1v1's zipAt)
+				var s := k / 48.0
+				var q := A.lerp(B, s) - Vector3.UP * sag * 4.0 * s * (1.0 - s)
+				segs.append([prev, q, 0.3])
+				prev = q
+	# (load time) which pieces are near each 4 m cell, so each point is tried against a few, not all
+	var grid := {}
+	var vols: Array = []
+	for bx in boxes_k:
+		vols.append(bx)
+	for sg in segs:
+		vols.append(sg)
+	for vi in vols.size():
+		var v: Variant = vols[vi]
+		var box: AABB = v if v is AABB else AABB((v[0] as Vector3), Vector3.ZERO).expand(v[1]).grow(float(v[2]))
+		for gx in range(floori(box.position.x / 4.0), floori(box.end.x / 4.0) + 1):
+			for gz in range(floori(box.position.z / 4.0), floori(box.end.z / 4.0) + 1):
+				var key := Vector2i(gx, gz)
+				if not grid.has(key):
+					grid[key] = []
+				(grid[key] as Array).append(vi)
+	for n in _look_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if nm == "valley_ground" or nm.begins_with("rock_") or not mi.mesh is ArrayMesh:
+			continue
+		var xf: Transform3D = buildings._xf_to(mi, _look_root)   # (1v1's units)
+		var src := mi.mesh as ArrayMesh
+		var out := ArrayMesh.new()
+		var cut := false
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+				out.surface_set_material(si, src.surface_get_material(si))
+				continue
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var inside := PackedByteArray()
+			inside.resize(vs.size())
+			var any := false
+			for i in vs.size():
+				var p := xf * vs[i]
+				var hit := false
+				for vi in grid.get(Vector2i(floori(p.x / 4.0), floori(p.z / 4.0)), []):
+					var v: Variant = vols[vi]
+					if (v is AABB and (v as AABB).has_point(p)) or (v is Array and _seg_dist(p, v[0], v[1]) < float(v[2])):
+						hit = true
+						break
+				inside[i] = 1 if hit else 0
+				any = any or hit
+			if not any:
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				out.surface_set_material(si, src.surface_get_material(si))
+				continue
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			var keep := PackedInt32Array()
+			for t in range(0, idx.size(), 3):
+				if inside[idx[t]] == 1 and inside[idx[t + 1]] == 1 and inside[idx[t + 2]] == 1:
+					kit_faces += 1
+					cut = true
+					continue
+				keep.append_array(PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]]))
+			if keep.is_empty():
+				keep = PackedInt32Array([0, 0, 0])
+			arr[Mesh.ARRAY_INDEX] = keep
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(si, src.surface_get_material(si))
+		if cut:
+			mi.mesh = out
+
+static func _seg_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
 
 func _fence_top(b: Vector3, n: Vector3) -> void:
 	var top := AABB()

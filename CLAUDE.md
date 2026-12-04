@@ -50,8 +50,9 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            hedges, urn topiary and the trees outside), water/caustics/sky shaders,
                            valley.gd (the Valley, the second map, built from valley/valley.glb and valley_layout.json, exported from 1v1 by tools/valley_export/; `--map=valley` or the start screen's Map),
                            valley_features.gd (its moving water and mill wheel, grass and flowers, falling trees, breaking windows),
-                           valley_dressing.gd (its launch pads, bouncy tyres, wooden ramp, signposts, crates and hay),
+                           valley_dressing.gd (its launch pads, bouncy tyres, wooden walkways, signposts, crates and hay),
                            rope_bridges.gd (its two rope bridges' planks dip underfoot),
+                           valley_buildings.gd (its buildings' big open windows, the walls and things taken out),
                            palette.gd (the twelve master colours both maps' materials are pulled to),
                            trees.gd (the cartoon trees both maps share), materials.gd (the shared surface finishes: matte,
                            wood, tile, prop; and kit(): one shared material per thing built in code, for both maps) and style/ (drawn brick and lawn, made by /tools/stylise/make_textures.py)

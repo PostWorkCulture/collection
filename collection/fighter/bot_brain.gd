@@ -145,6 +145,13 @@ var _guard_shop := -1              # the shop that spot is by
 var contests := {"guard": 0, "no": 0}   # (the checks) what it decided, per carrier
 var shop_fights := 0               # (the checks) carriers it fought within 15 m of the open shop (once each)
 var _fought_carrier := false
+## chasing (Pete, 4 Dec: "following/tracking you and each other on to roofs, cliffs, bridges, houses and zips"): once in
+## a fight, it goes after that player when they get away, to where it last saw them (up the rocks, onto a roof, across a
+## bridge or a zip: the route takes it), for CHASE seconds after losing sight of them (hunters twice as long)
+const CHASE := 5.0
+var _chase_foe: Node = null
+var chases := 0                    # (the checks) chases started
+var ledge_jumps := 0               # (the checks) jumps at a ledge on its route
 
 func _ready() -> void:
 	f = get_parent()
@@ -314,6 +321,8 @@ func _think() -> void:
 				_explore_t = 0.0
 			"roof":
 				_roof_left = 0.0
+			"chase":
+				_chase_foe = null
 	# a path that starts on another floor: plan again from where it stands (the gym stuck spot, 1 Dec: hopping onto one of
 	# the 1.4 m blocks by the conservatory door, the agent took it to be on the floor above, and back on the ground it
 	# walked at a point 6 m overhead for minutes, hopping back onto the block each time it felt stuck)
@@ -363,6 +372,11 @@ func _think() -> void:
 		_set_state("fight", carrier.global_position)
 	elif target and tdist < fight_r and _worth_fighting(tdist, fight_r):
 		_set_state("fight", target.global_position)
+		_chase_foe = target
+	elif _chase_spot() != Vector3.INF:
+		if state != "chase":
+			chases += 1
+		_set_state("chase", _chase_spot())
 	elif carrier and _contest == "guard" and _shop_known >= 0:
 		var g := _guard_spot()
 		_set_state("guard", g)
@@ -616,6 +630,20 @@ func _on_shop_moved(_i: int) -> void:
 	if _shop_known >= 0:
 		_shops_checked[_shop_known] = true
 	_shop_known = -1
+
+## where the player it was fighting was last seen, while that's fresh (CHASE s; hunters twice as long) and not yet
+## reached; INF when there's no chase on
+func _chase_spot() -> Vector3:
+	if _chase_foe == null or not is_instance_valid(_chase_foe) or not _chase_foe.alive or not _last_seen.has(_chase_foe):
+		_chase_foe = null
+		return Vector3.INF
+	if _chase_foe.downed and int(_chase_foe.stars) < 3:
+		return Vector3.INF
+	var e: Array = _last_seen[_chase_foe]
+	if _now() - float(e[1]) > CHASE * (2.0 if style == "hunter" else 1.0) or f.global_position.distance_to(e[0]) < 2.5:
+		_chase_foe = null
+		return Vector3.INF
+	return e[0]
 
 ## hunters keep heading for where they last saw someone, for 6 s
 func _hunt_spot() -> Vector3:
@@ -875,6 +903,14 @@ func _path_dir() -> Vector3:
 				f.in_jump = f.is_on_floor()
 				return Vector3.ZERO
 			return tc.normalized()
+	# (the Valley) the route climbs a ledge (collection_game._ledge_links): jump at it; the pull-up (fighter._mantle) does
+	# the rest while it keeps going at it
+	var rise := nxt.y - f.global_position.y
+	if rise > 0.6 and f.is_on_floor() and game.level.valley_map and Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() < 3.0:
+		var feet := f.global_position + Vector3.UP * 0.3
+		if not _clear_line(feet, Vector3(nxt.x, feet.y, nxt.z)):
+			f.in_jump = true
+			ledge_jumps += 1
 	var d := nxt - f.global_position
 	d.y = 0
 	if d.length() < 0.3:
@@ -882,6 +918,15 @@ func _path_dir() -> Vector3:
 		if d.length() < 0.6:
 			return Vector3.ZERO
 	return d.normalized()
+
+## whether its route goes within r of p (valley_dressing.gd asks before a tyre throws it up onto a roof)
+func heading_to(p: Vector3, r: float) -> bool:
+	if not agent.is_inside_tree() or goal == Vector3.INF:
+		return false
+	for q in agent.get_current_navigation_path():
+		if q.distance_to(p) < r:
+			return true
+	return false
 
 ## how it moves in a fight, by style
 func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
@@ -978,6 +1023,7 @@ func _unstick(dt: float, move_dir: Vector3) -> void:
 		_explore_t = 0.0
 		if state == "roof":
 			_roof_left = 0.0
+		_chase_foe = null
 		state = "stuck"
 		goal = Vector3.INF
 

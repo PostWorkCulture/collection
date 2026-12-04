@@ -1358,6 +1358,23 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		await _wait(0.6)
 		var at := player.global_position
 		_log("AUTOTEST launch pad at %.0f, %.0f: launched=%s, highest %.1f m, came down %.1f m from the landing (%.1f, %.1f, %.1f) at height %.1f (want launched, under 2 m, on the rock)" % [c.x, c.z, vd.launches > n0, top - c.y, Vector2(at.x - land.x, at.z - land.z).length(), land.x, land.y, land.z, at.y])
+		# (4 Dec) from the side: thrown the way you ran, not onto the rock
+		var side := Vector3(-back.z, 0, back.x)
+		player.place(c + side + Vector3(0, 0.1, 0), atan2(-side.x, -side.z))
+		await _wait(0.3)
+		var f0: int = vd.free_launches
+		n0 = vd.launches
+		t0 = Time.get_ticks_msec()
+		var from := player.global_position
+		while Time.get_ticks_msec() - t0 < 4500:
+			player.in_move = Vector2(0, 1) if vd.launches == n0 else Vector2.ZERO
+			await get_tree().physics_frame
+			if vd.launches > n0 and player.is_on_floor() and Time.get_ticks_msec() - t0 > 1200:
+				break
+		player.in_move = Vector2.ZERO
+		await _wait(0.4)
+		var went := player.global_position - from
+		_log("AUTOTEST launch pad at %.0f, %.0f from the side: launched=%s, free=%s, came down %.1f m away, %.0f° off the way run (want launched, free, about 16 m, under 20°)" % [c.x, c.z, vd.launches > n0, vd.free_launches > f0, Vector2(went.x, went.z).length(), rad_to_deg(Vector2(went.x, went.z).angle_to(Vector2(-side.x, -side.z)))])
 	for ty in vd.tyres:
 		var c: Vector3 = ty.p
 		player.place(c + Vector3(0, 0.3, 0), 0.0)
@@ -1370,17 +1387,27 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 	for r in vd.RAMPS:
 		var foot := Vector3(r[0].x, level.valley_map.height(r[0].x, r[0].y), r[0].y)
 		var dir := Vector3(r[1].x - r[0].x, 0, r[1].y - r[0].y).normalized()
-		player.place(foot - dir * 2.0 + Vector3(0, 0.1, 0), atan2(dir.x, dir.z))
+		var start := foot - dir * 2.0
+		start.y = level.valley_map.floor_at(start.x, start.z, foot.y + 4.0)
+		player.place(start + Vector3(0, 0.1, 0), atan2(dir.x, dir.z))
 		player.in_move = Vector2(0, 1)
 		var past := Vector3(r[1].x, 0, r[1].y) + dir * 1.5   # stop just over the top
-		for i in 240:
+		for i in 480:
 			await get_tree().physics_frame
 			if (player.global_position - past).dot(dir) > 0.0:
 				break
 		player.in_move = Vector2.ZERO
 		await _wait(0.4)
 		var want: float = r[3]
-		_log("AUTOTEST ramp from %.0f, %.0f: ran up to height %.1f, the rock top is %.1f (want within 0.5)" % [foot.x, foot.z, player.global_position.y, want])
+		var along: float = (player.global_position - Vector3(r[1].x, 0, r[1].y)).dot(dir)
+		var ahead := ""
+		if along < 0.0:   # short of the top: what's in the way
+			for hy in [0.3, 1.0, 1.6]:
+				var qa := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * hy, player.global_position + Vector3.UP * hy + dir * 1.5)
+				qa.exclude = [player.get_rid()]
+				var ha := get_world_3d().direct_space_state.intersect_ray(qa)
+				ahead += " at %.1f m: %s" % [hy, "nothing" if ha.is_empty() else "%s %.2f m on" % [str((ha.collider as Node).get_path()).get_slice("/", 4) + "/../" + str((ha.collider as Node).get_parent().name), (ha.position as Vector3).distance_to(player.global_position + Vector3.UP * hy)]]
+		_log("AUTOTEST ramp from %.0f, %.0f: ran up to height %.1f, the rock top is %.1f (the deck's end: want within 1 m, stepping off onto the rock); stopped %+.1f m past the top (want over 0)%s" % [foot.x, foot.z, player.global_position.y, want, along, ahead])
 	var bp: Node3D = level.valley_map.barn_pad   # (4 Dec) the barn's jump pad, up to its loft (no ladder)
 	if bp:
 		var bland: Vector3 = bp.land
@@ -1445,7 +1472,68 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		for pl in ps:
 			left = maxf(left, absf(float(pl.off)))
 		_log("AUTOTEST rope bridge %s: walked to the middle (%.1f, %.1f, %.1f); deepest dip under the feet %.3f m, standing %.3f m (want 0.05-0.13); standing feet off the wood %.3f m (want under 0.05); 1.5 s after getting off the planks are %.4f m from rest (want under 0.002)" % [d.axis, at.x, at.y, at.z, most, under, gap, left])
+	await _valley_open_checks()
 	player.autopilot = false
+
+## (4 Dec) the buildings' big windows (level/valley_buildings.gd): run at each from both sides and jump through; and
+## jumping off a zip part way along (ziplines.gd _jump_off)
+func _valley_open_checks() -> void:
+	var vb: Node3D = level.valley_map.buildings
+	var S: float = vb.S
+	_log("AUTOTEST valley buildings: %d faces cut from the look, %d big windows, %d walls walled up, %d things taken out; climbs so far %d" % [vb.faces, vb.windows, vb.walled, vb.taken, player.mantles])
+	for w in vb.WALLS:
+		for o in w[7]:
+			if int(o[4]) != 1:
+				continue
+			var along_x := int(w[0]) == 1
+			var u := (float(o[0]) + float(o[1])) * 0.5
+			var mid := (Vector3(u, 0, float(w[1])) if along_x else Vector3(float(w[1]), 0, u)) * S
+			var n := Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0)
+			var notes: PackedStringArray = []
+			for sd in [1.0, -1.0]:
+				var from: Vector3 = mid + n * sd * 3.0
+				from.y = level.valley_map.floor_at(from.x, from.z, (float(w[5]) + 1.0) * S)
+				player.place(from + Vector3(0, 0.1, 0), atan2(-n.x * sd, -n.z * sd))
+				await _wait(0.3)
+				var m0: int = player.mantles
+				var t0 := Time.get_ticks_msec()
+				var crossed := false
+				while Time.get_ticks_msec() - t0 < 3000:
+					player.in_move = Vector2(0, 1)
+					var off: float = (player.global_position - mid).dot(n) * sd
+					player.in_jump = off < 1.6 and off > 0.2
+					await get_tree().physics_frame
+					if off < -1.5:
+						crossed = true
+						break
+				player.in_move = Vector2.ZERO
+				player.in_jump = false
+				await _wait(0.3)
+				notes.append("from %s%s, ground %+.1f m to the floor: through=%s, pulled up=%s" % ["+" if sd > 0 else "-", "z" if along_x else "x", from.y - float(w[5]) * S, crossed, player.mantles > m0])
+			_log("AUTOTEST valley window at %.0f, %.0f (sill %.1f m over the floor, %.1f m wide, %.1f m tall): %s" % [mid.x, mid.z, float(o[2]) * S, (float(o[1]) - float(o[0])) * S, (float(o[3]) - float(o[2])) * S, "; ".join(notes)])
+	# jumping off a zip part way along
+	for line in ziplines.lines:
+		ziplines._cd.clear()
+		ziplines._jcd.clear()
+		player.place((line.pad as Vector3) + Vector3(0, 0.05, 0), float(line.yaw))
+		await _wait(0.3)
+		player.in_jump = true
+		await _wait(0.15)
+		player.in_jump = false
+		var rode: bool = player.zip_ride
+		await _wait(0.5 if line.roof else 1.0)
+		var j0: int = ziplines.jump_offs
+		var at := player.global_position
+		player.in_jump = true
+		await _wait(0.15)
+		player.in_jump = false
+		var off: bool = not player.zip_ride
+		var top := at.y
+		for i in 60:
+			await get_tree().physics_frame
+			top = maxf(top, player.global_position.y)
+		await _wait(1.5)
+		_log("AUTOTEST valley zip %s from %v: rode=%s, jumped off=%s (counted %s), rose %.1f m, then on floor=%s %.1f m from where it let go" % ["up" if line.roof else "across", line.pad, rode, off, ziplines.jump_offs > j0, top - at.y, player.is_on_floor(), Vector2(player.global_position.x - at.x, player.global_position.z - at.z).length()])
 
 ## (the Valley, "valley_zips" in the autotest file) every zip: stand on its pad, jump, ride it; where you end up
 func _valley_zip_checks() -> void:
@@ -3288,6 +3376,8 @@ func _bots_match(cfg: Dictionary) -> void:
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
+		# (4 Dec: bots follow you anywhere) the ways up they took
+		_log("AUTOTEST valley movement: ledge links %d up / %d down, ledge jumps %d, pull-ups %d, chases %d, pads thrown the way run %d, tyre throws onto roofs %d, zip jump-offs %d" % [game.ledge_up, game.ledge_down, game.fighters.reduce(func(a, f): return a + (_brain(f).ledge_jumps if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + int(f.mantles), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).chases if _brain(f) else 0), 0), level.valley_map.dressing.free_launches, level.valley_map.dressing.roof_throws, ziplines.jump_offs])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}

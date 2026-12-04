@@ -2,8 +2,11 @@ extends Node3D
 ## The Valley's ways around and set dressing (Pete, 4 Dec: "textures, finishing trim and visual/graphics improvements
 ## around Valley ... navigation around the map ... inspired by the original Fortnite map"). In the Valley's own cartoon
 ## style (§9b), built in code (no imported models, 1 Dec), every texture drawn here:
-## - Launch pads: three square pads on open ground, each throwing you in a high arc onto a rock top that had no way up
-##   (the mill rocks by the mill path, the meadow rocks and the south rocks). Chevrons on the pad run the way it throws.
+## - Launch pads: three round pads on open ground (the mill rocks by the mill path, the meadow rocks and the south
+##   rocks). Each throws you the way you were going when you hit it (Pete, 4 Dec: "whichever direction you hit them
+##   from"): run onto it from the far side, heading for its rock, and the high arc sets you down on the rock top that
+##   had no other way up; from any other side it throws you 16 m on the way you ran (standing on it: the way you face).
+##   Soft rainbow rings on the top drift outwards (Pete, 4 Dec: "subtle coloured rainbow circles", in place of arrows).
 ##   Bots take them too (layout warps, as the Mansion's launch trampoline), and drop back off the side.
 ## - Bouncy tyres: stacks of three tyres that bounce you about 6 m up, enough with a double jump to get onto the village
 ##   huts' and the mill's roofs.
@@ -16,8 +19,28 @@ extends Node3D
 const Sfx := preload("res://audio/sfx.gd")
 
 const GRAV := 36.0           # fighter.gd GRAV going up; 1.2 x coming down
-const PAD_HALF := 1.25       # the pad's half width
+const PAD_HALF := 1.3        # the pad's radius
 const PAD_LIFT := 4.5        # the arc's top above the higher end (and 1.5 m over anything on the way)
+const PAD_AIM := 0.77        # within about 40° of the pad's rock: you land on the rock
+const PAD_FREE := 16.0       # any other way: thrown this far along the way you ran
+const PAD_FREE_LIFT := 5.0
+## the pad's top: soft rainbow rings drifting out from the middle, a cream rim, brighter for a moment after a throw
+const RINGS_SHADER := "shader_type spatial;
+uniform float kick = 0.0;
+vec3 hsv(float h, float s, float v) { vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return v * mix(vec3(1.0), k, s); }
+void fragment() {
+	float r = length(UV - vec2(0.5)) * 2.0;
+	if (r > 1.0) { discard; }
+	float t = TIME * 0.25 + kick * 0.6;
+	float band = fract(r * 3.0 - t);
+	vec3 c = hsv(fract(floor(r * 3.0 - t) / 6.0 + 0.95), 0.72, 0.8);
+	float line = smoothstep(0.0, 0.05, band) * smoothstep(1.0, 0.9, band);
+	vec3 col = mix(vec3(0.93, 0.91, 0.86), c, line);
+	col = mix(col, vec3(0.93, 0.91, 0.86), smoothstep(0.86, 0.9, r));
+	ALBEDO = col;
+	ROUGHNESS = 0.55;
+	EMISSION = col * (0.04 + kick * 0.5);
+}"
 ## [pad x, z, landing x, z] (the landing's height is the rock top's, found when the match starts)
 const PADS := [[-52.0, -41.0, -44.5, -24.0], [-22.5, 46.0, -31.0, 39.0], [9.0, 46.5, -8.5, 49.5]]
 const TYRE_R := 0.62
@@ -26,7 +49,22 @@ const TYRE_V := 20.8         # about 6 m up (sqrt(2 x 36 x 6))
 const TYRES := [[31.6, -47.0], [46.4, -45.0], [-44.0, -50.0]]
 ## the ramp: foot and top (x, z), its width and the top's height (the rock's own surface, measured from its mesh: it
 ## bulges out past 1v1's collider box and rises almost sheer to 4.6 m, so the ramp ends just above its edge)
-const RAMPS := [[Vector2(1.6, 34.0), Vector2(11.9, 34.0), 2.4, 4.75]]
+## (Pete, 4 Dec: "Add more walkways up to rocks so you don't have to jump to climb too much") the rest go onto the rock
+## tops you could only jump, zip or launch onto: each found from the walkable mesh's islands, straight out from the
+## top's edge at about 32° to open ground, nothing over the deck. The rocks bulge, so each top is raised the little it
+## takes (0.1-0.45 m over the rock's surface at the edge) for the deck to clear their shoulders: a small step off the top
+const RAMPS := [[Vector2(1.6, 34.0), Vector2(11.9, 34.0), 2.4, 4.75],
+	[Vector2(-20.2, 4.9), Vector2(-15.0, -3.0), 2.4, 6.30],       # the slab at the west end of the rope bridge
+	[Vector2(-1.9, -53.5), Vector2(-1.2, -39.1), 2.4, 9.70],      # the Crown's rock, from the north
+	[Vector2(19.1, -32.6), Vector2(13.5, -27.0), 2.4, 7.46],      # the rock beside it
+	[Vector2(-52.7, -19.3), Vector2(-50.0, -22.0), 2.4, 6.99],    # the first launch pad's rock, from the hillside
+	[Vector2(-44.5, 38.7), Vector2(-38.4, 38.0), 2.4, 6.90],      # the second launch pad's rock
+	[Vector2(-5.0, 62.0), Vector2(-6.7, 52.0), 2.4, 7.73],        # the third launch pad's rock
+	[Vector2(-15.1, 57.0), Vector2(-15.1, 50.8), 2.4, 4.45],      # the low rock in the south meadow, from the south
+	[Vector2(-56.0, 20.5), Vector2(-56.5, 30.5), 2.4, 11.10],     # the west rock, from the hillside
+	[Vector2(42.3, -1.5), Vector2(52.9, -2.7), 2.4, 7.15],        # the east rock
+	[Vector2(46.2, 51.4), Vector2(55.0, 50.9), 2.4, 7.63],        # the south-east rock
+	[Vector2(36.5, 35.0), Vector2(36.5, 43.0), 2.4, 8.65]]        # the Lookout
 ## the places the signposts name, and where they stand
 const PLACES := [["MILL POND", Vector2(-45, -52)], ["RED BARN", Vector2(-62, 10)], ["LAKESIDE", Vector2(10, 8)],
 	["THE VILLAGE", Vector2(42, -42)], ["BOATHOUSE", Vector2(65, 19)], ["THE CROWN", Vector2(3, -35)],
@@ -45,7 +83,10 @@ var pads: Array = []         # {p, land, top (Vector3), mat, k}
 var tyres: Array = []        # {p (top middle), stack (Node3D), k}
 var placed := {"pads": 0, "tyres": 0, "ramps": 0, "posts": 0, "crates": 0, "hay": 0, "moved": 0, "skipped": 0}
 var launches := 0
+var free_launches := 0       # (of those) thrown the way they ran, not onto the pad's rock
+var roof_throws := 0         # bots thrown from a tyre onto its roof
 var bounces := 0
+var _rings_shader: Shader
 var _fly := {}               # fighter instance id: {t0, p0, vh, T}
 var _used := {}              # fighter instance id: its clock at the last pad or tyre
 var _landed := false         # the landings' heights found (the first tick, once physics has the rocks)
@@ -162,27 +203,31 @@ func _pad(at: Vector3, land: Vector3) -> void:
 	add_child(root)
 	root.position = p
 	root.rotation.y = atan2(dir.x, dir.z)
-	# a wooden frame round a dark rubber mat, a hand's height off the ground, and the chevrons glowing on it
-	var frame := _mesh(_box(Vector3(PAD_HALF * 2.0 + 0.3, 0.22, PAD_HALF * 2.0 + 0.3)), _mats.wood, Vector3(0, 0.06, 0), root)
+	# a low round base, a cream rim, and the rings on top
+	var base := CylinderMesh.new()
+	base.top_radius = PAD_HALF + 0.12
+	base.bottom_radius = PAD_HALF + 0.2
+	base.height = 0.2
+	base.radial_segments = 40
+	var frame := _mesh(base, _mats.rim, Vector3(0, 0.08, 0), root)
 	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh(_box(Vector3(PAD_HALF * 2.0 - 0.1, 0.06, PAD_HALF * 2.0 - 0.1)), _mats.mat, Vector3(0, 0.19, 0), root)
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(PAD_HALF * 2.0 - 0.3, PAD_HALF * 2.0 - 0.3)
-	var chev: StandardMaterial3D = (_mats.chevron as StandardMaterial3D).duplicate()
-	var top := _mesh(pm, chev, Vector3(0, 0.225, 0), root)
+	pm.size = Vector2(PAD_HALF * 2.0, PAD_HALF * 2.0)
+	var rings := ShaderMaterial.new()
+	rings.shader = _rings_shader
+	var top := _mesh(pm, rings, Vector3(0, 0.185, 0), root)
 	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# the four corner springs that make it read as something that throws you
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.09
-			cyl.bottom_radius = 0.09
-			cyl.height = 0.16
-			_mesh(cyl, _mats.steel, Vector3(sx * (PAD_HALF + 0.05), 0.26, sz * (PAD_HALF + 0.05)), root)
-	_solid(frame, Vector3(PAD_HALF * 2.0 + 0.3, 0.22, PAD_HALF * 2.0 + 0.3))
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = PAD_HALF + 0.15
+	cy.height = 0.2
+	cs.shape = cy
+	body.add_child(cs)
+	frame.add_child(body)
 	_claim(p + Vector3(0, 0.1, 0), Vector3(PAD_HALF + 0.15, 0.12, PAD_HALF + 0.15))
-	var top_y := p.y + 0.23
-	pads.append({"p": Vector3(p.x, top_y, p.z), "land": land, "mat": chev, "k": 0.0})
+	var top_y := p.y + 0.18
+	pads.append({"p": Vector3(p.x, top_y, p.z), "land": land, "dir": dir, "mat": rings, "k": 0.0})
 	valley.top_spots.append(land)
 	# the bots' way up: walk to just short of the pad, then onto it (bot_brain._path_dir), and the way down: off the side
 	var a := p - dir * (PAD_HALF + 1.6)
@@ -208,10 +253,32 @@ func _drop_point(land: Vector3, pad: Vector3) -> Vector3:
 			return q if q.y > valley.WATER_Y + 0.2 else Vector3.INF
 	return Vector3.INF
 
+## the way you were going when you hit the pad (standing still: the way you face); towards its rock (within about 40°)
+## it's the arc onto the rock top, otherwise 16 m on that way
 func _launch(f: Node, pad: Dictionary) -> void:
 	var p: Vector3 = f.global_position
+	var go := Vector3(f.velocity.x, 0, f.velocity.z)
+	if go.length() < 1.0:
+		go = f.forward() if f.has_method("forward") else (pad.dir as Vector3)
+		go.y = 0.0
+	go = go.normalized()
 	var land: Vector3 = pad.land
-	var apex := maxf(p.y, land.y) + PAD_LIFT
+	var lift := PAD_LIFT
+	if go.dot(pad.dir) < PAD_AIM:
+		land = p + go * PAD_FREE
+		land.y = valley.floor_at(land.x, land.z, p.y + PAD_FREE_LIFT + 2.0)
+		lift = PAD_FREE_LIFT
+		free_launches += 1
+	_throw(f, land, lift)
+	pad.k = 1.0
+	launches += 1
+	Sfx.play(self, "bounce1", p, -1.0, 0.55, 26.0)
+	Sfx.play(self, "land", p, -4.0, 0.7, 20.0)
+
+## off in a high arc that comes down on `land`, `lift` over the higher end (and 1.5 m over anything on the way)
+func _throw(f: Node, land: Vector3, lift: float) -> void:
+	var p: Vector3 = f.global_position
+	var apex := maxf(p.y, land.y) + lift
 	for k in range(1, 10):   # and over whatever stands between
 		var q := p.lerp(land, k / 10.0)
 		apex = maxf(apex, valley.floor_at(q.x, q.z, 100.0) + 1.5)
@@ -221,10 +288,6 @@ func _launch(f: Node, pad: Dictionary) -> void:
 	f.velocity = Vector3(vh.x, vy, vh.z)
 	f.air_jumps = 0
 	_fly[f.get_instance_id()] = {"t0": f.clock, "p0": p, "vh": vh, "T": T}
-	pad.k = 1.0
-	launches += 1
-	Sfx.play(self, "bounce1", p, -1.0, 0.55, 26.0)
-	Sfx.play(self, "land", p, -4.0, 0.7, 20.0)
 
 ## in the air off a pad: carried along the arc (the air steering would otherwise slow you to a stop), until you land
 func _fly_step(f: Node, s: Dictionary) -> void:
@@ -274,7 +337,22 @@ func _tyre_stack(at: Vector3) -> void:
 	add_child(body)
 	body.position = p
 	_claim(p + Vector3(0, 0.46, 0), Vector3(TYRE_R, 0.46, TYRE_R))
-	tyres.append({"p": p + Vector3(0, 0.92, 0), "stack": stack, "k": 0.0})
+	# the roof it's for (the nearest building's), for the bots: their way up is the tyre straight onto it (a person
+	# bounces and double jumps; tick() throws a bot that's heading up there), and down again off the eaves
+	var roof := Vector3.INF
+	var best := INF
+	for hd in valley.HUTS:
+		var c: Vector3 = Vector3(float(hd[0]), 0, float(hd[1])) * float(valley.S)
+		if Vector2(c.x - p.x, c.z - p.z).length() < best:
+			best = Vector2(c.x - p.x, c.z - p.z).length()
+			roof = c + Vector3(p.x - c.x, 0, p.z - c.z).normalized() * 1.5
+	if roof != Vector3.INF:
+		roof.y = valley.floor_at(roof.x, roof.z, 100.0)
+		var dir := Vector3(roof.x - p.x, 0, roof.z - p.z).normalized()
+		var a := p - dir * (TYRE_R + 1.2)
+		a.y = valley.height(a.x, a.z)
+		warps.append({"a": [a.x, a.y, a.z], "b": [roof.x, roof.y, roof.z], "t": [p.x, p.z], "c": 4.0})
+	tyres.append({"p": p + Vector3(0, 0.92, 0), "base": p, "stack": stack, "k": 0.0, "roof": roof})
 	placed.tyres += 1
 
 # ---------------------------------------------------------------- ramp
@@ -410,11 +488,9 @@ func _hay(at: Vector3, turn: float, up: int) -> void:
 func tick(dt: float, fighters: Array) -> void:
 	if not _landed:
 		_find_landings()
-	for pad in pads:   # the chevrons run towards the throw; brighter for a moment after one
+	for pad in pads:   # the rings brighten and jump outwards for a moment after a throw
 		pad.k = maxf(0.0, float(pad.k) - dt * 2.0)
-		var m: StandardMaterial3D = pad.mat
-		m.uv1_offset.y -= dt * (0.6 + float(pad.k) * 3.0)
-		m.emission_energy_multiplier = 1.4 + float(pad.k) * 3.0
+		(pad.mat as ShaderMaterial).set_shader_parameter("kick", float(pad.k))
 	for ty in tyres:   # a squash when bounced on
 		ty.k = maxf(0.0, float(ty.k) - dt * 4.0)
 		var sq := 1.0 - 0.18 * sin(float(ty.k) * PI)
@@ -431,12 +507,22 @@ func tick(dt: float, fighters: Array) -> void:
 		var p: Vector3 = f.global_position
 		for pad in pads:
 			var c: Vector3 = pad.p
-			if absf(p.x - c.x) < PAD_HALF and absf(p.z - c.z) < PAD_HALF and absf(p.y - c.y) < 0.5:
+			if Vector2(p.x - c.x, p.z - c.z).length() < PAD_HALF and absf(p.y - c.y) < 0.5:
 				_used[id] = f.clock
 				_launch(f, pad)
 				break
 		for ty in tyres:
 			var c: Vector3 = ty.p
+			# a bot at the tyre whose route goes up onto its roof: up and onto it in one throw
+			if not f.is_player and ty.roof != Vector3.INF and Vector2(p.x - c.x, p.z - c.z).length() < TYRE_R + 0.8 \
+					and absf(p.y - (ty.base as Vector3).y) < 0.6 and _brain_heading(f, ty.roof):
+				_used[id] = f.clock
+				_throw(f, ty.roof, 1.5)
+				ty.k = 1.0
+				bounces += 1
+				roof_throws += 1
+				Sfx.play(self, "bounce1", c, -2.0, 0.9 + randf() * 0.2, 18.0)
+				break
 			if Vector2(p.x - c.x, p.z - c.z).length() < TYRE_R and absf(p.y - c.y) < 0.3:
 				_used[id] = f.clock
 				f.velocity.y = TYRE_V
@@ -445,6 +531,12 @@ func tick(dt: float, fighters: Array) -> void:
 				bounces += 1
 				Sfx.play(self, "bounce1", c, -2.0, 0.9 + randf() * 0.2, 18.0)
 				break
+
+func _brain_heading(f: Node, p: Vector3) -> bool:
+	for c in f.get_children():
+		if c.has_method("heading_to"):
+			return c.heading_to(p, 2.5)
+	return false
 
 ## each landing on the rock itself (its mesh can stand a little proud of 1v1's collider box), once physics has it
 func _find_landings() -> void:
@@ -481,18 +573,8 @@ func _materials() -> void:
 	(_mats.steel as StandardMaterial3D).albedo_color = Color("#b9bcc0")
 	(_mats.steel as StandardMaterial3D).metallic = 0.7
 	(_mats.steel as StandardMaterial3D).roughness = 0.35
-	var ch := StandardMaterial3D.new()
-	var ct := _chevron_tex()
-	ch.albedo_texture = ct
-	ch.emission_enabled = true
-	ch.emission_texture = ct
-	ch.emission = Color(1, 1, 1)
-	ch.emission_energy_multiplier = 1.4
-	ch.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	ch.alpha_scissor_threshold = 0.5
-	ch.uv1_scale = Vector3(1, 1, 1)
-	ch.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	_mats.chevron = ch
+	_rings_shader = Shader.new()
+	_rings_shader.code = RINGS_SHADER
 
 ## a texture on every face by where it is on the piece (object-space triplanar), `scale` repeats per metre
 func _mat(tex: Texture2D, scale: float) -> StandardMaterial3D:
@@ -565,16 +647,4 @@ func _hay_tex(rng: RandomNumberGenerator) -> ImageTexture:
 			if (y + 8) % 64 < 3:
 				c = Color("#8a6a3a")
 			img.set_pixel(x, y, c)
-	return _tex(img)
-
-## white chevrons on clear: run up the pad (v), the way it throws
-func _chevron_tex() -> ImageTexture:
-	var S := 128
-	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
-	for y in S:
-		for x in S:
-			var u := absf(x - S * 0.5) / (S * 0.5)
-			var v := float((y + int(u * S * 0.42)) % (S / 2)) / float(S / 2)
-			var on := v < 0.22 and u < 0.72
-			img.set_pixel(x, y, Color(0.75, 0.95, 1.0, 1.0) if on else Color(0, 0, 0, 0))
 	return _tex(img)

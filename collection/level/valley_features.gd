@@ -12,8 +12,9 @@ extends Node3D
 ##   topples away from the shot, crashes, lies there 4.5 s and sinks away, leaving a stump. 1v1 stands it again at the
 ##   next round; Collection has no rounds, so it grows back 40 s later once nobody is standing there (the Mansion's
 ##   smashed furniture's wait), and at the countdown.
-## - Window glass (the huts, the barn, the mill and the boathouse: 15 panes) breaks with one hit, as the Mansion's
-##   upright glass does (studio rule), and stays broken for the match.
+## - Window glass breaks with one hit, as the Mansion's upright glass does (studio rule), and stays broken for the match.
+##   (4 Dec: the buildings' 15 small glass windows are gone, walled up or opened into big open windows by
+##   valley_buildings.gd, so the export has none left to find; this stays for any glass added later.)
 
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
@@ -197,6 +198,10 @@ func _trail_d(x: float, z: float) -> float:
 func _in_bld(x: float, z: float) -> bool:
 	for r in _bld:
 		if r.has_point(Vector2(x, z)):
+			return true
+	for pd in valley.dressing.pads:   # (4 Dec) and nothing poking up through the launch pads
+		var p: Vector3 = pd.p
+		if Vector2(x * S - p.x, z * S - p.z).length() < 1.9:
 			return true
 	return false
 

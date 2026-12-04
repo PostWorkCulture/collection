@@ -101,6 +101,9 @@ var nav_ms := 0                      # how long the navigation bake took
 var ladder_links := 0
 var cross_links := 0                 # (the Valley) nav links along the rock-to-rock zips
 var warp_links := 0
+var ledge_up := 0                    # (the Valley) nav links up onto a ledge (a jump and a pull-up)
+var ledge_down := 0                  # (the Valley) nav links down off one
+var ledge_ms := 0
 var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
 var _pad_mat: StandardMaterial3D
@@ -561,6 +564,7 @@ func _bake_nav() -> void:
 	nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -1.0, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 14.0, float(bd.z1) - float(bd.z0)))
 	if level.valley_map:   # (the Valley) its playable ground, from the river beds to the tops of the rocks
 		nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -2.5, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 22.0, float(bd.z1) - float(bd.z0)))
+		nm.agent_max_slope = 58.0   # (fighter.gd VALLEY_SLOPE: the rocks' steeper faces are walked there)
 	var t_nav := Time.get_ticks_msec()
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, level)
@@ -638,6 +642,10 @@ func _bake_nav() -> void:
 		wl.start_position = a
 		wl.end_position = b
 		warp_links += 1
+	if level.valley_map:
+		var t_l := Time.get_ticks_msec()
+		_ledge_links(nm)
+		ledge_ms = Time.get_ticks_msec() - t_l
 	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
 	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage), and back in through the
 	# ground-floor ones (Pete, 1 Dec: "ensure bots also jump in and out of windows"; in was by the doors only before,
@@ -669,6 +677,119 @@ func _bake_nav() -> void:
 			window_links += 1
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+
+## (the Valley) ledges (Pete, 4 Dec: "bots have total movement freedom, following/tracking you and each other on to
+## roofs, cliffs, bridges, houses and zips"): wherever the walkable ground ends at an edge with other walkable ground
+## close past it, a link joins them, as a person would see a way: down if it's lower (a drop: no fall damage), up if
+## its top is within a jump and a pull-up (fighter.gd _mantle; bot_brain jumps at it). One of each kind per 4 m of
+## edge. Found from the baked mesh's own outline: each edge only one polygon has, looked past 0.7–1.9 m.
+const LEDGE_UP := 2.9          # the most a jump (2 m) and a pull-up (1.25) climb, less a margin
+const LEDGE_DROP := 0.9        # a smaller drop is a step the mesh already walks
+const LEDGE_CELL := 4.0
+func _ledge_links(nm: NavigationMesh) -> void:
+	var vs := nm.get_vertices()
+	var polys: Array[PackedInt32Array] = []
+	for i in nm.get_polygon_count():
+		polys.append(nm.get_polygon(i))
+	# polygons by 2 m cell, for "which polygon is under this point"
+	var cells := {}
+	for pi in polys.size():
+		var p := polys[pi]
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for k in p:
+			lo = Vector2(minf(lo.x, vs[k].x), minf(lo.y, vs[k].z))
+			hi = Vector2(maxf(hi.x, vs[k].x), maxf(hi.y, vs[k].z))
+		for cx in range(floori(lo.x / 2.0), floori(hi.x / 2.0) + 1):
+			for cz in range(floori(lo.y / 2.0), floori(hi.y / 2.0) + 1):
+				var key := Vector2i(cx, cz)
+				if not cells.has(key):
+					cells[key] = []
+				(cells[key] as Array).append(pi)
+	# the outline: edges used by one polygon only
+	var uses := {}
+	for pi in polys.size():
+		var p := polys[pi]
+		for k in p.size():
+			var a := p[k]
+			var b := p[(k + 1) % p.size()]
+			var key := Vector2i(mini(a, b), maxi(a, b))
+			uses[key] = int(uses.get(key, 0)) + 1
+	var done := {}
+	for pi in polys.size():
+		var p := polys[pi]
+		var mid := Vector3.ZERO
+		for k in p:
+			mid += vs[k]
+		mid /= float(p.size())
+		for k in p.size():
+			var a := vs[p[k]]
+			var b := vs[p[(k + 1) % p.size()]]
+			if int(uses[Vector2i(mini(p[k], p[(k + 1) % p.size()]), maxi(p[k], p[(k + 1) % p.size()]))]) != 1:
+				continue
+			var along := Vector2(b.x - a.x, b.z - a.z)
+			if along.length() < 0.3:
+				continue
+			var out := Vector2(-along.y, along.x).normalized()
+			var m := (a + b) * 0.5
+			if out.dot(Vector2(m.x - mid.x, m.z - mid.z)) < 0.0:
+				out = -out
+			var steps := maxi(1, int(along.length() / 2.0))
+			for s in steps:
+				var e := a.lerp(b, (s + 0.5) / float(steps))
+				for d in [0.7, 1.3, 1.9]:
+					var q := Vector2(e.x + out.x * d, e.z + out.y * d)
+					var h := _poly_height(vs, polys, cells, q, e.y)
+					if is_nan(h):
+						continue
+					var dy := h - e.y
+					var kind := 0
+					if dy > 0.6 and dy <= LEDGE_UP:
+						kind = 1
+					elif dy < -LEDGE_DROP:
+						kind = -1
+					if kind == 0:
+						continue
+					var key := Vector3i(floori(e.x / LEDGE_CELL), floori(e.z / LEDGE_CELL), kind * 100 + roundi(h))
+					if done.has(key):
+						break
+					done[key] = true
+					var lk := NavigationLink3D.new()
+					lk.bidirectional = false
+					lk.enter_cost = 3.0 if kind == 1 else 1.0
+					add_child(lk)
+					lk.start_position = e - Vector3(out.x, 0, out.y) * 0.3
+					lk.end_position = Vector3(q.x + out.x * 0.4, h, q.y + out.y * 0.4)
+					if kind == 1:
+						ledge_up += 1
+					else:
+						ledge_down += 1
+					break
+
+## the height of the walkable mesh at q (x, z) nearest `near` in height, or NAN if there is none there
+func _poly_height(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells: Dictionary, q: Vector2, near: float) -> float:
+	var best := NAN
+	for pi in cells.get(Vector2i(floori(q.x / 2.0), floori(q.y / 2.0)), []):
+		var p: PackedInt32Array = polys[pi]
+		for k in range(1, p.size() - 1):   # its fan of triangles
+			var a := vs[p[0]]
+			var b := vs[p[k]]
+			var c := vs[p[k + 1]]
+			var v0 := Vector2(b.x - a.x, b.z - a.z)
+			var v1 := Vector2(c.x - a.x, c.z - a.z)
+			var v2 := q - Vector2(a.x, a.z)
+			var den := v0.x * v1.y - v1.x * v0.y
+			if absf(den) < 1e-8:
+				continue
+			var u := (v2.x * v1.y - v1.x * v2.y) / den
+			var w := (v0.x * v2.y - v2.x * v0.y) / den
+			if u < -0.001 or w < -0.001 or u + w > 1.001:
+				continue
+			var h := a.y + (b.y - a.y) * u + (c.y - a.y) * w
+			if is_nan(best) or absf(h - near) < absf(best - near):
+				best = h
+			break
+	return best
 
 ## the nearest walkable point at about this height, stepping out along `out` up to 3 m to find one
 func _nav_floor(map: RID, p: Vector3, out: Vector3) -> Vector3:
