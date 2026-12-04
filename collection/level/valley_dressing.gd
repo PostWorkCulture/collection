@@ -1,0 +1,580 @@
+extends Node3D
+## The Valley's ways around and set dressing (Pete, 4 Dec: "textures, finishing trim and visual/graphics improvements
+## around Valley ... navigation around the map ... inspired by the original Fortnite map"). In the Valley's own cartoon
+## style (§9b), built in code (no imported models, 1 Dec), every texture drawn here:
+## - Launch pads: three square pads on open ground, each throwing you in a high arc onto a rock top that had no way up
+##   (the mill rocks by the mill path, the meadow rocks and the south rocks). Chevrons on the pad run the way it throws.
+##   Bots take them too (layout warps, as the Mansion's launch trampoline), and drop back off the side.
+## - Bouncy tyres: stacks of three tyres that bounce you about 6 m up, enough with a double jump to get onto the village
+##   huts' and the mill's roofs.
+## - A wooden ramp (planks on two stringers and posts) up the rocks south of the lake to a lookout over the meadow.
+## - Signposts at the trail junctions naming the places round the valley, pointing the way.
+## - Cover in the open: crate stacks in the village square and hay bales by the barn (solid, so bots path round them).
+## valley.gd builds this before it picks star spots (so no star lands inside a crate); the match ticks it
+## (collection_game._tick_props) for the pads and tyres.
+
+const Sfx := preload("res://audio/sfx.gd")
+
+const GRAV := 36.0           # fighter.gd GRAV going up; 1.2 x coming down
+const PAD_HALF := 1.25       # the pad's half width
+const PAD_LIFT := 4.5        # the arc's top above the higher end (and 1.5 m over anything on the way)
+## [pad x, z, landing x, z] (the landing's height is the rock top's, found when the match starts)
+const PADS := [[-52.0, -41.0, -44.5, -24.0], [-22.5, 46.0, -31.0, 39.0], [9.0, 46.5, -8.5, 49.5]]
+const TYRE_R := 0.62
+const TYRE_V := 20.8         # about 6 m up (sqrt(2 x 36 x 6))
+## [x, z]: beside the first and second village huts and the mill
+const TYRES := [[31.6, -47.0], [46.4, -45.0], [-44.0, -50.0]]
+## the ramp: foot and top (x, z), its width and the top's height (the rock's own surface, measured from its mesh: it
+## bulges out past 1v1's collider box and rises almost sheer to 4.6 m, so the ramp ends just above its edge)
+const RAMPS := [[Vector2(1.6, 34.0), Vector2(11.9, 34.0), 2.4, 4.75]]
+## the places the signposts name, and where they stand
+const PLACES := [["MILL POND", Vector2(-45, -52)], ["RED BARN", Vector2(-62, 10)], ["LAKESIDE", Vector2(10, 8)],
+	["THE VILLAGE", Vector2(42, -42)], ["BOATHOUSE", Vector2(65, 19)], ["THE CROWN", Vector2(3, -35)],
+	["SOUTH MEADOW", Vector2(-26, 54)], ["THE SPIRE", Vector2(22.6, -9.5)], ["LOOKOUT", Vector2(36, 45)]]
+## the junctions of 1v1's trails (valley_features.gd TRAILS, x 1.3), the post set 1.6 m off the trail
+const POSTS := [Vector2(17.0, -13.0), Vector2(-27.3, -33.4), Vector2(-7.4, 28.6), Vector2(39.0, 26.4), Vector2(-45.0, 15.6)]
+## crate stacks in the village square: [x, z, how many high, turn]
+const CRATES := [[36.0, -36.0, 2, 0.2], [37.4, -35.2, 1, -0.3], [48.5, -33.5, 1, 0.5], [40.0, -46.5, 2, -0.1], [41.3, -47.4, 1, 0.4], [30.5, -40.0, 1, 0.9]]
+## hay bales by the barn: [x, z, turn, stacked]
+const HAY := [[-48.5, 21.0, 0.3, 0], [-48.6, 22.5, 0.3, 0], [-48.55, 21.75, 0.3, 1], [-44.5, 4.0, 1.2, 0], [-51.0, -1.5, -0.4, 0]]
+const CRATE := 1.2
+
+var valley: Node3D
+var warps: Array = []        # for the bots (level_builder layout.warps): {a, b, t, c}
+var pads: Array = []         # {p, land, top (Vector3), mat, k}
+var tyres: Array = []        # {p (top middle), stack (Node3D), k}
+var placed := {"pads": 0, "tyres": 0, "ramps": 0, "posts": 0, "crates": 0, "hay": 0, "moved": 0, "skipped": 0}
+var launches := 0
+var bounces := 0
+var _fly := {}               # fighter instance id: {t0, p0, vh, T}
+var _used := {}              # fighter instance id: its clock at the last pad or tyre
+var _landed := false         # the landings' heights found (the first tick, once physics has the rocks)
+var _mats := {}
+
+func build(v: Node3D) -> void:
+	valley = v
+	name = "Dressing"
+	_materials()
+	for d in PADS:
+		_pad(Vector3(d[0], 0, d[1]), Vector3(d[2], 0, d[3]))
+	for t in TYRES:
+		_tyre_stack(Vector3(t[0], 0, t[1]))
+	for r in RAMPS:
+		_ramp(r[0], r[1], r[2], r[3])
+	for c in CRATES:
+		_crates(Vector3(c[0], 0, c[1]), int(c[2]), float(c[3]))
+	for h in HAY:
+		_hay(Vector3(h[0], 0, h[1]), float(h[2]), int(h[3]))
+	for p in POSTS:
+		_post(Vector3(p.x, 0, p.y))
+	_trim_cost()
+
+## (frame rate) small pieces stop drawing far off, and the smallest and the signs' words cast no shadow
+func _trim_cost() -> void:
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var gi := n as GeometryInstance3D
+		if gi is Label3D:
+			gi.visibility_range_end = 45.0
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var sz: Vector3 = gi.get_aabb().size * (gi as Node3D).scale
+		var big := maxf(sz.x, maxf(sz.y, sz.z))
+		if big < 1.6:
+			gi.visibility_range_end = 70.0
+			gi.visibility_range_end_margin = 6.0
+			gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if big < 0.45:
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# ---------------------------------------------------------------- where things can stand
+
+## open, dry, nearly flat ground here (clear of every collider, the spawns and the shops), else the nearest within 4 m;
+## Vector3.INF when there's none. `r`: the piece's half size.
+func _spot(p: Vector3, r: float) -> Vector3:
+	for ring in [0.0, 1.0, 2.0, 3.0, 4.0]:
+		for k in (1 if ring == 0.0 else 8):
+			var q: Vector3 = p + Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * ring
+			q.y = valley.height(q.x, q.z)
+			if _ok(q, r):
+				if ring > 0.0:
+					placed.moved += 1
+				return q
+	placed.skipped += 1
+	push_warning("valley_dressing.gd: no room at %.1f, %.1f" % [p.x, p.z])
+	return Vector3.INF
+
+func _ok(q: Vector3, r: float) -> bool:
+	if q.y < valley.WATER_Y + 0.25:
+		return false
+	for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+		if absf(valley.height(q.x + o.x, q.z + o.y) - q.y) > 0.45:
+			return false
+	var me := AABB(q + Vector3(-r, 0.15, -r), Vector3(r * 2.0, 2.0, r * 2.0))
+	for b in valley.boxes:
+		if (b as AABB).intersects(me):
+			return false
+	for s in valley.spawns:
+		if Vector2(q.x - float(s.x), q.z - float(s.z)).length() < 3.0 + r:
+			return false
+	for s in valley.shops:
+		var sp: Vector3 = s[0]
+		if Vector2(q.x - sp.x, q.z - sp.z).length() < 4.0 + r:
+			return false
+	return true
+
+func _solid(mi: MeshInstance3D, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	body.add_child(cs)
+	mi.add_child(body)
+
+## a box the colliders' list knows about (so star spots, the next piece and the checks keep out of it)
+func _claim(c: Vector3, half: Vector3) -> void:
+	valley.boxes.append(AABB(c - half, half * 2.0))
+
+func _mesh(m: Mesh, mat: Material, at: Vector3, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = at
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	(parent if parent else self).add_child(mi)
+	return mi
+
+func _box(size: Vector3) -> BoxMesh:
+	var bm := BoxMesh.new()
+	bm.size = size
+	return bm
+
+# ---------------------------------------------------------------- launch pads
+
+func _pad(at: Vector3, land: Vector3) -> void:
+	var p := _spot(at, PAD_HALF + 0.3)
+	if p == Vector3.INF:
+		return
+	land.y = valley.floor_at(land.x, land.z, 100.0)
+	var dir := Vector3(land.x - p.x, 0, land.z - p.z).normalized()
+	var root := Node3D.new()
+	root.name = "LaunchPad"
+	add_child(root)
+	root.position = p
+	root.rotation.y = atan2(dir.x, dir.z)
+	# a wooden frame round a dark rubber mat, a hand's height off the ground, and the chevrons glowing on it
+	var frame := _mesh(_box(Vector3(PAD_HALF * 2.0 + 0.3, 0.22, PAD_HALF * 2.0 + 0.3)), _mats.wood, Vector3(0, 0.06, 0), root)
+	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh(_box(Vector3(PAD_HALF * 2.0 - 0.1, 0.06, PAD_HALF * 2.0 - 0.1)), _mats.mat, Vector3(0, 0.19, 0), root)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(PAD_HALF * 2.0 - 0.3, PAD_HALF * 2.0 - 0.3)
+	var chev: StandardMaterial3D = (_mats.chevron as StandardMaterial3D).duplicate()
+	var top := _mesh(pm, chev, Vector3(0, 0.225, 0), root)
+	top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# the four corner springs that make it read as something that throws you
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.09
+			cyl.bottom_radius = 0.09
+			cyl.height = 0.16
+			_mesh(cyl, _mats.steel, Vector3(sx * (PAD_HALF + 0.05), 0.26, sz * (PAD_HALF + 0.05)), root)
+	_solid(frame, Vector3(PAD_HALF * 2.0 + 0.3, 0.22, PAD_HALF * 2.0 + 0.3))
+	_claim(p + Vector3(0, 0.1, 0), Vector3(PAD_HALF + 0.15, 0.12, PAD_HALF + 0.15))
+	var top_y := p.y + 0.23
+	pads.append({"p": Vector3(p.x, top_y, p.z), "land": land, "mat": chev, "k": 0.0})
+	valley.top_spots.append(land)
+	# the bots' way up: walk to just short of the pad, then onto it (bot_brain._path_dir), and the way down: off the side
+	var a := p - dir * (PAD_HALF + 1.6)
+	a.y = valley.height(a.x, a.z)
+	warps.append({"a": [a.x, a.y, a.z], "b": [land.x, land.y, land.z], "t": [p.x, p.z], "c": 6.0})
+	var drop := _drop_point(land, p)
+	if drop != Vector3.INF:
+		warps.append({"a": [land.x, land.y, land.z], "b": [drop.x, drop.y, drop.z], "t": [drop.x, drop.z], "c": 2.0})
+	placed.pads += 1
+
+## off the rock top towards the pad: the first open ground past its edge, and 2.5 m on, wide of the pad
+func _drop_point(land: Vector3, pad: Vector3) -> Vector3:
+	var dir := Vector3(pad.x - land.x, 0, pad.z - land.z).normalized()
+	var side := Vector3(dir.z, 0, -dir.x)
+	for k in range(1, 30):
+		var q := land + dir * (k * 0.5)
+		var g: float = valley.height(q.x, q.z)
+		if valley.floor_at(q.x, q.z, 100.0) < g + 0.3:
+			q += dir * 2.5
+			if Vector2(q.x - pad.x, q.z - pad.z).length() < PAD_HALF + 1.5:
+				q += side * 3.0
+			q.y = valley.height(q.x, q.z)
+			return q if q.y > valley.WATER_Y + 0.2 else Vector3.INF
+	return Vector3.INF
+
+func _launch(f: Node, pad: Dictionary) -> void:
+	var p: Vector3 = f.global_position
+	var land: Vector3 = pad.land
+	var apex := maxf(p.y, land.y) + PAD_LIFT
+	for k in range(1, 10):   # and over whatever stands between
+		var q := p.lerp(land, k / 10.0)
+		apex = maxf(apex, valley.floor_at(q.x, q.z, 100.0) + 1.5)
+	var vy := sqrt(2.0 * GRAV * (apex - p.y))
+	var T := vy / GRAV + sqrt(2.0 * (apex - land.y) / (GRAV * 1.2))
+	var vh := Vector3(land.x - p.x, 0, land.z - p.z) / T
+	f.velocity = Vector3(vh.x, vy, vh.z)
+	f.air_jumps = 0
+	_fly[f.get_instance_id()] = {"t0": f.clock, "p0": p, "vh": vh, "T": T}
+	pad.k = 1.0
+	launches += 1
+	Sfx.play(self, "bounce1", p, -1.0, 0.55, 26.0)
+	Sfx.play(self, "land", p, -4.0, 0.7, 20.0)
+
+## in the air off a pad: carried along the arc (the air steering would otherwise slow you to a stop), until you land
+func _fly_step(f: Node, s: Dictionary) -> void:
+	var t: float = f.clock - float(s.t0)
+	if (t > 0.2 and f.is_on_floor()) or t > float(s.T) + 1.0 or f.downed:
+		_fly.erase(f.get_instance_id())
+		f.air_jumps = 1
+		return
+	var vh: Vector3 = s.vh if t < float(s.T) else Vector3.ZERO
+	var want: Vector3 = (s.p0 as Vector3) + (s.vh as Vector3) * minf(t, float(s.T))
+	var at: Vector3 = f.global_position
+	f.velocity.x = vh.x + (want.x - at.x) * 5.0
+	f.velocity.z = vh.z + (want.z - at.z) * 5.0
+
+# ---------------------------------------------------------------- bouncy tyres
+
+func _tyre_stack(at: Vector3) -> void:
+	var p := _spot(at, TYRE_R + 0.2)
+	if p == Vector3.INF:
+		return
+	var stack := Node3D.new()
+	stack.name = "Tyres"
+	add_child(stack)
+	stack.position = p
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.3
+	tm.outer_radius = TYRE_R
+	tm.rings = 24
+	tm.ring_segments = 10
+	for i in 3:
+		var mi := _mesh(tm, _mats.tyre, Vector3(0, 0.16 + i * 0.3, 0), stack)
+		mi.rotation.y = i * 0.7
+	# a painted rim in the hole of the top one
+	var rim := CylinderMesh.new()
+	rim.top_radius = 0.31
+	rim.bottom_radius = 0.31
+	rim.height = 0.06
+	_mesh(rim, _mats.rim, Vector3(0, 0.8, 0), stack)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = TYRE_R
+	cy.height = 0.92
+	cs.shape = cy
+	cs.position.y = 0.46
+	body.add_child(cs)
+	add_child(body)
+	body.position = p
+	_claim(p + Vector3(0, 0.46, 0), Vector3(TYRE_R, 0.46, TYRE_R))
+	tyres.append({"p": p + Vector3(0, 0.92, 0), "stack": stack, "k": 0.0})
+	placed.tyres += 1
+
+# ---------------------------------------------------------------- ramp
+
+## planks on two stringers from the ground up onto a rock top, on posts, like a quickly built ramp
+func _ramp(foot2: Vector2, top2: Vector2, width: float, top_y: float) -> void:
+	var foot := Vector3(foot2.x, valley.height(foot2.x, foot2.y), foot2.y)
+	var top := Vector3(top2.x, top_y, top2.y)
+	var fwd := (top - foot).normalized()
+	var flat := Vector3(fwd.x, 0, fwd.z).normalized()
+	var length := foot.distance_to(top)
+	var x := Vector3.UP.cross(fwd).normalized()
+	var y := fwd.cross(x)
+	var basis := Basis(x, y, fwd)
+	var th := 0.16
+	var deck := _mesh(_box(Vector3(width, th, length)), _mats.planks, Vector3.ZERO)
+	deck.transform = Transform3D(basis, (foot + top) * 0.5 - y * (th * 0.5))
+	_solid(deck, Vector3(width, th, length))
+	for sx in [-1.0, 1.0]:   # the stringers along each side
+		var st := _mesh(_box(Vector3(0.14, 0.3, length)), _mats.wood_dark, Vector3.ZERO)
+		st.transform = Transform3D(basis, (foot + top) * 0.5 + x * (sx * (width * 0.5 + 0.02)) - y * 0.2)
+	var steps := int(length / 2.6)
+	for k in range(1, steps + 1):   # posts down to the ground
+		var c := foot.lerp(top, float(k) / float(steps + 1))
+		var g: float = valley.height(c.x, c.z)
+		var h := c.y - g - 0.2
+		if h < 0.4:
+			continue
+		for sx in [-1.0, 1.0]:
+			var q: Vector3 = c + x * (sx * (width * 0.5 - 0.1))
+			var post := _mesh(_box(Vector3(0.16, h, 0.16)), _mats.wood_dark, Vector3(q.x, g + h * 0.5, q.z))
+			_solid(post, Vector3(0.16, h, 0.16))
+	valley.top_spots.append(top + flat * 1.5)
+	placed.ramps += 1
+
+# ---------------------------------------------------------------- signposts
+
+func _post(at: Vector3) -> void:
+	var p := _spot(at, 0.3)
+	if p == Vector3.INF:
+		return
+	var root := Node3D.new()
+	root.name = "Signpost"
+	add_child(root)
+	root.position = p
+	var post := _mesh(_box(Vector3(0.14, 2.7, 0.14)), _mats.wood_dark, Vector3(0, 1.35, 0), root)
+	_solid(post, Vector3(0.14, 2.7, 0.14))
+	var cap := PrismMesh.new()
+	cap.size = Vector3(0.2, 0.12, 0.2)
+	_mesh(cap, _mats.wood_dark, Vector3(0, 2.76, 0), root)
+	# the three places the trails from here lead to: the nearest, at least 12 m off, spread round the compass
+	var cands := []
+	for pl in PLACES:
+		var to: Vector2 = (pl[1] as Vector2) - Vector2(p.x, p.z)
+		if to.length() > 12.0:
+			cands.append([to.length(), pl[0], to.angle()])
+	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var picked := []
+	for c in cands:
+		var apart := true
+		for q in picked:
+			if absf(angle_difference(float(c[2]), float(q[2]))) < 0.5:
+				apart = false
+		if apart:
+			picked.append(c)
+		if picked.size() == 3:
+			break
+	for i in picked.size():
+		_board(root, String(picked[i][1]), float(picked[i][2]), 2.35 - i * 0.38)
+	placed.posts += 1
+
+## one arrow board pointing along `ang` (Vector2.angle() of the way, in x/z)
+func _board(root: Node3D, text: String, ang: float, h: float) -> void:
+	var arm := Node3D.new()
+	root.add_child(arm)
+	arm.position.y = h
+	arm.rotation.y = -ang   # the board's +x along the way
+	var w := 0.3 + text.length() * 0.12
+	_mesh(_box(Vector3(w, 0.3, 0.05)), _mats.board, Vector3(w * 0.5 + 0.08, 0, 0), arm)
+	var tip := PrismMesh.new()
+	tip.size = Vector3(0.3, 0.2, 0.05)   # (a prism points up: turned to point along +x)
+	var t := _mesh(tip, _mats.board, Vector3(w + 0.18, 0, 0), arm)
+	t.rotation.z = -PI * 0.5
+	for side in [1.0, -1.0]:
+		var lb := Label3D.new()
+		lb.text = text
+		lb.font_size = 44
+		lb.pixel_size = 0.0042
+		lb.modulate = Color(0.98, 0.95, 0.86)
+		lb.outline_modulate = Color(0.2, 0.12, 0.06)
+		lb.outline_size = 10
+		lb.double_sided = false
+		lb.shaded = true
+		lb.position = Vector3(w * 0.5 + 0.1, 0, 0.03 * side)
+		lb.rotation.y = 0.0 if side > 0.0 else PI
+		arm.add_child(lb)
+
+# ---------------------------------------------------------------- crates and hay
+
+func _crates(at: Vector3, high: int, turn: float) -> void:
+	var p := _spot(at, CRATE * 0.75)
+	if p == Vector3.INF:
+		return
+	for i in high:
+		var c := _mesh(_box(Vector3.ONE * CRATE), _mats.crate, p + Vector3(0, CRATE * (i + 0.5), 0))
+		c.rotation.y = turn + i * 0.35
+		_solid(c, Vector3.ONE * CRATE)
+	_claim(p + Vector3(0, CRATE * high * 0.5, 0), Vector3(CRATE * 0.75, CRATE * high * 0.5, CRATE * 0.75))
+	placed.crates += high
+
+func _hay(at: Vector3, turn: float, up: int) -> void:
+	var p := at
+	if up == 0:
+		p = _spot(at, 0.75)
+		if p == Vector3.INF:
+			return
+	else:
+		p.y = valley.height(at.x, at.z) + 1.15
+	var cy := CylinderMesh.new()
+	cy.top_radius = 0.6
+	cy.bottom_radius = 0.6
+	cy.height = 1.3
+	cy.radial_segments = 14
+	var hb := _mesh(cy, _mats.hay, p + Vector3(0, 0.58, 0))
+	hb.rotation = Vector3(0, turn, PI * 0.5)
+	_solid(hb, Vector3(1.15, 1.3, 1.15))   # (in the bale's own frame: its length along its axis, y)
+	if up == 0:
+		_claim(p + Vector3(0, 0.6, 0), Vector3(0.75, 0.6, 0.75))
+	placed.hay += 1
+
+# ---------------------------------------------------------------- the match: pads and tyres
+
+func tick(dt: float, fighters: Array) -> void:
+	if not _landed:
+		_find_landings()
+	for pad in pads:   # the chevrons run towards the throw; brighter for a moment after one
+		pad.k = maxf(0.0, float(pad.k) - dt * 2.0)
+		var m: StandardMaterial3D = pad.mat
+		m.uv1_offset.y -= dt * (0.6 + float(pad.k) * 3.0)
+		m.emission_energy_multiplier = 1.4 + float(pad.k) * 3.0
+	for ty in tyres:   # a squash when bounced on
+		ty.k = maxf(0.0, float(ty.k) - dt * 4.0)
+		var sq := 1.0 - 0.18 * sin(float(ty.k) * PI)
+		(ty.stack as Node3D).scale = Vector3(2.0 - sq, sq, 2.0 - sq)
+	for f in fighters:
+		if not is_instance_valid(f) or not f.alive:
+			continue
+		var id: int = f.get_instance_id()
+		if _fly.has(id):
+			_fly_step(f, _fly[id])
+			continue
+		if f.downed or f.ride >= 0 or not f.is_on_floor() or f.clock - float(_used.get(id, -9.0)) < 0.5:
+			continue
+		var p: Vector3 = f.global_position
+		for pad in pads:
+			var c: Vector3 = pad.p
+			if absf(p.x - c.x) < PAD_HALF and absf(p.z - c.z) < PAD_HALF and absf(p.y - c.y) < 0.5:
+				_used[id] = f.clock
+				_launch(f, pad)
+				break
+		for ty in tyres:
+			var c: Vector3 = ty.p
+			if Vector2(p.x - c.x, p.z - c.z).length() < TYRE_R and absf(p.y - c.y) < 0.3:
+				_used[id] = f.clock
+				f.velocity.y = TYRE_V
+				f.air_jumps = 1
+				ty.k = 1.0
+				bounces += 1
+				Sfx.play(self, "bounce1", c, -2.0, 0.9 + randf() * 0.2, 18.0)
+				break
+
+## each landing on the rock itself (its mesh can stand a little proud of 1v1's collider box), once physics has it
+func _find_landings() -> void:
+	_landed = true
+	var space := get_world_3d().direct_space_state
+	for pad in pads:
+		var land: Vector3 = pad.land
+		var q := PhysicsRayQueryParameters3D.create(Vector3(land.x, land.y + 12.0, land.z), Vector3(land.x, land.y - 3.0, land.z), 1)
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			pad.land = hit.position as Vector3
+
+# ---------------------------------------------------------------- textures (drawn here, in the Valley's cartoon style)
+
+func _materials() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4122026
+	_mats.planks = _mat(_planks_tex(rng, Color("#b07a4a"), 4), 0.5)
+	_mats.wood = _mat(_planks_tex(rng, Color("#9a6a40"), 3), 1.0)
+	_mats.wood_dark = _mat(_planks_tex(rng, Color("#6e4a2c"), 2), 1.0)
+	_mats.board = _mat(_planks_tex(rng, Color("#c08a55"), 2), 2.2)
+	_mats.crate = _mat(_crate_tex(rng), 1.0 / CRATE)
+	(_mats.crate as StandardMaterial3D).uv1_offset = Vector3(0.5, 0.5, 0.5)
+	_mats.hay = _mat(_hay_tex(rng), 1.0)
+	_mats.tyre = StandardMaterial3D.new()
+	(_mats.tyre as StandardMaterial3D).albedo_color = Color("#2b2b2e")
+	(_mats.tyre as StandardMaterial3D).roughness = 0.9
+	_mats.rim = StandardMaterial3D.new()
+	(_mats.rim as StandardMaterial3D).albedo_color = Color("#d8d2c4")
+	_mats.mat = StandardMaterial3D.new()
+	(_mats.mat as StandardMaterial3D).albedo_color = Color("#30343a")
+	(_mats.mat as StandardMaterial3D).roughness = 0.95
+	_mats.steel = StandardMaterial3D.new()
+	(_mats.steel as StandardMaterial3D).albedo_color = Color("#b9bcc0")
+	(_mats.steel as StandardMaterial3D).metallic = 0.7
+	(_mats.steel as StandardMaterial3D).roughness = 0.35
+	var ch := StandardMaterial3D.new()
+	var ct := _chevron_tex()
+	ch.albedo_texture = ct
+	ch.emission_enabled = true
+	ch.emission_texture = ct
+	ch.emission = Color(1, 1, 1)
+	ch.emission_energy_multiplier = 1.4
+	ch.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	ch.alpha_scissor_threshold = 0.5
+	ch.uv1_scale = Vector3(1, 1, 1)
+	ch.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mats.chevron = ch
+
+## a texture on every face by where it is on the piece (object-space triplanar), `scale` repeats per metre
+func _mat(tex: Texture2D, scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	m.roughness = 0.85
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+func _tex(img: Image) -> ImageTexture:
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## boards across the texture with dark gaps, a little grain, the odd knot and nail heads at the ends
+func _planks_tex(rng: RandomNumberGenerator, base: Color, n: int) -> ImageTexture:
+	var S := 128
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	var bh := S / n
+	for b in n:
+		var tone := base.lightened(rng.randf_range(-0.08, 0.1))
+		var knot := Vector2(rng.randf_range(10, S - 10), b * bh + bh * 0.5)
+		for y in range(b * bh, (b + 1) * bh):
+			for x in S:
+				var c := tone
+				var grain := sin(x * 0.11 + y * 0.9 + sin(x * 0.03 + b) * 2.0)
+				c = c.darkened(0.06 * (grain * 0.5 + 0.5))
+				if Vector2(x, y).distance_to(knot) < 3.2:
+					c = tone.darkened(0.35)
+				var yy := y - b * bh
+				if yy < 2 or yy >= bh - 1:
+					c = base.darkened(0.55)
+				elif yy < 4:
+					c = c.lightened(0.08)
+				if (x == 6 or x == S - 7) and absi(yy - bh / 2) < 2:
+					c = Color("#3a3530")
+				img.set_pixel(x, y, c)
+	return _tex(img)
+
+## a crate face: a frame round the edge, a brace corner to corner, boards behind
+func _crate_tex(rng: RandomNumberGenerator) -> ImageTexture:
+	var S := 128
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	var base := Color("#b8834f")
+	for y in S:
+		for x in S:
+			var c := base.darkened(0.05 * (sin(x * 0.13 + y * 0.7) * 0.5 + 0.5))
+			if y % 32 < 2:
+				c = base.darkened(0.45)
+			var frame := x < 14 or x >= S - 14 or y < 14 or y >= S - 14
+			var brace := absi(x - y) < 9
+			if frame or brace:
+				c = Color("#9c6b3d").darkened(0.04 * (sin(x * 0.2 + y * 0.2) * 0.5 + 0.5))
+				if x in [13, S - 14] or y in [13, S - 14] or absi(x - y) == 8:
+					c = c.darkened(0.45)
+			if x < 2 or y < 2 or x >= S - 2 or y >= S - 2:
+				c = Color("#4a3320")
+			img.set_pixel(x, y, c)
+	return _tex(img)
+
+## straw: streaks of yellow along the bale and the twine round it
+func _hay_tex(rng: RandomNumberGenerator) -> ImageTexture:
+	var S := 128
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	for x in S:
+		var tone := Color("#d9b65a").lightened(rng.randf_range(-0.12, 0.12))
+		for y in S:
+			var c := tone.darkened(0.08 * (sin(y * 0.4 + x * 1.7) * 0.5 + 0.5))
+			if (y + 8) % 64 < 3:
+				c = Color("#8a6a3a")
+			img.set_pixel(x, y, c)
+	return _tex(img)
+
+## white chevrons on clear: run up the pad (v), the way it throws
+func _chevron_tex() -> ImageTexture:
+	var S := 128
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8)
+	for y in S:
+		for x in S:
+			var u := absf(x - S * 0.5) / (S * 0.5)
+			var v := float((y + int(u * S * 0.42)) % (S / 2)) / float(S / 2)
+			var on := v < 0.22 and u < 0.72
+			img.set_pixel(x, y, Color(0.75, 0.95, 1.0, 1.0) if on else Color(0, 0, 0, 0))
+	return _tex(img)

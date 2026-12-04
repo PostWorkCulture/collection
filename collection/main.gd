@@ -1010,6 +1010,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _valley_zip_checks()
 	if cfg.get("valley_detail", false) and level.valley_map:
 		await _valley_detail_checks()
+	if cfg.get("valley_ways", false) and level.valley_map:
+		await _valley_ways_checks()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	if cfg.get("guns", false):
@@ -1253,6 +1255,59 @@ func _movement_checks(cfg: Dictionary) -> void:
 		Input.action_release("move_forward")
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
 	await _roof_zip_checks()
+
+## (the Valley, "valley_ways" in the autotest file; 4 Dec) the launch pads, tyres and ramp (level/valley_dressing.gd):
+## walk onto each pad and see where you come down; step onto each tyre stack and see how high it throws you; run up the
+## ramp from its foot
+func _valley_ways_checks() -> void:
+	var vd: Node3D = level.valley_map.dressing
+	_log("AUTOTEST valley ways: %s" % str(vd.placed))
+	player.autopilot = true
+	for pad in vd.pads:
+		var c: Vector3 = pad.p
+		var land: Vector3 = pad.land
+		var back := Vector3(c.x - land.x, 0, c.z - land.z).normalized() * 2.4
+		player.place(c + back + Vector3(0, 0.1, 0), atan2(-back.x, -back.z))   # (yaw 0 faces +z)
+		await _wait(0.3)
+		var t0 := Time.get_ticks_msec()
+		var top := -99.0
+		var n0: int = vd.launches
+		while Time.get_ticks_msec() - t0 < 4500:
+			var to := c - player.global_position
+			player.in_move = Vector2(0, 1) if vd.launches == n0 else Vector2.ZERO
+			player.yaw = atan2(to.x, to.z) if vd.launches == n0 else player.yaw
+			await get_tree().physics_frame
+			top = maxf(top, player.global_position.y)
+			if vd.launches > n0 and player.is_on_floor() and Time.get_ticks_msec() - t0 > 1200:
+				break
+		player.in_move = Vector2.ZERO
+		await _wait(0.6)
+		var at := player.global_position
+		_log("AUTOTEST launch pad at %.0f, %.0f: launched=%s, highest %.1f m, came down %.1f m from the landing (%.1f, %.1f, %.1f) at height %.1f (want launched, under 2 m, on the rock)" % [c.x, c.z, vd.launches > n0, top - c.y, Vector2(at.x - land.x, at.z - land.z).length(), land.x, land.y, land.z, at.y])
+	for ty in vd.tyres:
+		var c: Vector3 = ty.p
+		player.place(c + Vector3(0, 0.3, 0), 0.0)
+		var top := -99.0
+		var b0: int = vd.bounces
+		for i in 90:
+			await get_tree().physics_frame
+			top = maxf(top, player.global_position.y)
+		_log("AUTOTEST tyres at %.0f, %.0f: bounced=%s, %.1f m over the tyres (want about 6)" % [c.x, c.z, vd.bounces > b0, top - c.y])
+	for r in vd.RAMPS:
+		var foot := Vector3(r[0].x, level.valley_map.height(r[0].x, r[0].y), r[0].y)
+		var dir := Vector3(r[1].x - r[0].x, 0, r[1].y - r[0].y).normalized()
+		player.place(foot - dir * 2.0 + Vector3(0, 0.1, 0), atan2(dir.x, dir.z))
+		player.in_move = Vector2(0, 1)
+		var past := Vector3(r[1].x, 0, r[1].y) + dir * 1.5   # stop just over the top
+		for i in 240:
+			await get_tree().physics_frame
+			if (player.global_position - past).dot(dir) > 0.0:
+				break
+		player.in_move = Vector2.ZERO
+		await _wait(0.4)
+		var want: float = r[3]
+		_log("AUTOTEST ramp from %.0f, %.0f: ran up to height %.1f, the rock top is %.1f (want within 0.5)" % [foot.x, foot.z, player.global_position.y, want])
+	player.autopilot = false
 
 ## (the Valley, "valley_zips" in the autotest file) every zip: stand on its pad, jump, ride it; where you end up
 func _valley_zip_checks() -> void:
@@ -3054,7 +3109,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
 	if level.valley_map:
-		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides])
+		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}

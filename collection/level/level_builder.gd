@@ -124,7 +124,7 @@ func _build_valley() -> void:
 	add_child(valley_map)
 	valley_map.build(self)
 	layout = {"bounds": {"x0": -Valley.HX, "x1": Valley.HX, "z0": -Valley.HZ, "z1": Valley.HZ}, "spawns": valley_map.spawns,
-			"ladders": [], "warps": [], "stairs": [], "windows": [], "boxes": []}
+			"ladders": [], "warps": valley_map.dressing.warps, "stairs": [], "windows": [], "boxes": []}   # (warps: its launch pads)
 	spawns = valley_map.spawns
 	var spots: Array = []
 	for s in valley_map.shops:

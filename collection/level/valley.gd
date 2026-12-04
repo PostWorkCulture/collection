@@ -12,6 +12,7 @@ extends Node3D
 
 const ValleyFeatures := preload("res://level/valley_features.gd")
 const Horizon := preload("res://level/horizon.gd")
+const ValleyDressing := preload("res://level/valley_dressing.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -46,6 +47,7 @@ var _mat_fence: StandardMaterial3D
 var _look_root: Node3D
 var special: Array = []          # 1v1's tree trunks and window panes: {p ("tree" / "glass"), box, body}
 var features: Node3D             # valley_features.gd
+var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the ramp, signposts, crates and hay
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -63,6 +65,9 @@ func build(lv: Node3D) -> void:
 	for s in SHOPS:
 		var at := Vector2(float(s[0][0]), float(s[0][1])) * S
 		shops.append([Vector3(at.x, height(at.x, at.y), at.y), String(s[1])])
+	dressing = ValleyDressing.new()   # (before the star spots, so none lands in a crate)
+	add_child(dressing)
+	dressing.build(self)
 	_buildings()
 	_find_spots()
 	features = ValleyFeatures.new()
@@ -377,6 +382,7 @@ func routes(map: RID) -> PackedStringArray:
 		if NavigationServer3D.map_get_closest_point(map, s).distance_to(s) < 1.0:
 			covered += 1
 	out.append("spots on the navigation mesh: %d of %d (ground %d, inside %d, rock tops %d); rock meshes colliding %d" % [covered, all.size(), ground_spots.size(), inside_spots.size(), top_spots.size(), rock_meshes])
+	out.append("dressing: %s; bot short cuts %d" % [str(dressing.placed), dressing.warps.size()])
 	var mid := ["the middle", Vector3(0, height(0, 0) + 0.5, 0)]
 	for b in blocks:
 		out.append(_route(map, mid, [b.name, (b.pos as Vector3) + Vector3(0, 0.5, 0)]))
