@@ -54,6 +54,7 @@ var _star_from := {}          # hidden star -> where it was taken
 const STAR_R := 1.2           # pick-up reach, across
 const STAR_H := 1.6           # and up/down
 const DROP_LIFE := 20.0       # swapped-out guns lie there this long
+const DEATH_GUN_LIFE := 5.0   # the gun someone held when eliminated lies where they fell this long (Pete, 4 Dec)
 const STAR_DROP_LIFE := 5.0  # lost stars lie there this long (Pete, 1 Dec: was 20, then 10; less of a pile for the killer)
 const CASH_TIME := 5.0   # (Pete, 4 Dec: "Increase the time you have to wait at the shop to deposit for the win to 5 seconds", was 2)
 const CASH_R := 2.2
@@ -986,7 +987,7 @@ func place_pickup(p: Node) -> void:
 	p.show_at(spot, id)
 
 ## a gun swapped for another, lying where it was dropped for 20 s with the bullets it had left
-func drop_gun(pos: Vector3, id: String, bullets: int, skin := "classic") -> void:
+func drop_gun(pos: Vector3, id: String, bullets: int, skin := "classic", life := DROP_LIFE) -> Node:
 	var p := Pickup.new()
 	p.game = self
 	p.kind = "gun"
@@ -998,7 +999,8 @@ func drop_gun(pos: Vector3, id: String, bullets: int, skin := "classic") -> void
 	var space := get_world_3d().direct_space_state
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 3.0, 1))
 	p.show_at(hit.position if hit else pos, id)
-	p.life = DROP_LIFE
+	p.life = life
+	return p
 
 func forget_pickup(p: Node) -> void:
 	pickups.erase(p)
@@ -1063,6 +1065,12 @@ func _tick_bounds(dt: float) -> void:
 		f._die(null)   # (a fall isn't anyone's kill)
 
 func _on_died(src: Node, f: Node) -> void:
+	# (Pete, 4 Dec: "If a player with a weapon dies their weapon should appear on the ground for 5 seconds which can
+	# collect/swap") their gun, with the bullets it had left, lies where they fell
+	var dg: Array = f.death_gun
+	if not dg.is_empty():
+		drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
+		f.death_gun = []
 	if _fell.has(f):
 		_fell.erase(f)
 		_feed(f, "fell out of the grounds")

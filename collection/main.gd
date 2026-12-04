@@ -1035,6 +1035,24 @@ func _carry_checks() -> void:
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
+	# (4 Dec) an eliminated player's gun lies where they fell for 5 s
+	var dv: Node = null
+	for o in game.fighters:
+		if o != player and o.alive and not o.downed:
+			dv = o
+			break
+	if dv:
+		dv.give_gun("uzi", 12, "toxic")
+		var dpos: Vector3 = dv.global_position
+		for o in game.fighters:   # (nobody standing beside it to take it at once)
+			if o != dv and o != player and o.alive and o.global_position.distance_to(dpos) < 3.0:
+				o.place(o.global_position + Vector3(6, 0.1, 0), 0.0)
+		dv._die(player)
+		var lie: Array = game.pickups.filter(func(p): return p.temporary and p.active and p.id == "uzi" and Vector2(p.global_position.x - dpos.x, p.global_position.z - dpos.z).length() < 1.0)
+		var lie_s := "%d (%s)" % [lie.size(), ("%d bullets, %s, %.1f s" % [lie[0].ammo, lie[0].skin, lie[0].life]) if lie.size() > 0 else "-"]
+		await _wait(5.4)
+		var left: int = lie.filter(func(p): return is_instance_valid(p) and p.active).size()
+		_log("AUTOTEST death drop: their gun on the ground: %s; still there after 5.4 s: %d (want 1 (12 bullets, toxic, 5.0 s), 0)" % [lie_s, left])
 	# (4 Dec) pickups in crates: walk into one and it bursts, and the HUD spins what was in it
 	var box: Node = null
 	var boxed := 0

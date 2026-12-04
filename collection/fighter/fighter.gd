@@ -121,6 +121,7 @@ var ride := -1                   # the lift being ridden, or -1
 var ride_dir := 1
 var ride_cd := 0.0               # no getting straight back on for 0.6 s
 var clock := 0.0                 # this fighter's own running time (lift, trampoline and portal cooldowns)
+var death_gun: Array = []        # [id, bullets, skin] of the gun held when last eliminated, or empty
 var wading := false
 var _step_dy := 0.0              # camera lag after a step-up (smooths kerbs, sills and odd steps)
 var _climb_help := -1            # (the Valley) mantling and steeper slopes: 1 on, 0 off, -1 not looked yet
@@ -741,6 +742,7 @@ func _die(src: Node) -> void:
 	collision_mask = LAYER_WORLD
 	velocity = Vector3.ZERO
 	respawn_t = RESPAWN
+	death_gun = [gun_id, ammo, gun_skin] if gun_id != "" and ammo > 0 else []   # (the match drops it where you fell: collection_game._on_died)
 	gun_id = ""
 	ammo = 0
 	has_mine = false   # gadgets are lost with the gun
