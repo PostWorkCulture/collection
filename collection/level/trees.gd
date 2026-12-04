@@ -52,21 +52,22 @@ static func mesh(kind: String, variant: int) -> ArrayMesh:
 				y += r * 1.15
 				r *= 0.86
 		_:
-			_trunk(st, rng, 0.0, 0.5, 0.075, 0.05, 4)
-			var top := Vector3(0, 0.66, 0)
-			var fork := Vector3(0, 0.46, 0)
+			# a short, stout, flared trunk (the Valley's), the canopy hanging low over it: not a bare pole
+			_trunk(st, rng, 0.0, 0.42, 0.1, 0.065, 4)
+			var top := Vector3(0, 0.62, 0)
+			var fork := Vector3(0, 0.36, 0)
 			var b0 := rng.randf() * TAU
 			for i in 3:   # branches forking up into the canopy
 				var a := b0 + TAU * float(i) / 3.0 + rng.randf_range(-0.3, 0.3)
-				_limb(st, fork, top + Vector3(cos(a) * 0.17, rng.randf_range(-0.04, 0.04), sin(a) * 0.17), 0.035, 0.018)
-			_lump(st, rng, top + Vector3(0, 0.04, 0), Vector3(0.27, 0.22, 0.27), Palette.LEAF)
+				_limb(st, fork, top + Vector3(cos(a) * 0.18, rng.randf_range(-0.06, 0.0), sin(a) * 0.18), 0.045, 0.022)
+			_lump(st, rng, top + Vector3(0, 0.04, 0), Vector3(0.28, 0.23, 0.28), Palette.LEAF)
 			var n := rng.randi_range(5, 6)
 			var a0 := rng.randf() * TAU
 			for i in n:
 				var a := a0 + TAU * float(i) / float(n) + rng.randf_range(-0.25, 0.25)
-				var d := rng.randf_range(0.17, 0.23)
-				var rr := rng.randf_range(0.16, 0.21)
-				_lump(st, rng, top + Vector3(cos(a) * d, rng.randf_range(-0.07, 0.07), sin(a) * d), Vector3(rr, rr * 0.82, rr), Palette.LEAF)
+				var d := rng.randf_range(0.18, 0.24)
+				var rr := rng.randf_range(0.17, 0.22)
+				_lump(st, rng, top + Vector3(cos(a) * d, rng.randf_range(-0.1, 0.03), sin(a) * d), Vector3(rr, rr * 0.85, rr), Palette.LEAF)
 			_lump(st, rng, top + Vector3(rng.randf_range(-0.05, 0.05), 0.2, rng.randf_range(-0.05, 0.05)), Vector3(0.18, 0.15, 0.18), Palette.LEAF)
 	var m := st.commit()
 	m.surface_set_material(0, material())
