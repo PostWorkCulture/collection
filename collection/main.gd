@@ -978,8 +978,6 @@ func _ladder_regen_checks() -> void:
 	player.streak = 0
 	player.hp = player.HP_MAX
 
-func _run_autotest(cfg: Dictionary) -> void:
-	await get_tree().create_timer(1.0).timeout
 ## (4 Dec) several mines and stuns at once (up to 3 each), and walking over your own gun gives you its ammo
 func _carry_checks() -> void:
 	var res := []
@@ -1024,6 +1022,8 @@ func _carry_checks() -> void:
 	player.ammo = 0
 	player.select_slot("melee")
 
+func _run_autotest(cfg: Dictionary) -> void:
+	await get_tree().create_timer(1.0).timeout
 	if cfg.get("menu", false):
 		await _menu_checks()
 	_test_no_pause = true
