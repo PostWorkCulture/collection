@@ -7,8 +7,8 @@ extends RefCounted
 ## pull() keeps each texture's own detail and a share of each material's own shade, so rooms and rocks still vary.
 
 const GRASS := Color("#68a438")        # lawns, meadows, grassy rock tops (the Valley meadow's own green)
-const LEAF := Color("#3f7a34")         # hedges, broadleaf canopies
-const PINE := Color("#2c5a33")         # conifers, the darkest foliage
+const LEAF := Color("#4c9638")         # hedges, broadleaf canopies (the Valley's sunny canopies)
+const PINE := Color("#2f6e3f")         # conifers, the darkest foliage
 const WOOD_LIGHT := Color("#c08a52")   # planks, floors, crates, new timber
 const WOOD_DARK := Color("#6b4026")    # beams, fences, trunks, old timber
 const BRICK := Color("#a54e36")        # brick, the barn's red, roof tiles

@@ -5,15 +5,15 @@ extends RefCounted
 ##   sitting on its top (from the lawn the hedge hides every trunk: Pete saw "a tree poking through a wall")
 ## - the front stays open: a gravel drive on from the fountain to the far edge, lined with cypresses
 ## - fields beyond the lawn, and a ring of low wooded hills on the horizon fading into the haze
-## Its trees come from props/outside/ like mansion_props.gd's GROUNDS (which keeps its four oaks and the cypress row).
+## Its trees are the shared cartoon trees (level/trees.gd; Pete, 4 Dec: both maps one game), as are the grounds' own
+## (mansion_props.gd GROUNDS): round leafy trees with pines and tall poplars among them, poplars along the drive.
 
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const Horizon := preload("res://level/horizon.gd")
+const Trees := preload("res://level/trees.gd")
 
 const SEED := 3122026
-const BROAD := ["outside/oak_tree", "outside/mature_oak", "outside/spreading_oak"]
-const TALL := ["outside/dark_cypress", "outside/italian_cypress"]
 ## the belt's rows: distance out from the hedge (m), spacing along it (m), height range of the broad trees. The first
 ## row is far enough out that the widest canopy (an oak is ~1.6 times as wide as it is tall) stays clear of the hedge.
 const ROWS := [[13.0, 11.0, 10.0, 13.5], [27.0, 13.0, 11.0, 15.0]]
@@ -34,26 +34,27 @@ static func apply(level: Node3D) -> Dictionary:
 	level.add_child(root)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var cache := {}
 	var keep_clear: Array = []
 	for t in MansionProps.GROUNDS:
 		keep_clear.append(Vector2(t[0].x, t[0].z))
+	var trees: Array = []   # (the shared cartoon trees, level/trees.gd: Pete, 4 Dec, both maps one game)
 	for row in ROWS:
 		for p in _ring(float(row[0]), float(row[1]), rng):
 			if _near(p, keep_clear, 8.0):
 				continue
-			var tall := rng.randf() < 0.22
-			var model: String = TALL[rng.randi() % TALL.size()] if tall else BROAD[rng.randi() % BROAD.size()]
-			var h := rng.randf_range(8.0, 11.0) if tall else rng.randf_range(float(row[2]), float(row[3]))
-			if _plant(root, cache, model, Vector3(p.x, 0, p.y), h, rng.randf_range(0.0, 360.0), out):
-				out.trees += 1
-				keep_clear.append(p)
+			var roll := rng.randf()
+			var kind := "pine" if roll < 0.2 else ("tall" if roll < 0.3 else "broad")
+			var h := rng.randf_range(9.0, 12.0) if kind != "broad" else rng.randf_range(float(row[2]), float(row[3]))
+			trees.append([kind, Vector3(p.x, 0, p.y), h, rng.randf_range(0.0, 360.0)])
+			keep_clear.append(p)
+	out.trees = trees.size()
 	var z := -64.0
 	while z > DRIVE_TO + 6.0:
 		for sx in [-1.0, 1.0]:
-			if _plant(root, cache, "outside/italian_cypress", Vector3(sx * AVENUE_X, 0, z), rng.randf_range(8.5, 9.5), rng.randf_range(0.0, 360.0), out):
-				out.avenue += 1
+			trees.append(["tall", Vector3(sx * AVENUE_X, 0, z), rng.randf_range(8.5, 9.5), rng.randf_range(0.0, 360.0)])
+			out.avenue += 1
 		z -= 12.0
+	Trees.forest(root, trees, rng, "EstateTrees")
 	_drive(root)
 	_fields(root, rng)
 	_lawn_fade(root)
@@ -87,18 +88,6 @@ static func _near(p: Vector2, others: Array, r: float) -> bool:
 		if p.distance_to(o) < r:
 			return true
 	return false
-
-static func _plant(root: Node3D, cache: Dictionary, model: String, pos: Vector3, h: float, turn: float, out: Dictionary) -> bool:
-	if not cache.has(model):
-		var path := MansionProps.ROOT + model + ".glb"
-		cache[model] = load(path) if ResourceLoader.exists(path) else null
-	var ps: PackedScene = cache[model]
-	if ps == null:
-		if not model in out.missing:
-			out.missing.append(model)
-		return false
-	MansionProps._stand(root, ps, pos, h, turn)
-	return true
 
 ## a gravel drive on from the fountain, just above the lawn (the web's own path, where it runs, draws over it)
 static func _drive(root: Node3D) -> void:

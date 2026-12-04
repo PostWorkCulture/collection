@@ -16,6 +16,7 @@ extends RefCounted
 ## trees; the web's own pieces show again where those stood (the oaks were extra scenery and just go).
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
+const Trees := preload("res://level/trees.gd")
 const ROOT := "res://props/"
 const FILL := 1.25
 const SMALL := 1.2      # pieces smaller than this (m) cast no shadows
@@ -99,6 +100,11 @@ static func apply(level: Node3D) -> Dictionary:
 	if not _hide_topiary_batch(level):
 		out.missing.append("the urns' cartoon topiary")
 	for t in (GROUNDS if off != "grounds" else []):
+		var tree_kind := "broad" if String(t[1]).contains("oak") else ("tall" if String(t[1]).contains("cypress") else "")
+		if tree_kind != "":   # the shared cartoon trees in place of the Tripo oaks and cypresses (Pete, 4 Dec: both maps one game)
+			Trees.plant(g, tree_kind, out.grounds, t[0], float(t[2]), float(t[3]), false)
+			out.grounds += 1
+			continue
 		var ps := _load(cache, String(t[1]))
 		if ps == null:
 			out.missing.append(String(t[1]))
