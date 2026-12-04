@@ -349,7 +349,10 @@ func _think() -> void:
 	if state != "ambush" and state != "guard":
 		_ambush_face = Vector3.INF
 	var carrier := _decide_contest()
-	if f.stars >= game.STARS:
+	var flee := _dragon_flee()
+	if flee != Vector3.INF:
+		_set_state("flee", flee)   # (the Valley fort's cave) the dragon is up: into cover, whatever it was doing
+	elif f.stars >= game.STARS:
 		# the cash-in run (AAA phase 7): heal in cover first if it's badly hurt and being shot at; at the shop, fight off
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
 		var sg := _shop_goal()
@@ -426,6 +429,14 @@ func _think() -> void:
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
+
+## (the Valley) where to run from the Fort cave's dragon while it's awake, if this bot is in the cave (behind a pillar)
+## or in front of the crack (off to the side), else Vector3.INF
+func _dragon_flee() -> Vector3:
+	var vm: Node = game.level.valley_map
+	if vm == null or vm.fort == null:
+		return Vector3.INF
+	return vm.fort.escape_for(f)
 
 ## a person busy with something doesn't chase everyone they see (AAA phase 7, tuning the match length: the bots were
 ## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,

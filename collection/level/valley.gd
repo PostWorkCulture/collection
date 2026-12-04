@@ -9,6 +9,7 @@ extends Node3D
 ## The seven lift zips up the rocks ride like the Mansion's roof zips (ziplines.gd), with 1v1's landing on top; the two
 ## zips from rock to rock ride both ways. Water is one level you wade through.
 ## The moving water, grass and flowers, trees that fall when shot and window glass that breaks: valley_features.gd.
+## The Fort in the middle (its roof, its cave and the cave's dragon, 4 Dec): valley_fort.gd, in place of 1v1's pond island.
 
 const ValleyFeatures := preload("res://level/valley_features.gd")
 const Horizon := preload("res://level/horizon.gd")
@@ -16,6 +17,7 @@ const ValleyDressing := preload("res://level/valley_dressing.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Buildings := preload("res://level/valley_buildings.gd")
+const Fort := preload("res://level/valley_fort.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
 const S := 1.3
@@ -62,6 +64,9 @@ var features: Node3D             # valley_features.gd
 var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the ramp, signposts, crates and hay
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
+var fort: Node3D                 # valley_fort.gd: the Fort in the pond, its roof and its cave (and dragon)
+var island_faces := 0            # (the checks) faces of 1v1's pond island cut out of the look for it
+var island_boxes := 0            # (the checks) and its collider boxes left out
 var ladder_hidden := 0           # the loft ladder's look, taken out (the checks)
 var armour_hidden := 0           # pieces of 1v1's armour plates taken out of the look (the checks)
 # 1v1 lays armour plates (a dark plate, blue chevrons, a glowing ring) on its highest spots, and the export caught the
@@ -104,9 +109,13 @@ func build(lv: Node3D) -> void:
 	for s in SHOPS:
 		var at := Vector2(float(s[0][0]), float(s[0][1])) * S
 		shops.append([Vector3(at.x, height(at.x, at.y), at.y), String(s[1])])
+	fort = Fort.new()   # (before the dressing: its pads land on the Fort's roof)
+	add_child(fort)
+	fort.build(self, _look_root)
 	dressing = ValleyDressing.new()   # (before the star spots, so none lands in a crate)
 	add_child(dressing)
 	dressing.build(self)
+	fort.bot_ways(dressing)
 	_barn_pad()
 	_buildings()
 	_find_spots()
@@ -208,6 +217,8 @@ func _look() -> void:
 			mi.queue_free()
 			kiosk_hidden += 1
 			continue
+		if nm != "valley_ground":   # 1v1's pond island, its ramp and its flag: the Fort stands there (valley_fort.gd)
+			island_faces += Fort.cut_mesh(mi, look.global_transform.affine_inverse() * mi.global_transform)
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_ground_look(mi)
@@ -311,6 +322,9 @@ func _colliders() -> void:
 			continue   # 1v1's zip posts (9 m tall so nobody stands on one): gone with the kit (_zip_kit)
 		if Buildings.drops(box):
 			continue   # a window filled in or made bigger, or something taken out of a building (valley_buildings.gd)
+		if Fort.drops(box):
+			island_boxes += 1
+			continue   # 1v1's pond island: the Fort stands there
 		if _lift_slab(a) != AABB():
 			continue   # the stone slab at a lift's foot: gone with the kit
 		boxes.append(box)
@@ -371,8 +385,8 @@ func _zips() -> void:
 	_mat_fence.roughness = 0.85
 	for zd in layout.zips:
 		if not zd.get("vert", false):   # from rock to rock: ridden both ways (ziplines.gd _add_cross; it draws the first's kit)
-			var pa := Vector3(zd.a.x, zd.a.y, zd.a.z) * S
-			var pb := Vector3(zd.b.x, zd.b.y, zd.b.z) * S
+			var pa := Fort.roof_spot(Vector3(zd.a.x, zd.a.y, zd.a.z) * S)
+			var pb := Fort.roof_spot(Vector3(zd.b.x, zd.b.y, zd.b.z) * S)
 			var sag := float(zd.get("sag", 0.0)) * S
 			level.cross_zips.append({"pad": pa, "to": pb, "sag": sag, "kit": true})
 			level.cross_zips.append({"pad": pb, "to": pa, "sag": sag})

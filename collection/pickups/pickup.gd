@@ -38,6 +38,7 @@ var ammo := Weapons.AMMO    # bullets in it (a swapped-out gun keeps what it had
 var skin := "classic"       # its skin (WeaponModel.SKINS): random each time it's placed, kept when it changes hands
 var active := false
 var temporary := false
+var crated := false         # a temporary one in a crate all the same (the Valley fort's cave goodies)
 var life := 0.0
 var _back := 0.0
 var _spin: Node3D
@@ -85,7 +86,7 @@ func show_at(p: Vector3, new_id: String) -> void:
 	if kind == "bat":
 		_model.rotation.x = 1.05   # stand the bat up
 	_spin.add_child(_model)
-	boxed = not temporary
+	boxed = not temporary or crated
 	if boxed:
 		_crate_up()
 	_spin.visible = not boxed

@@ -11,6 +11,7 @@ $budget = @{
 	'Kitchen counter' = @(6000, 2048); 'Back bar' = @(6000, 2048); 'Lounge sofa' = @(6000, 2048); 'Bed' = @(6000, 2048)
 	'Dresser' = @(6000, 2048); 'Trees' = @(12000, 1024); 'Cypress' = @(8000, 1024); 'Clipped hedges' = @(3000, 1024)
 	'Topiary' = @(10000, 1024)
+	'Dragon' = @(20000, 2048)   # the Valley fort's cave dragon: one copy, the centrepiece, lit by its own fire
 }
 $list = @(Get-Content (Join-Path $PSScriptRoot 'sources.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 for ($i = $From; $i -lt [math]::Min($To, $list.Count); $i++) {

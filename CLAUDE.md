@@ -42,9 +42,10 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            (made by tools/shop_export/extract_kiosk.gd)
 /collection/stars/         the gold star (mesh, hum, dropped stars)
 /collection/crown/         the gold crown that floats over whoever has the most stars
+/collection/dragon/        dragon.gd: the Valley fort cave's dragon (Pete's Tripo model, props/valley/red_dragon.glb), its fire and the jet out of the crack
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
-                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
+                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
                            heartbeat from 8 stars, music/heartbeat.mp3)
 /collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
@@ -57,11 +58,12 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            valley_dressing.gd (its launch pads, bouncy tyres, wooden walkways, signposts, crates and hay),
                            rope_bridges.gd (its two rope bridges' planks dip underfoot),
                            valley_buildings.gd (its buildings' big open windows, the walls and things taken out),
+                           valley_fort.gd (the Fort in its pond: the roof, the dark cave, its goodies and its dragon),
                            palette.gd (the twelve master colours both maps' materials are pulled to),
                            trees.gd (plants the Valley's own tree models, from valley_trees/ made by tools/valley_export/extract_trees.gd, on the Mansion), materials.gd (the shared surface finishes: matte,
                            wood, tile, prop; and kit(): one shared material per thing built in code, for both maps) and style/ (drawn brick and lawn, made by /tools/stylise/make_textures.py)
 /collection/props/         Tripo props baked for the game, one folder per room (made by tools/tripo/bake_all.ps1)
-/collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "sounds" checks the 10th star, cash-in and aim warning sounds; "valley_ways" (with "map": "valley") tries the Valley's launch pads, tyres and ramp; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
+/collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "sounds" checks the 10th star, cash-in and aim warning sounds; "valley_ways" (with "map": "valley") tries the Valley's launch pads, tyres and ramp; "valley_fort" (with "map": "valley") checks the Fort's roof, cave goodies and dragon; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
 /collection/<feature>/     new features get their own folder
 /docs/screenshots/         preview images for Pete, one folder per phase
 /tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; gun_export: rebuilds weapons/guns/ from 1v1's gun models, see its README; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run;

@@ -660,7 +660,7 @@ func _environment() -> void:
 	_sun.light_color = Color(1.0, 0.96, 0.9)
 	_sun.shadow_enabled = true
 	_sun.shadow_blur = 1.5
-	_sun.light_cull_mask = 0xFFFFF & ~Studio.LAYER   # not the studio of character select and the podium
+	_sun.light_cull_mask = 0xFFFFF & ~Studio.LAYER & ~(1 << 18)   # not the studio of character select and the podium, nor the Valley fort's cave (valley_fort.gd CAVE_LAYER)
 	add_child(_sun)
 	_apply_quality()
 
@@ -1117,6 +1117,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _valley_detail_checks()
 	if cfg.get("valley_ways", false) and level.valley_map:
 		await _valley_ways_checks(cfg)
+	if cfg.get("valley_fort", false) and level.valley_map:
+		await _fort_checks()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	if cfg.get("guns", false):
@@ -1361,9 +1363,126 @@ func _movement_checks(cfg: Dictionary) -> void:
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
 	await _roof_zip_checks()
 
-## (the Valley, "valley_ways" in the autotest file; 4 Dec) the launch pads, tyres and ramp (level/valley_dressing.gd):
-## walk onto each pad and see where you come down; step onto each tyre stack and see how high it throws you; run up the
-## ramp from its foot
+## (the Valley) the Fort in the pond: the old island gone, the roof, the cave's goodies (taken), its dragon (always there
+## and asleep, even with you in the cave; woken all of a sudden: its fire hurting you in the open but not behind a pillar,
+## and out of the crack; asleep again after), where the bots hide from it. Pictures of the cave from a fixed eye
+## ("valley_fort": true, with "map": "valley").
+func _fort_checks() -> void:
+	var vm: Node3D = level.valley_map
+	var fort: Node3D = vm.fort
+	var dragon: Node3D = fort.dragon
+	_log("AUTOTEST fort: island faces cut %d, its boxes left out %d; roof at %.2f in the middle (want 6.4), cave floor at %.2f (want -0.2); pads placed %d (want 6), roof landings %s" % [vm.island_faces, vm.island_boxes, vm.floor_at(9.0, 9.0, 100.0), vm.floor_at(9.0, 9.0, 3.0), int(vm.dressing.placed.pads), str(fort.landings)])
+	var was: String = game.state
+	game.state = "fight"
+	player.autopilot = true
+	player.invulnerable = false
+	player.shield_t = 0.0
+	var west := atan2(-1.0, 0.0)
+	# goodies on the dais
+	player.place(fort.exit_out + Vector3(2.0, 0.2, 0), west)
+	await _wait(0.3)
+	fort.roll(game, "goodies")
+	await _wait(0.4)
+	var kinds := []
+	for g in fort.goodies:
+		kinds.append("star" if "bonus" in g else String(g.kind))
+	_log("AUTOTEST fort cave goodies: %s (want a gun, a mine or stun, a star)" % str(kinds))
+	await _eye_snap("fort_02_cave_goodies.png", Vector3(12.4, 2.0, 11.8), Vector3(7.0, 0.2, 8.0))
+	player.stars = 0
+	var gun0: String = player.gun_id
+	for g in fort.goodies.duplicate():
+		if is_instance_valid(g):
+			player.place((g as Node3D).global_position + Vector3(0, 0.2, 0), west)
+			await _wait(0.5)
+	_log("AUTOTEST fort goodies taken: gun %s -> %s, mines %d, stuns %d, stars %d; left in the cave %d, state %s (want a cave gun, 1 of a gadget, 1 star, 0 left, empty)" % [gun0, player.gun_id, player.mines, player.stuns, player.stars, fort.goodies.size(), fort.state])
+	player.stars = 0
+	# the dragon: always there, and asleep even with you in the cave
+	player.place(Vector3(10.8, -0.1, 9.0), west)
+	await _wait(2.0)
+	_log("AUTOTEST fort dragon there: present=%s, phase %s, awake=%s with you in the cave 2 s; next wakes in %.0f s (want true, sleep, false, %.0f-%.0f)" % [dragon.present, dragon.phase, dragon.awake, dragon.next_wake, dragon.WAKE_EVERY.x, dragon.WAKE_EVERY.y])
+	await _eye_snap("fort_03_dragon_asleep.png", Vector3(11.0, 2.4, 11.6), Vector3(4.0, 1.8, 8.8))
+	# all of a sudden: it wakes and blasts fire all round the cave (you in the open)
+	var r: Array = await _dragon_blast(dragon, fort, "settle", "fort_04_dragon_fire.png", Vector3(12.8, 2.8, 8.2), Vector3(5.0, 1.6, 9.2), 1.6)
+	_log("AUTOTEST fort dragon woke: wakes %d, blasts %d, burns in the cave %d, you lost %.0f health, downed=%s; a bot here would hide at %s (want 1, 1, some, some, -, behind a pillar)" % [dragon.wakes, dragon.fires, r[0], r[2], player.downed, str(r[3])])
+	# behind a pillar: the fire doesn't reach
+	player.downed = false
+	var pil := Vector2(6.6, 6.4)
+	var mouth: Vector3 = dragon._mouth.global_position
+	var away := (pil - Vector2(mouth.x, mouth.z)).normalized()
+	player.place(Vector3(pil.x + away.x * 1.4, -0.1, pil.y + away.y * 1.4), west)
+	await _wait(0.4)
+	r = await _dragon_blast(dragon, fort, "settle", "", Vector3.ZERO, Vector3.ZERO, 0.0)
+	_log("AUTOTEST fort behind a pillar at %s: burns %d, you lost %.0f (want 0, 0)" % [str(r[4]), r[0], r[2]])
+	# out of the crack: the jet over the step
+	player.place(fort.exit_out + Vector3(-1.4, 0.4, 0), west)
+	await _wait(0.4)
+	var dz: float = fort.exit_out.z
+	r = await _dragon_blast(dragon, fort, "settle", "fort_10_door_jet.png", fort.exit_out + Vector3(5.5, 4.8, 7.5), fort.exit_out + Vector3(-3.0, 1.8, 0), 1.2)
+	_log("AUTOTEST fort out of the crack at %s: burns from the jet %d, you lost %.0f; a bot here would run to %s (want some, some, off to the side, z not %.1f)" % [str(r[4]), r[1], r[2], str(r[3]), dz])
+	# off to the side, behind a boulder: safe
+	player.downed = false
+	player.place(fort.exit_out + Vector3(0.6, 0.4, 4.6), west)
+	await _wait(0.4)
+	r = await _dragon_blast(dragon, fort, "settle", "", Vector3.ZERO, Vector3.ZERO, 0.0)
+	_log("AUTOTEST fort beside the crack at %s: burns %d %d, you lost %.0f (want 0, 0, 0)" % [str(r[4]), r[0], r[1], r[2]])
+	# and back to sleep
+	var t0 := Time.get_ticks_msec()
+	while dragon.phase != "sleep" and Time.get_ticks_msec() - t0 < 4000:
+		await get_tree().physics_frame
+	_log("AUTOTEST fort dragon after: phase %s, awake=%s, next wakes in %.0f s (want sleep, false, %.0f-%.0f); rolls %s" % [dragon.phase, dragon.awake, dragon.next_wake, dragon.WAKE_EVERY.x, dragon.WAKE_EVERY.y, str(fort.rolls)])
+	# the roof
+	player.place(Vector3(9.0, 6.6, 9.0), west)
+	await _wait(0.6)
+	_log("AUTOTEST fort roof: standing at %.2f (want 6.4)" % player.global_position.y)
+	player.hp = player.HP_MAX
+	player.invulnerable = true
+	fort.roll(game, "goodies")
+	game.state = was
+
+## the dragon woken now; back when it's at `until` (or after `secs`). Returns [burns in the cave, out of the crack,
+## health lost, where a bot would hide], with a picture `snap` from `eye` once the fire has been going `snap_t`
+func _dragon_blast(dragon: Node3D, fort: Node3D, until: String, snap: String, eye: Vector3, look: Vector3, snap_t: float) -> Array:
+	var t0 := Time.get_ticks_msec()
+	while dragon.phase != "sleep" and Time.get_ticks_msec() - t0 < 5000:   # (still settling from the last one)
+		await get_tree().physics_frame
+	player.hp = player.HP_MAX
+	var b0: int = dragon.burns
+	var j0: int = dragon.jet_burns
+	var f0: int = dragon.fires
+	dragon.wake_now()
+	var hide := Vector3.INF
+	var shot := snap == ""
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 10000:
+		await get_tree().physics_frame
+		if dragon.phase == "wake" and dragon._t > 0.2 and hide == Vector3.INF:
+			hide = fort.escape_for(player)
+		if dragon.phase == "fire" and dragon._t > snap_t and not shot:
+			shot = true
+			await _eye_snap(snap, eye, look)
+		if dragon.phase == until and dragon.fires > f0:
+			break
+	return [dragon.burns - b0, dragon.jet_burns - j0, player.HP_MAX - player.hp, hide, player.global_position]
+
+## a picture from a fixed eye (then back to the player's camera)
+func _eye_snap(file: String, eye: Vector3, look: Vector3) -> void:
+	var prev := get_viewport().get_camera_3d()
+	var cam := Camera3D.new()
+	cam.fov = 62.0
+	cam.far = 1500.0
+	add_child(cam)
+	cam.global_position = eye
+	cam.look_at(look, Vector3.UP)
+	cam.current = true
+	var hud_was: bool = hud.visible
+	hud.visible = false
+	await _wait(0.15)
+	await _snap(file)
+	hud.visible = hud_was
+	cam.queue_free()
+	if prev:
+		prev.make_current()
+
 func _valley_ways_checks(cfg: Dictionary) -> void:
 	var vd: Node3D = level.valley_map.dressing
 	_log("AUTOTEST valley ways: %s" % str(vd.placed))
@@ -1373,6 +1492,8 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		var land: Vector3 = pad.land
 		var back := Vector3(c.x - land.x, 0, c.z - land.z).normalized() * 2.4
 		player.place(c + back + Vector3(0, 0.1, 0), atan2(-back.x, -back.z))   # (yaw 0 faces +z)
+		player.velocity = Vector3.ZERO   # (not still flying from the last pad's throw: it steers you on its arc till you land)
+		vd._fly.erase(player.get_instance_id())
 		await _wait(0.3)
 		var t0 := Time.get_ticks_msec()
 		var top := -99.0
@@ -1392,6 +1513,8 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		# (4 Dec) from the side: thrown the way you ran, not onto the rock
 		var side := Vector3(-back.z, 0, back.x)
 		player.place(c + side + Vector3(0, 0.1, 0), atan2(-side.x, -side.z))
+		player.velocity = Vector3.ZERO
+		vd._fly.erase(player.get_instance_id())
 		await _wait(0.3)
 		var f0: int = vd.free_launches
 		n0 = vd.launches

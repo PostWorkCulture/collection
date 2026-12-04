@@ -1458,6 +1458,8 @@ func _tick_props(dt: float) -> void:
 		level.valley_map.features.tick_trees(dt, fighters)
 		level.valley_map.dressing.tick(dt, fighters)   # launch pads and bouncy tyres
 		level.valley_map.bridges.tick(dt, fighters)    # the rope bridges' planks give underfoot
+		if state == "fight":
+			level.valley_map.fort.tick(dt, fighters, self)   # the Fort's cave: its goodies or its dragon
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0

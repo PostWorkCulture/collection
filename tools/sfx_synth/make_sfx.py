@@ -7,6 +7,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - cash_in:     5 s of depositing at the shop (CASH_TIME; 2 s until Pete's 4 Dec change), a rising shimmer with coins ticking faster
 - cash_fail:   a cash-in cut short (shot or stepped off), a soft falling two-note
 - aim_a..aim_d: four subtle options for "someone is aiming at you" (Pete picks one)
+- dragon_roar, dragon_fire, dragon_snore: the Valley fort's cave dragon (4 Dec) waking, breathing fire, asleep
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -143,6 +144,46 @@ def aim_d():
     return finish(n * env, 0.5, 0.01)
 
 
+def dragon_roar():
+    """the cave dragon waking: a low growl falling in pitch, rough with a fast flutter"""
+    secs = 1.6
+    t = t_of(secs)
+    f = 96.0 - 28.0 * (t / secs) + 3.0 * np.sin(2 * np.pi * 5.5 * t)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    saw = sum(np.sin(k * ph) / k for k in range(1, 14))
+    growl = saw * (0.7 + 0.3 * np.sin(2 * np.pi * 27 * t)) + rng.normal(0, 0.35, len(t))
+    env = np.minimum(1, t / 0.18) * np.minimum(1, (secs - t) / 0.5)
+    return finish(lowpass(growl * env, 900), 0.85, 0.05)
+
+
+def dragon_fire():
+    """its fire: a roaring rush of air with a deep rumble and crackle under it"""
+    secs = 2.6
+    t = t_of(secs)
+    rush = lowpass(rng.normal(0, 1, len(t)), 1700)
+    rush = highpass(rush, 120)
+    rumble = np.sin(2 * np.pi * (52 + 10 * np.sin(2 * np.pi * 0.7 * t)) * t) * 0.5
+    crackle = np.zeros(len(t))
+    for _ in range(90):
+        i = int(rng.uniform(0.1, secs - 0.3) * SR)
+        n = int(SR * 0.006)
+        crackle[i:i + n] += rng.normal(0, 1, n) * np.exp(-np.arange(n) / (SR * 0.0015)) * rng.uniform(0.3, 1.0)
+    env = np.minimum(1, t / 0.12) * np.minimum(1, (secs - t) / 0.45)
+    swell = 0.8 + 0.2 * np.sin(2 * np.pi * 1.3 * t)
+    return finish((rush * 1.0 + rumble + crackle * 0.5) * env * swell, 0.85, 0.05)
+
+
+def dragon_snore():
+    """asleep: a slow breath in and a rumbling breath out (loops)"""
+    secs = 3.2
+    t = t_of(secs)
+    breath = lowpass(rng.normal(0, 1, len(t)), 700)
+    inhale = np.sin(np.pi * np.clip(t / 1.3, 0, 1)) ** 2 * 0.5
+    exhale = np.sin(np.pi * np.clip((t - 1.5) / 1.6, 0, 1)) ** 2
+    rumble = np.sin(2 * np.pi * 38 * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 19 * t)) * exhale
+    return finish(breath * (inhale + exhale * 0.7) + rumble * 0.8, 0.6, 0.0)
+
+
 def write(name, x):
     wav = os.path.join(OUT, name + ".wav")
     mp3 = os.path.join(OUT, name + ".mp3")
@@ -161,7 +202,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d):
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore):
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x)

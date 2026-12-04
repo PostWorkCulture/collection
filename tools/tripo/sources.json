@@ -466,5 +466,14 @@
   "bytes": 15653200,
   "tripo": "https://studio.tripo3d.ai/3d-model/spiral-topiary-tree-with-dense-green-leaves-and-brown-trunk-2646519f-4749-4dde-899f-acf6e1b72d13",
   "exported": "2026-11-28"
+ },
+ {
+  "name": "Red Dragon",
+  "room": "valley",
+  "slot": "Dragon",
+  "file": "art_source/tripo/valley/Red Dragon.glb",
+  "bytes": 65115436,
+  "tripo": "(Pete's download, red dragon 3d model.glb; no link given)",
+  "exported": "2026-12-04"
  }
 ]
