@@ -518,14 +518,15 @@ func _add_brain(f: Node, style: String) -> void:
 	b.difficulty = Settings.bots
 	f.add_child(b)
 
-## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map", else the start screen's choice
+## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map" (the Mansion when it names none, so
+## the checks never run on whichever map was last picked on the start screen), else the start screen's choice
 func _map_choice() -> String:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			return a.trim_prefix("--map=")
 	var auto := _autotest()
-	if auto.get("enabled", false) and auto.has("map"):
-		return String(auto.map)
+	if auto.get("enabled", false):
+		return String(auto.get("map", "mansion"))
 	return String(Settings.map) if LevelBuilder.MAP_NAMES.has(String(Settings.map)) else "mansion"
 
 ## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
