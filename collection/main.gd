@@ -1179,6 +1179,10 @@ func _run_autotest(cfg: Dictionary) -> void:
 			var to_shop: Vector3 = (spd.pos as Vector3) - sp
 			player.place(sp, atan2(to_shop.x, to_shop.z))
 			player.stars = 9
+		if sh.get("throw_aim", false):   # holding a stun grenade's throw: its arc and ring (gadgets/throw_arc.gd)
+			player.has_stun = true
+			Input.action_press("use_stun")
+			player.throw_aim = true
 		if sh.get("go_down", false):
 			player.stars = 6
 			player.shield_t = 0.0
@@ -1264,6 +1268,10 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if DisplayServer.get_name() != "headless":   # no pictures without a screen (the checks still run)
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
+		if sh.get("throw_aim", false):
+			player.throw_aim = false
+			Input.action_release("use_stun")
+			player.has_stun = false
 		hud.visible = hud_was
 		if eye_cam:
 			eye_cam.queue_free()
@@ -2831,13 +2839,25 @@ func _gadget_checks() -> void:
 	_face(player, target + Vector3.UP * 0.4)
 	player.has_stun = true
 	await _wait(0.3)
-	var thrown: bool = player.use_stun()
+	# (4 Dec) held, the arc shows where it'll burst; let go and it's thrown, and bursts there
+	Input.action_press("use_stun")
+	var held := InputEventAction.new()
+	held.action = "use_stun"
+	held.pressed = true
+	Input.parse_input_event(held)
+	await _wait(0.4)
+	var arc_pts: int = player._throw_arc.last_points if player._throw_arc else 0
+	var arc_at: Vector3 = player._throw_arc.last_at if player._throw_arc else Vector3.INF
+	var held_still: bool = player.has_stun and player.throw_aim
+	game.gadgets.last_burst = Vector3.INF
+	Input.action_release("use_stun")
 	var most := 0.0
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 2500:
 		most = maxf(most, dm2.daze_t)
 		await get_tree().physics_frame
-	_log("AUTOTEST stun: thrown=%s, dummy stunned up to %.2f s, your flash %.2f" % [thrown, most, player.flash_a])
+	var thrown: bool = not player.has_stun
+	_log("AUTOTEST stun: held (arc %d points, not thrown yet %s), thrown on letting go=%s, burst %.2f m from the arc's ring (%.1f m from the dummy), dummy stunned up to %.2f s, your flash %.2f" % [arc_pts, held_still, thrown, game.gadgets.last_burst.distance_to(arc_at), game.gadgets.last_burst.distance_to(target), most, player.flash_a])
 	# right click uses your item (Pete, 27 Nov): the one picked up last, then the other, then it aims again
 	player.place(Vector3(-24, 0.05, -32), 0.0)
 	player.give_gun("mp5", 20)
@@ -2853,12 +2873,13 @@ func _gadget_checks() -> void:
 		Input.parse_input_event(ev)
 		for fr in 30:
 			await get_tree().physics_frame
-		seen.append("stun %s mine %s aiming %s" % [player.has_stun, player.has_mine, player.ads])
+		var aiming: bool = player.ads
 		var up := InputEventMouseButton.new()
 		up.button_index = MOUSE_BUTTON_RIGHT
 		up.pressed = false
 		Input.parse_input_event(up)
-		await _wait(0.3)
+		await _wait(0.3)   # (a stun goes on letting go, 4 Dec)
+		seen.append("stun %s mine %s aiming %s" % [player.has_stun, player.has_mine, aiming])
 	_log("AUTOTEST right click items: 1st (%s), 2nd (%s), 3rd (%s)" % seen)
 	game.gadgets.clear_all()
 	player.gun_id = ""

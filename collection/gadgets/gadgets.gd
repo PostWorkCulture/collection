@@ -4,7 +4,8 @@ extends Node3D
 ## - Proximity mine (Q / D-pad left): laid on the floor 1.1 m in front of you, armed after 1 s (its light blinks fast
 ##   while arming, then once every 2 s), goes off when anyone else comes within 1.7 m (and 1.1 m up or down): 60 damage
 ##   at the middle, less further out, over 3.4 m, behind cover nothing. A blast nearby sets it off too.
-## - Stun grenade (G / D-pad right): thrown along your aim, bursts 0.6 s after it lands (or 1.6 s after the throw):
+## - Stun grenade (G / D-pad right): held, an arc shows where it will go (throw_arc.gd, from predict()); let go and it's
+##   thrown along your aim, tumbling, skidding and rolling a little; bursts 0.6 s after it first lands (or 1.6 s after the throw):
 ##   everyone within 6.5 m who can see the burst is stunned for 1 s (a quarter speed, can't attack, aim knocked out,
 ##   a white flash on their screen); you get 0.5 s if you're caught in your own.
 ## Explosions are fire and grey smoke, no coloured particles (studio rules).
@@ -25,7 +26,8 @@ const STUN_MAX := 1.6
 
 var game: Node = null
 var mines: Array = []      # {f, pos, arm, t, mesh, led}
-var stuns: Array = []      # {f, pos, vel, t, landed, fuse, mesh}
+var stuns: Array = []      # {f, pos, vel, t, landed, rest, fuse, mesh}
+var last_burst := Vector3.INF   # (the checks) where the last stun went off
 
 func _space() -> PhysicsDirectSpaceState3D:
 	return get_world_3d().direct_space_state
@@ -54,19 +56,82 @@ func lay_mine(f: Node) -> bool:
 	Sfx.play(self, "dry", fl, -6.0, 1.4, 8.0)
 	return true
 
+## where f's stun grenade starts and how fast, thrown now
+func _launch(f: Node) -> Array:
+	# from the throwing hand: a little right of and under the eye (so the arc shows beside the body in third person,
+	# rising from the lower right in first person), unless that's inside a wall
+	var dir: Vector3 = f.aim_forward()
+	var eye: Vector3 = f.eye_pos()
+	var from: Vector3 = eye + dir * 0.5 + f.right() * 0.3 +Vector3.DOWN * 0.15
+	if not _space().intersect_ray(PhysicsRayQueryParameters3D.create(eye, from, 1)).is_empty():
+		from = eye + dir * 0.3
+	return [from, dir * STUN_SPEED + Vector3.UP * 3.0]
+
 ## throw f's stun grenade along their aim
 func throw_stun(f: Node) -> bool:
 	if not f.has_stun or not f.alive or f.downed:
 		return false
 	f.stuns -= 1
-	var dir: Vector3 = f.aim_forward()
-	var from: Vector3 = f.eye_pos() + dir * 0.5
+	var l := _launch(f)
+	var from: Vector3 = l[0]
 	var mesh := GadgetModel.make("stun")
 	add_child(mesh)
+	# drawn smoothly between physics ticks (main.gd turns interpolation off at the root), from the hand, not slid there
+	mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	mesh.global_position = from
-	stuns.append({"f": f, "pos": from, "vel": dir * STUN_SPEED + Vector3.UP * 3.0, "t": 0.0, "landed": false, "fuse": STUN_FUSE, "mesh": mesh})
+	mesh.reset_physics_interpolation()
+	stuns.append({"f": f, "pos": from, "vel": l[1], "t": 0.0, "landed": false, "rest": false, "fuse": STUN_FUSE, "mesh": mesh})
 	Sfx.play(self, "fistwhoosh", from, -4.0, 0.8, 12.0)
 	return true
+
+## one tick of a stun grenade's flight (the throw and its preview share it, so the arc shown is the path it takes):
+## gravity, bounces off walls, and on the ground it skids and rolls a little, losing speed at every touch. The fuse
+## starts at the first touch of the ground. Returns the speed it hit something at (0: nothing).
+func _step_stun(s: Dictionary, dt: float, space: PhysicsDirectSpaceState3D) -> float:
+	if s.rest:
+		return 0.0
+	var vel: Vector3 = s.vel
+	vel.y -= STUN_GRAV * dt
+	var p: Vector3 = s.pos
+	var nxt := p + vel * dt
+	var hit_v := 0.0
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p, nxt, 1))
+	if hit:
+		var n: Vector3 = hit.normal
+		nxt = hit.position + n * 0.05
+		var vn := n * vel.dot(n)
+		hit_v = vn.length()
+		vel = (vel - vn) * (0.42 if n.y > 0.6 else 0.5) - vn * 0.3   # (the ground grips: it lands near where the arc says)
+		if n.y > 0.6:
+			s.landed = true
+			if vel.length() < 1.2:
+				s.rest = true
+				vel = Vector3.ZERO
+	s.vel = vel
+	s.pos = nxt
+	return hit_v
+
+## the path f's stun grenade would take if thrown now, to where it bursts: {"points": PackedVector3Array, "at": Vector3}
+## (the aim arc, throw_arc.gd)
+func predict(f: Node) -> Dictionary:
+	var l := _launch(f)
+	var s := {"pos": l[0], "vel": l[1], "landed": false, "rest": false}
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var space := _space()
+	var pts := PackedVector3Array([s.pos])
+	var t := 0.0
+	var fuse := STUN_FUSE
+	while t < STUN_MAX:
+		_step_stun(s, dt, space)
+		t += dt
+		if s.landed:
+			fuse -= dt
+			if fuse <= 0.0:
+				break
+		pts.append(s.pos)
+		if s.rest:
+			break
+	return {"points": pts, "at": s.pos}
 
 func _physics_process(dt: float) -> void:
 	if game == null:
@@ -90,25 +155,18 @@ func _physics_process(dt: float) -> void:
 				break
 	for s in stuns.duplicate():
 		s.t = float(s.t) + dt
-		if not s.landed:
-			var vel: Vector3 = s.vel
-			vel.y -= STUN_GRAV * dt
-			var p: Vector3 = s.pos
-			var nxt := p + vel * dt
-			var hit := _space().intersect_ray(PhysicsRayQueryParameters3D.create(p, nxt, 1))
-			if hit:
-				var n: Vector3 = hit.normal
-				nxt = hit.position + n * 0.05
-				vel = vel.bounce(n) * 0.35
-				if n.y > 0.6 and vel.length() < 3.0:
-					s.landed = true
-					vel = Vector3.ZERO
-				Sfx.play(self, "dry", nxt, -10.0, 1.8, 8.0)
-			s.vel = vel
-			s.pos = nxt
-			(s.mesh as Node3D).global_position = nxt
-			(s.mesh as Node3D).rotation += Vector3(7.0, 5.0, 0) * dt
-		else:
+		var mesh: Node3D = s.mesh
+		if not s.rest:
+			var hit_v := _step_stun(s, dt, _space())
+			if hit_v > 1.5:   # (not every touch while it rolls)
+				Sfx.play(self, "dry", s.pos, -16.0 + minf(hit_v, 8.0), 1.8, 8.0)
+			mesh.global_position = s.pos
+			# it tumbles about the way it's going, and rolls along the ground
+			var v: Vector3 = s.vel
+			var ax := Vector3.UP.cross(v)
+			if ax.length() > 0.05:
+				mesh.global_rotate(ax.normalized(), minf(v.length() * 1.6, 16.0) * dt)
+		if s.landed:
 			s.fuse = float(s.fuse) - dt
 		if (s.landed and float(s.fuse) <= 0.0) or float(s.t) >= STUN_MAX:
 			_burst_stun(s)
@@ -155,6 +213,7 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = nul
 func _burst_stun(s: Dictionary) -> void:
 	stuns.erase(s)
 	(s.mesh as Node).queue_free()
+	last_burst = s.pos
 	var at: Vector3 = (s.pos as Vector3) + Vector3.UP * 0.3
 	Sfx.play(self, "stun", at, 0.0, 1.0, 45.0)
 	_flash(at, Color(1, 1, 1), 18.0, 0.35, 1.4)

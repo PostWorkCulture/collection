@@ -21,6 +21,7 @@ const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
+const ThrowArc := preload("res://gadgets/throw_arc.gd")
 
 const RADIUS := 0.45
 const HEIGHT := 2.25
@@ -171,6 +172,8 @@ var has_stun: bool:
 var last_item := ""               # "mine" or "stun": the one picked up last, which right click uses first (Pete, 27 Nov)
 var _last_dmg := 0                # the last hit's damage (how hard a killing hit shoves the body)
 var _aim_eaten := false           # this press of aim (right click) used an item, so it doesn't aim too
+var throw_aim := false            # (you) holding the throw: the arc shows (gadgets/throw_arc.gd); letting go throws
+var _throw_arc: Node3D = null
 var _aim_on := false              # Settings → aim toggle: aiming until you press aim again
 var boost_t := 0.0                # speed boost left (seconds)
 var daze_t := 0.0                 # stunned: a quarter speed, can't attack
@@ -500,7 +503,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("crouch") and not downed and not Settings.crouch_hold:
 		_set_crouch(not crouching)
 	if e.is_action_pressed("aim") and (has_mine or has_stun) and not downed:
-		use_item()   # right click uses your item; with none, it aims (Pete, 27 Nov)
+		if item_next() == "stun":
+			throw_aim = true   # (4 Dec) held: the arc shows; let go to throw (_read_player_input)
+		else:
+			use_item()   # right click uses your item; with none, it aims (Pete, 27 Nov)
 		_aim_eaten = true
 	elif e.is_action_pressed("aim") and Settings.aim_toggle:
 		_aim_on = not _aim_on
@@ -514,8 +520,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		swap_offer.swap(self)
 	elif e.is_action_pressed("use_mine"):
 		use_mine()
-	elif e.is_action_pressed("use_stun"):
-		use_stun()
+	elif e.is_action_pressed("use_stun") and has_stun and not downed:
+		throw_aim = true
 	elif e.is_action_pressed("weapon_fists"):
 		select_slot("melee")
 
@@ -523,6 +529,13 @@ func _read_player_input(dt: float) -> void:
 	in_move = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	in_jump = Input.is_action_pressed("jump")
 	in_fire = Input.is_action_pressed("fire") and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input)
+	# the stun throw: held, the arc shows; let go of both buttons and it's thrown (Pete, 4 Dec: easier to aim)
+	if throw_aim:
+		if not has_stun or downed or not alive:
+			throw_aim = false
+		elif not Input.is_action_pressed("use_stun") and not Input.is_action_pressed("aim"):
+			throw_aim = false
+			use_stun()
 	if not Input.is_action_pressed("aim"):
 		_aim_eaten = false
 	if Settings.aim_toggle:
@@ -810,13 +823,20 @@ func use_stun() -> bool:
 
 ## right click: the item you picked up last (a mine is laid, a stun thrown), or the other one if that's gone
 func use_item() -> bool:
-	var order := ["stun", "mine"] if last_item == "stun" else ["mine", "stun"]
-	for k in order:
-		if k == "mine" and has_mine:
+	match item_next():
+		"mine":
 			return use_mine()
-		if k == "stun" and has_stun:
+		"stun":
 			return use_stun()
 	return false
+
+## the item right click uses next: "mine", "stun" or ""
+func item_next() -> String:
+	var order := ["stun", "mine"] if last_item == "stun" else ["mine", "stun"]
+	for k in order:
+		if (k == "mine" and has_mine) or (k == "stun" and has_stun):
+			return k
+	return ""
 
 func stun(secs: float, strength: float) -> void:
 	daze_t = maxf(daze_t, secs)
@@ -1093,6 +1113,11 @@ func _physics_process(dt: float) -> void:
 	ladder_off_t -= dt
 	if swap_offer_t <= 0.0:
 		swap_offer = null
+	if is_player and _throw_arc == null and game != null and game.get("gadgets") != null:   # the stun's aim arc
+		_throw_arc = ThrowArc.new()
+		_throw_arc.fighter = self
+		_throw_arc.gadgets = game.gadgets
+		add_child(_throw_arc)
 	if is_player and not autopilot:
 		_read_player_input(dt)
 	if game and not game.fighting():   # countdown and after the win: nobody moves or attacks
