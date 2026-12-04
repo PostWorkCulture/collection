@@ -7,6 +7,9 @@ extends Node3D
 ##   foam pool turning under it, the mill's chute and feed; and the mill wheel turns.
 ##   (4 Dec, Pete: the flat ones, the big sheet, the river's streaks and foam edges and the lake's ring, are hidden
 ##   under valley_water.gd's flowing surface, which is made here; the fall, the chute and the pool's foam stay.)
+##   (4 Dec, Pete, later: the waterfall's sheets are redrawn and its foam disc replaced by valley_fall.gd, with spray
+##   and mist where it lands; valley_spray.gd splashes whoever jumps in or wades, and throws spray up the banks.
+##   Both are made here; the chute, its feed and the white water on the fall's lip still run as 1v1's.)
 ## - Grass tufts, wild flowers and pebbles, as 1v1 scatters them (export.js drops instanced meshes): 3,200 tufts off the
 ##   trails, about 520 flowers in clumps of 2–3, 900 pebbles along the trails, the cliff foot and a few in the open.
 ##   Each kind is one MultiMesh.
@@ -21,6 +24,8 @@ extends Node3D
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const ValleyWater := preload("res://level/valley_water.gd")
+const ValleySpray := preload("res://level/valley_spray.gd")
+const ValleyFall := preload("res://level/valley_fall.gd")
 
 const S := 1.3
 const WY := -0.38            # 1v1's water level (1v1's units, as everything below until scaled by S)
@@ -48,6 +53,8 @@ var _wheel: Node3D
 var _pool_foam: Node3D
 var _pool_r0 := 0.0
 var water: Node3D             # valley_water.gd: the flowing surface
+var spray: Node3D             # valley_spray.gd: splashes, wading, shore spray
+var fall: Node3D              # valley_fall.gd: the waterfall
 var trees: Array = []         # {body, cs, piv, b0, y0, stump, h, hp, st, t, ax, back, grow, box}
 var trees_felled := 0
 var stand_ins := 0            # trees missing from the export, given a copy of another
@@ -102,6 +109,7 @@ func _water_motion(look: Node3D) -> void:
 		if sz.y > 5.0 and Vector2(c.x, c.z).distance_to(Vector2(-30, -49)) < 4.0:
 			e.kind = "sheet"   # the waterfall's three sheets (speeds by depth, below)
 			e.z = c.z
+			e.mesh = mi
 			sheets.append(e)
 		elif c.y > 10.0 and Vector2(c.x, c.z).distance_to(Vector2(-30, -49)) < 4.0:
 			e.kind = "fall"    # the white water over the lip
@@ -138,6 +146,20 @@ func _water_motion(look: Node3D) -> void:
 	water = ValleyWater.new()
 	add_child(water)
 	water.build(valley, flat)
+	spray = ValleySpray.new()
+	add_child(spray)
+	spray.build(valley, water)
+	fall = ValleyFall.new()
+	add_child(fall)
+	fall.build(water, spray, sheets.map(func(e): return e.mesh), _pool_foam as MeshInstance3D)
+	if fall.sheets > 0:   # its own drawing now: 1v1's streak pictures and foam disc no longer run
+		_anims = _anims.filter(func(e): return String(e.kind) != "sheet" and String(e.kind) != "pool")
+		_pool_foam = null
+
+## whoever is in the water splashes and wades (the match calls this each physics step)
+func tick_water(dt: float, fighters: Array) -> void:
+	if spray:
+		spray.tick(dt, fighters)
 
 func water_layers() -> int:
 	return _anims.size()

@@ -1140,6 +1140,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		player.apply_camera_mode()
 		player.place(Vector3(sh.pos[0], sh.pos[1], sh.pos[2]), sh.yaw)
 		player.pitch = sh.get("pitch", 0.0)
+		if sh.has("move"):   # "move": [right, forward]: you walk that way till the picture (a picture of you wading)
+			player.autopilot = true
+			player.in_move = Vector2(sh.move[0], sh.move[1])
 		# "eye" and "look" (with optional "fov"): a fixed camera instead of yours, for overviews; "ground": true puts the
 		# eye 1.7 m above the Valley's ground at that x/z
 		var eye_cam: Camera3D = null
@@ -1255,7 +1258,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		var worst := 0.0
 		var t0 := Time.get_ticks_usec()
 		var last := t0
-		while Time.get_ticks_usec() - t0 < 1000000:
+		# ("quick": true takes the picture straight after the wait instead, with no perf row: a splash is over in a second)
+		var quick: bool = sh.get("quick", false)
+		while not quick and Time.get_ticks_usec() - t0 < 1000000:
 			await get_tree().process_frame
 			var now := Time.get_ticks_usec()
 			worst = maxf(worst, (now - last) / 1000.0)
@@ -1268,6 +1273,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if DisplayServer.get_name() != "headless":   # no pictures without a screen (the checks still run)
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shots/" + sh.file))
+		if sh.has("move"):
+			player.autopilot = false
+			player.in_move = Vector2.ZERO
 		if sh.get("throw_aim", false):
 			player.throw_aim = false
 			Input.action_release("use_stun")
@@ -1277,7 +1285,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 			eye_cam.queue_free()
 			player.cam.current = true
 		_log("AUTOTEST shot %s: %d fps, worst frame %.1f ms (arriving %.0f ms), %d draw calls (%d shadows), %dk triangles%s" % [sh.file, frames, worst, arrive_worst, draws, shadow_draws, tris / 1000, (", bullet holes so far %d" % game.holes_made) if sh.has("gun") else ""])
-		perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
+		if not quick:
+			perf_rows.append("%s,%s,%d,%.1f,%d,%d" % [sh.file, Settings.preset, frames, worst, draws, tris])
 	if not perf_rows.is_empty() and DisplayServer.get_name() != "headless":
 		var pf := FileAccess.open(ProjectSettings.globalize_path("res://shots/perf.csv"), FileAccess.WRITE)
 		if pf:
@@ -1766,6 +1775,26 @@ func _valley_zip_checks() -> void:
 func _valley_detail_checks() -> void:
 	var vf: Node3D = level.valley_map.features
 	_log("AUTOTEST valley detail: water layers moving %d (flowing surface %s, in place of %d of them), mill wheel %s, grass tufts %d, flowers %d, pebbles %d, trees %d (with a look %d, stand-ins %d), panes %d (looks found %d)" % [vf.water_layers(), vf.water != null and vf.water.surface != null, vf.water.replaced if vf.water else 0, vf._wheel != null, vf.tufts, vf.flowers, vf.pebbles, vf.trees.size(), vf.trees_found(), vf.stand_ins, vf.panes, vf.panes_found])
+	# the water thrown about (valley_spray.gd) and the waterfall (valley_fall.gd): drop into the river, wade, watch the bank
+	var spr: Node3D = vf.spray
+	if spr and spr.drops:
+		var spot := Vector3(-26.0, 0.0, -20.0)
+		player.autopilot = true
+		player.place(spot + Vector3(0, 3.0, 0), 0.2)
+		player.velocity = Vector3.ZERO
+		var s0: int = spr.splashes
+		await _wait(1.4)
+		var fell: int = spr.splashes - s0
+		var size: float = spr.last_size
+		var w0: int = spr.wades
+		player.in_move = Vector2(0, 1)
+		await _wait(0.8)
+		player.in_move = Vector2.ZERO
+		var strides: int = spr.wades - w0
+		var b0: int = spr.shore_bursts
+		await _wait(2.5)
+		_log("AUTOTEST valley water effects: dropped 3 m into %.2f m of water: splashes %d, size %.2f (want 1, about 1.5); waded 0.8 s: strides %d (want 2 or more); shore spray in 2.5 s: %d bursts, from %d bank spots (want some); waterfall: sheets redrawn %d, emitters %d, foot at %v, %.1f m wide, lip at %.1f (want 3, 4)" % [vf.water.at(spot.x, spot.z).z, fell, size, strides, spr.shore_bursts - b0, spr.bank_spots, vf.fall.sheets, vf.fall.emitters, vf.fall.foot, vf.fall.half * 2.0, vf.fall.top])
+		player.autopilot = false
 	var pane: StaticBody3D = null
 	for sp in level.valley_map.special:
 		if sp.p == "glass" and is_instance_valid(sp.body):
