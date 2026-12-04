@@ -200,11 +200,7 @@ func _look() -> void:
 			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for si in mi.mesh.get_surface_count():   # its grass, sand and rock colours are per point (1v1 tints the meadow texture with them)
-				var gm := mi.get_active_material(si) as BaseMaterial3D
-				if gm:
-					gm.vertex_color_use_as_albedo = true
-					gm.vertex_color_is_srgb = true
+			_ground_look(mi)
 		elif nm.begins_with("rock_"):   # (Pete, 1 Dec: nobody sinks into a rock) collide with the rock's own faces
 			mi.create_trimesh_collision()
 			rock_meshes += 1
@@ -219,6 +215,24 @@ func _look() -> void:
 					Materials.finish(m, "matte")
 				elif m:
 					_to_palette(m)
+
+## the ground: its grass, path and sand colours are per point (1v1 tints its grass drawing with them), and its own
+## shader (valley_ground.gdshader) draws the paths' edges crisp and gives the paths the shared gravel drawing
+## (Pete, 4 Dec: "Valley looks washed out and not as sharp as Mansion")
+const GROUND_SHADER := preload("res://level/valley_ground.gdshader")
+const GROUND_DIRT := "res://level/style/kit_gravel.png"
+
+func _ground_look(mi: MeshInstance3D) -> void:
+	var old := mi.get_active_material(0) as BaseMaterial3D
+	var sm := ShaderMaterial.new()
+	sm.shader = GROUND_SHADER
+	sm.set_shader_parameter("grass_tex", old.albedo_texture if old else null)
+	var dirt: Texture2D = load(GROUND_DIRT)
+	sm.set_shader_parameter("dirt_tex", dirt)
+	var mean := Palette.tex_mean(dirt).srgb_to_linear()
+	sm.set_shader_parameter("dirt_mean", Vector3(mean.r, mean.g, mean.b))
+	for si in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(si, sm)
 
 ## the Valley's timber, its barn red and its water onto the shared palette, as the Mansion's are (level_builder.gd
 ## _to_palette, same shares), so the huts and the Mansion's floors are one wood, the barn and the brick one red, the
