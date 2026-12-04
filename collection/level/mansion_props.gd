@@ -17,6 +17,7 @@ extends RefCounted
 
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const Trees := preload("res://level/trees.gd")
+const Materials := preload("res://level/materials.gd")
 const ROOT := "res://props/"
 const FILL := 1.25
 const SMALL := 1.2      # pieces smaller than this (m) cast no shadows
@@ -124,6 +125,10 @@ static func _load(cache: Dictionary, model: String) -> PackedScene:
 	if not cache.has(model):
 		var path := ROOT + model + ".glb"
 		cache[model] = load(path) if ResourceLoader.exists(path) else null
+		if cache[model]:   # the shared "prop" finish (level/materials.gd; Pete, 4 Dec: both maps one game): its materials
+			var probe := (cache[model] as PackedScene).instantiate()   # are the scene's own, so every copy gets it
+			Materials.finish_all(probe, "prop")
+			probe.free()
 	return cache[model]
 
 static func _find(level: Node3D, at: Vector3) -> int:

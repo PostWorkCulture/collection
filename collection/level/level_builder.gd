@@ -13,6 +13,7 @@ const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEstate := preload("res://level/mansion_estate.gd")
 const Valley := preload("res://level/valley.gd")
 const Palette := preload("res://level/palette.gd")
+const Materials := preload("res://level/materials.gd")
 
 ## which map (set before build()): "mansion", or "valley" (level/valley.gd, Pete 1 Dec: a second map). The Valley
 ## has no house: house, windows, lifts and the layout's boxes stay empty, and valley_map holds its pieces.
@@ -395,10 +396,9 @@ const BRICK_UV := 0.8
 
 ## the web drew its light beams and glows additively (faint, never solid); glTF has no additive blend, so the faint unlit
 ## see-through materials go back to additive here
-## the surface pass's bumps toned down by class (visual review 3 Dec, quick win 3): the hedge read as dimpled plastic,
-## tiled floors sparkled, and floor planks' bevels looked like chocolate bars. Brick, plaster and the rest stay at 1.
-const NORMAL_TONE := {"foliage": 0.35, "grass": 0.6, "stone_tile": 0.55, "pool_tile": 0.6, "glazed_tile": 0.6,
-	"wood_floor": 0.5, "panelling": 0.6, "carpet": 0.7, "terrazzo": 0.15}
+## the surface pass's bumps and shine by class: first toned down (visual review 3 Dec: the hedge read as dimpled plastic,
+## tiled floors sparkled, planks' bevels looked like chocolate bars, terrazzo's chips lit up as bubbles), now the shared
+## finishes of level/materials.gd (Pete, 4 Dec: both maps one game): soft relief and one even sheen per kind
 
 func _fix_materials(n: Node, seen: Dictionary) -> void:
 	for c in n.get_children():
@@ -413,13 +413,10 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 					continue
 				seen[m] = true
 				var ex = m.get_meta("extras") if m.has_meta("extras") else null
-				if ex is Dictionary and NORMAL_TONE.has(String(ex.get("surface", ""))):
-					m.normal_scale = NORMAL_TONE[String(ex.surface)]   # (set, not multiplied: the material is shared)
-				if ex is Dictionary and String(ex.get("surface", "")) == "terrazzo":
-					# its chips' glossy roughness map lit up as a patch of bubbles under every downlight (observatory,
-					# games room): one even, satin finish instead
-					m.roughness_texture = null
-					m.roughness = 0.32
+				if ex is Dictionary:
+					Materials.restyle(m, String(ex.get("surface", "")))
+				if ex is Dictionary and Materials.SURFACE_KIND.has(String(ex.get("surface", ""))):
+					Materials.finish(m, Materials.SURFACE_KIND[String(ex.surface)])
 				if ex is Dictionary:
 					_to_palette(m, String(ex.get("surface", "")))
 				if m.has_meta("extras") and str(m.get_meta("extras")).contains("\"brick\""):

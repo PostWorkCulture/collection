@@ -49,7 +49,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            valley_dressing.gd (its launch pads, bouncy tyres, wooden ramp, signposts, crates and hay),
                            rope_bridges.gd (its two rope bridges' planks dip underfoot),
                            palette.gd (the twelve master colours both maps' materials are pulled to),
-                           trees.gd (the cartoon trees both maps share)
+                           trees.gd (the cartoon trees both maps share), materials.gd (the shared surface finishes: matte,
+                           wood, tile, prop) and style/ (drawn brick and lawn, made by /tools/stylise/make_textures.py)
 /collection/props/         Tripo props baked for the game, one folder per room (made by tools/tripo/bake_all.ps1)
 /collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "sounds" checks the 10th star, cash-in and aim warning sounds; "valley_ways" (with "map": "valley") tries the Valley's launch pads, tyres and ramp; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
 /collection/<feature>/     new features get their own folder

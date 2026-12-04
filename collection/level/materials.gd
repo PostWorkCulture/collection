@@ -1,0 +1,71 @@
+extends RefCounted
+## One set of surface finishes for both maps (Pete, 4 Dec: "ensure they both feel like part of the same game"; the look
+## is fun and cartoony, made to a premium standard: DESIGN.md §10). The Mansion's surface pass gave its walls, lawn and
+## floors photo-like bumps and speckled shine, and its Tripo furniture is scanned-looking; the Valley's surfaces are
+## smooth drawn colour. finish() puts every surface of a kind on the same footing: soft relief (the shapes still read,
+## the photo grain doesn't), one even sheen per kind instead of a speckled shine map, and a gentle specular.
+## The kinds:
+## - "matte": brick, plaster, stone, roofs, lawn, leaves, cloth (no shine)
+## - "wood": floors, panelling, timber (a satin varnish)
+## - "tile": tiles, marble, terrazzo (clean, glossy)
+## - "prop": the Tripo furniture (relief halved, softer highlights; their own colours and maps stay)
+
+const FINISH := {
+	"matte": {"normal": 0.35, "rough": 0.88, "spec": 0.3},
+	"wood": {"normal": 0.3, "rough": 0.55, "spec": 0.4},
+	"tile": {"normal": 0.25, "rough": 0.28, "spec": 0.5},
+	"prop": {"normal": 0.45, "spec": 0.35},
+}
+
+## the kind of finish for one of the Mansion export's surface classes ("" leaves it as it is)
+const SURFACE_KIND := {"brick": "matte", "brick_dark": "matte", "plaster": "matte", "roof": "matte", "grass": "matte",
+	"foliage": "matte", "fabric": "matte", "carpet": "matte", "wallpaper": "matte", "rubber": "matte",
+	"wood": "wood", "wood_floor": "wood", "panelling": "wood",
+	"stone_tile": "tile", "pool_tile": "tile", "glazed_tile": "tile", "checker": "tile", "marble": "tile", "terrazzo": "tile"}
+
+## drawn copies of the Mansion export's photo-like textures, in the same layout (tools/stylise/make_textures.py):
+## surface class -> [colour, normal map or "" for none]
+const STYLE_TEX := {"brick": ["res://level/style/brick.png", "res://level/style/brick_n.png"],
+	"grass": ["res://level/style/grass.png", ""]}
+
+## swaps in the drawn textures for a surface class that has them (before Palette.pull: its colour is measured from them)
+static func restyle(m: BaseMaterial3D, surface: String) -> void:
+	if m == null or not STYLE_TEX.has(surface) or m.has_meta("restyled"):
+		return
+	m.set_meta("restyled", true)
+	var t: Array = STYLE_TEX[surface]
+	if ResourceLoader.exists(String(t[0])):
+		m.albedo_texture = load(String(t[0]))
+		m.albedo_color = Color.WHITE
+	if String(t[1]) != "" and ResourceLoader.exists(String(t[1])):
+		m.normal_enabled = true
+		m.normal_texture = load(String(t[1]))
+	elif String(t[1]) == "":
+		m.normal_enabled = false
+
+## sets material m to the finish of `kind` (set, not scaled: materials are shared, and a map can be built twice)
+static func finish(m: BaseMaterial3D, kind: String) -> void:
+	if m == null or not FINISH.has(kind):
+		return
+	var f: Dictionary = FINISH[kind]
+	if m.normal_enabled:
+		m.normal_scale = float(f.normal)
+	if f.has("rough"):
+		m.roughness_texture = null
+		m.roughness = float(f.rough)
+	m.metallic_specular = float(f.spec)
+	m.set_meta("finish", kind)
+
+## every material under `root` (a Tripo prop's scene, say) to `kind`, each once
+static func finish_all(root: Node, kind: String) -> void:
+	var ms: Array = root.find_children("*", "MeshInstance3D", true, false)
+	if root is MeshInstance3D:
+		ms.append(root)
+	for n in ms:
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(si) as BaseMaterial3D
+			if m and not m.has_meta("finish"):
+				finish(m, kind)
