@@ -26,6 +26,7 @@ const Ragdoll := preload("res://characters/ragdoll.gd")
 const Sway := preload("res://characters/sway.gd")
 const ArmTwist := preload("res://characters/arm_twist.gd")
 const Look := preload("res://characters/character_look.gd")
+const Weapons := preload("res://weapons/weapons.gd")
 
 const GAME_HEIGHT := 2.2          # the model is scaled so the top of the head is here (the fighter's capsule is 2.25)
 const FREE_TWIST := deg_to_rad(25.0)
@@ -706,7 +707,7 @@ func tick(dt: float, f) -> void:
 		if w == "fists" and fighting:
 			tree.set("parameters/arms_kind/transition_request", "guard")
 			arms_on = 1.0
-		elif w == "duals":
+		elif w == "duals" or w in Weapons.PISTOL_IDS:
 			tree.set("parameters/arms_kind/transition_request", "duals")
 			arms_on = 1.0
 		elif gun and aiming:
@@ -729,7 +730,7 @@ func tick(dt: float, f) -> void:
 	var drop := 0.0
 	if w == "fists" and fighting:
 		drop = 0.36      # fists at the chin, not over the eyes
-	elif w == "duals":
+	elif w == "duals" or w in Weapons.PISTOL_IDS:
 		drop = 0.2       # pistols just under the eye line
 	twist.arm_drop = drop * a1
 	# walking and crouching: the arms swing close to the body (the clips' arm swing is for a narrower body)

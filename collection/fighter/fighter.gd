@@ -989,9 +989,10 @@ func _shoot(id: String, g: Dictionary) -> void:
 	Effects.muzzle_flash(world, mz, bdir)
 	# a spent case out of the right side, for you and anyone near the camera
 	var vcam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if is_player or (vcam and vcam.global_position.distance_to(mz) < 18.0):
+	# (not the revolver: its cases stay in the cylinder)
+	if id != "revolver" and (is_player or (vcam and vcam.global_position.distance_to(mz) < 18.0)):
 		var right := bdir.cross(Vector3.UP).normalized()
-		Effects.shell(world, mz - bdir * (0.22 if id != "duals" else 0.12) + Vector3.UP * 0.02, right)
+		Effects.shell(world, mz - bdir * (0.12 if id == "duals" or id in Weapons.PISTOL_IDS else 0.22) + Vector3.UP * 0.02, right)
 	var snd: Array = g.sound
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
@@ -1612,6 +1613,15 @@ func _hold_in_hand() -> void:
 			var d: Vector3 = aim   # both pistols on the aim, so they converge on the target
 			var pb := _aim_basis(d, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 			p.global_transform = Transform3D(pb, (r if is_r else l) - pb * PISTOL_GRIP)
+		return
+	if w in Weapons.PISTOL_IDS:
+		# one pistol (the Pistol, the Revolver): out in the right hand on the aim, in the two-pistol stance, and the
+		# left hand brought across to steady it under the right
+		var pb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
+		_held.global_transform = Transform3D(pb, r - pb * PISTOL_GRIP)
+		var ob := pb.orthonormalized()
+		model.hik.targets = [rw, rw + ob.x * -0.07 + ob.y * -0.035 + ob.z * 0.02]
+		model.hik.weights = [0.0, 1.0]
 		return
 	if raised:   # aiming: the gun along the hands (the aim clip has them on it), turned onto the aim
 		var gb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)

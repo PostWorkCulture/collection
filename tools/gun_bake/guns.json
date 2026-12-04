@@ -1,0 +1,24 @@
+{
+ "aug": {
+  "src": "Aug.glb", "length": 0.76, "turn": 90, "grip_kind": "gun", "tris": 18000, "tex": 2048,
+  "grip": [-0.085, 0.155], "muzzle": [0.5, 0.282], "sight": [0.1, 0.335], "fore": [0.215, 0.17],
+  "accent_parts": [0], "drop_parts": [1, 5],
+  "paint": [
+   {"part": "body and dragon", "col": "#b0121d", "rough": 0.32, "metal": 0.25, "edge": "#f2b02a", "edge_rough": 0.28, "proud": [0.0495, 0.0535]},
+   {"part": "scope", "col": "#1d1f25", "rough": 0.35, "metal": 0.9, "edge": "#f2b02a"},
+   {"part": "magazine", "col": "#26282e", "rough": 0.5, "metal": 0.6, "edge": "#8d929c", "edge_rough": 0.35},
+   {"part": "grip and guard", "col": "#141518", "rough": 0.7, "metal": 0.0, "edge": "#b0121d", "edge_rough": 0.4, "edge_metal": 0.3},
+   {"part": "barrel", "col": "#30333a", "rough": 0.3, "metal": 1.0, "edge": "#f2b02a"},
+   {"part": "scope mount", "col": "#d99a1c", "rough": 0.3, "metal": 1.0, "edge": "#ffd978", "edge_rough": 0.22},
+   {"part": "foregrip", "col": "#141518", "rough": 0.7, "metal": 0.0, "edge": "#f2b02a"}
+  ]
+ },
+ "pistol": {
+  "src": "Colorful Pistol.glb", "length": 0.27, "turn": -90, "grip_kind": "pistol", "tris": 12000, "tex": 1024,
+  "grip": [0.29, 0.25], "muzzle": [-0.5, 0.59], "sight": [0.4, 0.665], "fore": [0.24, 0.2]
+ },
+ "revolver": {
+  "src": "Yellow Black Pistol.glb", "length": 0.25, "turn": -90, "grip_kind": "pistol", "tris": 10000, "tex": 1024,
+  "grip": [0.35, 0.25], "muzzle": [-0.5, 0.585], "sight": [0.22, 0.7], "fore": [0.3, 0.2]
+ }
+}

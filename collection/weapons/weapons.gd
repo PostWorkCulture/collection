@@ -1,7 +1,8 @@
 extends RefCounted
 ## Weapon stats for Collection, copied from the web game (1v1 collection-v1, GUNS table; damage values are final). The
 ## MP5, UMP and Vector take 1v1's current hip spread and the crossbow its current stats (Pete, 27 Nov: bring the SMGs
-## and crossbow over); the SPAS-12 and the Rocket Launcher are 1v1's too (Pete, 2 Dec).
+## and crossbow over); the SPAS-12 and the Rocket Launcher are 1v1's too (Pete, 2 Dec). The AUG, the Pistol and the
+## Revolver are Pete's own models (4 Dec), so their numbers are ours, set against the others.
 ## dmg per hit on 100 HP players · head = headshot multiplier · rate = seconds between shots · spread / ads_spread in
 ## degrees · fall = full damage up to fall[0] m, down to 45% by fall[1] m · zoom = field of view while aiming ·
 ## kick = camera kick per shot · bloom = extra spread per shot (decays) · weight = movement multiplier while held.
@@ -9,7 +10,7 @@ extends RefCounted
 const AMMO := 20            # every gun pickup holds 20 bullets, no reload
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
-const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket"]
+const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
 const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
 
 ## a gun for a pickup, SMGs weighted SMG_WEIGHT
@@ -25,7 +26,7 @@ static func random_gun() -> String:
 	return CO_GUNS[0]
 
 const BOLTS := 10           # a crossbow pickup holds 10 bolts (the SMGs hold AMMO)
-const FULL := {"crossbow": BOLTS, "shotgun": 8, "rocket": 2}   # (Pete, 2 Dec: the rocket launcher with 2 rockets)
+const FULL := {"crossbow": BOLTS, "shotgun": 8, "rocket": 2, "pistol": 12, "revolver": 6}   # (Pete, 2 Dec: the rocket launcher with 2 rockets)
 const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
 
 ## what a fresh pickup of this gun holds
@@ -47,6 +48,8 @@ static func unit(id: String) -> String:
 const ADS := {
 	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
 	"duals": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
+	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
+	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
 	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018},
 	"crossbow": {"time": 0.09, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.025, "release": true},
 	"rocket": {"time": 0.11, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
@@ -57,6 +60,12 @@ static func ads(id: String) -> Dictionary:
 
 ## the guns that wear the mini reflex sight (Pete, 3 Dec: "a simple ADS scope for SMGs"; weapons/optic.gd)
 const SMG_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting"]
+
+## the guns that wear it: the SMGs, and the AUG in place of its own scope (Pete, 4 Dec: "Use the standard smg scope")
+const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug"]
+
+## one pistol in the right hand, the left steadying it (the Dual Pistols are their own case)
+const PISTOL_IDS := ["pistol", "revolver"]
 
 ## fires when the trigger is let go (the bow and the launcher), not when it's pulled
 static func on_release(id: String) -> bool:
@@ -74,6 +83,12 @@ const STATS := {
 	# the crossbow (1v1's current GUNS table): a silent high-velocity bolt, 2x headshot, one shot then its 1.8 s reload
 	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 2.0, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
 	"duals": {"name": "Dual Pistols", "dmg": 30.0, "head": 1.8, "rate": 0.16, "spread": 1.6, "ads_spread": 0.9, "fall": [10.0, 28.0], "zoom": 70.0, "kick": 0.015, "bloom": 0.18, "weight": 1.08, "sound": ["pistol", 1.08], "color": "#e9edf5"},
+	# Pete's three (4 Dec). The AUG: a rifle between the SMGs and the crossbow, slower and steadier than an SMG, hitting
+	# harder and further (5 body shots; 210 a second against the MP5's 290). The Pistol: a hand cannon, 3 body shots or
+	# a head and a body, 12 rounds. The Revolver: 2 body shots or one to the head inside 14 m, slow, 6 rounds.
+	"aug": {"name": "AUG", "dmg": 21.0, "head": 1.7, "rate": 0.1, "spread": 0.7, "ads_spread": 0.25, "fall": [24.0, 55.0], "zoom": 38.0, "kick": 0.008, "bloom": 0.09, "weight": 1.06, "sound": ["smgnova", 0.78], "color": "#d92a2a"},
+	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.1, "sound": ["pistol", 0.92], "color": "#c86bff"},
+	"revolver": {"name": "Revolver", "semi": true, "dmg": 50.0, "head": 2.0, "rate": 0.5, "spread": 1.0, "ads_spread": 0.3, "fall": [14.0, 36.0], "zoom": 62.0, "kick": 0.035, "bloom": 0.45, "weight": 1.1, "sound": ["pistol", 0.72], "color": "#f2b01e"},
 	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
 	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 13.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
 	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the
@@ -99,6 +114,9 @@ const RECOIL := {
 	"crossbow": {"side": 0.0, "jit": 0.0, "punch": 0.03, "back": 0.08, "rise": 0.2},
 	"shotgun": {"side": 0.0, "jit": 0.006, "punch": 0.045, "back": 0.1, "rise": 0.28},
 	"rocket": {"side": 0.0, "jit": 0.004, "punch": 0.05, "back": 0.14, "rise": 0.12},
+	"aug": {"side": 0.0006, "jit": 0.0012, "punch": 0.008, "back": 0.035, "rise": 0.05},
+	"pistol": {"side": 0.0, "jit": 0.003, "punch": 0.02, "back": 0.06, "rise": 0.2},
+	"revolver": {"side": 0.0, "jit": 0.003, "punch": 0.03, "back": 0.07, "rise": 0.3},
 }
 
 static func recoil(id: String) -> Dictionary:

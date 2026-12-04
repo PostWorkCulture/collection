@@ -198,7 +198,9 @@ static func _bat(root: Node3D, skin: String) -> void:
 ## (PISTOL_GRIP for the pistol), with "Muzzle", "Sight" (the rear sight on the sight line) and "Fore" (the left hand)
 ## markers and the gun's own colour as the "accent" material. Its 60-180 parts are merged here into one mesh, one
 ## surface per distinct material, so a gun costs a few dozen draw calls, not a hundred; built once per gun and shared.
-const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket"]
+## The AUG, the Pistol and the Revolver are Pete's Tripo models (4 Dec), baked down to the same set-up by
+## tools/gun_bake/: one mesh and one set of textures each; the AUG's body is its "accent", the pistols keep their paint.
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
 static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
 
 static func _mat_key(m: Material) -> String:
@@ -320,7 +322,7 @@ static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "M
 			mi.set_surface_override_material(s, skin_mat(skin, "body"))
 	parent.add_child(mi)
 	var marks: Dictionary = g.marks.duplicate()
-	if id in Weapons.SMG_IDS and marks.has("Sight"):   # the SMGs' mini reflex sight (Pete, 3 Dec); you aim through it
+	if id in Weapons.OPTIC_IDS and marks.has("Sight"):   # the SMGs' mini reflex sight (Pete, 3 Dec), the AUG's too; you aim through it
 		var o := Optic.for_gun(id, g.mesh, marks["Sight"])
 		mi.mesh = o.gun   # (its iron sights taken off; same surfaces, so the skin above still holds)
 		var om := MeshInstance3D.new()

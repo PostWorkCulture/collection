@@ -33,7 +33,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/characters/    rigged characters: character_model.gd (animation tree, clip speeds, emotes), spine_twist.gd and hand_ik.gd
                            (after-animation turns and hand IK), one folder per character (<id>.glb + <id>.json clip list)
 /collection/fighter/       player/bot body, movement, camera, health, weapons in hand; bot_brain.gd (the bots); dummy_brain.gd for tests
-/collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models), hit/gun effects
+/collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models, and Pete's AUG, Pistol and Revolver), hit/gun effects
 /collection/pickups/       weapon pickups
 /collection/crates/        the wooden crate (crate.gd, reusable), the pickups' crates bursting (crate_burst.gd), item pictures
                            (item_view.gd) and the HUD's spin of what came out (item_reveal.gd)
@@ -66,7 +66,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/autotest.json  scripted checks ("enabled": true runs them and quits; "combat" and "stars" check fights and Collection rules on standing dummies; "bots_match" plays a whole 8-bot match, with "difficulty", "match_secs" and "speed"; "guns" photographs every gun in first person, in hand and as a pickup; "menu" walks the start screen, pause, settings and rebinding; "mansion" rides the lifts, pole, trampolines and portals and tries the pool and ball pit; "sounds" checks the 10th star, cash-in and aim warning sounds; "valley_ways" (with "map": "valley") tries the Valley's launch pads, tyres and ramp; "valley_fort" (with "map": "valley") checks the Fort's roof, cave goodies and dragon; "bots": false leaves the house empty for preview shots; "shots" are the 33 AAA reference spots and each run writes `shots/perf.csv` with fps, worst frame, draw calls and triangles per spot)
 /collection/<feature>/     new features get their own folder
 /docs/screenshots/         preview images for Pete, one folder per phase
-/tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; gun_export: rebuilds weapons/guns/ from 1v1's gun models, see its README; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run;
+/tools/                    helpers outside the game (mansion_export: rebuilds level/mansion.glb from the web game, then surface_pass.py adds its normal and roughness maps; gun_export: rebuilds weapons/guns/ from 1v1's gun models, see its README; gun_bake: bakes a raw Tripo gun (the AUG, Pistol and Revolver) into weapons/guns/, see its README; characters: rigs a 1v1 model and moves the Mixamo clips onto it, see its README; hall_of_fame: makes the trophy room's posters; lightmap: bake.ps1 re-bakes the house's lighting into level/lightmap/, using the addons/lightmap_bake plugin for one editor run;
                            tripo: file_export.ps1 files a Tripo download into art_source/tripo/ (raw exports, gitignored, on the PC
                            only) and sources.json, bake_all.ps1 / bake_prop.py make the game's copies in collection/props/ with Blender)
 ```

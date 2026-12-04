@@ -122,7 +122,8 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> Dictiona
 		parts.append([it[0], Transform3D(it[1].basis, it[1].origin + base), it[2]])
 	# a mount from the gun's top (just ahead of the rear sight) up to the optic's base (a riser on the MP5, whose sights
 	# stand tall, a clamp on the others)
-	var gun_top := _top(gun_mesh, sight.z - 0.06, 0.02, 0.02)
+	# (the AUG: straight under it; ahead of its receiver the barrel block stands higher)
+	var gun_top := _top(gun_mesh, sight.z - (0.0 if id == "aug" else 0.06), 0.02, 0.02)
 	var rise := base.y - gun_top
 	if rise > 0.002:
 		_box(parts, "mount", Vector3(0.02, rise + 0.004, 0.032), Vector3(0, gun_top + rise * 0.5 - 0.002, oz))
@@ -141,5 +142,5 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> Dictiona
 		st.set_material(_mat(kind))
 		st.commit(mesh)
 	_meshes[id] = {"mesh": mesh, "sight": Vector3(sight.x, y, oz + float(o.eye)),
-		"gun": _no_rear_sight(gun_mesh, sight, gun_top, id != "p90")}
+		"gun": _no_rear_sight(gun_mesh, sight, gun_top, not (id in ["p90", "aug"]))}   # (the AUG has no iron sights)
 	return _meshes[id]
