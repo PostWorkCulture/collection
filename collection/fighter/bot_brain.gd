@@ -638,7 +638,7 @@ func _best_item() -> Variant:
 		if not is_star:
 			if it.kind == "gun" and _armed():
 				continue
-			if (it.kind == "mine" and f.has_mine) or (it.kind == "stun" and f.has_stun):
+			if (it.kind == "mine" and f.mines >= f.ITEMS_MAX) or (it.kind == "stun" and f.stuns >= f.ITEMS_MAX):
 				continue
 			if it.kind == "bat" and f.has_bat:
 				continue

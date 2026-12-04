@@ -143,8 +143,21 @@ var bat_skin := "classic"        # the bat's skin (WeaponModel.SKINS), picked at
 var gun_skin := "classic"        # the gun's, from the pickup
 var swap_offer: Node = null       # a gun pickup you're standing on and could swap your gun for (interact)
 var swap_offer_t := 0.0
-var has_mine := false             # gadgets (Pete, 26 Nov; gadgets/gadgets.gd): one proximity mine and one stun grenade at most
-var has_stun := false
+## gadgets (Pete, 26 Nov; gadgets/gadgets.gd): proximity mines and stun grenades, up to ITEMS_MAX of each (Pete, 4 Dec:
+## "You should be able to collect multiple lethals"; was one of each)
+const ITEMS_MAX := 3
+var mines := 0
+var stuns := 0
+var has_mine: bool:
+	get:
+		return mines > 0
+	set(v):
+		mines = maxi(mines, 1) if v else 0
+var has_stun: bool:
+	get:
+		return stuns > 0
+	set(v):
+		stuns = maxi(stuns, 1) if v else 0
 var last_item := ""               # "mine" or "stun": the one picked up last, which right click uses first (Pete, 27 Nov)
 var _last_dmg := 0                # the last hit's damage (how hard a killing hit shoves the body)
 var _aim_eaten := false           # this press of aim (right click) used an item, so it doesn't aim too
@@ -612,6 +625,22 @@ func refresh_mark() -> void:
 
 func can_take_gun() -> bool:
 	return alive and not downed and not (gun_id != "" and ammo >= Weapons.KEEP_AT)
+
+## the same gun as yours: you take its ammo instead (Pete, 4 Dec: "if you find the same weapon as you have then you
+## just get the ammo for it"), up to AMMO_MAX_MUL full loads
+const AMMO_MAX_MUL := 2
+
+func ammo_cap(id: String) -> int:
+	return Weapons.full(id) * AMMO_MAX_MUL
+
+func can_take_ammo(id: String) -> bool:
+	return alive and not downed and gun_id == id and ammo < ammo_cap(id)
+
+## adds up to `bullets` to your gun; returns how many it took
+func give_ammo(bullets: int) -> int:
+	var took := mini(bullets, ammo_cap(gun_id) - ammo)
+	ammo += took
+	return took
 
 func can_take_bat() -> bool:
 	return alive and not downed and not has_bat

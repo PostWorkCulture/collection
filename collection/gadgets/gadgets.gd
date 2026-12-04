@@ -46,7 +46,7 @@ func lay_mine(f: Node) -> bool:
 		fl = _floor_under(f.global_position)
 	if fl == null:
 		return false
-	f.has_mine = false
+	f.mines -= 1
 	var mesh := GadgetModel.make("mine")
 	add_child(mesh)
 	mesh.global_position = fl
@@ -58,7 +58,7 @@ func lay_mine(f: Node) -> bool:
 func throw_stun(f: Node) -> bool:
 	if not f.has_stun or not f.alive or f.downed:
 		return false
-	f.has_stun = false
+	f.stuns -= 1
 	var dir: Vector3 = f.aim_forward()
 	var from: Vector3 = f.eye_pos() + dir * 0.5
 	var mesh := GadgetModel.make("stun")

@@ -980,6 +980,50 @@ func _ladder_regen_checks() -> void:
 
 func _run_autotest(cfg: Dictionary) -> void:
 	await get_tree().create_timer(1.0).timeout
+## (4 Dec) several mines and stuns at once (up to 3 each), and walking over your own gun gives you its ammo
+func _carry_checks() -> void:
+	var res := []
+	player.mines = 0
+	player.stuns = 0
+	for k in ["mine", "stun"]:
+		var pk: Node = null
+		for p in game.pickups:
+			if p.kind == k:
+				pk = p
+		if pk == null:
+			res.append("%s: no pickup" % k)
+			continue
+		var took := []
+		for i in 4:
+			took.append(pk._take(player))
+		res.append("%s took %s, carrying %d" % [k, str(took), player.mines if k == "mine" else player.stuns])
+	var laid: bool = player.use_mine()
+	res.append("one laid=%s, %d left" % [laid, player.mines])
+	game.gadgets.clear_all()
+	player.mines = 0
+	player.stuns = 0
+	_log("AUTOTEST lethals: %s (want true x3 then false, 3, then 2 left)" % "; ".join(res))
+	player.place(Vector3(-24, 0.05, -32), 0.0)
+	player.give_gun("mp5", 6, "gold")
+	var lying := func() -> Array: return game.pickups.filter(func(p): return p.temporary and p.active and p.id == "mp5").map(func(p): return p.ammo)
+	var before: Array = lying.call()
+	await _wait(0.2)
+	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	await _wait(0.3)
+	var first := "%s %d %s" % [player.gun_id, player.ammo, player.gun_skin]
+	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	await _wait(0.3)
+	var second := "%d" % player.ammo
+	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	await _wait(0.3)
+	var after: Array = lying.call()
+	_log("AUTOTEST same gun ammo: 6 + 20 -> %s; + 20 more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 26 gold, 40, and two more lying: 6 and 20)" % [first, second, player.ammo_cap("mp5"), str(before), str(after)])
+	for p in game.pickups.filter(func(p): return p.temporary):
+		p._remove()
+	player.gun_id = ""
+	player.ammo = 0
+	player.select_slot("melee")
+
 	if cfg.get("menu", false):
 		await _menu_checks()
 	_test_no_pause = true
@@ -2528,6 +2572,7 @@ func _gadget_checks() -> void:
 	game.gadgets.clear_all()
 	player.gun_id = ""
 	player.select_slot("melee")
+	await _carry_checks()
 	# a speed boost: half as fast again for 10 s
 	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
 	await _wait(0.3)

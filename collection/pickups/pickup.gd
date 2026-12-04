@@ -107,14 +107,14 @@ func _take(f: Node) -> bool:
 	if kind in GADGETS:
 		match kind:
 			"mine":
-				if f.has_mine:
+				if f.mines >= f.ITEMS_MAX:
 					return false
-				f.has_mine = true
+				f.mines += 1
 				f.last_item = "mine"
 			"stun":
-				if f.has_stun:
+				if f.stuns >= f.ITEMS_MAX:
 					return false
-				f.has_stun = true
+				f.stuns += 1
 				f.last_item = "stun"
 			"boost":
 				f.boost_t = f.BOOST_T
@@ -124,6 +124,20 @@ func _take(f: Node) -> bool:
 			return false
 		f.give_bat()
 		Sfx.play(game, "batswing", global_position, -2.0, 1.0, 10.0)
+	elif f.gun_id == id:   # the same gun as yours: just its ammo (Pete, 4 Dec)
+		if not f.can_take_ammo(id):
+			return false
+		var took: int = f.give_ammo(ammo)
+		Sfx.play(game, "bing", global_position, -4.0, 1.0, 10.0)
+		game.feed_ammo(f, id, took)
+		if took < ammo:   # full up: the rest stays here for later or for someone else
+			ammo -= took
+			return true
+		if temporary:
+			_remove()
+		else:
+			wait(PICK_BACK)
+		return true
 	else:
 		if not f.can_take_gun():
 			return false

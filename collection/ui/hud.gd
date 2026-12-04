@@ -1086,10 +1086,10 @@ func _process(dt: float) -> void:
 	var gl: Array[String] = []
 	# right click uses the item picked up last (or the only one), so its key line says so
 	var rmb := "stun" if player.has_stun and (player.last_item == "stun" or not player.has_mine) else "mine"
-	if player.has_mine:
-		gl.append("%s%s  MINE" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else ""])
+	if player.has_mine:   # (x2, x3 when carrying more than one: Pete, 4 Dec)
+		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
-		gl.append("%s%s  STUN" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else ""])
+		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
 	if player.boost_t > 0.0:
 		gl.append("BOOST %d" % ceili(player.boost_t))
 	if player.daze_t > 0.0:

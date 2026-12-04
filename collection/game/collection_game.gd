@@ -794,6 +794,10 @@ func feed_out_of_ammo(f: Node) -> void:
 
 # ---------------------------------------------------------------- health events
 
+func feed_ammo(f: Node, id: String, took: int) -> void:
+	var u: String = Weapons.unit(id)
+	_feed(f, "picked up %d %s for the %s" % [took, u if took != 1 else u.trim_suffix("s"), Weapons.stat(id).name])
+
 func _on_down(_src: Node, f: Node) -> void:
 	cash_t[f] = 0.0
 	_feed(f, "are down" if f.is_player else "is down")
