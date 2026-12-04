@@ -12,6 +12,7 @@ const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const Horizon := preload("res://level/horizon.gd")
 const Trees := preload("res://level/trees.gd")
+const Materials := preload("res://level/materials.gd")
 
 const SEED := 3122026
 ## the belt's rows: distance out from the hedge (m), spacing along it (m), height range of the broad trees. The first
@@ -95,25 +96,7 @@ static func _drive(root: Node3D) -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(DRIVE_W, DRIVE_FROM - DRIVE_TO)
 	mi.mesh = pm
-	var m := StandardMaterial3D.new()
-	var nt := NoiseTexture2D.new()
-	nt.width = 256
-	nt.height = 256
-	nt.seamless = true
-	var fn := FastNoiseLite.new()
-	fn.noise_type = FastNoiseLite.TYPE_CELLULAR
-	fn.frequency = 0.09
-	nt.noise = fn
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.52, 0.49, 0.44))
-	ramp.set_color(1, Color(0.80, 0.77, 0.70))
-	nt.color_ramp = ramp
-	m.albedo_texture = nt
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(0.6, 0.6, 0.6)
-	m.roughness = 0.95
-	mi.material_override = m
+	mi.material_override = Materials.kit("gravel")   # (the shared kit's drawn gravel, as the Valley's paths will use)
 	root.add_child(mi)
 	mi.position = Vector3(0, 0.012, (DRIVE_FROM + DRIVE_TO) * 0.5)   # (over the lawn fade, below)
 

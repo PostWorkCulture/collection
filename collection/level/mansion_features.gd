@@ -16,6 +16,7 @@ const WATER_SHADER := preload("res://level/water.gdshader")
 const CAUSTICS_SHADER := preload("res://level/caustics.gdshader")
 const Sfx := preload("res://audio/sfx.gd")
 const MansionEdits := preload("res://level/mansion_edits.gd")
+const Materials := preload("res://level/materials.gd")
 const UF := 5.8                      # upstairs floor height
 const GRAV := 36.0
 const JUMP := 12.0
@@ -781,10 +782,7 @@ func _build_portals() -> void:
 		_hide_old_portals(level.dressing)
 	var sh := Shader.new()
 	sh.code = PORTAL_SHADER
-	var frame := StandardMaterial3D.new()
-	frame.albedo_color = Color("#2a2b2e")
-	frame.metallic = 0.85
-	frame.roughness = 0.38
+	var frame := Materials.kit("metal")   # (the shared kit's dark metal)
 	for k in PORTALS.size():
 		var pair: Array = PORTALS[k]
 		var cols: Array = PORTAL_COLS[k]

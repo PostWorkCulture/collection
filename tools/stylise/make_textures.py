@@ -95,6 +95,74 @@ def grass(n=1024, src=None):
     return out
 
 
+def detail(c, lo=0.78):
+    """a 0..1 pattern as a light grey detail map (tinted by the material's palette colour in the game)"""
+    return np.repeat((lo + (1.0 - lo) * np.clip(c, 0, 1))[..., None], 3, -1)
+
+
+def kit_wood(n=512):
+    """planks for the shared kit: 10 boards per tile (one tile is 2 m, so 20 cm boards), soft grain, rounded joints"""
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    boards = 10
+    bw = n / boards
+    b = (x // bw).astype(int)
+    fx = (x % bw) / bw
+    # boards end at a staggered joint
+    off = ((np.sin(b * 7.31) * 43758.5) % 1.0) * n
+    fy = ((y + off) % (n / 2)) / (n / 2)
+    edge = np.minimum(np.minimum(fx, 1 - fx) * bw, np.minimum(fy, 1 - fy) * (n / 2))
+    joint = np.clip(edge / 2.5, 0, 1)
+    tone = 0.74 + 0.26 * ((np.sin(b * 12.9898 + np.floor((y + off) / (n / 2)) * 5.1 + 3.0) * 43758.5453) % 1.0)
+    grain = smooth_noise(n, 4, 2)
+    streak = 0.5 + 0.5 * np.sin((x / bw) * 9.0 + grain * 9.0)
+    v = tone * (0.9 + 0.1 * streak) * (0.55 + 0.45 * joint)
+    return detail(v, 0.62)
+
+
+def kit_stone(n=512):
+    """flagstones for the shared kit: a 4 x 4 grid of slightly uneven slabs per 2 m tile, clean joints, a soft wash"""
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    cells = 4
+    cw = n / cells
+    row = (y // cw).astype(int)
+    xs = (x + np.where(row % 2 == 1, cw * 0.5, 0.0)) % n
+    col = (xs // cw).astype(int)
+    fx = (xs % cw) / cw
+    fy = (y % cw) / cw
+    edge = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) * cw
+    joint = np.clip((edge - 2.0) / 4.0, 0, 1)
+    tone = 0.88 + 0.12 * ((np.sin((row * 31 + col * 7) * 12.9898) * 43758.5453) % 1.0)
+    wash = smooth_noise(n, 6, 3)
+    v = tone * (0.93 + 0.07 * wash) * (0.6 + 0.4 * joint)
+    return detail(v, 0.6)
+
+
+def kit_gravel(n=512):
+    """a drawn gravel for paths: soft rounded pebbles (cells), not grain"""
+    g = 16                            # an even spread: one pebble per cell of a 16 x 16 grid, nudged
+    gy, gx = np.mgrid[0:g, 0:g].astype(float)
+    pts = np.stack([(gx + 0.5 + rng.uniform(-0.32, 0.32, gx.shape)) * n / g,
+                    (gy + 0.5 + rng.uniform(-0.32, 0.32, gy.shape)) * n / g], -1).reshape(-1, 2)
+    y, x = np.mgrid[0:n, 0:n].astype(float)
+    d1 = np.full((n, n), 1e9)
+    d2 = np.full((n, n), 1e9)
+    ids = np.zeros((n, n), int)
+    for i, (px, py) in enumerate(pts):
+        dx = np.abs(x - px)
+        dx = np.minimum(dx, n - dx)
+        dy = np.abs(y - py)
+        dy = np.minimum(dy, n - dy)
+        d = np.sqrt(dx * dx + dy * dy)
+        closer = d < d1
+        d2 = np.where(closer, d1, np.minimum(d2, d))
+        ids = np.where(closer, i, ids)
+        d1 = np.where(closer, d, d1)
+    gap = np.clip((d2 - d1) / 3.0, 0, 1)
+    tone = 0.82 + 0.18 * ((np.sin(ids * 12.9898) * 43758.5453) % 1.0)
+    dome = 1.0 - np.clip(d1 / (n / g), 0, 1) * 0.3
+    return detail(tone * dome * (0.55 + 0.45 * gap), 0.55)
+
+
 def save(a, name):
     Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, name))
     print("wrote", os.path.join(OUT, name))
@@ -106,3 +174,6 @@ if __name__ == "__main__":
     save(b, "brick.png")
     save(bn, "brick_n.png")
     save(grass(), "grass.png")
+    save(kit_wood(), "kit_wood.png")
+    save(kit_stone(), "kit_stone.png")
+    save(kit_gravel(), "kit_gravel.png")

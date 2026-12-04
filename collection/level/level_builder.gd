@@ -306,9 +306,7 @@ func _add_skirting() -> void:
 	mm.instance_count = xf.size()
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.9, 0.88, 0.84)
-	m.roughness = 0.38
+	var m := Materials.kit("paint")   # (the shared kit's white trim, as on the Valley)
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Skirting"
 	mi.multimesh = mm
@@ -745,8 +743,7 @@ func _add_ladder(l: Dictionary) -> void:
 	ladder_normals.append(-Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0))))   # out from the wall (the layout's nx/nz point up and over, into it)
 	if dressed:   # the dressing has the white ladders
 		return
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.97, 0.97, 0.97)
+	var m := Materials.kit("paint")   # (white ladders: DESIGN.md §10)
 	var along_x: bool = box.size.x > box.size.z
 	var c := box.get_center()
 	for side in [-1, 1]:

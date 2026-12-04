@@ -10,6 +10,8 @@ extends RefCounted
 ## - "tile": tiles, marble, terrazzo (clean, glossy)
 ## - "prop": the Tripo furniture (relief halved, softer highlights; their own colours and maps stay)
 
+const Palette := preload("res://level/palette.gd")
+
 const FINISH := {
 	"matte": {"normal": 0.35, "rough": 0.88, "spec": 0.3},
 	"wood": {"normal": 0.3, "rough": 0.55, "spec": 0.4},
@@ -27,6 +29,56 @@ const SURFACE_KIND := {"brick": "matte", "brick_dark": "matte", "plaster": "matt
 ## surface class -> [colour, normal map or "" for none]
 const STYLE_TEX := {"brick": ["res://level/style/brick.png", "res://level/style/brick_n.png"],
 	"grass": ["res://level/style/grass.png", ""]}
+
+## the shared kit: one material per name for anything either map builds in code (skirting, rails, paths, frames,
+## steps, fences, crates), so the same thing looks the same on both maps. Each is a palette colour, one of the finishes
+## above and, for the textured ones, a light drawn detail map (tools/stylise/make_textures.py) laid on in world space
+## at one texel density for all of them: a 512 px tile every KIT_TILE metres (256 px a metre).
+## name -> [palette colour name, detail map ("" for none), finish kind, metallic]
+const KIT_TILE := 2.0
+const KIT := {
+	"paint": ["plaster", "", "wood", 0.0],          # white painted trim: skirting, rails, ladders
+	"wood": ["wood_light", "kit_wood", "wood", 0.0],
+	"wood_dark": ["wood_dark", "kit_wood", "wood", 0.0],
+	"stone": ["stone", "kit_stone", "matte", 0.0],
+	"gravel": ["stone", "kit_gravel", "matte", 0.0],
+	"rock": ["rock", "", "matte", 0.0],
+	"metal": ["slate", "", "tile", 0.8],            # dark painted metal: frames, posts
+	"gold": ["gold", "", "tile", 0.9],
+	"leaf": ["leaf", "", "matte", 0.0],
+	"brick": ["brick", "", "matte", 0.0],
+}
+
+static var _kit := {}
+
+## the kit material `name` (shared: don't change it; duplicate() first to tint one)
+static func kit(name: String) -> StandardMaterial3D:
+	if _kit.has(name):
+		return _kit[name]
+	var k: Array = KIT.get(name, KIT["paint"])
+	var m := StandardMaterial3D.new()
+	var target: Color = Palette.ALL[String(k[0])]
+	m.albedo_color = target
+	var tex_name := String(k[1])
+	var path := "res://level/style/%s.png" % tex_name
+	if tex_name != "" and ResourceLoader.exists(path):
+		var t: Texture2D = load(path)
+		m.albedo_texture = t
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE / KIT_TILE
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		# the detail map is light grey: lift the colour so the shown average is the palette's own
+		var mean := Palette.tex_mean(t)
+		var tl := target.srgb_to_linear()
+		var ml := mean.srgb_to_linear()
+		m.albedo_color = Color(minf(tl.r / maxf(ml.r, 0.05), 1.0), minf(tl.g / maxf(ml.g, 0.05), 1.0),
+			minf(tl.b / maxf(ml.b, 0.05), 1.0)).linear_to_srgb()
+	m.metallic = float(k[3])
+	finish(m, String(k[2]))
+	m.set_meta("kit", name)
+	_kit[name] = m
+	return m
 
 ## swaps in the drawn textures for a surface class that has them (before Palette.pull: its colour is measured from them)
 static func restyle(m: BaseMaterial3D, surface: String) -> void:
