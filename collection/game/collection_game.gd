@@ -309,9 +309,9 @@ func _update_mark(f: Node, before: int) -> void:
 ## has 10 stars"): star_alarm for the rooms' lights, which flash 5 s at 9 and stay on while anyone holds 10. The
 ## sound only goes off when someone gets 10 (Pete, 4 Dec: "The alarm sound should only sound when someone has 10
 ## stars too"); the old code-made two-tone was taken out (Pete, 4 Dec: "remove the annoying alarm sound") and
-## ALARM_SOUND is empty, so silent, until Pete picks a new one (an mp3 in audio/sfx/)
+## ALARM_SOUND is the one Pete picked of seven (4 Dec: "c", a facility siren; Freesound 420661, CC0, 3.5 s)
 const ALARM_AT := 9
-const ALARM_SOUND := ""
+const ALARM_SOUND := "alarm_ten"
 var alarm_ten := false        # someone holds 10 right now
 var alarms := 0               # how many times the alarm sound went off, at 10 (the checks)
 
@@ -328,7 +328,7 @@ func _update_alarm(now: int, before: int) -> void:
 		if ten:
 			alarms += 1
 			if ALARM_SOUND != "":
-				Sfx.play_ui(self, ALARM_SOUND, -10.0)
+				Sfx.play_ui(self, ALARM_SOUND, -6.0)
 
 ## lose up to n stars; they drop where you fell as pickups for STAR_DROP_LIFE, at most `drop` of them (-1: all)
 func lose_stars(f: Node, n: int, drop := -1) -> void:
