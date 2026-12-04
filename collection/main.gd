@@ -3488,6 +3488,36 @@ func _menu_checks() -> void:
 		menu._select_to(i)
 		await _wait(1.8)
 		await _snap("p6_13_select_%s.png" % menu._cid(i))
+	# Random (Pete, 4 Dec): the row spins fast, slows and stops on someone for you (the check says who: Kitty). The
+	# arrows do nothing while it spins, and Play mid-spin lands it at once without starting the match
+	var spin_from: int = menu._sel
+	menu._select_random(6)
+	var spin_plan: float = menu._spin_secs
+	var spin_t0 := Time.get_ticks_msec()
+	var spin_passed := {}
+	var spin_ignored := true
+	var spin_shot := false
+	while menu._spin_on and Time.get_ticks_msec() - spin_t0 < 9000:
+		await get_tree().process_frame
+		spin_passed[menu._sel] = true
+		if menu._spin_on:
+			var before: int = menu._sel
+			menu._select_to(before + 3)
+			spin_ignored = spin_ignored and menu._sel == before
+		if not spin_shot and Time.get_ticks_msec() - spin_t0 > 500:
+			spin_shot = true
+			await _snap("p6_13_select_random_spinning.png")
+	var spin_took := (Time.get_ticks_msec() - spin_t0) / 1000.0
+	await _wait(1.8)
+	_log("AUTOTEST select random: from %s, spun %.1f s (planned %.1f) past %d of %d, stopped on %s (want %s), line-up on %s, arrows ignored mid-spin=%s, row let go=%s" % [menu._cid(spin_from), spin_took, spin_plan, spin_passed.size(), CAST.size(), menu._cid(menu._sel), menu._cid(6), line_up.ids[line_up.sel], spin_ignored, line_up._hold == INF])
+	await _snap("p6_13_select_random_stopped.png")
+	menu._select_random()
+	await _wait(0.4)
+	var spin_to: int = menu._spin_to
+	var spin_mid: bool = menu._spin_on
+	menu._select_play()
+	_log("AUTOTEST select random then Play mid-spin: was spinning=%s, landed on %s (heading for %s, not %s), screen=%s, spinning=%s (want true, where it was heading, select, false)" % [spin_mid, menu._cid(menu._sel), menu._cid(spin_to), menu._cid(6), menu.screen, menu._spin_on])
+	await _wait(1.2)
 	menu._select_back()
 	await _wait(0.3)
 	_log("AUTOTEST select back: screen=%s line-up running=%s backdrop running=%s" % [menu.screen, line_up.running, backdrop.running])

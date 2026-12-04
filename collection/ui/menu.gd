@@ -92,6 +92,19 @@ var _drag_from := Vector2.ZERO
 var _drag_sel := 0
 var _drag_at := 0.0
 var _drag_v := 0.0
+## Random (Pete, 4 Dec: "a random option in character select which spins the characters quickly and then slows down to
+## stop on one, selected for you"): the row runs past fast, to its end and back, slows and stops on someone picked for
+## you. Play or Random again lands it at once; Back leaves; nothing else answers until it stops.
+const SPIN_RATE := 9.0        # characters a second on average (it starts at twice that and slows to a stop)
+const SPIN_SWEEPS := 1.5      # at least this many lengths of the row before it stops
+const SPIN_MAX := 4.2         # seconds at most
+const SPIN_STEP_OUT := 4.0    # below this many a second, each one it passes steps out of the row as if chosen
+var _spin_on := false
+var _spin_t := 0.0
+var _spin_secs := 0.0
+var _spin_from := 0.0
+var _spin_dist := 0.0
+var _spin_to := 0
 
 func _ready() -> void:
 	layer = 10
@@ -661,6 +674,7 @@ func show_select() -> void:
 	_first = null
 	var p := _item(items, "Play", _select_play, 60)
 	_gap(items, 6)
+	_item(items, "Random", _select_random)
 	_item(items, "Back", _select_back)
 	_first = p
 	var spare := Control.new()
@@ -671,6 +685,7 @@ func show_select() -> void:
 		spare.add_child(_big_arrow(-1))
 		spare.add_child(_big_arrow(1))
 	_drag_on = false
+	_spin_on = false
 	_select_show(false)
 	_hints()
 	_focus()
@@ -728,6 +743,8 @@ func _big_arrow(d: int) -> Button:
 
 ## pressing, dragging and letting go on character select (see DRAG_PX); true when the event was used
 func _select_drag(e: InputEvent) -> bool:
+	if _spin_on:
+		return false
 	var k: float = get_viewport().get_visible_rect().size.y / 1080.0
 	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var mb := e as InputEventMouseButton
@@ -773,7 +790,7 @@ func _select_drag(e: InputEvent) -> bool:
 	return false
 
 func _select_to(i: int) -> void:
-	if cast.is_empty():
+	if cast.is_empty() or _spin_on:
 		return
 	i = wrapi(i, 0, cast.size())
 	if i == _sel:
@@ -798,14 +815,83 @@ func _select_show(animate: bool) -> void:
 		tw.tween_property(_sel_name, "position:x", 0.0, 0.3)
 
 func _select_play() -> void:
+	if _spin_on:   # mid-spin: land it; Play again starts the match
+		_spin_stop(true)
+		return
 	Settings.character = _cid(_sel)
 	Settings.save()
 	hide_menu()
 	play.emit()
 
 func _select_back() -> void:
+	_spin_stop(false)
 	show_start()
 	select_back.emit()
+
+## Random: spin the row and stop on someone else (the checks say who with `to`)
+func _select_random(to := -1) -> void:
+	if _spin_on:
+		_spin_stop(true)
+		return
+	if cast.size() < 2:
+		return
+	if to < 0:
+		to = randi() % (cast.size() - 1)
+		if to >= _sel:
+			to += 1   # anyone but the one you're on
+	_spin_to = clampi(to, 0, cast.size() - 1)
+	var last := float(cast.size() - 1)
+	_spin_from = float(_sel)
+	# the row is a line, so the spin runs to its end and back. Laid out straight, the places that are `to` come twice
+	# every there-and-back: stop at the first one past the least distance
+	var least := _spin_from + SPIN_SWEEPS * last
+	var stop := INF
+	for base: float in [float(_spin_to), -float(_spin_to)]:
+		stop = minf(stop, base + ceilf((least - base) / (2.0 * last)) * 2.0 * last)
+	_spin_dist = stop - _spin_from
+	_spin_secs = minf(_spin_dist / SPIN_RATE, SPIN_MAX)
+	_spin_t = 0.0
+	_spin_on = true
+	_drag_on = false
+	set_process(true)
+
+## where on the row a place along the straightened-out spin is (it turns back at each end)
+func _spin_fold(x: float) -> float:
+	var last := float(cast.size() - 1)
+	var m := fposmod(x, 2.0 * last)
+	return m if m <= last else 2.0 * last - m
+
+## the spin is over: landed on the one it was heading for, or left where it had got to (Back)
+func _spin_stop(landed: bool) -> void:
+	if not _spin_on:
+		return
+	_spin_on = false
+	if landed:
+		_sel = _spin_to
+		_select_show(true)
+	select_pick.emit(_sel)
+	select_drag.emit(INF)
+
+func _process(dt: float) -> void:
+	if not _spin_on:
+		set_process(false)
+		return
+	if screen != "select" or not visible:
+		_spin_stop(false)
+		return
+	_spin_t += dt
+	var left: float = 1.0 - clampf(_spin_t / _spin_secs, 0.0, 1.0)
+	if left <= 0.0:
+		_spin_stop(true)
+		return
+	var at := _spin_fold(_spin_from + _spin_dist * (1.0 - left * left))
+	var i := clampi(roundi(at), 0, cast.size() - 1)
+	if i != _sel:
+		_sel = i
+		_select_show(false)
+		if 2.0 * _spin_dist / _spin_secs * left < SPIN_STEP_OUT:
+			select_pick.emit(_sel)
+	select_drag.emit(at)
 
 # ---------------------------------------------------------------- pause
 
