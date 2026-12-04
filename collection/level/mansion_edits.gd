@@ -293,6 +293,7 @@ static func _move_hedges(level: Node3D, meshes: Array) -> int:
 			continue
 		var to_w := mi.global_transform
 		var to_l := to_w.affine_inverse()
+		var front := -1   # the front boundary's box
 		for k in v.size() / 24:
 			var box := AABB(to_w * v[k * 24], Vector3.ZERO)
 			for j in 24:
@@ -309,13 +310,76 @@ static func _move_hedges(level: Node3D, meshes: Array) -> int:
 				v[k * 24 + j] = to_l * w
 			if box.size.x > 100.0 or box.size.z > 80.0:
 				moved += 1
+			if box.size.x > 100.0 and c.z < 0.0:
+				front = k
 		arrays[Mesh.ARRAY_VERTEX] = v
+		if front >= 0:
+			_open_front(arrays, front, to_w, to_l)
 		var mat := mi.mesh.surface_get_material(0)
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		am.surface_set_material(0, mat)
 		mi.mesh = am
 	return moved
+
+## the front hedge opens over the white paving in front of the house (Pete, 4 Dec: "At the front of mansion the bush
+## should open so there is a clear walkway (even though you can't go out there), the opening should match the width
+## of the white flooring"): the paving runs 28 m wide from the porch out past the hedge to the fountain. Only the look
+## opens; the hedge's collider stays across the gap, so the grounds still end there.
+const FRONT_OPEN := 14.0   # half the gap: the paving's half width (the export's Mesh1838, x -14..14)
+
+## splits box k (24 points, four to a face) of the hedge mesh's arrays in two at x ±FRONT_OPEN: the box keeps the left
+## part and a copy of it, appended, makes the right. Points move only along x, and on the long faces the texture and
+## lightmap coordinates are cut to match, so the hedge's pattern and its baked light stay where they were.
+static func _open_front(arrays: Array, k: int, to_w: Transform3D, to_l: Transform3D) -> void:
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var base := k * 24
+	var nb := v.size()
+	var xs: Array[float] = []
+	for j in 24:
+		xs.append((to_w * v[base + j]).x)
+	var x0: float = xs.min()
+	var x1: float = xs.max()
+	for ch in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		if arrays[ch] == null:
+			continue
+		var per := 4 if ch == Mesh.ARRAY_TANGENT else 1
+		var a: Variant = arrays[ch]   # (a packed array of its own kind)
+		var part: Variant = a.slice(base * per, (base + 24) * per)
+		a.append_array(part)
+		arrays[ch] = a
+	v = arrays[Mesh.ARRAY_VERTEX]
+	for side in 2:   # 0: the left part (its +x end comes in to -FRONT_OPEN), 1: the copy (its -x end out to +FRONT_OPEN)
+		var at := base if side == 0 else nb
+		var cut := -FRONT_OPEN if side == 0 else FRONT_OPEN
+		for f in 6:
+			var q := at + f * 4
+			for j in 4:
+				var x: float = xs[f * 4 + j]
+				if (side == 0 and x < x1 - 0.01) or (side == 1 and x > x0 + 0.01):
+					continue   # the end that stays
+				var w := to_w * v[q + j]
+				v[q + j] = to_l * Vector3(cut, w.y, w.z)
+				# on a long face, its partner at the other end (same height and depth) gives the texture to cut along
+				for p in 4:
+					var pw := to_w * v[q + p]
+					if absf(xs[f * 4 + p] - x) > 1.0 and absf(pw.y - w.y) < 0.01 and absf(pw.z - w.z) < 0.01:
+						var t := (cut - xs[f * 4 + p]) / (x - xs[f * 4 + p])
+						for ch in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+							if arrays[ch] != null:
+								var uv: PackedVector2Array = arrays[ch]
+								uv[q + j] = uv[q + p].lerp(uv[q + j], t)
+								arrays[ch] = uv
+						break
+	arrays[Mesh.ARRAY_VERTEX] = v
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var add := PackedInt32Array()
+		for i in range(0, idx.size(), 3):
+			if idx[i] >= base and idx[i] < base + 24:
+				add.append_array([idx[i] - base + nb, idx[i + 1] - base + nb, idx[i + 2] - base + nb])
+		idx.append_array(add)
+		arrays[Mesh.ARRAY_INDEX] = idx
 
 ## the white ladders up to the roof (29 Nov): vertical zips replace them (ziplines.gd), so their look is parked with
 ## the other things taken out. A mesh goes only if every one of its points lies on a roof ladder (a little round it,
