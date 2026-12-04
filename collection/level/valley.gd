@@ -63,6 +63,11 @@ var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the r
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
 var ladder_hidden := 0           # the loft ladder's look, taken out (the checks)
+var armour_hidden := 0           # pieces of 1v1's armour plates taken out of the look (the checks)
+# 1v1 lays armour plates (a dark plate, blue chevrons, a glowing ring) on its highest spots, and the export caught the
+# two it had out, as scenery: one on a crag top by the zips, one up by the far corner. Collection has no armour (Pete,
+# 4 Dec: "I saw armour on top of a rock by a zip in valley"), so they go. Where they stand, in the export's units.
+const ARMOUR_AT := [Vector3(13.75, 9.4, -10.75), Vector3(48.75, 8.1, 39.25)]
 var buildings: Node3D            # valley_buildings.gd: big windows, empty rooms
 var kit_faces := 0               # (the checks) faces of 1v1's zip kit cut out of the look
 var load_ms := ""                # (the checks) what the buildings and the kit cost at load
@@ -189,6 +194,10 @@ func _look() -> void:
 			mi.queue_free()
 			ladder_hidden += 1
 			continue
+		if _is_armour(look.global_transform.affine_inverse() * mi.global_transform * ab):   # 1v1's armour plates (4 Dec)
+			mi.queue_free()
+			armour_hidden += 1
+			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for si in mi.mesh.get_surface_count():   # its grass, sand and rock colours are per point (1v1 tints the meadow texture with them)
@@ -210,6 +219,15 @@ func _look() -> void:
 					Materials.finish(m, "matte")
 
 ## a piece of the look that is just the loft ladder (local, unscaled 1v1 units: a thin piece standing in its box)
+## a small piece (under 0.9 m) within a metre of one of 1v1's armour plates
+func _is_armour(ab: AABB) -> bool:
+	if ab.size[ab.get_longest_axis_index()] > 0.9:
+		return false
+	for p in ARMOUR_AT:
+		if ab.get_center().distance_to(p) < 1.0:
+			return true
+	return false
+
 func _is_loft_ladder(ab: AABB) -> bool:
 	for l in layout.get("ladders", []):
 		var box := AABB(Vector3(l.x0, l.y0, l.z0), Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)).grow(0.3)

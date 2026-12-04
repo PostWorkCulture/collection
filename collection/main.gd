@@ -1442,6 +1442,7 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		_log("AUTOTEST barn jump pad: fired=%s, came down %.1f m from the loft spot, at height %.1f (the loft %.1f); ladder look pieces taken out %d, ladder zips %d (want fired, under 1 m, on the loft, 1 or more, 0)" % [bp.fires > f0, Vector2(bat.x - bland.x, bat.z - bland.z).length(), bat.y, bland.y, level.valley_map.ladder_hidden, level.valley_map.zips.filter(func(z): return z.has("stand")).size()])
 	var rb: Node3D = level.valley_map.bridges   # (4 Dec) the rope bridges' planks give underfoot
 	_log("AUTOTEST rope bridges: %d planks, %d faces lifted out of the look" % [rb.planks, rb.faces])
+	_log("AUTOTEST armour plates: pieces taken out of the look %d (want 12: two plates, each a plate, rim, two chevrons, label and ring)" % level.valley_map.armour_hidden)
 	for d in rb.spans:
 		var ps: Array = d.planks
 		var p0: Vector3 = ps[0].rest
