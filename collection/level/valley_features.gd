@@ -5,6 +5,8 @@ extends Node3D
 ##   run here as 1v1's did: the river's flow streaks and foam edges downstream, the lake's foam ring drifting and
 ##   breathing, the waterfall's three sheets falling at their own speeds, the white water on its lip and the boiling
 ##   foam pool turning under it, the mill's chute and feed; and the mill wheel turns.
+##   (4 Dec, Pete: the flat ones, the big sheet, the river's streaks and foam edges and the lake's ring, are hidden
+##   under valley_water.gd's flowing surface, which is made here; the fall, the chute and the pool's foam stay.)
 ## - Grass tufts, wild flowers and pebbles, as 1v1 scatters them (export.js drops instanced meshes): 3,200 tufts off the
 ##   trails, about 520 flowers in clumps of 2–3, 900 pebbles along the trails, the cliff foot and a few in the open.
 ##   Each kind is one MultiMesh.
@@ -18,6 +20,7 @@ extends Node3D
 
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const ValleyWater := preload("res://level/valley_water.gd")
 
 const S := 1.3
 const WY := -0.38            # 1v1's water level (1v1's units, as everything below until scaled by S)
@@ -44,6 +47,7 @@ var _anims: Array = []        # {mat, kind, o0, sp, a0}
 var _wheel: Node3D
 var _pool_foam: Node3D
 var _pool_r0 := 0.0
+var water: Node3D             # valley_water.gd: the flowing surface
 var trees: Array = []         # {body, cs, piv, b0, y0, stump, h, hp, st, t, ax, back, grow, box}
 var trees_felled := 0
 var stand_ins := 0            # trees missing from the export, given a copy of another
@@ -76,6 +80,7 @@ func _h(x: float, z: float) -> float:
 
 func _water_motion(look: Node3D) -> void:
 	var sheets: Array = []
+	var flat: Array = []   # 1v1's flat layers, for valley_water.gd to take the place of
 	for n in look.find_children("*", "Node3D", true, false):
 		var nd := n as Node3D
 		if not (nd is MeshInstance3D):
@@ -108,6 +113,7 @@ func _water_motion(look: Node3D) -> void:
 		elif sz.y < 0.2 and c.y < 0.0:
 			if sz.x > 100.0:
 				e.kind = "base"
+				flat.append(mi)
 			elif a > 0.87 and Vector2(c.x, c.z).distance_to(Vector2(-30, -46.3)) < 3.0:
 				e.kind = "pool"
 				_pool_foam = mi
@@ -115,17 +121,23 @@ func _water_motion(look: Node3D) -> void:
 			elif absf(a - 0.42) < 0.03:
 				e.kind = "fall"
 				e.sp = -0.55   # the river's flow streaks
+				flat.append(mi)
 			elif a > 0.7:
 				e.kind = "fall"
 				e.sp = -0.35   # its foam edges
+				flat.append(mi)
 			else:
 				e.kind = "ring"   # the lake's foam ring
+				flat.append(mi)
 		if e.kind != "":
 			_anims.append(e)
 	sheets.sort_custom(func(p, q): return p.z < q.z)
 	var speeds := [1.3, 2.0, 0.9]
 	for k in sheets.size():
 		sheets[k].sp = speeds[mini(k, 2)]
+	water = ValleyWater.new()
+	add_child(water)
+	water.build(valley, flat)
 
 func water_layers() -> int:
 	return _anims.size()

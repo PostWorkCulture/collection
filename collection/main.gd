@@ -1757,7 +1757,7 @@ func _valley_zip_checks() -> void:
 ## down (falls, lies, sinks, its collider gone), and the countdown standing it again
 func _valley_detail_checks() -> void:
 	var vf: Node3D = level.valley_map.features
-	_log("AUTOTEST valley detail: water layers moving %d, mill wheel %s, grass tufts %d, flowers %d, pebbles %d, trees %d (with a look %d, stand-ins %d), panes %d (looks found %d)" % [vf.water_layers(), vf._wheel != null, vf.tufts, vf.flowers, vf.pebbles, vf.trees.size(), vf.trees_found(), vf.stand_ins, vf.panes, vf.panes_found])
+	_log("AUTOTEST valley detail: water layers moving %d (flowing surface %s, in place of %d of them), mill wheel %s, grass tufts %d, flowers %d, pebbles %d, trees %d (with a look %d, stand-ins %d), panes %d (looks found %d)" % [vf.water_layers(), vf.water != null and vf.water.surface != null, vf.water.replaced if vf.water else 0, vf._wheel != null, vf.tufts, vf.flowers, vf.pebbles, vf.trees.size(), vf.trees_found(), vf.stand_ins, vf.panes, vf.panes_found])
 	var pane: StaticBody3D = null
 	for sp in level.valley_map.special:
 		if sp.p == "glass" and is_instance_valid(sp.body):
