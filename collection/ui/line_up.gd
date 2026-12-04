@@ -1,5 +1,5 @@
 extends "res://ui/studio.gd"
-## Character select's 3D line-up (AAA phase 6; Pete, 25 Nov: character select with a 3D line-up). All ten of the cast
+## Character select's 3D line-up (AAA phase 6; Pete, 25 Nov: character select with a 3D line-up). The whole cast
 ## stand in a row in the dark studio (ui/studio.gd). The one you're on steps forward into the light and strikes a pose,
 ## and the camera glides along the row to them. main.gd builds it while the game loads (when the start screen will
 ## show), shows it from the menu's character select and frees it on Play.
@@ -30,7 +30,7 @@ var _pool: SpotLight3D
 
 func build(cast: Array) -> void:
 	position = AT
-	_room(4.5 * GAP, -6.5, 1.8)
+	_room((cast.size() - 1) * 0.5 * GAP, -6.5, 1.8)   # the room's middle is the row's
 	# the light: a warm key from above and in front, a cool rim from behind, a soft pool on the floor and a warm wash on
 	# the wall behind, all following the chosen one
 	_key = _spot(Color(1.0, 0.95, 0.88), 20.0, 22.0, true)

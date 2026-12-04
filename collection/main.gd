@@ -21,10 +21,12 @@ const CollectionGame := preload("res://game/collection_game.gd")
 const DummyBrain := preload("res://fighter/dummy_brain.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const BotBrain := preload("res://fighter/bot_brain.gd")
-## the cast: imok 1v1's ten playable characters and their colours (DESIGN §5); 7 are drawn at random as bots each match
+## the cast: imok 1v1's ten playable characters and their colours, then the four made from the template (Pete, 4 Dec;
+## DESIGN §5); 7 are drawn at random as bots each match
 const CAST := [
 	["Wednesday", "#d0202a"], ["Lil Pink", "#ff6fae"], ["North West", "#2e8bff"], ["Johnny Rotten", "#e0202a"],
 	["Emo Bunny", "#b79cff"], ["Glitch", "#1fd6ff"], ["Kitty", "#a77bff"], ["Puffa", "#ffd21a"], ["Raven", "#d0202a"], ["Toxic", "#5dff3a"],
+	["Riptide", "#19c2bd"], ["Jinx", "#ff3fa4"], ["Cosmo", "#ff6a55"], ["Rust", "#9fb04e"],
 ]
 const PLAYER_CHARACTER := "wednesday"   # who you play until you pick someone in character select (Settings.character)
 const Hud := preload("res://ui/hud.gd")
@@ -3482,7 +3484,7 @@ func _menu_checks() -> void:
 	await _wait(1.6)
 	_log("AUTOTEST select: screen=%s line-up=%s camera=%s on %s, backdrop running=%s" % [menu.screen, line_up != null and line_up.running, line_up != null and line_up.cam.current, menu._cid(menu._sel), backdrop.running])
 	await _snap("p6_13_select_%s.png" % menu._cid(menu._sel))
-	for i in [1, 3, 9]:
+	for i in [1, 3, 9, 10, 11, 12, 13]:   # (10 to 13: the four made from the template)
 		menu._select_to(i)
 		await _wait(1.8)
 		await _snap("p6_13_select_%s.png" % menu._cid(i))

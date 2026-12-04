@@ -62,6 +62,11 @@ const PERSONALITIES := {
 	"puffa": {"style": "rusher", "aggro": 1.15, "caution": 0.25, "roof": 0.6},          # big jacket, charges
 	"raven": {"style": "hunter", "aggro": 1.0, "caution": 0.4, "roof": 1.6},            # a bird: perches up high, stalks
 	"toxic": {"style": "breacher", "aggro": 1.2, "caution": 0.2, "roof": 1.0},          # loud, closes in hard
+	# the four made from the template (Pete, 4 Dec)
+	"riptide": {"style": "flanker", "aggro": 1.05, "caution": 0.3, "roof": 1.1},        # a skater: loops round the side
+	"jinx": {"style": "breacher", "aggro": 1.25, "caution": 0.2, "roof": 0.9},          # a little devil: straight at you
+	"cosmo": {"style": "duelist", "aggro": 1.0, "caution": 0.35, "roof": 1.5},          # a space kid: up high, trades shots
+	"rust": {"style": "hunter", "aggro": 0.9, "caution": 0.45, "roof": 0.7},            # a scout: tracks you, stays low
 }
 const THINK := 0.3
 const SEE_FAR := 60.0          # how far it can spot another player
