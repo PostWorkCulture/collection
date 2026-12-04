@@ -103,7 +103,7 @@ static func apply(level: Node3D) -> Dictionary:
 	for t in (GROUNDS if off != "grounds" else []):
 		var tree_kind := "broad" if String(t[1]).contains("oak") else ("tall" if String(t[1]).contains("cypress") else "")
 		if tree_kind != "":   # the shared cartoon trees in place of the Tripo oaks and cypresses (Pete, 4 Dec: both maps one game)
-			Trees.plant(g, tree_kind, out.grounds, t[0], float(t[2]), float(t[3]), false)
+			Trees.plant(g, tree_kind, out.grounds, t[0], float(t[2]), float(t[3]), true)
 			out.grounds += 1
 			continue
 		var ps := _load(cache, String(t[1]))

@@ -5,8 +5,8 @@ extends RefCounted
 ##   sitting on its top (from the lawn the hedge hides every trunk: Pete saw "a tree poking through a wall")
 ## - the front stays open: a gravel drive on from the fountain to the far edge, lined with cypresses
 ## - fields beyond the lawn, and a ring of low wooded hills on the horizon fading into the haze
-## Its trees are the shared cartoon trees (level/trees.gd; Pete, 4 Dec: both maps one game), as are the grounds' own
-## (mansion_props.gd GROUNDS): round leafy trees with pines and tall poplars among them, poplars along the drive.
+## Its trees are the Valley's own (level/trees.gd; Pete, 4 Dec: both maps one game, "the ones in the valley image are
+## perfect"), as are the grounds' (mansion_props.gd GROUNDS); its pines line the drive.
 
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEdits := preload("res://level/mansion_edits.gd")
@@ -44,7 +44,7 @@ static func apply(level: Node3D) -> Dictionary:
 			if _near(p, keep_clear, 8.0):
 				continue
 			var roll := rng.randf()
-			var kind := "pine" if roll < 0.2 else ("tall" if roll < 0.3 else "broad")
+			var kind := "tall" if roll < 0.15 else "broad"
 			var h := rng.randf_range(9.0, 12.0) if kind != "broad" else rng.randf_range(float(row[2]), float(row[3]))
 			trees.append([kind, Vector3(p.x, 0, p.y), h, rng.randf_range(0.0, 360.0)])
 			keep_clear.append(p)
