@@ -36,7 +36,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
-                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d); aim_warning.gd (the aim warning's sound)
+                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
+                           heartbeat from 8 stars, music/heartbeat.mp3)
 /collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
                            portals, pool, ball pit, ballroom, windows, hot tubs, Hall of Fame, star ceiling, telescope),

@@ -12,6 +12,7 @@ const Fighter := preload("res://fighter/fighter.gd")
 const LevelBuilder := preload("res://level/level_builder.gd")
 const MansionFeatures := preload("res://level/mansion_features.gd")
 const AimWarning := preload("res://audio/aim_warning.gd")
+const Heartbeat := preload("res://audio/heartbeat.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
 const Crown := preload("res://crown/crown.gd")
 const MansionLights := preload("res://level/mansion_lights.gd")
@@ -67,6 +68,7 @@ var hud: CanvasLayer
 var menu: CanvasLayer
 var backdrop: Node3D        # the start screen's slow camera through the house (ui/menu_backdrop.gd)
 var aim_warn: Node          # audio/aim_warning.gd
+var heartbeat: Node         # audio/heartbeat.gd
 var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
 var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
 var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
@@ -196,6 +198,8 @@ func _ready() -> void:
 	aim_warn.name = "AimWarning"
 	add_child(aim_warn)
 	aim_warn.setup(player, game)
+	heartbeat = Heartbeat.new()   # the endgame heartbeat from 8 stars, quickening to the cash-in (Pete, 4 Dec)
+	heartbeat.name = "Heartbeat"
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
 	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
 		tutorial = Tutorial.new()
@@ -2951,17 +2955,31 @@ func _star_checks() -> void:
 	var drops_before: int = game.drops.size()
 	game.lose_stars(dm, dm.stars, game.DIE_DROP)
 	_log("AUTOTEST dying with 8 stars: left %d, dropped %d (want 0 and 5)" % [dm.stars, game.drops.size() - drops_before])
-	# the 9-star alarm (Pete, 3 Dec): goes off at 9, the rooms flash; at 10 they stay on until nobody has 10
+	# the star alarm (Pete, 3 Dec): the rooms flash at 9 and stay on at 10 until nobody has 10; the sound only at 10
+	# (Pete, 4 Dec). The heartbeat (Pete, 4 Dec): silent under 8, quicker at each stage, silent again at 0
 	var al0: int = game.alarms
-	game.add_stars(dm, 9)
+	var hb0: int = heartbeat.beats
+	await _wait(0.3)
+	var hb_quiet: bool = heartbeat.beats == hb0
+	game.add_stars(dm, 8)
+	await _wait(1.5)
+	var bpm8: float = heartbeat.bpm
+	var hb8: int = heartbeat.beats - hb0
+	game.add_stars(dm, 1)
+	var al9: int = game.alarms - al0
 	var lit9: bool = lights.alert_on() if lights else false
+	await _wait(0.5)
+	var bpm9: float = heartbeat.bpm
 	game.add_stars(dm, 1)
 	await _wait(6.0)
+	var bpm10: float = heartbeat.bpm
 	var lit10: bool = lights.alert_on() if lights else false
 	game.lose_stars(dm, 10, 0)
 	await get_tree().physics_frame
+	await _wait(0.2)
 	var lit_after: bool = lights.alert_on() if lights else false
-	_log("AUTOTEST star alarm: went off %d time(s) at 9, rooms flashing at 9=%s, still at 10 after 6 s=%s, after dropping to 0=%s (want 1, true, true, false)" % [game.alarms - al0, lit9, lit10, lit_after])
+	_log("AUTOTEST star alarm: sound at 9 %d, at 10 %d, rooms flashing at 9=%s, still at 10 after 6 s=%s, after dropping to 0=%s (want 0, 1, true, true, false)" % [al9, game.alarms - al0 - al9, lit9, lit10, lit_after])
+	_log("AUTOTEST heartbeat: none under 8=%s, beats in 1.5 s at 8: %d, bpm at 8 %.0f, 9 %.0f, 10 %.0f, after dropping to 0 %.0f (want true, 2, rising, 0)" % [hb_quiet, hb8, bpm8, bpm9, bpm10, heartbeat.bpm])
 	# the aim warning (Pete, 3 Dec): a dummy with a gun aiming at you from ahead, then behind, beside, then aiming away;
 	# along the lawn (you face +x), so nothing stands past the grounds' edge
 	var lawn := Vector3(0, 0.05, -31)

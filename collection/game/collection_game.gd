@@ -296,17 +296,18 @@ func _update_mark(f: Node, before: int) -> void:
 
 ## the 9-star alarm (Pete, 3 Dec: "When someone has collected 9 stars there should be a subtle alarm that goes off and
 ## maybe something like a subtle yellow flashing light in every room goes off - it only stays on if someone currently
-## has 10 stars"): a soft two-tone alarm for everyone when anyone reaches 9, and star_alarm for the rooms' lights
+## has 10 stars"): star_alarm for the rooms' lights, which flash 5 s at 9 and stay on while anyone holds 10. The
+## sound only goes off when someone gets 10 (Pete, 4 Dec: "The alarm sound should only sound when someone has 10
+## stars too"); the old code-made two-tone was taken out (Pete, 4 Dec: "remove the annoying alarm sound") and
+## ALARM_SOUND is empty, so silent, until Pete picks a new one (an mp3 in audio/sfx/)
 const ALARM_AT := 9
+const ALARM_SOUND := ""
 var alarm_ten := false        # someone holds 10 right now
-var alarms := 0               # how many times it went off (the checks)
-var _alarm_stream: AudioStreamWAV
+var alarms := 0               # how many times the alarm sound went off, at 10 (the checks)
 
 func _update_alarm(now: int, before: int) -> void:
 	if now >= ALARM_AT and before < ALARM_AT and now < STARS:
-		alarms += 1
 		star_alarm.emit("nine")
-		_play_alarm()
 	var ten := false
 	for o in fighters:
 		if o.stars >= STARS:
@@ -314,39 +315,10 @@ func _update_alarm(now: int, before: int) -> void:
 	if ten != alarm_ten:
 		alarm_ten = ten
 		star_alarm.emit("ten" if ten else "clear")
-
-func _play_alarm() -> void:
-	if _alarm_stream == null:
-		_alarm_stream = _make_alarm()
-	var p := AudioStreamPlayer.new()
-	p.stream = _alarm_stream
-	p.bus = "SFX"
-	p.volume_db = -13.0   # subtle: under the guns and the gong
-	add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
-
-## three soft two-tone pulses (a muted building alarm), made here: 1v1 has no alarm sound
-static func _make_alarm() -> AudioStreamWAV:
-	var rate := 22050
-	var secs := 1.8
-	var n := int(rate * secs)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var t := float(i) / rate
-		var beat := fmod(t, 0.6)
-		var hz := 880.0 if beat < 0.3 else 660.0
-		var env := clampf(beat / 0.02, 0.0, 1.0) * clampf((0.6 - beat) / 0.08, 0.0, 1.0)
-		env *= clampf((secs - t) / 0.3, 0.0, 1.0)
-		var v := (sin(TAU * hz * t) * 0.8 + sin(TAU * hz * 2.0 * t) * 0.12) * env * 0.5
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = rate
-	w.stereo = false
-	w.data = data
-	return w
+		if ten:
+			alarms += 1
+			if ALARM_SOUND != "":
+				Sfx.play_ui(self, ALARM_SOUND, -10.0)
 
 ## lose up to n stars; they drop where you fell as pickups for STAR_DROP_LIFE, at most `drop` of them (-1: all)
 func lose_stars(f: Node, n: int, drop := -1) -> void:
