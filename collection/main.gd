@@ -235,6 +235,7 @@ func _ready() -> void:
 		if line_up:
 			line_up.hold(at))
 	menu.pick_at = func(p: Vector2) -> int: return line_up.index_at(p) if line_up else -1
+	menu.above_at = func(h: float) -> Vector2: return line_up.above_chosen(h) if line_up else Vector2(-1, -1)
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
@@ -3580,7 +3581,15 @@ func _menu_checks() -> void:
 	await _wait(1.8)
 	_log("AUTOTEST select random: from %s, spun %.1f s (planned %.1f) past %d of %d, stopped on %s (want %s), line-up on %s, arrows ignored mid-spin=%s, row let go=%s" % [menu._cid(spin_from), spin_took, spin_plan, spin_passed.size(), CAST.size(), menu._cid(menu._sel), menu._cid(6), line_up.ids[line_up.sel], spin_ignored, line_up._hold == INF])
 	await _snap("p6_13_select_random_stopped.png")
-	menu._select_random()
+	# its button hangs above the row, over the one you're on (Pete, 4 Dec); Up from Play reaches it; a click spins
+	var rb: Button = menu._sel_random
+	var rb_rect: Rect2 = rb.get_global_rect()
+	var chosen: Node3D = line_up._stands[line_up.sel]
+	var head: Vector2 = line_up.cam.unproject_position(chosen.global_position + Vector3.UP * 2.0)
+	var play_btn: Control = menu._first
+	_log("AUTOTEST select random button: at %v size %v, %d px off the chosen one's middle, its bottom %d px above their head, on screen=%s, Up from Play=%s (want about 0, above 0, true, RandomButton)" % [rb_rect.position, rb_rect.size, roundi(rb_rect.get_center().x - head.x), roundi(head.y - rb_rect.end.y), get_viewport().get_visible_rect().encloses(rb_rect), play_btn.get_node(play_btn.focus_neighbor_top).name])
+	await _mouse(rb_rect.get_center(), true)
+	await _mouse(rb_rect.get_center(), false)
 	await _wait(0.4)
 	var spin_to: int = menu._spin_to
 	var spin_mid: bool = menu._spin_on

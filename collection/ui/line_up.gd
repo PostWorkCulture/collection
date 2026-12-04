@@ -97,6 +97,14 @@ func index_at(p: Vector2) -> int:
 			best = j
 	return best
 
+## the screen point `h` metres above the floor over the one you're on, where they'll be once the camera has settled on
+## them (the menu hangs its Random button there); (-1, -1) when the line-up isn't showing
+func above_chosen(h: float) -> Vector2:
+	if cam == null or not running:
+		return Vector2(-1, -1)
+	# the camera only slides along the row, so against the camera the chosen one always ends up in the same place
+	return cam.unproject_position(cam.global_position + Vector3(SHIFT, h - 1.42, STEP - 5.4))
+
 func _rest(j: int) -> void:
 	var m: CharacterModel = _models[j]
 	m.stop_emote()

@@ -94,7 +94,11 @@ var _drag_at := 0.0
 var _drag_v := 0.0
 ## Random (Pete, 4 Dec: "a random option in character select which spins the characters quickly and then slows down to
 ## stop on one, selected for you"): the row runs past fast, to its end and back, slows and stops on someone picked for
-## you. Play or Random again lands it at once; Back leaves; nothing else answers until it stops.
+## you. Play or Random again lands it at once; Back leaves; nothing else answers until it stops. Its button hangs above
+## the row, over the one you're on (Pete, 4 Dec: "move random to above the players"; it was an item under Play).
+const RANDOM_UP := 2.5        # metres above the floor the button's middle sits (the tallest hair and ears end about 2.3)
+var above_at: Callable        # main.gd: metres up → the screen point that far above the chosen one, or (-1, -1)
+var _sel_random: Button
 const SPIN_RATE := 9.0        # characters a second on average (it starts at twice that and slows to a stop)
 const SPIN_SWEEPS := 1.5      # at least this many lengths of the row before it stops
 const SPIN_MAX := 4.2         # seconds at most
@@ -674,13 +678,17 @@ func show_select() -> void:
 	_first = null
 	var p := _item(items, "Play", _select_play, 60)
 	_gap(items, 6)
-	_item(items, "Random", _select_random)
 	_item(items, "Back", _select_back)
 	_first = p
 	var spare := Control.new()
 	spare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(spare)
+	_sel_random = _random_button()
+	spare.add_child(_sel_random)
+	p.focus_neighbor_top = p.get_path_to(_sel_random)   # Up from Play reaches it, Down comes back
+	_sel_random.focus_neighbor_bottom = _sel_random.get_path_to(p)
+	spare.item_rect_changed.connect(_place_random)   # (the screen slides in, and the window can change size)
 	if touch_ui():
 		spare.add_child(_big_arrow(-1))
 		spare.add_child(_big_arrow(1))
@@ -690,6 +698,44 @@ func show_select() -> void:
 	_hints()
 	_focus()
 	select_shown.emit(_sel)
+	_place_random.call_deferred()
+
+## Random's button: a dark pill with a thin edge, gold when the mouse or the focus is on it
+func _random_button() -> Button:
+	var b := Button.new()
+	b.name = "RandomButton"
+	b.text = "RANDOM"
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", UI.spaced(UI.title(), 2))
+	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_color_override("font_color", WHITE)
+	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(k, GOLD)
+	var sb := _box(Color(0, 0, 0, 0.42), EDGE, 0, 24)
+	var hi := _box(Color(0, 0, 0, 0.6), GOLD, 0, 24)
+	for st: StyleBoxFlat in [sb, hi]:
+		st.content_margin_left = 30
+		st.content_margin_right = 30
+		st.content_margin_top = 5
+		st.content_margin_bottom = 7
+	b.add_theme_stylebox_override("normal", sb)
+	for k in ["hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(k, hi)
+	b.mouse_entered.connect(b.grab_focus)
+	b.pressed.connect(_select_random)
+	return b
+
+## Random's button goes above the row, over where the one you're on stands (main.gd's line-up says where that is)
+func _place_random() -> void:
+	if not is_instance_valid(_sel_random) or not _sel_random.is_inside_tree():
+		return
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var at: Vector2 = above_at.call(RANDOM_UP) if above_at.is_valid() else Vector2(-1, -1)
+	if at.x < 0.0:   # no line-up to go by: where it puts them on a 16:9 screen
+		at = Vector2(vs.x * 0.5 + vs.y * 0.2, vs.y * 0.065)
+	_sel_random.size = _sel_random.get_combined_minimum_size()
+	at.y = maxf(at.y, _sel_random.size.y * 0.5 + 12.0)
+	_sel_random.global_position = at - _sel_random.size * 0.5
 
 func _arrow(t: String, d: int) -> Button:
 	var a := Button.new()
