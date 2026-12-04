@@ -1,4 +1,5 @@
-"""Bakes a sharper copy of the Valley's rock drawing (Pete, 4 Dec: the Valley keeps its cartoon look).
+"""Bakes sharper copies of the Valley's drawings (Pete, 4 Dec: the Valley keeps its cartoon look; later "Valley looks
+washed out and not as sharp as Mansion"): the rock, and the 128 px planks, sidings and crates.
 
 1v1's rock drawing (valley_17, 512 px: cracks, specks and soft blotches) is stretched over cliffs 50 m tall, so up
 close its cracks went soft and its specks blocky. This scales it up 4x with the same drawing, seamlessly (it's tiled
@@ -18,6 +19,14 @@ OUT = SRC / "hd"
 # name: (scale, blur radius in output px, unsharp radius, unsharp percent)
 JOBS = {
     "valley_17": (4, 1.2, 2.0, 120),
+    # (Pete, 4 Dec: "Valley looks washed out and not as sharp as Mansion") the 128 px line drawings on the buildings,
+    # planks, fences and crates: clean lines, so less softening and a crisper edge
+    "valley_4": (4, 0.7, 1.5, 110),    # light planks (tinted per use: trunks, fences, decks)
+    "valley_6": (4, 0.7, 1.5, 110),    # horizontal siding
+    "valley_7": (4, 0.7, 1.5, 110),    # vertical siding
+    "valley_8": (4, 0.7, 1.5, 110),    # wooden boards
+    "valley_9": (4, 0.7, 1.5, 110),    # crate with a ring
+    "valley_10": (4, 0.7, 1.5, 110),   # crate
 }
 # (the pedestals' stone, valley_5, was tried too: its specks are drawn as squares several texels wide, and neither a
 # light nor a heavy rounding read better than the original, so it's left as it is)

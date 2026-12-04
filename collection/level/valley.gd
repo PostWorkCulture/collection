@@ -16,6 +16,8 @@ const ValleyDressing := preload("res://level/valley_dressing.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Buildings := preload("res://level/valley_buildings.gd")
+const Palette := preload("res://level/palette.gd")
+const Materials := preload("res://level/materials.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -29,7 +31,14 @@ const FENCE_H := 1.15
 const HUTS := [[18, -40, 10, 8], [42, -38, 10, 8], [51.5, -25, 10, 8], [-48, 8, 16, 12], [-40, -38, 6, 5.5]]
 ## a sharper copy of the rock drawing (tools/valley_hd/: the same cartoon drawing at 4x, so up close the cracks stay
 ## crisp instead of going soft; Pete, 4 Dec: the Valley keeps its cartoon look)
-const HD := {"valley_17.png": "res://level/valley/hd/valley_17_hd.png"}
+## (Pete, 4 Dec: "Valley looks washed out and not as sharp as Mansion") and of the 128 px planks, sidings and crates
+const HD := {"valley_17.png": "res://level/valley/hd/valley_17_hd.png", "valley_4.png": "res://level/valley/hd/valley_4_hd.png",
+	"valley_6.png": "res://level/valley/hd/valley_6_hd.png", "valley_7.png": "res://level/valley/hd/valley_7_hd.png",
+	"valley_8.png": "res://level/valley/hd/valley_8_hd.png", "valley_9.png": "res://level/valley/hd/valley_9_hd.png",
+	"valley_10.png": "res://level/valley/hd/valley_10_hd.png"}
+## the rocks went a milky blue: a sky sheen on their faces. They get the shared matte finish (no sheen) and are pulled
+## this far to the palette's warm rock grey (each keeps some of its own tint; the palest come down most)
+const ROCK_PULL := 0.5
 const SHOPS := [[[24, -1], "lake shore"], [[-44, -24], "mill path"], [[-20, 42], "south meadow"], [[34, -30], "village"]]
 
 var level: Node3D
@@ -196,6 +205,9 @@ func _look() -> void:
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				if m.albedo_texture and HD.has(m.albedo_texture.resource_path.get_file()):
 					m.albedo_texture = load(HD[m.albedo_texture.resource_path.get_file()])
+				if m and nm.begins_with("rock_"):
+					Palette.pull(m, Palette.ROCK, ROCK_PULL)
+					Materials.finish(m, "matte")
 
 ## a piece of the look that is just the loft ladder (local, unscaled 1v1 units: a thin piece standing in its box)
 func _is_loft_ladder(ab: AABB) -> bool:
