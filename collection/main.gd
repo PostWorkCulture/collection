@@ -623,6 +623,7 @@ func _inputs() -> void:
 ## the SHOP sign, gentle colour grading. No vignette: the design stays minimal and clean.
 const EXPOSURE_MIN := 70.0    # ISO-style: 100 is the fixed exposure the house was lit for
 const EXPOSURE_MAX := 200.0
+const VALLEY_BOUNCE := 0.4    # the Valley's real-time bounce light (the Mansion's is 1.2, when it isn't baked)
 
 func _environment() -> void:
 	var we := WorldEnvironment.new()
@@ -705,6 +706,14 @@ func _apply_quality() -> void:
 	_apply_aa()
 	if _probes:
 		_probes.visible = Settings.ssr
+	# (Pete, 4 Dec: "Valley looks washed out and not as sharp as Mansion and I prefer Mansions look for that aspect")
+	# The Mansion is lit by its bake, which keeps shadows deep; the Valley has none, and the real-time bounce at full
+	# strength over an open valley under a blue sky filled every shadow to a milky grey (its darkest 2% sat at 30-40%
+	# brightness, the Mansion's at 5-25%). Less bounce and a touch more contrast and colour give it the house's depth.
+	var valley: bool = (String(level.map) if level else _map_choice()) == "valley"
+	_env.sdfgi_energy = VALLEY_BOUNCE if valley else 1.2
+	_env.adjustment_contrast = 1.1 if valley else 1.05
+	_env.adjustment_saturation = 1.08 if valley else 1.04
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, MSAA 2× / 4×, or TAA
 func _apply_aa() -> void:
