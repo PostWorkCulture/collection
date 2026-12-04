@@ -24,6 +24,7 @@ const Minimap := preload("res://ui/minimap.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Crosshair := preload("res://ui/crosshair.gd")
+const ItemReveal := preload("res://crates/item_reveal.gd")
 
 const WHITE := Color(1, 1, 1)
 const GREY := Color(0.62, 0.62, 0.62)
@@ -173,6 +174,7 @@ var _results_card: PanelContainer
 var _again: Label
 var _win_t := -1.0
 var minimap: Control
+var reveal: Control           # crates/item_reveal.gd
 
 func _ready() -> void:
 	_font = UI.text(500)
@@ -281,6 +283,9 @@ func _ready() -> void:
 		player.hurt.connect(_on_hurt)
 	if game:
 		game.feed_msg.connect(add_feed)
+	reveal = ItemReveal.new()   # what came out of your crate, spinning under the crosshair
+	add_child(reveal)
+	reveal.setup(game, player)
 
 ## anchor a control to a corner/edge, `ox, oy` px in from it; grow_*_begin makes it expand towards the screen
 ## fps, average and worst frame time over the last second, and what the renderer drew (F3)

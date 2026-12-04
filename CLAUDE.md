@@ -32,6 +32,9 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/fighter/       player/bot body, movement, camera, health, weapons in hand; bot_brain.gd (the bots); dummy_brain.gd for tests
 /collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models), hit/gun effects
 /collection/pickups/       weapon pickups
+/collection/crates/        the wooden crate (crate.gd, reusable), the pickups' crates bursting (crate_burst.gd), item pictures
+                           (item_view.gd) and the HUD's spin of what came out (item_reveal.gd)
+/collection/jump_pad/      the small round jump pad (reusable; the Valley barn's way up to its loft)
 /collection/shop/          shop_cover.gd: the rainbow cone over each shop
 /collection/stars/         the gold star (mesh, hum, dropped stars)
 /collection/crown/         the gold crown that floats over whoever has the most stars

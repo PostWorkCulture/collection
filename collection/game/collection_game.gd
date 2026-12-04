@@ -24,6 +24,7 @@ signal star_alarm(kind: String)       # "nine" (someone just reached 9), "ten" (
 signal state_changed(state: String)
 signal won(f: Node)
 signal shop_moved(i: int)            # the open shop is now shop i (level.shop_spots)
+signal item_revealed(f: Node, kind: String, id: String, skin: String)   # f burst a pickup's crate (hud: crates/item_reveal.gd)
 signal noise(pos: Vector3, radius: float, src: Node)   # gunshots and punches; bots within earshot may go and look
 
 const Weapons := preload("res://weapons/weapons.gd")

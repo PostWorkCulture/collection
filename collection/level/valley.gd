@@ -14,6 +14,7 @@ const ValleyFeatures := preload("res://level/valley_features.gd")
 const Horizon := preload("res://level/horizon.gd")
 const ValleyDressing := preload("res://level/valley_dressing.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
+const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -50,6 +51,8 @@ var special: Array = []          # 1v1's tree trunks and window panes: {p ("tree
 var features: Node3D             # valley_features.gd
 var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the ramp, signposts, crates and hay
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
+var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
+var ladder_hidden := 0           # the loft ladder's look, taken out (the checks)
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -73,6 +76,7 @@ func build(lv: Node3D) -> void:
 	dressing = ValleyDressing.new()   # (before the star spots, so none lands in a crate)
 	add_child(dressing)
 	dressing.build(self)
+	_barn_pad()
 	_buildings()
 	_find_spots()
 	features = ValleyFeatures.new()
@@ -161,6 +165,10 @@ func _look() -> void:
 		if ab.size.x > 400.0 and ab.size.y < 0.01:   # 1v1's flat blue sea round the rocks: _horizon() instead
 			mi.visible = false
 			continue
+		if _is_loft_ladder(look.global_transform.affine_inverse() * mi.global_transform * ab):   # the barn's loft ladder: a jump pad instead (4 Dec, _barn_pad)
+			mi.queue_free()
+			ladder_hidden += 1
+			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for si in mi.mesh.get_surface_count():   # its grass, sand and rock colours are per point (1v1 tints the meadow texture with them)
@@ -177,6 +185,15 @@ func _look() -> void:
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				if m.albedo_texture and HD.has(m.albedo_texture.resource_path.get_file()):
 					m.albedo_texture = load(HD[m.albedo_texture.resource_path.get_file()])
+
+## a piece of the look that is just the loft ladder (local, unscaled 1v1 units: a thin piece standing in its box)
+func _is_loft_ladder(ab: AABB) -> bool:
+	for l in layout.get("ladders", []):
+		var box := AABB(Vector3(l.x0, l.y0, l.z0), Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)).grow(0.3)
+		box.size.y += 1.5   # (its rails stand up past the loft floor)
+		if box.encloses(ab) and ab.size.length() < 6.0:
+			return true
+	return false
 
 ## the world beyond the rock ring (visual review 3 Dec, B2): 1v1 stood the rocks in a flat blue sea that showed from
 ## every rock top. Now wooded ground runs out from under the rocks (the sea's height) to a ring of mountains, the
@@ -210,12 +227,36 @@ func _colliders() -> void:
 		add_child(body)
 		if String(b.get("p", "")) in ["tree", "glass"]:
 			special.append({"p": String(b.p), "box": box, "body": body})
-	for l in layout.ladders:   # the barn's loft ladder: a vertical zip, as the Mansion's roof ladders became (29 Nov)
-		var box := AABB(Vector3(l.x0, l.y0, l.z0) * S, (Vector3(l.x1, l.y1, l.z1) - Vector3(l.x0, l.y0, l.z0)) * S)
-		var n := -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))   # out from the wall (1v1's points over it)
-		var z := {"box": box, "n": n, "over": Vector3(box.get_center().x, box.end.y + 0.02, box.get_center().z) - n * 1.2, "stand": 0.9}   # (no pad: stand at its foot)
-		level.roof_zips.append(z)
-		zips.append(z)
+	# the barn's loft ladder (layout.ladders) was a vertical zip; since 4 Dec it's gone, ladder and zip, for a jump pad
+	# (_barn_pad)
+
+## the barn's loft (Pete, 4 Dec: "The ladder inside the red wooden building is still there, as well as a zip, remove
+## both"; "In terms of the jump up use a small pastel yellow round jump pad"): the pad stands on the barn floor where the
+## ladder's foot was, in the gap in the loft's rail, and throws you up onto the loft. Bots take it too (a short cut up,
+## and one back down off the edge).
+func _barn_pad() -> void:
+	if layout.ladders.is_empty():
+		return
+	var l: Dictionary = layout.ladders[0]
+	var out := -Vector3(float(l.get("nx", 0)), 0, float(l.get("nz", 0)))   # from the loft's edge out over the barn floor
+	var floor_y := float(l.y0) * S
+	var top_y := float(l.y1) * S
+	var edge := Vector3((float(l.x0) + float(l.x1)) * 0.5, 0, (float(l.z0) + float(l.z1)) * 0.5) * S
+	var foot := edge + out * 1.7
+	foot.y = floor_y
+	var land := edge - out * 1.6
+	land.y = top_y
+	barn_pad = JumpPad.new()
+	barn_pad.land = land
+	add_child(barn_pad)
+	barn_pad.position = foot
+	boxes.append(AABB(foot + Vector3(-0.9, 0, -0.9), Vector3(1.8, 0.2, 1.8)))   # (nothing else lands on it)
+	var a := foot + out * 1.8
+	var side := Vector3(out.z, 0, -out.x) * 1.4   # (down beside the pad, not on it)
+	var drop := edge + out * 2.5 + side + Vector3(0, floor_y, 0)
+	var off := edge + out * 0.6 + side
+	dressing.warps.append({"a": [a.x, floor_y, a.z], "b": [land.x, land.y, land.z], "t": [foot.x, foot.z], "c": 3.0})
+	dressing.warps.append({"a": [land.x, land.y, land.z], "b": [drop.x, drop.y, drop.z], "t": [off.x, off.z], "c": 2.0})
 
 ## the highest collider top under (x, z) below `below`, or the ground
 func floor_at(x: float, z: float, below: float) -> float:

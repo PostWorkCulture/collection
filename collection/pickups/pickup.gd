@@ -6,12 +6,25 @@ extends Node3D
 ## (Bat pickups are still supported but no longer placed: everyone carries a bat.)
 ## Gadget pickups (Pete, 26 Nov) work the same way: a proximity mine or a stun grenade (you carry one of each at most, so
 ## you can't take another while you hold one) or a speed boost (taken at once: half as fast again for 10 s).
+## Crates (Pete, 4 Dec: "contain pickups that explode on collection and reveal your item spinning round on screen
+## briefly (item picture on side of the box too) so they're easier to see"): every placed pickup sits in a wooden crate
+## (crates/crate.gd) with a picture of what's inside on each side; taking it (or swapping for it) bursts the crate
+## (crates/crate_burst.gd) and the match tells the HUD (item_revealed), which spins the item on screen for a moment.
+## A dropped gun lies in the open, and so does what's left when you only had room for some of a gun's bullets.
 
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const GadgetModel := preload("res://gadgets/gadget_model.gd")
+const Crate := preload("res://crates/crate.gd")
+const CrateBurst := preload("res://crates/crate_burst.gd")
+const ItemView := preload("res://crates/item_view.gd")
 const GADGETS := ["mine", "stun", "boost"]
+const BOX := 0.8            # the crate's size
+const LABEL := 0.66         # its picture's panel, as a share of a side
+const LABEL_CREAM := Color("#f3eee2")
+
+static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, kept in the match)
 
 const TAKE_R := 1.2
 const TAKE_H := 1.6
@@ -30,6 +43,10 @@ var _spin: Node3D
 var _model: Node3D
 var _ring_mat: StandardMaterial3D
 var _t := randf() * 10.0
+var boxed := false          # in its crate (unopened)
+var bursts := 0             # (the checks) crates burst open
+var _box: Node3D
+var _pic_mat: StandardMaterial3D
 
 func _ready() -> void:
 	_spin = Node3D.new()
@@ -65,8 +82,77 @@ func show_at(p: Vector3, new_id: String) -> void:
 	if kind == "bat":
 		_model.rotation.x = 1.05   # stand the bat up
 	_spin.add_child(_model)
+	boxed = not temporary
+	if boxed:
+		_crate_up()
+	_spin.visible = not boxed
+	if _box:
+		_box.visible = boxed
 	active = true
 	visible = true
+
+## the crate round it, its sides showing what's inside
+func _crate_up() -> void:
+	if _box == null:
+		_box = Node3D.new()
+		_box.name = "Crate"
+		add_child(_box)
+		_box.add_child(Crate.look(BOX))
+		var panel_mat := StandardMaterial3D.new()
+		panel_mat.albedo_color = LABEL_CREAM
+		panel_mat.roughness = 0.7
+		_pic_mat = StandardMaterial3D.new()
+		_pic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_pic_mat.alpha_scissor_threshold = 0.4
+		_pic_mat.roughness = 0.6
+		_pic_mat.emission_enabled = true
+		_pic_mat.emission_energy_multiplier = 0.3
+		_pic_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var pq := QuadMesh.new()
+		pq.size = Vector2.ONE * BOX * LABEL
+		var iq := QuadMesh.new()
+		iq.size = Vector2.ONE * BOX * LABEL * 0.94
+		for side in 4:
+			var yaw := side * PI * 0.5
+			var out := Vector3(sin(yaw), 0, cos(yaw))
+			for k in 2:
+				var mi := MeshInstance3D.new()
+				mi.mesh = pq if k == 0 else iq
+				mi.material_override = panel_mat if k == 0 else _pic_mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+				mi.basis = Basis(Vector3.UP, yaw)
+				mi.position = out * (BOX * 0.5 + 0.012 + 0.004 * k) + Vector3(0, BOX * 0.5, 0)
+				_box.add_child(mi)
+	_box.rotation.y = randf_range(-0.5, 0.5)
+	var tex: Texture2D = _icon(kind, id, skin)
+	_pic_mat.albedo_texture = tex
+	_pic_mat.emission_texture = tex
+
+## the item's picture, made once per item and skin (a frozen ItemView in the match)
+func _icon(k: String, gid: String, sk: String) -> Texture2D:
+	var key := "%s/%s/%s" % [k, gid, sk]
+	var v: SubViewport = _icons.get(key)
+	if v == null or not is_instance_valid(v):
+		v = ItemView.new()
+		v.name = "Icon"
+		(game if game else self).add_child(v)
+		v.call("build", k, gid, sk, 192, false)
+		_icons[key] = v
+	return v.get_texture()
+
+## the crate breaks open (taken, or swapped for): its bits fly, the item's left in the open for what's left of it
+func _burst(f: Node) -> void:
+	if not boxed:
+		return
+	boxed = false
+	bursts += 1
+	_box.visible = false
+	_spin.visible = true
+	CrateBurst.at(get_parent(), global_position, BOX)
+	Sfx.play(game, "crate", global_position, -2.0, randf_range(0.95, 1.1), 16.0)
+	if game and game.has_signal("item_revealed"):
+		game.item_revealed.emit(f, kind, id, skin)
 
 func wait(secs: float) -> void:
 	active = false
@@ -98,6 +184,7 @@ func _physics_process(dt: float) -> void:
 		var d: Vector3 = f.global_position - global_position
 		if Vector2(d.x, d.z).length() < TAKE_R and absf(d.y) < TAKE_H:
 			if _take(f):
+				_burst(f)
 				return
 			if kind == "gun" and f.gun_id != "" and f.gun_id != id:   # could swap: offer it while they stand here
 				f.swap_offer = self
@@ -162,6 +249,7 @@ func swap(f: Node) -> void:
 	Sfx.play(game, "bing", global_position, -4.0, 1.0, 10.0)
 	game.feed_pickup(f, self)
 	game.drop_gun(f.global_position, old_id, old_ammo, old_skin)
+	_burst(f)
 	if temporary:
 		_remove()
 	else:

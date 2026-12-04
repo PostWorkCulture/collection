@@ -1023,6 +1023,30 @@ func _carry_checks() -> void:
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
+	# (4 Dec) pickups in crates: walk into one and it bursts, and the HUD spins what was in it
+	var box: Node = null
+	var boxed := 0
+	for p in game.pickups:
+		if p.active and p.boxed:
+			boxed += 1
+			if p.kind == "boost" or box == null:
+				box = p
+	if box == null:
+		_log("AUTOTEST crates: no pickup in a crate (%d pickups)" % game.pickups.size())
+		return
+	var shown0: int = hud.reveal.shown if hud and hud.reveal else -1
+	var what := "%s %s" % [box.kind, box.id]
+	player.place(box.global_position + Vector3(0.5, 0.1, 0), 0.0)
+	await _wait(0.4)
+	var shown1: int = hud.reveal.shown if hud and hud.reveal else -1
+	_log("AUTOTEST crates: %d of %d pickups in crates; walked into one (%s): burst=%s, taken=%s, reveal on screen %s (want all placed ones boxed, true, true, true)" % [boxed, game.pickups.size(), what, box.bursts > 0, not box.active, shown1 > shown0])
+	player.boost_t = 0.0
+	player.mines = 0
+	player.stuns = 0
+	if player.gun_id != "":
+		player.gun_id = ""
+		player.ammo = 0
+		player.select_slot("melee")
 
 func _run_autotest(cfg: Dictionary) -> void:
 	await get_tree().create_timer(1.0).timeout
@@ -1357,6 +1381,26 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		await _wait(0.4)
 		var want: float = r[3]
 		_log("AUTOTEST ramp from %.0f, %.0f: ran up to height %.1f, the rock top is %.1f (want within 0.5)" % [foot.x, foot.z, player.global_position.y, want])
+	var bp: Node3D = level.valley_map.barn_pad   # (4 Dec) the barn's jump pad, up to its loft (no ladder)
+	if bp:
+		var bland: Vector3 = bp.land
+		var bc: Vector3 = bp.global_position
+		var bdir := Vector3(bland.x - bc.x, 0, bland.z - bc.z).normalized()
+		player.place(bc - bdir * 2.0 + Vector3(0, 0.1, 0), atan2(bdir.x, bdir.z))
+		await _wait(0.3)
+		var f0: int = bp.fires
+		player.in_move = Vector2(0, 1)
+		var bt0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - bt0 < 3500:
+			await get_tree().physics_frame
+			if bp.fires > f0:
+				player.in_move = Vector2.ZERO
+				if player.is_on_floor() and Time.get_ticks_msec() - bt0 > 1200:
+					break
+		player.in_move = Vector2.ZERO
+		await _wait(0.4)
+		var bat := player.global_position
+		_log("AUTOTEST barn jump pad: fired=%s, came down %.1f m from the loft spot, at height %.1f (the loft %.1f); ladder look pieces taken out %d, ladder zips %d (want fired, under 1 m, on the loft, 1 or more, 0)" % [bp.fires > f0, Vector2(bat.x - bland.x, bat.z - bland.z).length(), bat.y, bland.y, level.valley_map.ladder_hidden, level.valley_map.zips.filter(func(z): return z.has("stand")).size()])
 	var rb: Node3D = level.valley_map.bridges   # (4 Dec) the rope bridges' planks give underfoot
 	_log("AUTOTEST rope bridges: %d planks, %d faces lifted out of the look" % [rb.planks, rb.faces])
 	for d in rb.spans:
