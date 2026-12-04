@@ -4,13 +4,14 @@
 
 The web game's sounds (1v1's own files) are left alone; these fill the gaps found in the 3 Dec sound review:
 - star_last:   the 10th star, a brighter four-note chime than the usual pickup ("bing")
-- cash_in:     2 s of depositing at the shop (CASH_TIME), a rising shimmer with coins ticking faster
+- cash_in:     5 s of depositing at the shop (CASH_TIME; 2 s until Pete's 4 Dec change), a rising shimmer with coins ticking faster
 - cash_fail:   a cash-in cut short (shot or stepped off), a soft falling two-note
 - aim_a..aim_d: four subtle options for "someone is aiming at you" (Pete picks one)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
 import subprocess
+import sys
 import wave
 
 import numpy as np
@@ -75,9 +76,9 @@ def star_last():
 
 
 def cash_in():
-    secs = 2.0
+    secs = 5.0   # CASH_TIME (Pete, 4 Dec: 5 s, was 2)
     t = t_of(secs)
-    # a soft pad rising a fifth over the 2 s
+    # a soft pad rising a fifth over the cash-in
     f = 392.0 * (1.5 ** (t / secs))
     ph = 2 * np.pi * np.cumsum(f) / SR
     pad = np.sin(ph) + 0.3 * np.sin(2 * ph) + 0.12 * np.sin(3 * ph)
@@ -157,5 +158,10 @@ def write(name, x):
 
 
 if __name__ == "__main__":
+    # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
+    # the shared random numbers, and so the others, stay as they were
+    only = sys.argv[1:]
     for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d):
-        write(fn.__name__, fn())
+        x = fn()
+        if not only or fn.__name__ in only:
+            write(fn.__name__, x)

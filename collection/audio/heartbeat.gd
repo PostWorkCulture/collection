@@ -10,7 +10,7 @@ const STREAM := "res://audio/music/heartbeat.mp3"
 const RAMP := 20.0   # seconds to go from a stage's first speed to its last
 # leader's stars -> [beats a minute at first, after RAMP, volume dB at first, after RAMP]
 const STAGES := {8: [60.0, 68.0, -14.0, -12.0], 9: [78.0, 95.0, -11.0, -9.0], 10: [100.0, 120.0, -8.0, -6.0]}
-const CASH := [130.0, 170.0, -5.0, -3.0]   # over the 2 s cash-in
+const CASH := [130.0, 170.0, -5.0, -3.0]   # over the cash-in (5 s)
 
 var game: Node
 var beats := 0          # (the checks) beats played this match
