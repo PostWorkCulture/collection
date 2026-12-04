@@ -12,6 +12,7 @@ const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEstate := preload("res://level/mansion_estate.gd")
 const Valley := preload("res://level/valley.gd")
+const Palette := preload("res://level/palette.gd")
 
 ## which map (set before build()): "mansion", or "valley" (level/valley.gd, Pete 1 Dec: a second map). The Valley
 ## has no house: house, windows, lifts and the layout's boxes stay empty, and valley_map holds its pieces.
@@ -419,6 +420,8 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 					# games room): one even, satin finish instead
 					m.roughness_texture = null
 					m.roughness = 0.32
+				if ex is Dictionary:
+					_to_palette(m, String(ex.get("surface", "")))
 				if m.has_meta("extras") and str(m.get_meta("extras")).contains("\"brick\""):
 					m.uv1_scale = Vector3(BRICK_UV, BRICK_UV, 1.0)   # the outside walls' red brick, a size up (Pete, 2 Dec; set, not
 					# multiplied: the imported material is shared, so a second build of the house mustn't grow it again)
@@ -429,6 +432,41 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 					m.albedo_color.a *= 0.5                  # with glow and haze on top, half the web's strength reads the same
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_fix_materials(c, seen)
+
+## the house's materials that play one of the game's master colours (level/palette.gd; Pete, 4 Dec: both maps one
+## game), pulled most of the way to it: the lawn to the Valley's meadow green, the hedges to its leaves, the brick and
+## roof to the barn's red, floors to its timber, the cream stone, white plaster and brass to the shared ones. Rooms'
+## own colours (wallpaper, carpet, coloured panelling and plaster, marble) stay as they are.
+func _to_palette(m: StandardMaterial3D, surface: String) -> void:
+	var c := Palette.shown(m)
+	var timber := Palette.sat(c) > 0.3 and c.r > c.g and c.g > c.b   # bare wood or terracotta, not a painted colour
+	match surface:
+		"grass":
+			Palette.pull(m, Palette.GRASS, 0.85)
+		"foliage":
+			Palette.pull(m, Palette.LEAF, 0.6)
+		"brick":
+			Palette.pull(m, Palette.BRICK, 0.55)
+		"roof":
+			if timber:
+				Palette.pull(m, Palette.BRICK, 0.45)
+		"wood_floor":
+			if timber:
+				Palette.pull(m, Palette.nearest(c, ["wood_light", "wood_dark"]), 0.5)
+		"wood", "panelling":
+			if Palette.sat(c) < 0.12 and Palette.lum(c) > 0.7:   # white paint
+				Palette.pull(m, Palette.PLASTER, 0.4)
+			elif timber:
+				Palette.pull(m, Palette.nearest(c, ["wood_light", "wood_dark"]), 0.5)
+		"brushed_metal":
+			if c.r > c.b * 1.6 and c.g > c.r * 0.7:   # brass, not steel or copper
+				Palette.pull(m, Palette.GOLD, 0.6)
+		"stone_tile":
+			if Palette.sat(c) < 0.2 and Palette.lum(c) > 0.75 and c.r >= c.b:
+				Palette.pull(m, Palette.STONE, 0.5)
+		"plaster":
+			if Palette.sat(c) < 0.1 and Palette.lum(c) > 0.75:
+				Palette.pull(m, Palette.PLASTER, 0.5)
 
 func _collect_parts(n: Node) -> void:
 	for c in n.get_children():
