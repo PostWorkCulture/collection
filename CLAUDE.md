@@ -32,6 +32,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/fighter/       player/bot body, movement, camera, health, weapons in hand; bot_brain.gd (the bots); dummy_brain.gd for tests
 /collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models), hit/gun effects
 /collection/pickups/       weapon pickups
+/collection/shop/          shop_cover.gd: the rainbow cone over each shop
 /collection/stars/         the gold star (mesh, hum, dropped stars)
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)

@@ -33,6 +33,7 @@ const WINDOW_IN_COST := 16.0     # a bot's path in through a ground-floor window
 const Pickup := preload("res://pickups/pickup.gd")
 const Star := preload("res://stars/star.gd")
 const Gadgets := preload("res://gadgets/gadgets.gd")
+const ShopCover := preload("res://shop/shop_cover.gd")
 const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 
@@ -93,6 +94,7 @@ var gadgets: Node3D                  # mines and stun grenades in play (gadgets/
 var bolts: Node3D                    # crossbow bolts in flight (weapons/bolts.gd)
 var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
+var covers: Array = []                # the rainbow cones over the shops (shop/shop_cover.gd)
 var nav_ms := 0                      # how long the navigation bake took
 var ladder_links := 0
 var cross_links := 0                 # (the Valley) nav links along the rock-to-rock zips
@@ -117,6 +119,9 @@ func fighting() -> bool:
 func start(begin := true) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), before
+		covers = ShopCover.add_all(level)                       # the floor spots and the bake: bots walk in by the openings
+		await get_tree().physics_frame
 	_find_spots()
 	await _bake_nav()
 	_make_pad()
