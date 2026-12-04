@@ -20,6 +20,7 @@ const Buildings := preload("res://level/valley_buildings.gd")
 const Fort := preload("res://level/valley_fort.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
+const RockLook := preload("res://level/rock_look.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -234,6 +235,7 @@ func _look() -> void:
 				if m and nm.begins_with("rock_"):
 					Palette.pull(m, Palette.ROCK, ROCK_PULL)
 					Materials.finish(m, "matte")
+					mi.set_surface_override_material(si, RockLook.make(m))   # (4 Dec) the rock look: rock.gdshader
 				elif m:
 					_to_palette(m)
 

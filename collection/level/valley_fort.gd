@@ -21,6 +21,7 @@ extends Node3D
 ## whatever the shadow setting.
 
 const Materials := preload("res://level/materials.gd")
+const RockLook := preload("res://level/rock_look.gd")
 const Dragon := preload("res://dragon/dragon.gd")
 const Star := preload("res://stars/star.gd")
 const Pickup := preload("res://pickups/pickup.gd")
@@ -173,7 +174,7 @@ func _materials(look_root: Node3D) -> void:
 	var rock := Materials.kit("rock").duplicate() as StandardMaterial3D
 	if look_root:
 		for mi in look_root.find_children("rock_*", "MeshInstance3D", true, false):
-			var m := (mi as MeshInstance3D).get_active_material(0)
+			var m: Material = (mi as MeshInstance3D).mesh.surface_get_material(0)   # (its own, under the rock look)
 			if m is StandardMaterial3D and (m as StandardMaterial3D).albedo_texture:
 				rock = (m as StandardMaterial3D).duplicate()
 				rock.vertex_color_use_as_albedo = false
@@ -182,7 +183,7 @@ func _materials(look_root: Node3D) -> void:
 				rock.uv1_world_triplanar = true
 				rock.uv1_scale = Vector3.ONE / 9.0
 				break
-	_mats.rock = rock
+	_mats.rock = RockLook.make(rock, false)   # (4 Dec) the Valley's rock look (no moss: the boxes' flat tops would be all green)
 	var cave := rock.duplicate() as StandardMaterial3D
 	cave.albedo_color = Color(0.36, 0.33, 0.33)
 	cave.disable_ambient_light = true
