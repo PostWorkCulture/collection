@@ -200,6 +200,8 @@ func _ready() -> void:
 	aim_warn.setup(player, game)
 	heartbeat = Heartbeat.new()   # the endgame heartbeat from 8 stars, quickening to the cash-in (Pete, 4 Dec)
 	heartbeat.name = "Heartbeat"
+	add_child(heartbeat)
+	heartbeat.setup(player, game)
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
 	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
 		tutorial = Tutorial.new()
@@ -3002,6 +3004,10 @@ func _star_checks() -> void:
 	_log("AUTOTEST dying with 8 stars: left %d, dropped %d (want 0 and 5)" % [dm.stars, game.drops.size() - drops_before])
 	# the star alarm (Pete, 3 Dec): the rooms flash at 9 and stay on at 10 until nobody has 10; the sound only at 10
 	# (Pete, 4 Dec). The heartbeat (Pete, 4 Dec): silent under 8, quicker at each stage, silent again at 0
+	for o in game.fighters:   # (from 0: some may still hold stars from the checks above)
+		game.lose_stars(o, o.stars, 0)
+	dm.place(Vector3(14, 0.05, -30), 0.0)   # (away from the stars just dropped, or it picks them up)
+	await _wait(0.2)
 	var al0: int = game.alarms
 	var hb0: int = heartbeat.beats
 	await _wait(0.3)
@@ -3024,7 +3030,7 @@ func _star_checks() -> void:
 	await _wait(0.2)
 	var lit_after: bool = lights.alert_on() if lights else false
 	_log("AUTOTEST star alarm: sound at 9 %d, at 10 %d, rooms flashing at 9=%s, still at 10 after 6 s=%s, after dropping to 0=%s (want 0, 1, true, true, false)" % [al9, game.alarms - al0 - al9, lit9, lit10, lit_after])
-	_log("AUTOTEST heartbeat: none under 8=%s, beats in 1.5 s at 8: %d, bpm at 8 %.0f, 9 %.0f, 10 %.0f, after dropping to 0 %.0f (want true, 2, rising, 0)" % [hb_quiet, hb8, bpm8, bpm9, bpm10, heartbeat.bpm])
+	_log("AUTOTEST heartbeat: none under 8=%s, beats in 1.5 s at 8: %d, bpm at 8 %.0f, 9 %.0f, 10 %.0f, after dropping to 0 %.0f (want true, 2, rising, 0); stars %s" % [hb_quiet, hb8, bpm8, bpm9, bpm10, heartbeat.bpm, str(game.fighters.map(func(x): return x.stars))])
 	# the aim warning (Pete, 3 Dec): a dummy with a gun aiming at you from ahead, then behind, beside, then aiming away;
 	# along the lawn (you face +x), so nothing stands past the grounds' edge
 	var lawn := Vector3(0, 0.05, -31)
