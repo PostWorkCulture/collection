@@ -4,6 +4,8 @@ extends Node3D
 ## ±0.08 m. Nothing under it: no glow disc (Pete, 24 Nov: minimal and clean). It hums quietly in 3D so you can find
 ## one by ear (approved improvement). No particle bursts when taken (studio rule).
 ## A `dropped` star is one a player lost: it lies where they fell for 5 s and is never replaced.
+## A `bonus` star is the second of a pair beside a map star in a hard spot (collection_game.gd _maybe_pair): it stays
+## until someone takes it and is never replaced.
 
 const OUTER := 0.425
 const INNER := 0.18
@@ -15,6 +17,7 @@ static var _mat: StandardMaterial3D
 static var _hum: AudioStreamWAV
 
 var dropped := false
+var bonus := false
 var life := 0.0
 var active := true
 var _spin: MeshInstance3D

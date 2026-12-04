@@ -69,6 +69,16 @@ const PICK_GAP := 10.0        # (Pete, 26 Nov: collectables never grouped; was 6
 const INDOOR_SHARE := 0.7     # pickups: 70% inside, 20% on the roof, 10% on the lawns (Pete, 26 Nov: mostly inside
 const ROOF_SHARE := 0.2       # or on the roof; was 80% inside, 20% lawns)
 const STAR_ROOF := 0.15       # and 15% of stars on the roof (they were never on it)
+## double stars (Pete, 4 Dec: "On occasion place double stars next to each other as an added bonus for the harder to
+## reach/higher/hidden spots they appear in"): a star that lands in a hard spot (_hard_spot: on a roof or rock top,
+## up on something on the Valley, or tucked in a nook) sometimes gets a second star beside it, a bonus that isn't
+## replaced once taken
+const PAIR_CHANCE := 0.4      # a star in a hard spot comes as a pair this often
+const PAIR_MAX := 2           # bonus stars out at once
+const PAIR_GAP := 1.0         # the two this far apart (both within reach of one spot between them)
+var pair_chance := PAIR_CHANCE   # (the checks set it)
+var bonus: Array = []         # the bonus stars out now
+var pairs := 0                # (the checks) pairs placed
 
 var level: Node3D
 var fighters: Array = []
@@ -148,6 +158,7 @@ func start(begin := true) -> void:
 			_star_wait[s] = 1.0
 		else:
 			s.move_to(spot)
+			_maybe_pair(spot)
 	for i in GUN_PICKS + BAT_PICKS:
 		var p := Pickup.new()
 		p.game = self
@@ -216,7 +227,7 @@ func _tick_stars(dt: float) -> void:
 	for f in fighters:
 		if not f.alive or f.downed or f.stars >= STARS:
 			continue
-		for s in stars + drops:
+		for s in stars + drops + bonus:
 			if not s.active:
 				continue
 			var d: Vector3 = f.global_position - s.global_position
@@ -241,6 +252,7 @@ func _tick_stars(dt: float) -> void:
 			if spot != null:
 				s.move_to(spot)
 				_star_wait.erase(s)
+				_maybe_pair(spot)
 			else:
 				_star_wait[s] = 1.0
 
@@ -265,9 +277,68 @@ func _star_spot(s: Node, far_from := Vector3.INF, far_d := 0.0) -> Variant:
 			best = p
 	return best
 
+## (double stars) maybe a bonus star beside a map star just placed at p: only in a hard spot, PAIR_CHANCE of the time,
+## and no more than PAIR_MAX out
+func _maybe_pair(p: Vector3, force := false) -> bool:
+	if not force and (bonus.size() >= PAIR_MAX or randf() >= pair_chance or not hard_spot(p)):
+		return false
+	var q := _beside(p)
+	if q == Vector3.INF:
+		return false
+	var b := Star.new()
+	b.bonus = true
+	add_child(b)
+	b.move_to(q)
+	bonus.append(b)
+	pairs += 1
+	return true
+
+## a hard spot for a star: on a roof or a rock top (cand_roof), up on something on the Valley (a roof, a loft, a
+## walkway's top: over 2.5 m above the ground there), or tucked away (walls within 3.5 m on 8 of 12 sides: a nook, a
+## closet, behind the stairs; 9 within 3 m let under 1% of the house through)
+func hard_spot(p: Vector3) -> bool:
+	if cand_roof.has(p):
+		return true
+	if level.valley_map and p.y - float(level.valley_map.height(p.x, p.z)) > 2.5:
+		return true
+	var space := get_world_3d().direct_space_state
+	var eye := p + Vector3.UP * 1.0
+	var shut := 0
+	for i in 12:
+		var a := TAU * i / 12.0
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + Vector3(cos(a), 0, sin(a)) * 3.5, 1)).is_empty():
+			shut += 1
+	return shut >= 8
+
+## a floor spot PAIR_GAP from p at its height with room to stand and nothing between, or INF
+func _beside(p: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.35
+	body.height = 1.7
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = body
+	sq.collision_mask = 1
+	var a0 := randf() * TAU
+	for i in 8:
+		var a := a0 + TAU * i / 8.0
+		var q := p + Vector3(cos(a), 0, sin(a)) * PAIR_GAP
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.0, q + Vector3.UP * 1.0, 1)).is_empty():
+			continue
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.2, q + Vector3.DOWN * 0.6, 1))
+		if hit.is_empty() or (hit.normal as Vector3).y < 0.8 or absf((hit.position as Vector3).y - p.y) > 0.3:
+			continue
+		sq.transform = Transform3D(Basis(), (hit.position as Vector3) + Vector3.UP * 1.0)
+		if space.intersect_shape(sq, 1).is_empty():
+			return hit.position
+	return Vector3.INF
+
 func _take_star(f: Node, s: Node) -> void:
 	var at: Vector3 = s.global_position
-	if s.dropped:
+	if s.bonus:
+		bonus.erase(s)
+		s.queue_free()
+	elif s.dropped:
 		drops.erase(s)
 		s.queue_free()
 		if state == "fight" and Vector2(at.x - cash_point.x, at.z - cash_point.z).length() < SHOP_NEAR:
@@ -883,7 +954,7 @@ func _avoid_list(skip: Node = null) -> Array[Vector3]:
 	for p in pickups:
 		if p != skip and p.active:
 			out.append(p.global_position)
-	for s in stars:
+	for s in stars + bonus:
 		if s != skip and s.active:
 			out.append(s.global_position)
 	for f in fighters:

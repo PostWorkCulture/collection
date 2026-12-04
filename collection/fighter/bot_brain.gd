@@ -227,7 +227,7 @@ func _clear_line(a: Vector3, b: Vector3) -> bool:
 	return f.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 func _items() -> Array:
-	return game.stars + game.drops + game.pickups
+	return game.stars + game.drops + game.bonus + game.pickups
 
 func _perceive() -> void:
 	var eye := _eye()

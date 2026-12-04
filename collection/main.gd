@@ -1090,6 +1090,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("stars", false):
+		await _pair_checks()
 		await _star_checks()
 	if cfg.get("valley_zips", false):
 		await _valley_zip_checks()
@@ -2992,8 +2993,75 @@ func _crown_checks() -> void:
 	await _wait(0.6)
 	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
 
+## double stars (Pete, 4 Dec): how many spots count as hard, a pair made at one, and both taken
+func _pair_checks() -> void:
+	player.force_input = true
+	await _wait(1.0)
+	var natural: int = game.pairs   # (made at the start)
+	game.pair_chance = 0.0   # (none made by the checks' own star moves)
+	for nb in game.bonus:
+		nb.queue_free()
+	game.bonus.clear()
+	var n := 0
+	var hard := 0
+	for i in 300:
+		var p: Vector3 = game.cand_in[randi() % game.cand_in.size()]
+		n += 1
+		if game.hard_spot(p):
+			hard += 1
+	var roof_hard := 0
+	for p in game.cand_roof.slice(0, 40):
+		if game.hard_spot(p):
+			roof_hard += 1
+	# a hard spot in the house (or the Valley's ground), well away from the players
+	var spot := Vector3.INF
+	for t in 400:
+		var p: Vector3 = game.cand_in[randi() % game.cand_in.size()]
+		if game.hard_spot(p) and p.distance_to(player.global_position) > 12.0:
+			spot = p
+			break
+	if spot == Vector3.INF:
+		_log("AUTOTEST double stars: no hard spot found in %d tries (hard spots %d of %d)" % [400, hard, n])
+		return
+	game.add_stars(player, -player.stars)
+	var s: Node = _active_stars()[0]
+	s.move_to(spot)
+	var made: bool = game._maybe_pair(spot, true)
+	var b: Node = game.bonus[game.bonus.size() - 1] if made else null
+	var apart: float = b.global_position.distance_to(spot) if b else -1.0
+	if b:
+		var mid: Vector3 = (spot + b.global_position) * 0.5
+		var side := Vector3(b.global_position.x - spot.x, 0, b.global_position.z - spot.z).normalized().cross(Vector3.UP)
+		Settings.camera_mode = "first"
+		player.apply_camera_mode()
+		player.place(mid + side * 2.6 + Vector3(0, 0.05, 0), 0.0)
+		await _wait(0.3)
+		_face(player, mid + Vector3.UP * 1.0)
+		await _wait(0.3)
+		await _snap("p3_04_double_star.png")
+		s.active = false   # (one at a time: standing on the bonus, the other is in reach too)
+		player.place(b.global_position + Vector3(0, 0.05, 0), 0.0)
+		await _wait(0.3)
+		var after_bonus: int = player.stars
+		s.active = true
+		player.place(spot + Vector3(0, 0.05, 0), 0.0)
+		await _wait(0.3)
+		_log("AUTOTEST double stars: hard spots %d of %d sampled (roof %d of %d), pairs at the start %d; a pair at (%.0f, %.1f, %.0f) %.1f m apart; took the bonus -> %d stars, then the other -> %d, bonus left %d, map star back later=%s (want 1, 2, 0, true)" % [hard, n, roof_hard, mini(40, game.cand_roof.size()), natural, spot.x, spot.y, spot.z, apart, after_bonus, player.stars, game.bonus.size(), game._star_wait.has(s)])
+	else:
+		_log("AUTOTEST double stars: no room beside the hard spot at (%.0f, %.1f, %.0f) (hard spots %d of %d)" % [spot.x, spot.y, spot.z, hard, n])
+	# as it was for the star checks: the star back out, nothing held
+	game._star_wait[s] = 0.01
+	await _wait(0.3)
+	game.add_stars(player, -player.stars)
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+
 func _star_checks() -> void:
 	player.force_input = true
+	game.pair_chance = 0.0   # (double stars: none beside the stars these checks take; _pair_checks tries them after)
+	for b in game.bonus:
+		b.queue_free()
+	game.bonus.clear()
 	await _wait(1.0)
 	# 6 stars, all inside the house (ground or first floor, never the roof), spread out
 	var act := _active_stars()

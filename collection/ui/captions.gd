@@ -114,7 +114,7 @@ func _process(dt: float) -> void:
 		_hum_t = 0.5
 		var best: Node3D = null
 		var bd := 9.0   # (the hum carries 11 m and is faint past about 9)
-		for s in game.stars + game.drops:
+		for s in game.stars + game.drops + game.bonus:
 			if is_instance_valid(s) and s is Node3D and s.visible and bool(s.active):
 				var d: float = (s as Node3D).global_position.distance_to(_ear())
 				if d < bd:
