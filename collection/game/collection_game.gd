@@ -126,6 +126,7 @@ func start(begin := true) -> void:
 	await _bake_nav()
 	_make_pad()
 	_open_shop(randi() % level.shop_spots.size())
+	_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
 	gadgets = Gadgets.new()
 	gadgets.name = "Gadgets"
 	gadgets.game = self
@@ -202,6 +203,7 @@ func _physics_process(dt: float) -> void:
 			_tick_bounds(dt)
 			_tick_stars(dt)
 			_tick_cash_in(dt)
+			_sparkle_covers()
 			shop_t -= dt
 			if shop_t <= 0.0 and not _cashing():   # (never mid cash-in)
 				move_shop("")
@@ -458,6 +460,15 @@ func _tick_cash_in(dt: float) -> void:
 		else:
 			cash_t[f] = 0.0
 			_cash_seen[f] = 0.0
+
+## the open shop's cone sparkles while someone cashes in, filling up with the cash-in (Pete, 4 Dec); the rest don't
+func _sparkle_covers() -> void:
+	var most := 0.0
+	for f in cash_t:
+		most = maxf(most, cash_progress(f))
+	for i in covers.size():
+		if is_instance_valid(covers[i]):
+			ShopCover.set_sparkle(covers[i], most if i == shop_i else 0.0)
 
 func _cash_sound_stop(f: Node) -> void:
 	var p: Variant = _cash_snd.get(f)

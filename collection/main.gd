@@ -3046,14 +3046,18 @@ func _star_checks() -> void:
 	dm.gun_id = ""
 	dm.slot = "melee"
 	_log("AUTOTEST aim warning: %s (want ahead top, behind bottom, side right or left, away none)" % ", ".join(aim_log))
-	# cash in: 10 stars, stand still at the shop for 2 s
+	# cash in: 10 stars, stand still at the shop for 5 s; the open shop's cone sparkles meanwhile, the others don't
 	game.add_stars(player, game.STARS - player.stars)
 	face = spots[game.shop_i].face
+	var cone_before: float = game.covers[game.shop_i].get_meta("look").get_shader_parameter("sparkle")
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	var t0 := Time.get_ticks_msec()
 	await _wait(1.0)
+	var cone_mid: float = game.covers[game.shop_i].get_meta("look").get_shader_parameter("sparkle")
+	var cone_other: float = game.covers[(game.shop_i + 1) % spots.size()].get_meta("look").get_shader_parameter("sparkle")
+	_log("AUTOTEST shop cone sparkle: before %.2f, 1 s into the cash-in %.2f, another shop's %.2f (want 0, about 0.2, 0)" % [cone_before, cone_mid, cone_other])
 	await _snap("p3_05_cashing_in_third.png")
-	while game.state != "won" and Time.get_ticks_msec() - t0 < 5000:
+	while game.state != "won" and Time.get_ticks_msec() - t0 < 8000:
 		await get_tree().physics_frame
 	_log("AUTOTEST cash in: state=%s winner=%s after %.1f s" % [game.state, game.winner.display_name if game.winner else "none", (Time.get_ticks_msec() - t0) / 1000.0])
 	await _wait(1.6)
