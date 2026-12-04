@@ -26,6 +26,9 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 ```
 /collection/project.godot, main.tscn, main.gd   entry point
 /collection/autoload/      singletons (settings.gd)
+/collection/addons/        godot_ai/ (the godot-ai editor bridge, see "Live editor bridge" below; third-party, don't edit) and
+                           lightmap_bake/ (used by tools/lightmap/bake.ps1)
+/.mcp.json                 registers godot-ai for Claude Code in this project only
 /collection/game/          the match node: state and clock, fighters, stars, pickups, shop cash-in, win, respawns, glass, kill feed
 /collection/characters/    rigged characters: character_model.gd (animation tree, clip speeds, emotes), spine_twist.gd and hand_ik.gd
                            (after-animation turns and hand IK), one folder per character (<id>.glb + <id>.json clip list)
@@ -70,11 +73,29 @@ Update DESIGN.md → "Build status" when a part moves forward.
 ## Godot conventions
 - Files and folders: `snake_case` (`player_controller.gd`, `main_menu.tscn`).
 - Scripts load each other with `const Name := preload("res://...")`, not `class_name`: runs from the command line (Godot MCP, headless checks) don't have the editor's class list. Don't add autoloads either; the open editor rewrites `project.godot`.
+  **One exception (Pete, 4 Dec 2026):** `_mcp_game_helper`, which the godot-ai plugin needs to reach the running game.
+  It is the plugin's own, does nothing outside play-from-editor, and is stripped from exported builds. No others.
 - Static typing everywhere (`var speed: float = 5.0`, typed function args and returns).
 - One script per scene root; signals over direct node paths across scenes.
 - Autoloads listed in DESIGN.md; don't add one without recording it.
 - Commit `.tscn`, `.tres`, `.gd`, `.import`, `project.godot`, `export_presets.cfg`. Never commit `.godot/` or build output (see `.gitignore`).
 - Large binaries (models, audio, textures over ~50 MB): ask before adding; use Git LFS if needed.
+
+## Live editor bridge (godot-ai) **(Pete, 4 Dec 2026)**
+godot-ai v4.4.2 (`collection/addons/godot_ai/`, MIT, github.com/hi-godot/godot-ai) connects Claude Code to the open Godot
+editor and the game running from it. Its tools show up as `mcp__godot-ai__*` once the editor is open with the project.
+- **Use it to play, watch and check:** drive the running game (keys, mouse, pad, frame-timed `input_sequence`), read and
+  evaluate state in it (`game_manage`, `editor_manage` `game_eval`), screenshot the game or editor (`editor_screenshot`),
+  pause and step frames, read errors with file and line (`logs_read` `include_details`), read live perf from inside the
+  game (`game_eval` on `Performance`; `monitors_get` only reports the editor), and run quick rule tests (`test_run`,
+  suites in `collection/tests/`; they can't wait across frames, so `autotest.json` stays the check before committing).
+- **Don't use it to build:** scenes, materials, UI and levels are made in code here; editing them through the editor
+  tools would be overwritten on the next rebuild. Change the code instead.
+- **The editor must be open** for it; one session at a time drives the editor. Close it before `tools/lightmap/bake.ps1`.
+- Needs `uv` (installed with winget). Telemetry is off (`GODOT_AI_DISABLE_TELEMETRY=true` for this Windows user, and
+  `--disable-telemetry` in `.mcp.json`). Don't press the dock's Configure buttons: they rewrite Claude Code's global settings.
+- The version is pinned in `.mcp.json` and the add-on folder; update both together, on purpose, and log it in DESIGN.md.
+  Use the dock's Update button only with Pete's OK.
 
 ## Before committing
 - Run the checks: set `collection/autotest.json` to `"enabled": true` (with `"combat"`, `"stars"` and `"mansion"` true), run it (Godot MCP `run_project`, or headless: `godot --headless --path collection`), read the results in `collection/shots/autotest.txt` and any script errors in the console (`get_debug_output`), then set it back to `false`. Headless runs skip the screenshots.
