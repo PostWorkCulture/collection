@@ -56,6 +56,10 @@ const GET_UP := 5.0
 const BLEED := 15.0
 const REGEN_DELAY := 3.0
 const REGEN_RATE := 10.0
+const KILL_REGEN := 0.5          # each kill this life: regen +50% (Pete, 4 Dec)
+const KILL_REGEN_MAX := 4        # counted up to 4 kills (3x, 30 HP/s)
+const KILL_REGEN_WAIT := 0.5     # and the wait after a hit 0.5 s shorter a kill
+const REGEN_DELAY_MIN := 1.5
 const CRAWL := 1.2               # downed (Pete, 27 Nov: "crawl slowly"; was 3, which made the crawl glide)
 const RESPAWN := 3.0
 const SHIELD := 4.0   # spawn shield (Pete, 26 Nov: doubled from 2 s)
@@ -102,6 +106,9 @@ var on_ladder := false
 var ladder_c := Vector3.ZERO      # the middle of the ladder being climbed
 var ladder_top := 0.0             # and the height of its top
 var ladder_off_t := 0.0           # just jumped off a ladder: don't grab it again for a moment
+var wish_dir := Vector3.ZERO      # where the stick or keys push you this tick (flat; the roof zips take you when it's into the wall)
+var _climb_dir := 1              # on the rungs with no key held you keep going this way (1 up, -1 down)
+var _was_latched := false
 var lifts: Array = []            # lifts and the fireman's pole (level.lifts): ride at 14 m/s, can't steer
 var ride := -1                   # the lift being ridden, or -1
 var ride_dir := 1
@@ -125,6 +132,7 @@ var shield_t := 0.0
 var stars := 0
 var marked := false              # 8+ stars: outlined through walls for everyone
 var kills := 0
+var streak := 0                  # kills since you last died (faster regen)
 var deaths := 0
 
 # weapons
@@ -687,8 +695,10 @@ func _die(src: Node) -> void:
 	alive = false
 	downed = false
 	deaths += 1
+	streak = 0
 	if src and src != self and "kills" in src:
 		src.kills += 1
+		src.streak += 1
 	collision_layer = 0
 	collision_mask = LAYER_WORLD
 	velocity = Vector3.ZERO
@@ -1111,6 +1121,7 @@ func _physics_process(dt: float) -> void:
 	var wish := (forward() * mv.y + right() * mv.x)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
+	wish_dir = wish
 	var grounded := is_on_floor()
 	if grounded:
 		air_jumps = 1
@@ -1155,6 +1166,25 @@ func _physics_process(dt: float) -> void:
 	# on the rungs (off the floor) you're locked on: held in the middle of the ladder, just out from the rungs, and
 	# facing it; up and down only. Near the top, climbing on steps you over onto the floor; a jump pushes you off.
 	var latched := on_ladder and not grounded and ladder_n != Vector3.ZERO
+	# climbing is automatic (Pete, 4 Dec: "Ensure you automatically climb ladders"): walk into a ladder from any
+	# side and you go up it; on the rungs you keep going the way you were (up from the bottom, down when you
+	# stepped on at the top) to the end with no key held. Forward or back turns you round; a jump still pushes off.
+	var climb := 0
+	if on_ladder:
+		if not latched:
+			_climb_dir = 1
+			var into: bool = wish.dot(-ladder_n) > 0.3 if ladder_n != Vector3.ZERO else mv.y > 0.1   # moving into it
+			if into:
+				climb = 1
+		else:
+			if not _was_latched:
+				_climb_dir = -1 if global_position.y > ladder_top - 1.2 and velocity.y <= 0.0 else 1
+			if mv.y > 0.1:
+				_climb_dir = 1
+			elif mv.y < -0.1:
+				_climb_dir = -1
+			climb = _climb_dir
+	_was_latched = latched
 	if latched and jump_press:
 		hv = ladder_n * LADDER_OFF.x
 		velocity.y = JUMP * LADDER_OFF.y
@@ -1162,7 +1192,7 @@ func _physics_process(dt: float) -> void:
 		latched = false
 		ladder_off_t = 1.0   # no grabbing it again until you land (or a second has gone)
 		jump_press = false   # the push-off is this press, not a double jump too
-	elif latched and mv.y > 0.1 and global_position.y > ladder_top - 0.6:
+	elif latched and climb > 0 and global_position.y > ladder_top - 0.6:
 		hv = -ladder_n * 3.0
 	elif latched:
 		var side := Vector3(ladder_n.z, 0, -ladder_n.x)
@@ -1171,9 +1201,9 @@ func _physics_process(dt: float) -> void:
 		hv = side * clampf(to.dot(side) * 12.0, -4.0, 4.0) + ladder_n * clampf(out * 12.0, -4.0, 4.0)
 	velocity.x = hv.x
 	velocity.z = hv.z
-	if on_ladder and mv.y > 0.1:
+	if on_ladder and climb > 0:
 		velocity.y = LADDER_SPEED
-	elif on_ladder and mv.y < -0.1 and not grounded:
+	elif on_ladder and climb < 0 and not grounded:
 		velocity.y = -LADDER_SPEED
 	elif on_ladder and not grounded:
 		velocity.y = 0.0
@@ -1333,8 +1363,16 @@ func _tick_health(dt: float) -> void:
 			_get_up()
 		elif bleed <= 0.0:
 			_die(last_by)
-	elif hp < HP_MAX and _now() - last_hurt > REGEN_DELAY:
-		hp = minf(HP_MAX, hp + REGEN_RATE * dt)
+	elif hp < HP_MAX and _now() - last_hurt > regen_delay():
+		hp = minf(HP_MAX, hp + regen_rate() * dt)
+
+## each kill since you last died speeds up your health coming back (Pete, 4 Dec: "Each kill should also speed up
+## building your health"): +50% of the rate a kill, up to 3x after 4, and the wait after a hit 0.5 s shorter, down to 1.5 s
+func regen_rate() -> float:
+	return REGEN_RATE * (1.0 + KILL_REGEN * mini(streak, KILL_REGEN_MAX))
+
+func regen_delay() -> float:
+	return maxf(REGEN_DELAY_MIN, REGEN_DELAY - KILL_REGEN_WAIT * streak)
 
 ## the over-the-shoulder offset, pulled in short of any wall between the eyes and it. The spring arm only looks back
 ## from the offset, so side-on to a thin wall the camera sat on its far side, in the next room (review, 2 Dec).

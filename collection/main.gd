@@ -927,6 +927,53 @@ func _sound_checks() -> void:
 	Sfx.listener = was_listener
 	game.add_stars(player, -player.stars)
 
+## (4 Dec) ladders climb themselves: a stand-in ladder on the lawn (the Mansion has none since 29 Nov), walked into for
+## a moment then let go; and stepped onto from the top with no key held. Then kills speeding up health coming back.
+func _ladder_regen_checks() -> void:
+	var was_ladders: Array[AABB] = player.ladders
+	var was_normals: Array[Vector3] = player.ladder_normals
+	var foot := Vector3(-8, 0.05, -31)
+	var box := AABB(foot + Vector3(-0.5, -0.05, 1.0), Vector3(1.0, 4.0, 0.3))
+	var lads: Array[AABB] = [box]
+	var norms: Array[Vector3] = [Vector3(0, 0, -1)]
+	player.ladders = lads
+	player.ladder_normals = norms
+	player.autopilot = true   # (in_move stays as set here)
+	player.place(foot, 0.0)   # facing +z, into the ladder
+	player.in_move = Vector2(0, 1)
+	await _wait(0.25)
+	player.in_move = Vector2.ZERO
+	var top := 0.0
+	var t_end := Time.get_ticks_msec() + 3000   # (4 m at 2 m/s, with time to spare)
+	while Time.get_ticks_msec() < t_end:
+		await get_tree().physics_frame
+		top = maxf(top, player.global_position.y)
+	var up_ok := top > box.end.y - 0.7
+	# from the top: on the rungs with nothing held you go down at the climb speed, not fall
+	player.place(Vector3(foot.x, box.end.y + 0.1, box.get_center().z), PI)
+	var vy := 0.0
+	for i in 40:
+		await get_tree().physics_frame
+		if player.on_ladder and not player.is_on_floor():
+			vy = player.velocity.y
+	var down_ok := absf(vy + player.LADDER_SPEED) < 0.01
+	player.ladders = was_ladders
+	player.ladder_normals = was_normals
+	player.autopilot = false
+	_log("AUTOTEST ladder auto-climb: let go at the bottom, reached %.1f of %.1f m (up %s); stepped on at the top, going %.1f m/s (down %s) (want both true)" % [top - foot.y, box.size.y, up_ok, vy, down_ok])
+	# kills speed up regen: hurt 1.6 s ago, no kills = still waiting; 4 kills = 3x and already coming back
+	player.place(foot + Vector3(0, 0, -3), 0.0)
+	var res := []
+	for k in [0, 1, 4]:
+		player.streak = k
+		player.hp = 50.0
+		player.last_hurt = player._now() - 1.6
+		await _wait(0.5)
+		res.append("%d kills: +%.0f HP (%.0f HP/s after %.1f s)" % [k, player.hp - 50.0, player.regen_rate(), player.regen_delay()])
+	_log("AUTOTEST kill regen: %s (want 0 kills +0, 1 kill +0, 4 kills about +15)" % ", ".join(res))
+	player.streak = 0
+	player.hp = player.HP_MAX
+
 func _run_autotest(cfg: Dictionary) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if cfg.get("menu", false):
@@ -950,6 +997,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _character_preview(cfg)
 	if cfg.get("movement", true):
 		await _movement_checks(cfg)
+		await _ladder_regen_checks()
 	if cfg.get("mansion", false):
 		await _mansion_checks()
 	if cfg.get("combat", false):
@@ -1384,6 +1432,25 @@ func _mansion_checks() -> void:
 	await _hold("move_forward", 0.25)
 	r = await _track(1.0)
 	_log("AUTOTEST lift up (pool): ended at %v" % r[1])
+	# (4 Dec) walking into the wall at one takes you up with no jump
+	await _wait(3.0)   # (the 3 s after a ride before a zip takes you without a jump)
+	var walked := "none"
+	for line in ziplines.lines:
+		if not line.roof:
+			continue
+		var out: Vector3 = (line.pad - line.a)
+		out.y = 0.0
+		player.place(line.pad + out.normalized() * 2.5 + Vector3(0, 0.05, 0), float(line.yaw))
+		await _wait(0.3)
+		Input.action_press("move_forward")
+		var t1 := Time.get_ticks_msec()
+		while not player.zip_ride and Time.get_ticks_msec() - t1 < 1500:
+			await get_tree().physics_frame
+		Input.action_release("move_forward")
+		walked = "grabbed=%s after %.2f s" % [player.zip_ride, (Time.get_ticks_msec() - t1) / 1000.0]
+		await _wait(2.0)
+		break
+	_log("AUTOTEST roof zip walked into, no jump: %s (want grabbed=true)" % walked)
 	player.place(Vector3(32.0, 0.05, 0.0), PI / 2)
 	r = await _track(2.5)
 	_log("AUTOTEST launch trampoline: peak %.1f, ended at %v (trophy room floor 5.8)" % [r[0], r[1]])

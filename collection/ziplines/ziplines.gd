@@ -22,6 +22,7 @@ const ROOF_CABLE := 0.25
 const ROOF_PAD_R := 0.7
 const ROOF_OVER := 0.5        # the rider's feet end this far above the roof, then step in through the gap
 const STEP_OVER := 0.3        # seconds for that step, onto the roof 1 m in from the old ladder's middle
+const WALK_IN := 1.0          # m/s towards the wall (or pushing that way) on a roof zip's pad takes you up, no jump (Pete, 4 Dec)
 ## the Valley's zips grab as 1v1's do (Pete, 1 Dec: "ziplines don't work on Valley": he stood on the pad, as in 1v1, and
 ## ours wanted a jump right under the handle): half a second anywhere on the pad and you're on, or jump for it at once;
 ## after a ride no zip takes you by standing for 3 s (1v1's, so the far pad doesn't send you straight back)
@@ -143,7 +144,7 @@ func _add_roof_zip(z: Dictionary) -> void:
 	var line := {"a": a, "b": b, "pad": pad, "pad_r": ROOF_PAD_R, "off": n * (ROOF_OUT - ROOF_CABLE),
 			"yaw": atan2(-n.x, -n.z), "exit": Vector3.ZERO, "pane": null, "pane_at": null,
 			"handle": null, "t": 0.0, "rider": null, "roof": true, "s": 0.0,
-			"over": Vector3(c.x, roof_y + 0.02, c.z) - n * 1.0}
+			"over": Vector3(c.x, roof_y + 0.02, c.z) - n * 1.0, "into": -n}
 	if z.has("over"):   # (the Valley's rock lifts) a landing further in: the hop over takes longer
 		line.over = z.over
 		line.step = maxf(STEP_OVER, Vector2(z.over.x - c.x, z.over.z - c.z).length() / 9.0)
@@ -330,6 +331,13 @@ func _physics_process(dt: float) -> void:
 					if Vector2(d.x, d.z).length() >= float(line.pad_r) or absf(d.y) >= 0.8:
 						continue
 					if o.in_jump:
+						_grab(line, o)
+						break
+					# (the roof zips, where the ladders were) walking into the wall here takes you up, no jump needed
+					# (Pete, 4 Dec: "Ensure you automatically climb ladders")
+					var into: Vector3 = line.get("into", Vector3.ZERO)
+					if into != Vector3.ZERO and o.is_on_floor() and Time.get_ticks_msec() >= int(_cd.get(o.get_instance_id(), 0)) \
+							and ((o.wish_dir as Vector3).dot(into) > 0.5 or Vector2(o.velocity.x, o.velocity.z).dot(Vector2(into.x, into.z)) > WALK_IN):
 						_grab(line, o)
 						break
 					# (the Valley) standing on the pad: on after half a second
