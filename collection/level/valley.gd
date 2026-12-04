@@ -217,6 +217,32 @@ func _look() -> void:
 				if m and nm.begins_with("rock_"):
 					Palette.pull(m, Palette.ROCK, ROCK_PULL)
 					Materials.finish(m, "matte")
+				elif m:
+					_to_palette(m)
+
+## the Valley's timber, its barn red and its water onto the shared palette, as the Mansion's are (level_builder.gd
+## _to_palette, same shares), so the huts and the Mansion's floors are one wood, the barn and the brick one red, the
+## lake and the pool one water. Painted planks (green, teal) keep their colour; the game pieces aren't touched.
+const WOOD_TEX := ["valley_4.png", "valley_6.png", "valley_7.png", "valley_8.png"]
+const WATER_TEX := "valley_1.png"
+
+func _to_palette(m: BaseMaterial3D) -> void:
+	if m.albedo_texture == null or m.has_meta("palette"):
+		return
+	var file := m.albedo_texture.resource_path.get_file()
+	if file.ends_with("_hd.png"):   # (swapped above: go by its original's name)
+		for k in HD:
+			if HD[k] == m.albedo_texture.resource_path:
+				file = k
+	var c := Palette.shown(m)
+	if file == WATER_TEX:
+		Palette.pull(m, Palette.WATER, 0.5)
+	elif file in WOOD_TEX and Palette.sat(c) > 0.3 and c.r > c.g and c.g > c.b:   # bare timber or barn paint
+		if c.g < c.r * 0.45:
+			Palette.pull(m, Palette.BRICK, 0.55)
+		else:
+			Palette.pull(m, Palette.nearest(c, ["wood_light", "wood_dark"]), 0.5)
+		Materials.finish(m, "wood")
 
 ## a piece of the look that is just the loft ladder (local, unscaled 1v1 units: a thin piece standing in its box)
 ## a small piece (under 0.9 m) within a metre of one of 1v1's armour plates
