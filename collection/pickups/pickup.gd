@@ -21,8 +21,7 @@ const CrateBurst := preload("res://crates/crate_burst.gd")
 const ItemView := preload("res://crates/item_view.gd")
 const GADGETS := ["mine", "stun", "boost"]
 const BOX := 0.8            # the crate's size
-const LABEL := 0.66         # its picture's panel, as a share of a side
-const LABEL_CREAM := Color("#f3eee2")
+const LABEL := 0.7          # its picture, as a share of a side
 
 static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, kept in the match)
 
@@ -98,9 +97,6 @@ func _crate_up() -> void:
 		_box.name = "Crate"
 		add_child(_box)
 		_box.add_child(Crate.look(BOX))
-		var panel_mat := StandardMaterial3D.new()
-		panel_mat.albedo_color = LABEL_CREAM
-		panel_mat.roughness = 0.7
 		_pic_mat = StandardMaterial3D.new()
 		_pic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_pic_mat.alpha_scissor_threshold = 0.4
@@ -108,22 +104,19 @@ func _crate_up() -> void:
 		_pic_mat.emission_enabled = true
 		_pic_mat.emission_energy_multiplier = 0.3
 		_pic_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var pq := QuadMesh.new()
-		pq.size = Vector2.ONE * BOX * LABEL
 		var iq := QuadMesh.new()
-		iq.size = Vector2.ONE * BOX * LABEL * 0.94
-		for side in 4:
+		iq.size = Vector2.ONE * BOX * LABEL
+		for side in 4:   # the picture straight on the wood (Pete, 4 Dec: no white panel behind it)
 			var yaw := side * PI * 0.5
 			var out := Vector3(sin(yaw), 0, cos(yaw))
-			for k in 2:
-				var mi := MeshInstance3D.new()
-				mi.mesh = pq if k == 0 else iq
-				mi.material_override = panel_mat if k == 0 else _pic_mat
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-				mi.basis = Basis(Vector3.UP, yaw)
-				mi.position = out * (BOX * 0.5 + 0.012 + 0.004 * k) + Vector3(0, BOX * 0.5, 0)
-				_box.add_child(mi)
+			var mi := MeshInstance3D.new()
+			mi.mesh = iq
+			mi.material_override = _pic_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.basis = Basis(Vector3.UP, yaw)
+			mi.position = out * (BOX * 0.5 + 0.014) + Vector3(0, BOX * 0.5, 0)
+			_box.add_child(mi)
 	_box.rotation.y = randf_range(-0.5, 0.5)
 	var tex: Texture2D = _icon(kind, id, skin)
 	_pic_mat.albedo_texture = tex
