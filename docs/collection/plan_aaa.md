@@ -29,7 +29,7 @@ Nothing new gets built until Pete approves it. The new features below were appro
   - Hits show as a red spray and mist.
   - No confetti or coloured particles.
   - White ladders.
-  - A realistic premium look that stays minimal and clean.
+  - A fun, cartoony look made to a premium standard (not photoreal) that stays minimal and clean (Pete, 4 Dec; was "realistic").
 - **The Mansion flow rules from 24 Nov apply:** wide doorways, furniture against the walls, and nothing covering a window.
 - **Every phase ends with Pete playing it.** He gets preview images first, then a build on the PC. ~~Nothing moves on until he's happy.~~ From 1 Dec the next phase starts without waiting for him (Pete); his notes come back as fixes.
 - **The checks must pass, and frame rate is part of the gate.** The headless checks and the 8-bot match have to pass. The frame-rate budget must hold on High at 1080p:

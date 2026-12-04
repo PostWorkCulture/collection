@@ -57,7 +57,7 @@ In 1v1 the cliffs, trees and lookout platforms outside the edge are darker and d
 - The tops of the rocks you zip up to get a wooden fence along a couple of sides, for cover. Grey box: two outcrops with a vertical zip up the face towards the house and a fence along that face (open where the zip sets you down) and the side beside it.
 
 ## 4. Arenas beyond the cliffs (concepts)
-Each arena is about 100–150 m across, has its own fighting style, and connects to the basin through one choke point and to its neighbours on the outer loop. They keep the same premium, realistic look: real materials, no toy colours, white ladders, and red spray for hits.
+Each arena is about 100–150 m across, has its own fighting style, and connects to the basin through one choke point and to its neighbours on the outer loop. They keep the game's look, fun and cartoony but made to a premium standard (Pete, 4 Dec), with white ladders and red spray for hits.
 
 1. **The Rail Yard** (east, through a rail tunnel beside the river cave). This is 1v1's Railed:
    - two live lines, with a freight train every half minute or so;

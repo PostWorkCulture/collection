@@ -59,7 +59,8 @@
 **Valley: about 3.5/10 on average.**
 - **✓ Style clash:**
   - The Valley is 1v1's low-poly cartoon look: faceted rocks with drawn-on cracks, cone pines and puffball trees.
-  - That breaks the studio rule "realistic premium look" (DESIGN.md §10). Next to the Mansion it looks like a different game.
+  - That broke the studio rule as worded then, "realistic premium look" (DESIGN.md §10). Next to the Mansion it looks like a different game.
+  - *4 Dec: Pete reworded the rule to a fun, cartoony look made to a premium standard, so the cartoon look is right; the job is polish, not a rebuild.*
 - **✓ The world's edge:** the cliff ring stands on an endless flat blue sea with a visible tiling grid. Beyond it is a flat haze (`vx01_aerial_south`).
 - **Textures:**
   - Rock textures turn blocky and pixelated up close, and rock fills 40–70% of most frames.
@@ -93,7 +94,7 @@ Ordered by how much each lifts the look for the effort.
 3. **Material pass.**
    - Halve the normal-map strength on the hedges, floors and walls.
    - Take out the repeating stain blotches and soften the plank bevels.
-   - Replace the Valley's low-res rock texture with a tiling triplanar rock that has normal and roughness maps, which also starts moving it towards realistic.
+   - Sharpen the Valley's low-res rock texture in its own drawn style (4 Dec: started with the cliffs' crack drawing).
 4. **Bug sweep.** Fix the bugs listed above on both maps.
 5. **Shot pipeline.**
    - Take the reference shots with `"bots": false`.
@@ -126,9 +127,8 @@ Ordered by how much each lifts the look for the effort.
    - The roof stays flat and walkable because it's a play space.
 3. **Ceilings and rugs.** Give each room its own ceiling (coffers or mouldings) and rug, so rooms stop looking alike above eye level.
 4. **Valley art direction: decided 4 Dec, keep the cartoon look (DESIGN.md §9b).**
-   - Either rebuild its rocks, trees, barn and village realistically to match the studio rule and the Mansion,
-   - or keep the cartoon look and record it as an exception in DESIGN.md.
-   - Rebuilding is the bigger job but the only way the two maps look like one game.
+   - Pete then reworded the studio rule (§10): the whole game is fun and cartoony, made to a premium standard, not photoreal.
+   - So no realistic rebuild: the work is sharper textures, cleaner materials and finish in each map's own style.
 
 ### D. Performance budget, alongside B and C
 

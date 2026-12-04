@@ -70,7 +70,7 @@ Update DESIGN.md → "Build status" when a part moves forward.
 - Run the checks: set `collection/autotest.json` to `"enabled": true` (with `"combat"`, `"stars"` and `"mansion"` true), run it (Godot MCP `run_project`, or headless: `godot --headless --path collection`), read the results in `collection/shots/autotest.txt` and any script errors in the console (`get_debug_output`), then set it back to `false`. Headless runs skip the screenshots.
 - If the Mansion's layout, furniture or lamps changed, re-bake its lighting first (`.\tools\lightmap\bake.ps1`, editor closed) and commit `collection/level/lightmap/` with it.
 - Commit message: `<area>: <what changed>` e.g. `stars: add spawn spacing`, `bots: add room exploring`, `docs: update DESIGN.md`.
-- Studio rules (DESIGN.md §10) apply to every change: no confetti/coloured particles, red spray + mist for hits, realistic premium look, white ladders.
+- Studio rules (DESIGN.md §10) apply to every change: no confetti/coloured particles, red spray + mist for hits, a fun, cartoony look made to a premium standard (not photoreal), white ladders.
 
 ## Publishing
 - Auto publish **(Pete, 30 Nov 2026)**: once the checks pass, commit and push (or merge) to `main` without waiting for his approval. Anything new that Pete will see (models, rooms, effects, UI) still gets preview images sent to him. Say what was pushed and the commit hash.
