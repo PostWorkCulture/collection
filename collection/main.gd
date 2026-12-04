@@ -1462,6 +1462,7 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 	var rb: Node3D = level.valley_map.bridges   # (4 Dec) the rope bridges' planks give underfoot
 	_log("AUTOTEST rope bridges: %d planks, %d faces lifted out of the look" % [rb.planks, rb.faces])
 	_log("AUTOTEST armour plates: pieces taken out of the look %d (want 12: two plates, each a plate, rim, two chevrons, label and ring)" % level.valley_map.armour_hidden)
+	_log("AUTOTEST shops: 1v1's own kiosk pieces taken out %d (want some), the four shops' looks %s (want the Mansion's kiosk)" % [level.valley_map.kiosk_hidden, ", ".join(level.shop_spots.map(func(sp: Dictionary) -> String: return "kiosk" if (sp.look as Node).find_child("Kiosk", true, false) else "grey box"))])
 	for d in rb.spans:
 		var ps: Array = d.planks
 		var p0: Vector3 = ps[0].rest

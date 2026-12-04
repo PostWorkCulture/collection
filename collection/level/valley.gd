@@ -68,6 +68,12 @@ var armour_hidden := 0           # pieces of 1v1's armour plates taken out of th
 # two it had out, as scenery: one on a crag top by the zips, one up by the far corner. Collection has no armour (Pete,
 # 4 Dec: "I saw armour on top of a rock by a zip in valley"), so they go. Where they stand, in the export's units.
 const ARMOUR_AT := [Vector3(13.75, 9.4, -10.75), Vector3(48.75, 8.1, 39.25)]
+## 1v1's own shop kiosk (a taller red one with a lit SHOP sign) came across in the export where the lake-shore shop
+## stands. All four shops are now the Mansion's kiosk (level_builder.gd KIOSK; Pete, 4 Dec: "the same game pieces on
+## both maps"), and a shop's sign only shows close up when it's open (30 Nov), so it goes: every piece inside this box
+## (the export's units)
+const OLD_KIOSK := AABB(Vector3(23.2, -0.6, -2.3), Vector3(1.7, 5.2, 2.6))
+var kiosk_hidden := 0            # (the checks) pieces of it taken out
 var buildings: Node3D            # valley_buildings.gd: big windows, empty rooms
 var kit_faces := 0               # (the checks) faces of 1v1's zip kit cut out of the look
 var load_ms := ""                # (the checks) what the buildings and the kit cost at load
@@ -197,6 +203,10 @@ func _look() -> void:
 		if _is_armour(look.global_transform.affine_inverse() * mi.global_transform * ab):   # 1v1's armour plates (4 Dec)
 			mi.queue_free()
 			armour_hidden += 1
+			continue
+		if OLD_KIOSK.encloses(look.global_transform.affine_inverse() * mi.global_transform * ab):   # 1v1's own shop (4 Dec)
+			mi.queue_free()
+			kiosk_hidden += 1
 			continue
 		if nm == "valley_ground":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

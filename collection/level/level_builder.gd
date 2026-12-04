@@ -115,7 +115,7 @@ func build() -> void:
 	_collect_interior()
 
 ## the Valley (level/valley.gd): its ground, water and pieces, the 12 spawns, the zips up the rocks (roof_zips) and
-## four grey-box shops facing the middle of the valley
+## four shops (the Mansion's kiosk) facing the middle of the valley
 func _build_valley() -> void:
 	_grid_tex = _make_grid()
 	_removed = Node3D.new()
@@ -776,6 +776,9 @@ const SHOP_SPOTS := [Vector3(-46, 0, -35.1), Vector3(46, 0, -35.1), Vector3(-46,
 const SHOP_FACE := [Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
 const SHOP_NAMES := ["front left", "front right", "back left", "roof"]   # left = -x, seen from the front lawn
 const SHOP_SIZE := Vector3(2.34, 4.35, 1.34)
+## the same kiosk on the Valley (Pete, 4 Dec: "the same game pieces on both maps"): the Mansion's, merged and finished,
+## saved facing +z by tools/shop_export/extract_kiosk.gd
+const KIOSK := "res://shop/kiosk.scn"
 var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look}
 
 ## spots: [position, facing, name] each; none = the Mansion's lawn corners
@@ -801,6 +804,9 @@ func _add_shop(spots: Array = []) -> void:
 			if absf(c.x - old.x) < 1.6 and absf(c.z - old.z) < 1.2 and c.y < 5.0 and ab.size.x < 3.0 and ab.size.z < 3.0:
 				mi.reparent(look, true)
 				lifted += 1
+	if lifted == 0 and ResourceLoader.exists(KIOSK):   # the Valley: the Mansion's own kiosk, saved by tools/shop_export
+		look.add_child((load(KIOSK) as PackedScene).instantiate())
+		lifted = -1
 	if lifted == 0:   # grey box: a kiosk with a SHOP sign
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
