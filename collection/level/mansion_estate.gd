@@ -100,7 +100,10 @@ static func _drive(root: Node3D) -> void:
 	root.add_child(mi)
 	mi.position = Vector3(0, 0.012, (DRIVE_FROM + DRIVE_TO) * 0.5)   # (over the lawn fade, below)
 
-## fields beyond the lawn: a patchwork of greens and straw, under the web lawn (which draws over its middle)
+## fields beyond the lawn: a patchwork of greens and straw, a frame round the web lawn (tucked a metre under its edge).
+## Not a whole sheet under it: the lawn has the indoor pool cut out, and a sheet 6 cm down showed through there as a
+## dark green floor over the water (Pete, 4 Dec: "Look into missing mansion water")
+const FIELDS := 900.0           # the fields' half size
 static func _fields(root: Node3D, rng: RandomNumberGenerator) -> void:
 	var n := 40
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
@@ -114,10 +117,20 @@ static func _fields(root: Node3D, rng: RandomNumberGenerator) -> void:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.roughness = 1.0
 	m.metallic_specular = 0.1
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # (only ever seen from above; spares getting the winding right)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var f := FIELDS
+	var l := LAWN - 1.0
+	for q in [[-f, -f, f, -l], [-f, l, f, f], [-f, -l, -l, l], [l, -l, f, l]]:   # x0, z0, x1, z1: front, back, sides
+		var c := [Vector2(q[0], q[1]), Vector2(q[2], q[1]), Vector2(q[2], q[3]), Vector2(q[0], q[3])]
+		for k in [0, 1, 2, 0, 2, 3]:
+			var p: Vector2 = c[k]
+			st.set_normal(Vector3.UP)
+			st.set_uv((p + Vector2(f, f)) / (2.0 * f))
+			st.add_vertex(Vector3(p.x, 0.0, p.y))
 	var mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(1800, 1800)
-	mi.mesh = pm
+	mi.mesh = st.commit()
 	mi.material_override = m
 	root.add_child(mi)
 	mi.position = Vector3(0, -0.06, 0)
