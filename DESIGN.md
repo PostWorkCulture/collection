@@ -186,6 +186,7 @@ Mansion rules **(Pete)**:
 
 ## 9b. The Valley **(Pete, 1 Dec: a second map)**
 - 1v1's Valley itself, scaled up by 1.3: 156 × 130 m (x ±78, z ±65) inside its cliffs. Its look and layout are exported from the web game by `tools/valley_export/` (`level/valley/valley.glb` and `valley_layout.json`: every collider, the zips, spawns and the ground's heights) and built by `level/valley.gd` **(Pete, 1 Dec: real look first)**.
+- Art direction: the Valley keeps 1v1's low-poly cartoon look (faceted rocks with drawn-on cracks, cone pines, puffball trees) **(Pete, 4 Dec: "Keep cartoon")**, an exception to §10's "realistic, premium look". Polish stays in that style (sharper drawings, cleaner water, a horizon), not a realistic rebuild.
 - Water: the waterfall into the plunge pool by the mill, the river down into the lake in the middle and out east into the cliff; waist deep at most, you wade.
 - Buildings: three huts in the village, 10 × 8 m (× 1.3) with a door at each end (1v1 had five, 6.5–8 × 5–6 m with one; Pete, 1 Dec: fewer, bigger, two doors; changed in the export), the barn on the west rise with its loft ladder, the mill by the pool, the boathouse over the lower river.
 - Zips from rock to rock: 1v1's two cables (the Crown to the west rocks, the lookout to the lakeside rocks) ride both ways **(Pete, 1 Dec)**.
@@ -202,7 +203,7 @@ Mansion rules **(Pete)**:
 - No black zig-zag cracks or smoke on damaged buildings.
 - All upright glass breaks with one hit and shatters into tiny shards that settle on surfaces; floor/roof glass is tougher.
 - White ladders, not crate hop-ups.
-- Realistic, premium look, never toy-like.
+- Realistic, premium look, never toy-like. (Exception: the Valley keeps 1v1's cartoon look, §9b; Pete, 4 Dec.)
 - Show Pete preview images before publishing anything new.
 - End every reply with "Published" or "Unpublished".
 
@@ -313,6 +314,7 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Publishing method for the Windows PC build: not decided (platform decided 25 Nov: Windows PC first).
 
 ## Decision log
+- 2026-12-04: the Valley keeps its cartoon look (Pete: "Keep cartoon"), recorded as an exception to the studio rule's realistic look (§9b, §10); polish stays in that style. First of it: the cliffs' rock drawing (valley_17, 512 px stretched over 50 m cliffs, so its cracks went soft up close) is swapped for a 4x copy of the same drawing, sharpened (`tools/valley_hd/make_hd.py` makes `level/valley/hd/valley_17_hd.png`, VRAM-compressed with mipmaps; no frame-rate cost, 146-151 fps either way back to back). The pedestals' speckled stone (valley_5) was tried the same way and left alone: its specks are drawn as squares, and rounding them off read no better.
 - 2026-12-03: the Valley's horizon (visual review 3 Dec, B2): 1v1's flat blue sea round the rocks, which showed from every rock top, is hidden; in its place, wooded ground runs out from under the rocks (at the sea's height), with about 2,600 simple pines (a trunk and three cones, like the Valley's own) from 120 to 300 m out, then a ring of mountains from 300 m to 1.5 km, with snow on the highest, fading into the haze (`valley.gd` `_horizon`). The ring builder is now shared with the Mansion's hills (`level/horizon.gd`). Scenery only: no colliders, shadows or bounce light. Cost: about 150k triangles (one draw call) in every Valley view, a few fps at most (roughly 150-165 fps in the reference shots). The Valley's own art direction (cartoon or realistic) is still Pete's call; this suits either.
 - 2026-12-03: the Mansion gets an estate beyond the hedge (visual review 3 Dec, B1; Pete: "lets do 1 then 2"), all scenery outside the grounds with no colliders or shadows (`level/mansion_estate.gd`). A two-deep belt of Tripo oaks and cypresses all round (about 13 and 27 m out, clear of the hedge, so from the lawn there are woods behind the hedge instead of one canopy sitting on top of it: the "tree poking through a wall"); the front stays open, with a gravel drive on from the fountain lined with cypresses; the web's mown lawn fades into a meadow from 80 m out and into patchwork fields; and a ring of wooded hills from 400 m out on the horizon. The hills are unshaded with their own haze colours (lit by the sun they came out near white); the meadow's vertex colours are sRGB (read as linear they came out a pale cream). Cost: lawn and roof views are unchanged (v-sync capped); aerial views, which players can't reach, are about 120 fps at 1.3M triangles.
 - 2026-12-03: terrazzo's bumps down to 0.15 (was 0.5 from the entry below): with eye adaptation on, the observatory's dark glossy floor still showed its chips as a patch of bubbles under the downlights.

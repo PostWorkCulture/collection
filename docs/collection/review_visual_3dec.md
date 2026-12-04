@@ -125,7 +125,7 @@ Ordered by how much each lifts the look for the effort.
    - Parapet detail on the roof.
    - The roof stays flat and walkable because it's a play space.
 3. **Ceilings and rugs.** Give each room its own ceiling (coffers or mouldings) and rug, so rooms stop looking alike above eye level.
-4. **Valley art direction: your call (Open question).**
+4. **Valley art direction: decided 4 Dec, keep the cartoon look (DESIGN.md §9b).**
    - Either rebuild its rocks, trees, barn and village realistically to match the studio rule and the Mansion,
    - or keep the cartoon look and record it as an exception in DESIGN.md.
    - Rebuilding is the bigger job but the only way the two maps look like one game.

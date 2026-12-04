@@ -23,6 +23,9 @@ const CHUNK := 64            # ground collider cells per chunk side
 const FENCE_H := 1.15
 ## 1v1's huts after the export's change (x, z, door side), its barn and mill: the walk-through buildings
 const HUTS := [[18, -40, 10, 8], [42, -38, 10, 8], [51.5, -25, 10, 8], [-48, 8, 16, 12], [-40, -38, 6, 5.5]]
+## a sharper copy of the rock drawing (tools/valley_hd/: the same cartoon drawing at 4x, so up close the cracks stay
+## crisp instead of going soft; Pete, 4 Dec: the Valley keeps its cartoon look)
+const HD := {"valley_17.png": "res://level/valley/hd/valley_17_hd.png"}
 const SHOPS := [[[24, -1], "lake shore"], [[-44, -24], "mill path"], [[-20, 42], "south meadow"], [[34, -30], "village"]]
 
 var level: Node3D
@@ -162,6 +165,8 @@ func _look() -> void:
 			var m := mi.get_active_material(si) as BaseMaterial3D
 			if m:
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				if m.albedo_texture and HD.has(m.albedo_texture.resource_path.get_file()):
+					m.albedo_texture = load(HD[m.albedo_texture.resource_path.get_file()])
 
 ## the world beyond the rock ring (visual review 3 Dec, B2): 1v1 stood the rocks in a flat blue sea that showed from
 ## every rock top. Now wooded ground runs out from under the rocks (the sea's height) to a ring of mountains, the
