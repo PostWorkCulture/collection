@@ -20,7 +20,7 @@ const LOOK := "res://level/valley/valley.glb"
 const HX := 78.0             # half the playable ground (1v1's 60 × 50, × 1.3)
 const HZ := 65.0
 const WATER_Y := -0.494      # 1v1's -0.38, × 1.3
-const RUN := 11.5   # (fighter.gd RUN)
+const RUN := 8.6   # (fighter.gd RUN)
 const CHUNK := 64            # ground collider cells per chunk side
 const FENCE_H := 1.15
 ## 1v1's huts after the export's change (x, z, door side), its barn and mill: the walk-through buildings
