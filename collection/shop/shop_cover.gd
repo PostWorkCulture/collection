@@ -5,7 +5,9 @@ extends RefCounted
 ## are solid (bullets, sight and bodies stop at them); the front panel is left out (Pete, 4 Dec: "It still covers too
 ## much so remove 1 panel from the front"), and so are the gaps either side of the kiosk at the back (the kiosk closes
 ## the middle of the back, so the cone fits against the roof's parapet and the hedges): four panels, two each side.
-## Built before the navigation bake, so bots walk in through the openings.
+## Only the open shop's cone, and only while someone cashes in there (Pete, 4 Dec: "the protective cone should only
+## appear when using the shop and on that shop only"): it shoots up from the floor when a cash-in starts and is gone,
+## look and collider, when it stops. So it is built after the navigation bake, which doesn't route round it.
 ## While someone cashes in, the cone sparkles (Pete, 4 Dec: "It should sparkle when being used"): white-gold glints
 ## that twinkle on its fabric, filling it from the floor to the top over the 5 s. Glints on the surface, as the gold
 ## skin's and the Hall of Fame frames' glitter, not particles (studio rule).
@@ -68,8 +70,23 @@ static func add_all(level: Node3D) -> Array:
 		root.rotation.y = atan2(face.x, face.z)
 		_build(root, mat)
 		root.set_meta("look", mat)
+		root.set_meta("up", true)
+		set_up(root, false)
 		made.append(root)
 	return made
+
+## put the cone up (it grows from the floor in a moment; its collider is there at once) or take it down
+static func set_up(cover: Node3D, on: bool) -> void:
+	if bool(cover.get_meta("up")) == on:
+		return
+	cover.set_meta("up", on)
+	var body := cover.get_node("Cone") as StaticBody3D
+	body.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED   # disabled = out of physics
+	cover.visible = on
+	if on:
+		var look := cover.get_node("Look") as Node3D
+		look.scale = Vector3(1, 0.05, 1)
+		look.create_tween().tween_property(look, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## how far the cone's sparkle has filled it (0 = none): the cash-in's progress
 static func set_sparkle(cover: Node3D, amount: float) -> void:
@@ -142,7 +159,7 @@ static func _build(root: Node3D, mat: Material) -> void:
 	gold.roughness = 0.3
 	fin.material_override = gold
 	fin.position = apex + Vector3.UP * 0.1
-	root.add_child(fin)
+	mi.add_child(fin)   # (rises with the look)
 
 ## a thin solid slab through four corners (two may be the same point), THICK deep, inwards from the outside face
 static func _collider(body: StaticBody3D, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:

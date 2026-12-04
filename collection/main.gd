@@ -3090,16 +3090,33 @@ func _star_checks() -> void:
 	dm.gun_id = ""
 	dm.slot = "melee"
 	_log("AUTOTEST aim warning: %s (want ahead top, behind bottom, side right or left, away none)" % ", ".join(aim_log))
-	# cash in: 10 stars, stand still at the shop for 5 s; the open shop's cone sparkles meanwhile, the others don't
+	# cash in: 10 stars, start at the shop, then 5 s anywhere in its cone (Pete, 4 Dec); the cone is up only over the
+	# open shop and only meanwhile, sparkling as it fills
 	game.add_stars(player, game.STARS - player.stars)
 	face = spots[game.shop_i].face
-	var cone_before: float = game.covers[game.shop_i].get_meta("look").get_shader_parameter("sparkle")
+	var side: Vector3 = face.cross(Vector3.UP).normalized()
+	var cone_up := func(i: int) -> bool: return game.covers[i].visible and game.covers[i].get_node("Cone").process_mode != Node.PROCESS_MODE_DISABLED
+	var cone_before: bool = cone_up.call(game.shop_i)
+	# stepping out of the cone stops it, and the cone goes
+	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
+	await _wait(0.6)
+	var cone_started: bool = cone_up.call(game.shop_i)
+	player.place(game.cash_point + face * 5.0 + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
+	await _wait(0.3)
+	_log("AUTOTEST shop cone: up before a cash-in=%s, once started=%s; stepped out: counting %.1f, cone up=%s (want false, true, 0.0, false)" % [cone_before, cone_started, float(game.cash_t.get(player, 0.0)), cone_up.call(game.shop_i)])
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	var t0 := Time.get_ticks_msec()
 	await _wait(1.0)
 	var cone_mid: float = game.covers[game.shop_i].get_meta("look").get_shader_parameter("sparkle")
-	var cone_other: float = game.covers[(game.shop_i + 1) % spots.size()].get_meta("look").get_shader_parameter("sparkle")
-	_log("AUTOTEST shop cone sparkle: before %.2f, 1 s into the cash-in %.2f, another shop's %.2f (want 0, about 0.2, 0)" % [cone_before, cone_mid, cone_other])
+	var others_up := 0
+	for i in spots.size():
+		if i != game.shop_i and cone_up.call(i):
+			others_up += 1
+	# moving about in the cone, the count carries on (the cone's inside is about the pad's size: at head height its sides
+	# are 2.3 m from the middle)
+	player.place(game.cash_point + side * 1.8 + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
+	await _wait(0.8)
+	_log("AUTOTEST shop cone sparkle: 1 s into the cash-in %.2f, other shops' cones up %d; moved 1.8 m to the side: in the cone=%s, still counting %.1f s (want about 0.2, 0, true, about 1.8)" % [cone_mid, others_up, game.in_cone(player), float(game.cash_t.get(player, 0.0))])
 	await _snap("p3_05_cashing_in_third.png")
 	while game.state != "won" and Time.get_ticks_msec() - t0 < 8000:
 		await get_tree().physics_frame
@@ -3278,7 +3295,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		if _brain(f):
 			for k in ct:
 				ct[k] += int(_brain(f).contests[k])
-	_log("AUTOTEST shop fights: on a 10-star carrier bots went to guard the shop %d, left it %d; fought a carrier by the shop %d, cash-ins stopped by a hit %d" % [ct.guard, ct.no, game.fighters.reduce(func(a, f): return a + (_brain(f).shop_fights if _brain(f) else 0), 0), game.cash_stops])
+	_log("AUTOTEST shop fights: on a 10-star carrier bots went to guard the shop %d, left it %d; fought a carrier by the shop %d, cash-ins stopped by going down %d" % [ct.guard, ct.no, game.fighters.reduce(func(a, f): return a + (_brain(f).shop_fights if _brain(f) else 0), 0), game.cash_stops])
 	var wk := {}
 	for f in game.fighters:
 		if _brain(f):

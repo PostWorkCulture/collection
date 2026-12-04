@@ -7,10 +7,11 @@ extends Node3D
 ## stars, pickups and players and as far from the other stars as it can be; a taken star comes back 8-14 s later at
 ## least 25 m away. Hold 10 and you can't pick up more: get to the open shop and stand at it.
 ## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 10 s (approved improvement; 20 s until Pete, 1 Dec).
-## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 2 s standing
-## still at the shop (approved improvement; getting hurt or moving away starts it again). First to cash in wins.
+## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 5 s: start it
+## standing at the shop, then a rainbow cone goes up over it and you can move and fight inside it while it counts
+## (Pete, 4 Dec); stepping out or going down stops it. First to cash in wins.
 ## Four shops: three in lawn corners against the boundary hedge and one on the roof (Pete, 3 Dec); only one is open. It moves to another corner every
-## minute, when a cash-in there is cut short by a hit, and when stars dropped by a downed or killed player are picked up
+## minute, when a cash-in there is cut short by going down, and when stars dropped by a downed or killed player are picked up
 ## near it (Pete, 26 Nov). Which one is open only shows close up: a faint pad and a warm glow on its sign (Pete, 30 Nov).
 ## Weapons: everyone carries a bat (a random colour); 8 gun pickups, 80% indoors, 6 m apart, back somewhere new 15 s
 ## after being taken. Standing on a different gun offers a swap (interact): yours drops there with its bullets for 20 s.
@@ -87,7 +88,7 @@ var cash_t := {}                     # fighter → seconds stood at the shop
 var _cash_seen := {}                 # fighter → cash_t at the end of the last tick (a drop to 0 means it was cut short)
 var _cash_snd := {}                  # fighter → its depositing sound, stopped if the cash-in is cut short
 const CASH_FAIL_MIN := 0.25          # a cash-in cut shorter than this makes no sound (brushing the pad's edge)
-var cash_stops := 0                  # (the checks) cash-ins cut short by a hit
+var cash_stops := 0                  # (the checks) cash-ins cut short by going down
 var shop_i := 0                      # which of level.shop_spots is open
 var shop_t := SHOP_MOVE              # seconds until it moves on its own
 var _pad: MeshInstance3D
@@ -110,7 +111,6 @@ func add_fighter(f: Node) -> void:
 	f.went_down.connect(_on_down.bind(f))
 	f.died.connect(_on_died.bind(f))
 	f.got_up.connect(_on_up.bind(f))
-	f.hurt.connect(_on_hurt.bind(f))
 
 func fighting() -> bool:
 	return state == "fight"
@@ -120,11 +120,10 @@ func fighting() -> bool:
 func start(begin := true) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), before
-		covers = ShopCover.add_all(level)                       # the floor spots and the bake: bots walk in by the openings
-		await get_tree().physics_frame
 	_find_spots()
 	await _bake_nav()
+	if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), after the
+		covers = ShopCover.add_all(level)                       # bake (they're only up during a cash-in), down to start
 	_make_pad()
 	_open_shop(randi() % level.shop_spots.size())
 	_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
@@ -429,27 +428,40 @@ func _cashing() -> bool:
 			return true
 	return false
 
-## a hit resets your cash-in; a cash-in cut short by a hit moves the shop (Pete, 26 Nov)
-func _on_hurt(_amount: int, _src: Node, _head: bool, f: Node) -> void:
-	var was := float(cash_t.get(f, 0.0))
-	cash_t[f] = 0.0
-	if was > 0.0 and state == "fight":
-		cash_stops += 1
-		move_shop("a cash-in was shot")
-
 func at_shop(f: Node) -> bool:
 	var d: Vector3 = f.global_position - cash_point
 	return Vector2(d.x, d.z).length() < CASH_R and absf(d.y) < 2.0
 
+## inside the open shop's cone (its floor circle, a little in from the panels), where a cash-in once started carries on
+func in_cone(f: Node) -> bool:
+	var sp: Dictionary = level.shop_spots[shop_i]
+	var d: Vector3 = f.global_position - (sp.pos + sp.face * ShopCover.CENTRE)
+	return Vector2(d.x, d.z).length() < ShopCover.R - 0.35 and d.y > -1.0 and d.y < 3.0
+
+## you start a cash-in standing at the shop with 10 stars; then it counts on while you stay in the cone, moving and
+## fighting as you like, hits and all (Pete, 4 Dec: "Make it so you can start the deposit and still fight (as long as
+## you are inside the cone) with the deposit time still counting down while you do"; until then a hit reset it and moved
+## the shop). Stepping out, going down or losing stars stops it; going down also moves the shop, as a hit used to.
 func _tick_cash_in(dt: float) -> void:
 	for f in fighters:
-		var standing: bool = f.alive and not f.downed and f.stars >= STARS and at_shop(f) and Vector2(f.velocity.x, f.velocity.z).length() < 2.0
 		var before := float(_cash_seen.get(f, 0.0))
+		var able: bool = f.alive and not f.downed and f.stars >= STARS
+		var standing: bool
+		if float(cash_t.get(f, 0.0)) > 0.0:
+			standing = able and in_cone(f)
+		else:
+			standing = able and at_shop(f) and Vector2(f.velocity.x, f.velocity.z).length() < 2.0
 		var cur := float(cash_t.get(f, 0.0)) if standing else 0.0
-		if cur == 0.0 and before > 0.0:   # cut short since last tick: stepped off, shot, downed, or the shop moved
+		if cur == 0.0 and before > 0.0:   # cut short since last tick: stepped out, downed, or the shop moved
 			_cash_sound_stop(f)
 			if before > CASH_FAIL_MIN:
 				Sfx.play(self, "cash_fail", f.global_position + Vector3.UP, -4.0, 1.0, 22.0)
+			if (not f.alive or f.downed) and state == "fight" and float(cash_t.get(f, 0.0)) > 0.0:
+				cash_t[f] = 0.0
+				_cash_seen[f] = 0.0
+				cash_stops += 1
+				move_shop("a cash-in was stopped")
+				continue
 		if standing:
 			if cur == 0.0:   # depositing (Pete, 3 Dec): 2 s from the shop itself, so others nearby hear it too
 				_cash_snd[f] = Sfx.play(self, "cash_in", cash_point + Vector3.UP, -5.0, 1.0, 28.0)
@@ -462,14 +474,17 @@ func _tick_cash_in(dt: float) -> void:
 			cash_t[f] = 0.0
 			_cash_seen[f] = 0.0
 
-## the open shop's cone sparkles while someone cashes in, filling up with the cash-in (Pete, 4 Dec); the rest don't
+## the cone stands only over the open shop and only while someone cashes in there (Pete, 4 Dec: "the protective cone
+## should only appear when using the shop and on that shop only"), sparkling as the cash-in fills up
 func _sparkle_covers() -> void:
 	var most := 0.0
 	for f in cash_t:
 		most = maxf(most, cash_progress(f))
 	for i in covers.size():
 		if is_instance_valid(covers[i]):
-			ShopCover.set_sparkle(covers[i], most if i == shop_i else 0.0)
+			var on := i == shop_i and most > 0.0
+			ShopCover.set_up(covers[i], on)
+			ShopCover.set_sparkle(covers[i], most if on else 0.0)
 
 func _cash_sound_stop(f: Node) -> void:
 	var p: Variant = _cash_snd.get(f)

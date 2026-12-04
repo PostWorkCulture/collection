@@ -418,7 +418,7 @@ func _build_phase3() -> void:
 	cv.add_theme_constant_override("separation", 8)
 	_cash_card.add_child(cv)
 	var ct := _label(11, GOLD, "cap")
-	ct.text = "CASHING IN · STAND STILL"
+	ct.text = "CASHING IN · STAY IN THE CONE"
 	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cv.add_child(ct)
 	var cb := ColorRect.new()
