@@ -13,6 +13,7 @@ extends Node3D
 const ValleyFeatures := preload("res://level/valley_features.gd")
 const Horizon := preload("res://level/horizon.gd")
 const ValleyDressing := preload("res://level/valley_dressing.gd")
+const RopeBridges := preload("res://level/rope_bridges.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -48,6 +49,7 @@ var _look_root: Node3D
 var special: Array = []          # 1v1's tree trunks and window panes: {p ("tree" / "glass"), box, body}
 var features: Node3D             # valley_features.gd
 var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the ramp, signposts, crates and hay
+var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -59,6 +61,9 @@ func build(lv: Node3D) -> void:
 	_colliders()
 	_zips()
 	_edge_wall()
+	bridges = RopeBridges.new()
+	add_child(bridges)
+	bridges.build(self, _look_root)
 	for s in layout.spawns:
 		var p := Vector3(float(s.x) * S, float(s.y) * S, float(s.z) * S)
 		spawns.append({"x": p.x, "y": maxf(p.y, height(p.x, p.z)), "z": p.z, "yaw": float(s.get("yaw", atan2(-p.x, -p.z)))})
@@ -383,6 +388,7 @@ func routes(map: RID) -> PackedStringArray:
 			covered += 1
 	out.append("spots on the navigation mesh: %d of %d (ground %d, inside %d, rock tops %d); rock meshes colliding %d" % [covered, all.size(), ground_spots.size(), inside_spots.size(), top_spots.size(), rock_meshes])
 	out.append("dressing: %s; bot short cuts %d" % [str(dressing.placed), dressing.warps.size()])
+	out.append("rope bridges: %d planks that give underfoot, %d faces lifted out of the look" % [bridges.planks, bridges.faces])
 	var mid := ["the middle", Vector3(0, height(0, 0) + 0.5, 0)]
 	for b in blocks:
 		out.append(_route(map, mid, [b.name, (b.pos as Vector3) + Vector3(0, 0.5, 0)]))

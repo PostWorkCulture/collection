@@ -1,0 +1,296 @@
+extends Node3D
+## The Valley's two rope bridges (1v1's high route: the arch's east pillar to the midstone, the ledge to the Crown's
+## shoulder) give under your feet (Pete, 4 Dec): the plank you stand on and the one beside it dip a few centimetres and
+## spring back, with one small bounce, once you're off. The span sags a touch more towards whoever's on it (most in the
+## middle), and the planks lean a little to the side you walk on.
+## 1v1 drew the planks inside one merged mesh with the rest of its boards, so each plank's faces are lifted out here into
+## a mesh of its own. Its collider box becomes an AnimatableBody3D that moves with it, so feet stay on the wood.
+
+const S := 1.3
+## 1v1's rope bridges (tag valley-v1, ropeBridge(ax, a0, a1, c, ...)): along x or z from a0 to a1, centred on c across
+const SPANS := [["x", -8.25, 10.3, -6.0], ["z", -42.9, -24.3, -9.9]]
+const HALF := 1.7 * S        # half the planks' width
+const THICK := 0.12 * S      # a plank's thickness
+const DIP := 0.075           # how far the plank under your feet goes down (m)
+const REACH := 1.9           # how far along the span one walker's weight reaches: the plank underfoot and the next (1.27 m apart)
+const SAG := 0.035           # the whole span's extra sag towards a walker, most in the middle
+const SAG_REACH := 7.0
+const ROLL := 0.03           # how far (rad) the planks lean to the side you walk on
+const K := 170.0             # spring
+const C := 9.0               # damping: it settles after one small bounce
+
+## each: {axis, a0, a1, c, w (walkers this frame: Vector2(along, across -1..1)), still, planks:
+## [{box, s (along), mi, body, rest (Vector3), off, vel, roll, rvel}]}
+var spans: Array = []
+var planks := 0
+var faces := 0               # triangles lifted out of the merged mesh
+var on_frames := 0           # fighter-frames spent on a bridge (the check)
+var _all: Array = []         # every plank, both spans
+
+func build(v: Node3D, look: Node3D) -> void:
+	name = "RopeBridges"
+	for sp in SPANS:
+		var ax := String(sp[0])
+		var a0 := float(sp[1]) * S
+		var a1 := float(sp[2]) * S
+		var d := {"axis": ax, "a0": minf(a0, a1), "a1": maxf(a0, a1), "c": float(sp[3]) * S, "w": [], "still": true, "planks": []}
+		for b: AABB in v.boxes:
+			var ctr := b.get_center()
+			var al := ctr.x if ax == "x" else ctr.z
+			var cr := ctr.z if ax == "x" else ctr.x
+			var wide := b.size.z if ax == "x" else b.size.x
+			if absf(b.size.y - THICK) < 0.01 and absf(cr - float(d.c)) < 0.05 and absf(wide - 2.0 * HALF) < 0.05 and al > float(d.a0) and al < float(d.a1):
+				d.planks.append({"box": b, "s": al, "rest": ctr, "off": 0.0, "vel": 0.0, "roll": 0.0, "rvel": 0.0, "mi": null, "body": null, "surf": []})
+		d.planks.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p.s) < float(q.s))
+		spans.append(d)
+		planks += d.planks.size()
+		_all.append_array(d.planks)
+	_bodies(v)
+	if look:
+		_lift_faces(v, look)
+	for d in spans:
+		for pl in d.planks:
+			if pl.surf.is_empty():
+				continue
+			var am := ArrayMesh.new()
+			for s in pl.surf:
+				am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s[1])
+				am.surface_set_material(am.get_surface_count() - 1, s[0])
+			var mi := MeshInstance3D.new()
+			mi.mesh = am
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			mi.position = pl.rest
+			add_child(mi)
+			pl.mi = mi
+			pl.surf = []
+
+## each plank's collider box: the same box as an AnimatableBody3D, which carries whoever stands on it as it moves
+func _bodies(v: Node3D) -> void:
+	var at := {}
+	for n in v.get_children():
+		if n is StaticBody3D and not n is AnimatableBody3D:
+			at[_key((n as Node3D).position)] = n
+	for d in spans:
+		for pl in d.planks:
+			var old: StaticBody3D = at.get(_key(pl.rest))
+			if old == null:
+				continue
+			var body := AnimatableBody3D.new()
+			body.name = "Plank"
+			body.collision_layer = old.collision_layer
+			body.collision_mask = old.collision_mask
+			var cs := CollisionShape3D.new()
+			var sh := BoxShape3D.new()
+			sh.size = (pl.box as AABB).size
+			cs.shape = sh
+			body.add_child(cs)
+			body.position = pl.rest
+			add_child(body)
+			pl.body = body
+			v.remove_child(old)
+			old.queue_free()
+
+func _key(p: Vector3) -> Vector3i:
+	return Vector3i(roundi(p.x * 1000.0), roundi(p.y * 1000.0), roundi(p.z * 1000.0))
+
+## lift every triangle that lies wholly inside a plank's box out of the look's meshes into that plank's own
+func _lift_faces(v: Node3D, look: Node3D) -> void:
+	var all := AABB()
+	var first := true
+	for d in spans:
+		for pl in d.planks:
+			all = (pl.box as AABB) if first else all.merge(pl.box)
+			first = false
+	if first:
+		return
+	all = all.grow(0.1)
+	for n in look.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if nm == "valley_ground" or nm.begins_with("rock_") or not mi.mesh is ArrayMesh:
+			continue
+		var xf := _xf_to(mi, v)
+		var src := mi.mesh as ArrayMesh
+		if not (xf * src.get_aabb()).intersects(all):
+			continue
+		var out := ArrayMesh.new()
+		var cut := false
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			var mat := src.surface_get_material(si)
+			if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+				out.surface_set_material(si, mat)
+				continue
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			var keep := PackedInt32Array()
+			var took := {}   # plank (its place in _all) -> its triangles' indices
+			for t in range(0, idx.size(), 3):
+				var p0 := xf * vs[idx[t]]
+				var pi := _plank_at(p0) if all.has_point(p0) else -1
+				if pi >= 0:
+					var g := (_all[pi].box as AABB).grow(0.03)
+					if g.has_point(xf * vs[idx[t + 1]]) and g.has_point(xf * vs[idx[t + 2]]):
+						var tri: PackedInt32Array = took.get(pi, PackedInt32Array())   # (packed arrays copy: put it back)
+						tri.append_array(PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]]))
+						took[pi] = tri
+						faces += 1
+						continue
+				keep.append_array(PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]]))
+			if not took.is_empty():
+				cut = true
+				for pi: int in took:
+					_all[pi].surf.append([mat, _sub(arr, took[pi], xf, _all[pi].rest)])
+				if keep.is_empty():
+					keep = PackedInt32Array([0, 0, 0])   # (keeps the surface, so its index and override material stay put)
+				arr[Mesh.ARRAY_INDEX] = keep
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(si, mat)
+		if cut:
+			mi.mesh = out
+
+## the plank whose (slightly grown) box has this point in it (its place in _all), or -1
+func _plank_at(p: Vector3) -> int:
+	for i in _all.size():
+		if (_all[i].box as AABB).grow(0.03).has_point(p):
+			return i
+	return -1
+
+## the given triangles as arrays of their own (no index), moved from the mesh's space to the plank's
+func _sub(arr: Array, idx: PackedInt32Array, xf: Transform3D, pivot: Vector3) -> Array:
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var v2 := PackedVector3Array()
+	for i in idx:
+		v2.append(xf * vs[i] - pivot)
+	out[Mesh.ARRAY_VERTEX] = v2
+	if arr[Mesh.ARRAY_NORMAL] != null:
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var n2 := PackedVector3Array()
+		for i in idx:
+			n2.append((xf.basis * ns[i]).normalized())
+		out[Mesh.ARRAY_NORMAL] = n2
+	if arr[Mesh.ARRAY_TANGENT] != null:
+		var ts: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT]
+		var t2 := PackedFloat32Array()
+		for i in idx:
+			var t := (xf.basis * Vector3(ts[i * 4], ts[i * 4 + 1], ts[i * 4 + 2])).normalized()
+			t2.append_array(PackedFloat32Array([t.x, t.y, t.z, ts[i * 4 + 3]]))
+		out[Mesh.ARRAY_TANGENT] = t2
+	for k in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+		if arr[k] != null:
+			var us: PackedVector2Array = arr[k]
+			var u2 := PackedVector2Array()
+			for i in idx:
+				u2.append(us[i])
+			out[k] = u2
+	if arr[Mesh.ARRAY_COLOR] != null:
+		var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var c2 := PackedColorArray()
+		for i in idx:
+			c2.append(cs[i])
+		out[Mesh.ARRAY_COLOR] = c2
+	return out
+
+## a node's transform in `top`'s space
+func _xf_to(n: Node3D, top: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var c: Node = n
+	while c != null and c != top:
+		if c is Node3D:
+			t = (c as Node3D).transform * t
+		c = c.get_parent()
+	return t
+
+# ---------------------------------------------------------------- the match
+
+func tick(dt: float, fighters: Array) -> void:
+	for d in spans:
+		d.w = []
+	for f in fighters:
+		if not is_instance_valid(f) or not f.alive:
+			continue
+		var p: Vector3 = f.global_position
+		for d in spans:
+			var al := p.x if d.axis == "x" else p.z
+			var cr := (p.z if d.axis == "x" else p.x) - float(d.c)
+			if al < float(d.a0) or al > float(d.a1) or absf(cr) > HALF + 0.3:
+				continue
+			var top := _top_at(d, al)
+			if p.y - top > 0.35 or p.y - top < -0.3:   # (in the air over it, or under it)
+				continue
+			d.w.append(Vector2(al, clampf(cr / HALF, -1.0, 1.0)))
+			on_frames += 1
+	for d in spans:
+		if d.still and d.w.is_empty():
+			continue
+		var still := true
+		var ps: Array = d.planks
+		var span_len := float(d.a1) - float(d.a0)
+		for pl in ps:
+			var tgt := 0.0
+			var rt := 0.0
+			for w: Vector2 in d.w:
+				var ds := absf(float(pl.s) - w.x)
+				var k := clampf(1.0 - ds / REACH, 0.0, 1.0)
+				k = k * k * (3.0 - 2.0 * k)
+				tgt += DIP * k + SAG * sin(PI * (w.x - float(d.a0)) / span_len) * maxf(0.0, 1.0 - ds / SAG_REACH)
+				rt += ROLL * k * w.y
+			tgt = minf(tgt, DIP * 2.0)
+			rt = clampf(rt, -ROLL, ROLL)
+			pl.vel = float(pl.vel) + (K * (-tgt - float(pl.off)) - C * float(pl.vel)) * dt
+			pl.off = float(pl.off) + float(pl.vel) * dt
+			pl.rvel = float(pl.rvel) + (K * (rt - float(pl.roll)) - C * float(pl.rvel)) * dt
+			pl.roll = float(pl.roll) + float(pl.rvel) * dt
+			if absf(float(pl.off)) > 0.0005 or absf(float(pl.vel)) > 0.002 or absf(float(pl.roll)) > 0.0005 or tgt > 0.0:
+				still = false
+		for i in ps.size():   # each plank follows the dip's slope along the span, and leans across it
+			var pl: Dictionary = ps[i]
+			var pa: Dictionary = ps[maxi(i - 1, 0)]
+			var pb: Dictionary = ps[mini(i + 1, ps.size() - 1)]
+			var ds := float(pb.s) - float(pa.s)
+			var g := (float(pb.off) - float(pa.off)) / ds if ds > 0.01 else 0.0
+			var b: Basis
+			if d.axis == "x":
+				b = Basis(Vector3.BACK, atan(g)) * Basis(Vector3.RIGHT, float(pl.roll))
+			else:
+				b = Basis(Vector3.RIGHT, -atan(g)) * Basis(Vector3.BACK, -float(pl.roll))
+			var xf := Transform3D(b, (pl.rest as Vector3) + Vector3(0, float(pl.off), 0))
+			if pl.mi:
+				(pl.mi as Node3D).transform = xf
+			if pl.body:
+				(pl.body as Node3D).transform = xf
+		d.still = still
+		if still:   # back to rest exactly
+			for pl in ps:
+				pl.off = 0.0
+				pl.vel = 0.0
+				pl.roll = 0.0
+				pl.rvel = 0.0
+				if pl.mi:
+					(pl.mi as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
+				if pl.body:
+					(pl.body as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
+
+## the top of the plank under this point along the span, as it is now
+func _top_at(d: Dictionary, al: float) -> float:
+	var best: Dictionary = d.planks[0]
+	for pl in d.planks:
+		if absf(float(pl.s) - al) < absf(float(best.s) - al):
+			best = pl
+	return (best.box as AABB).end.y + float(best.off)
+
+## how far the plank nearest this point is down now (the check)
+func dip_at(p: Vector3) -> float:
+	for d in spans:
+		var al := p.x if d.axis == "x" else p.z
+		if al < float(d.a0) or al > float(d.a1):
+			continue
+		var best: Dictionary = d.planks[0]
+		for pl in d.planks:
+			if absf(float(pl.s) - al) < absf(float(best.s) - al):
+				best = pl
+		return -float(best.off)
+	return 0.0
