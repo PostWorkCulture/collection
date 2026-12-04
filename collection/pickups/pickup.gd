@@ -21,7 +21,9 @@ const CrateBurst := preload("res://crates/crate_burst.gd")
 const ItemView := preload("res://crates/item_view.gd")
 const GADGETS := ["mine", "stun", "boost"]
 const BOX := 0.8            # the crate's size
-const LABEL := 0.7          # its picture, as a share of a side
+const HOVER := 0.25         # the crate floats this far over the floor (Pete, 4 Dec: "slightly hovering above the ground/floor/roof/terrain")
+const HOVER_BOB := 0.07     # and bounces up this much (Pete, 4 Dec: "gently, slightly, bounce up and down")
+const LABEL := 0.7         # its picture, as a share of a side
 
 static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, kept in the match)
 
@@ -41,6 +43,7 @@ var _back := 0.0
 var _spin: Node3D
 var _model: Node3D
 var _ring_mat: StandardMaterial3D
+var _ring: MeshInstance3D   # (only under an open pickup: none under a crate, Pete 4 Dec)
 var _t := randf() * 10.0
 var boxed := false          # in its crate (unopened)
 var bursts := 0             # (the checks) crates burst open
@@ -51,6 +54,7 @@ func _ready() -> void:
 	_spin = Node3D.new()
 	add_child(_spin)
 	var ring := MeshInstance3D.new()
+	_ring = ring
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.6
 	tm.outer_radius = 0.64
@@ -85,6 +89,7 @@ func show_at(p: Vector3, new_id: String) -> void:
 	if boxed:
 		_crate_up()
 	_spin.visible = not boxed
+	_ring.visible = not boxed
 	if _box:
 		_box.visible = boxed
 	active = true
@@ -118,6 +123,7 @@ func _crate_up() -> void:
 			mi.position = out * (BOX * 0.5 + 0.014) + Vector3(0, BOX * 0.5, 0)
 			_box.add_child(mi)
 	_box.rotation.y = randf_range(-0.5, 0.5)
+	_box.position.y = HOVER
 	var tex: Texture2D = _icon(kind, id, skin)
 	_pic_mat.albedo_texture = tex
 	_pic_mat.emission_texture = tex
@@ -142,7 +148,8 @@ func _burst(f: Node) -> void:
 	bursts += 1
 	_box.visible = false
 	_spin.visible = true
-	CrateBurst.at(get_parent(), global_position, BOX)
+	_ring.visible = true
+	CrateBurst.at(get_parent(), global_position, BOX, "pine", _box.position.y)
 	Sfx.play(game, "crate", global_position, -2.0, randf_range(0.95, 1.1), 16.0)
 	if game and game.has_signal("item_revealed"):
 		game.item_revealed.emit(f, kind, id, skin)
@@ -166,6 +173,8 @@ func _physics_process(dt: float) -> void:
 	_spin.rotation.y += dt * 0.9
 	_spin.position.y = 0.35 + 0.45 + sin(_t * 2.4) * 0.08
 	_ring_mat.albedo_color.a = 0.55 + sin(_t * 4.0) * 0.2
+	if boxed:   # hovering a little over whatever it's on, bouncing gently up and down
+		_box.position.y = HOVER + absf(sin(_t * 2.2)) * HOVER_BOB
 	if temporary:
 		life -= dt
 		if life <= 0.0:

@@ -11,15 +11,18 @@ const SHRINK := 0.3
 
 var _bits: Array = []       # {n, v, w (spin axis * speed)}
 var _t := 0.0
+var _lift := 0.0            # the crate was this far over the floor
 
-static func at(parent: Node, pos: Vector3, size := 0.8, finish := "pine") -> Node3D:
+## pos: the floor under the crate; lift: how far over it the crate was (it was hovering)
+static func at(parent: Node, pos: Vector3, size := 0.8, finish := "pine", lift := 0.0) -> Node3D:
 	var b: Node3D = load("res://crates/crate_burst.gd").new()
 	parent.add_child(b)
 	b.global_position = pos
-	b.call("_build", size, finish)
+	b.call("_build", size, finish, lift)
 	return b
 
-func _build(size: float, finish: String) -> void:
+func _build(size: float, finish: String, lift := 0.0) -> void:
+	_lift = lift
 	var mats: Array = Crate.materials(finish)
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
@@ -59,7 +62,7 @@ func _board(s: Vector3, m: Material) -> MeshInstance3D:
 
 func _bit(n: Node3D, at: Vector3, bs: Basis, v: Vector3, rng: RandomNumberGenerator) -> void:
 	add_child(n)
-	n.position = at
+	n.position = at + Vector3(0, _lift, 0)
 	n.basis = bs
 	var axis := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
 	_bits.append({"n": n, "v": v, "w": axis * rng.randf_range(6.0, 14.0), "bounced": false})
