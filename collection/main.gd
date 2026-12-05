@@ -3390,6 +3390,17 @@ func _star_checks() -> void:
 	player.place(shut.pos + shut.face * 6.7 + Vector3(0, 0.05, 0), atan2(-shut.face.x, -shut.face.z))
 	await _wait(1.0)
 	await _snap("p3_05c_closed_shop_close.png")
+	# (5 Dec) the closed spots are outlines you walk through: walk the player into the closed kiosk's middle and see it
+	# get there; the open one stays solid
+	var shut_i: int = spots.find(shut)
+	player.place(shut.pos + shut.face * 2.0 + Vector3(0, 0.05, 0), atan2(-shut.face.x, -shut.face.z))
+	await _wait(0.2)
+	var into_closed: Vector3 = player.global_position
+	var walk_ray := func(sp: Dictionary) -> bool:
+		var a: Vector3 = sp.pos + sp.face * 2.5 + Vector3.UP * 1.2
+		return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a - sp.face * 2.5, player.SHOT_MASK, [player.get_rid()])).is_empty()
+	var looks: String = ", ".join(range(spots.size()).map(func(j: int) -> String: return "%s %s" % [spots[j].name, "kiosk" if (spots[j].look as Node3D).visible and not game.outlines[j].visible else ("outline" if game.outlines[j].visible and not (spots[j].look as Node3D).visible else "both/neither")]))
+	_log("AUTOTEST shop outlines: %s (want the open %s a kiosk, the rest outlines); a shot or body into the closed one stopped=%s, into the open one=%s (want false, true) [%v]" % [looks, spots[game.shop_i].name, walk_ray.call(spots[shut_i]), walk_ray.call(spots[game.shop_i]), into_closed])
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(0.8)
 	was = game.shop_i

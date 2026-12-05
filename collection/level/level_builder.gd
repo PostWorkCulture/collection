@@ -779,7 +779,7 @@ const SHOP_SIZE := Vector3(2.34, 4.35, 1.34)
 ## the same kiosk on the Valley (Pete, 4 Dec: "the same game pieces on both maps"): the Mansion's, merged and finished,
 ## saved facing +z by tools/shop_export/extract_kiosk.gd
 const KIOSK := "res://shop/kiosk.scn"
-var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look}
+var shop_spots: Array = []       # {pos, face (the way it faces: where you stand), name, look, body (its collider)}
 
 ## spots: [position, facing, name] each; none = the Mansion's lawn corners
 func _add_shop(spots: Array = []) -> void:
@@ -844,7 +844,7 @@ func _add_shop(spots: Array = []) -> void:
 		add_child(body)
 		body.global_position = pos + Vector3(0, SHOP_SIZE.y * 0.5, 0)
 		body.rotation.y = copy.rotation.y
-		shop_spots.append({"pos": pos, "face": face, "name": spots[i][2], "look": copy})
+		shop_spots.append({"pos": pos, "face": face, "name": spots[i][2], "look": copy, "body": body})
 
 ## the kiosk's 159 pieces become two meshes, one surface per material: the big pieces (casting shadows) and the small
 ## ones (no shadows, gone past 45 m as before); see-through pieces stay as they are. Each piece is lit by the

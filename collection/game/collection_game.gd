@@ -36,6 +36,7 @@ const Pickup := preload("res://pickups/pickup.gd")
 const Star := preload("res://stars/star.gd")
 const Gadgets := preload("res://gadgets/gadgets.gd")
 const ShopCover := preload("res://shop/shop_cover.gd")
+const ShopOutline := preload("res://shop/shop_outline.gd")
 const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 
@@ -108,6 +109,7 @@ var bolts: Node3D                    # crossbow bolts in flight (weapons/bolts.g
 var _glow: OmniLight3D               # the open shop's sign glow (only close up)
 var nav_region: NavigationRegion3D
 var covers: Array = []                # the rainbow cones over the shops (shop/shop_cover.gd)
+var outlines: Array = []              # the closed shop spots' outlines (shop/shop_outline.gd)
 var nav_ms := 0                      # how long the navigation bake took
 var ladder_links := 0
 var cross_links := 0                 # (the Valley) nav links along the rock-to-rock zips
@@ -138,6 +140,8 @@ func start(begin := true) -> void:
 	await _bake_nav()
 	if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), after the
 		covers = ShopCover.add_all(level)                       # bake (they're only up during a cash-in), down to start
+	if outlines.is_empty() or not is_instance_valid(outlines[0]):   # the closed spots' outlines (Pete, 5 Dec)
+		outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
 	_make_pad()
 	_open_shop(randi() % level.shop_spots.size())
 	_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
@@ -484,6 +488,7 @@ func _open_shop(i: int) -> void:
 	_glow.global_position = sp.pos + sp.face * 1.0 + Vector3(0, 2.3, 0)   # in front of the machine's lit panel
 	for f in cash_t:
 		cash_t[f] = 0.0
+	ShopOutline.show_open(level, outlines, i, fighters, level.SHOP_SIZE)   # the other three: outlines you walk through
 	shop_moved.emit(i)
 
 ## the open shop moves to one of the other three
