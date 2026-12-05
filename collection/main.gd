@@ -10,6 +10,7 @@ extends Node3D
 const SKY_SHADER := preload("res://level/sky.gdshader")
 const Fighter := preload("res://fighter/fighter.gd")
 const LevelBuilder := preload("res://level/level_builder.gd")
+const ShopCover := preload("res://shop/shop_cover.gd")
 const MansionFeatures := preload("res://level/mansion_features.gd")
 const AimWarning := preload("res://audio/aim_warning.gd")
 const Heartbeat := preload("res://audio/heartbeat.gd")
@@ -1021,21 +1022,40 @@ func _carry_checks() -> void:
 	var lying := func() -> Array: return game.pickups.filter(func(p): return p.temporary and p.active and p.id == "mp5").map(func(p): return p.ammo)
 	var before: Array = lying.call()
 	await _wait(0.2)
-	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	var mag: int = Weapons.full("mp5")   # (40 since 5 Dec)
+	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var first := "%s %d %s" % [player.gun_id, player.ammo, player.gun_skin]
-	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var second := "%d" % player.ammo
-	game.drop_gun(player.global_position, "mp5", 20, "lava")
+	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var after: Array = lying.call()
-	_log("AUTOTEST same gun ammo: 6 + 20 -> %s; + 20 more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 26 gold, 40, and two more lying: 6 and 20)" % [first, second, player.ammo_cap("mp5"), str(before), str(after)])
+	_log("AUTOTEST same gun ammo: 6 + %d -> %s; + %d more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 46 gold, 80, and two more lying: 6 and 40)" % [mag, first, mag, second, player.ammo_cap("mp5"), str(before), str(after)])
 	for p in game.pickups.filter(func(p): return p.temporary):
 		p._remove()
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
+	# (5 Dec) run a gun dry, walk into the open shop and it's refilled, with a message
+	player.give_gun("uzi", 0, "toxic")
+	player._after_shot(game)   # (as if the last bullet was just fired)
+	var dry := "%s, waiting %s" % [player.current_weapon(), str(player.empty_gun)]
+	var r0: int = game.refills
+	var msg := [""]
+	var on_msg := func(a: String, b: String, _t: float) -> void: msg[0] = "%s / %s" % [a, b]
+	game.center_msg.connect(on_msg)
+	var sp: Dictionary = level.shop_spots[game.shop_i]
+	player.place(sp.pos + sp.face * ShopCover.CENTRE + Vector3(0, 0.1, 0), 0.0)
+	await _wait(0.3)
+	await _snap("refill.png")
+	game.center_msg.disconnect(on_msg)
+	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want bat, [uzi, toxic]; uzi 40 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
+	player.gun_id = ""
+	player.ammo = 0
+	player.select_slot("melee")
+	player.place(Vector3(-24, 0.05, -32), 0.0)
 	# (4 Dec) an eliminated player's gun lies where they fell for 5 s
 	var dv: Node = null
 	for o in game.fighters:

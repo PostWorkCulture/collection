@@ -7,7 +7,8 @@ extends RefCounted
 ## degrees · fall = full damage up to fall[0] m, down to 45% by fall[1] m · zoom = field of view while aiming ·
 ## kick = camera kick per shot · bloom = extra spread per shot (decays) · weight = movement multiplier while held.
 
-const AMMO := 20            # every gun pickup holds 20 bullets, no reload
+## Pete, 5 Dec: "Double the amount of ammo you get when you pick up a new weapon": every load below is twice what it was
+const AMMO := 40            # every gun pickup holds 40 bullets, no reload (was 20)
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
 const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
@@ -25,8 +26,8 @@ static func random_gun() -> String:
 			return id
 	return CO_GUNS[0]
 
-const BOLTS := 10           # a crossbow pickup holds 10 bolts (the SMGs hold AMMO)
-const FULL := {"crossbow": BOLTS, "shotgun": 8, "rocket": 2, "pistol": 12, "revolver": 6}   # (Pete, 2 Dec: the rocket launcher with 2 rockets)
+const BOLTS := 20           # a crossbow pickup holds 20 bolts (the SMGs hold AMMO)
+const FULL := {"crossbow": BOLTS, "shotgun": 16, "rocket": 4, "pistol": 24, "revolver": 12}   # (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec)
 const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
 
 ## what a fresh pickup of this gun holds

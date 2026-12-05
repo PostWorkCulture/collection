@@ -64,7 +64,7 @@ const SHOP_NEAR := 15.0       # stars from a fallen player picked up this close 
 const SHOP_SEE := 12.0        # the open shop's cue starts to show this close (Pete, 30 Nov: only seen close up)
 const SHOP_CLEAR := 6.0       # and is at full strength from here
 const COUNTDOWN := 3.0
-const GUN_PICKS := 8   # (Pete, 26 Nov: everyone carries a bat, so the two bat pickups became guns)
+const GUN_PICKS := 12  # (Pete, 5 Dec: "increase the weapon boxes", was 8; 26 Nov: the two bat pickups became guns)
 const BAT_PICKS := 0
 const GADGET_PICKS := {"mine": 2, "stun": 2, "boost": 2}   # (Pete, 26 Nov)
 const PICK_GAP := 10.0        # (Pete, 26 Nov: collectables never grouped; was 6)
@@ -222,6 +222,7 @@ func _physics_process(dt: float) -> void:
 			_tick_bounds(dt)
 			_tick_stars(dt)
 			_tick_cash_in(dt)
+			_tick_refill()
 			_sparkle_covers()
 			shop_t -= dt
 			if shop_t <= 0.0 and not _cashing():   # (never mid cash-in)
@@ -553,6 +554,26 @@ func _tick_cash_in(dt: float) -> void:
 		else:
 			cash_t[f] = 0.0
 			_cash_seen[f] = 0.0
+
+## ammo refills (Pete, 5 Dec: "Once you have a weapon and run out of ammo you can refill at the shop which should show
+## you a refill message"): the gun you emptied comes back with a fresh load when you walk into the open shop's cone
+var refills := 0   # (the checks)
+
+func _tick_refill() -> void:
+	for f in fighters:
+		if f.empty_gun.is_empty() or f.gun_id != "" or not f.alive or f.downed:
+			continue
+		if not (in_cone(f) or at_shop(f)):
+			continue
+		var id := String(f.empty_gun[0])
+		var n := Weapons.full(id)
+		f.give_gun(id, n, String(f.empty_gun[1]))
+		refills += 1
+		Sfx.play(self, "swap", f.global_position + Vector3.UP, -2.0, 1.0, 14.0)
+		Sfx.play(self, "bing", f.global_position + Vector3.UP, -6.0, 0.8, 14.0)
+		if f.is_player:
+			center_msg.emit("AMMO REFILLED", "%s  ·  %d %s" % [Weapons.stat(id).name, n, Weapons.unit(id)], 1.8)
+		_feed(f, "refilled the %s at the shop" % Weapons.stat(id).name)
 
 ## the cone stands only over the open shop and only while someone cashes in there (Pete, 4 Dec: "the protective cone
 ## should only appear when using the shop and on that shop only"), sparkling as the cash-in fills up
@@ -1021,7 +1042,7 @@ func feed_pickup(f: Node, p: Node) -> void:
 
 func feed_out_of_ammo(f: Node) -> void:
 	if f.is_player:
-		feed_msg.emit("Out of bullets: back to the bat", true)
+		feed_msg.emit("Out of bullets: back to the bat (refill it at the shop)", true)
 
 # ---------------------------------------------------------------- health events
 

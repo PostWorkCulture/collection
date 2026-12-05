@@ -152,6 +152,7 @@ var ammo := 0
 var has_bat := true               # everyone carries a bat (Pete, 26 Nov: no fists)
 var bat_skin := "classic"        # the bat's skin (WeaponModel.SKINS), picked at random every spawn; gold hits twice as hard
 var gun_skin := "classic"        # the gun's, from the pickup
+var empty_gun: Array = []        # [id, skin] of the gun you emptied: the open shop refills it (Pete, 5 Dec); [] = none
 var swap_offer: Node = null       # a gun pickup you're standing on and could swap your gun for (interact)
 var swap_offer_t := 0.0
 ## gadgets (Pete, 26 Nov; gadgets/gadgets.gd): proximity mines and stun grenades, up to ITEMS_MAX of each (Pete, 4 Dec:
@@ -674,6 +675,7 @@ func give_gun(id: String, bullets := Weapons.AMMO, skin := "classic") -> void:
 	gun_id = id
 	gun_skin = skin
 	ammo = bullets
+	empty_gun = []   # (a new gun replaces the empty one waiting for the shop)
 	slot = "gun"
 	swap_t = float(Weapons.stat(id).get("swap", SWAP))
 	fire_t = 0.0   # a new gun doesn't wait out the last one's gap (the crossbow's 1.8 s)
@@ -760,6 +762,7 @@ func _die(src: Node) -> void:
 	death_gun = [gun_id, ammo, gun_skin] if gun_id != "" and ammo > 0 else []   # (the match drops it where you fell: collection_game._on_died)
 	gun_id = ""
 	ammo = 0
+	empty_gun = []     # (you come back with just the bat)
 	has_mine = false   # gadgets are lost with the gun
 	has_stun = false
 	boost_t = 0.0
@@ -1058,7 +1061,7 @@ func _flinch(dmg: int, src: Node) -> void:
 		side = -signf(to.dot(left)) * 0.5   # + turns the view left
 	punch += Vector3(k * 0.7, side * k, side * k * 1.4)
 
-## out of bullets: back to the bat
+## out of bullets: back to the bat, and the empty gun waits for a refill at the open shop (Pete, 5 Dec)
 func _after_shot(world: Node) -> void:
 	if gun_id == "rocket" or gun_id == "shotgun":   # a kick on the controller for each shot (controller pass)
 		rumble(0.5, 0.45, 0.2)
@@ -1067,6 +1070,7 @@ func _after_shot(world: Node) -> void:
 	else:
 		rumble(0.14, 0.0, 0.05)
 	if ammo <= 0:
+		empty_gun = [gun_id, gun_skin]
 		gun_id = ""
 		slot = "melee"
 		ads = false
