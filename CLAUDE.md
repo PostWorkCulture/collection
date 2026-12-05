@@ -55,6 +55,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            hedges, urn topiary and the trees outside), water/caustics/sky shaders,
                            valley.gd (the Valley, the second map, built from valley/valley.glb and valley_layout.json, exported from 1v1 by tools/valley_export/; `--map=valley` or the start screen's Map),
                            valley_features.gd (its moving water and mill wheel, grass and flowers, falling trees, breaking windows),
+                           mill_water.gd (the mill's water: down the chute, the jet onto the wheel, round in its buckets and into the race),
                            valley_water.gd + valley_water.gdshader (its flowing river, lake and plunge pool, from valley/valley_flow.bin, the flow map made by tools/valley_water/make_flow.py),
                            valley_spray.gd (splashes when you jump in or wade, spray up the banks as the crests arrive), valley_fall.gd + valley_fall.gdshader (the waterfall: its falling sheets, crashing white water, mist),
                            valley_dressing.gd (its launch pads, bouncy tyres, wooden walkways, signposts, crates and hay),

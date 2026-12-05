@@ -1602,6 +1602,10 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		_log("AUTOTEST barn jump pad: fired=%s, came down %.1f m from the loft spot, at height %.1f (the loft %.1f); ladder look pieces taken out %d, ladder zips %d (want fired, under 1 m, on the loft, 1 or more, 0)" % [bp.fires > f0, Vector2(bat.x - bland.x, bat.z - bland.z).length(), bat.y, bland.y, level.valley_map.ladder_hidden, level.valley_map.zips.filter(func(z): return z.has("stand")).size()])
 	var rb: Node3D = level.valley_map.bridges   # (4 Dec) the rope bridges' planks give underfoot
 	_log("AUTOTEST rope bridges: %d planks, %d faces lifted out of the look" % [rb.planks, rb.faces])
+	var mw: Node3D = level.valley_map.features.mill   # (5 Dec) the mill's water as one flow
+	if mw:
+		var ax: Vector3 = mw.AXLE * mw.S
+		_log("AUTOTEST mill water: 1v1's pieces hidden %d (want 3); the jet meets the wheel %.2f m from the axle (want %.1f) at %.0f deg from the top (want -40 to 40); the buckets' water ends at %.2f m (the race %.2f, want just under); emitters %d (want 6)" % [mw.hidden, Vector2(mw.land.z - ax.z, mw.land.y - ax.y).length(), mw.R, rad_to_deg(mw.land_angle), mw.end_y, level.valley_map.features.water.level_y, mw.emitters])
 	_log("AUTOTEST armour plates: pieces taken out of the look %d (want 12: two plates, each a plate, rim, two chevrons, label and ring)" % level.valley_map.armour_hidden)
 	_log("AUTOTEST shops: 1v1's own kiosk pieces taken out %d (want some), the four shops' looks %s (want the Mansion's kiosk)" % [level.valley_map.kiosk_hidden, ", ".join(level.shop_spots.map(func(sp: Dictionary) -> String: return "kiosk" if (sp.look as Node).find_child("Kiosk", true, false) else "grey box"))])
 	for d in rb.spans:
