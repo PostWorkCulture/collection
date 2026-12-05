@@ -1,23 +1,17 @@
 extends RefCounted
 ## The rainbow cone over each shop (Pete, 4 Dec: "Add a rainbow coned shaped cover of the shop which partly (not fully)
 ## protects so you can't be sniped whilst depositing but people can still enter to attack you and throw throwables
-## in"). A tall cone, panels running round the rainbow, centred over where you stand to cash in. Drawn as an outline
-## you walk through that still stops bullets (Pete, 5 Dec: "just an outline you can walk through", the outline still
-## blocking shots): rainbow tubes along the panels' seams and round three rings, and each panel an invisible slab on
-## SHOT_LAYER, a physics layer only shots look at, so players, bots, thrown things and sight lines pass through; the
-## front panel is left out (Pete, 4 Dec: "It still covers too
+## in"). A tall fabric cone, panels running round the rainbow, centred over where you stand to cash in. The panels
+## are solid (bullets, sight and bodies stop at them); the front panel is left out (Pete, 4 Dec: "It still covers too
 ## much so remove 1 panel from the front"), and so are the gaps either side of the kiosk at the back (the kiosk closes
 ## the middle of the back, so the cone fits against the roof's parapet and the hedges): four panels, two each side.
 ## Only the open shop's cone, and only while someone cashes in there (Pete, 4 Dec: "the protective cone should only
 ## appear when using the shop and on that shop only"): it shoots up from the floor when a cash-in starts and is gone,
 ## look and collider, when it stops. So it is built after the navigation bake, which doesn't route round it.
-## While someone cashes in, the cone sparkles (Pete, 4 Dec: "It should sparkle when being used"): the outline lights
-## up from the floor to the top over the 5 s, with white-gold glints twinkling along it. On the lines themselves, as
-## the gold skin's glitter, not particles (studio rule).
+## While someone cashes in, the cone sparkles (Pete, 4 Dec: "It should sparkle when being used"): white-gold glints
+## that twinkle on its fabric, filling it from the floor to the top over the 5 s. Glints on the surface, as the gold
+## skin's and the Hall of Fame frames' glitter, not particles (studio rule).
 
-const SHOT_LAYER := 1 << 6   # (layer 7) the cone's slabs: in fighter.gd's SHOT_MASK, in nobody's movement mask
-const TUBE := 0.05        # the outline's thickness (radius)
-const RINGS := [0.04, 2.3, 4.6]   # heights of the rings round it
 const PANELS := 8         # the full ring's panels (10 made the old doorway too narrow for the bots' paths)
 const R := 3.4            # base radius
 const H := 7.0            # apex height (the kiosk is 4.35 tall: it stands through the back)
@@ -26,8 +20,7 @@ const FRONT := 1.0        # degrees: the panel this close to straight ahead is l
 const BACK := 118.0       # degrees: panels further round than this from the front are left out (the kiosk side)
 const LOOK := """shader_type spatial;
 render_mode cull_disabled;
-// the outline's rainbow tubes (vertex colours, sRGB), softly lit; while a cash-in runs they light up from the floor
-// to the top with it, glints twinkling along them
+// the cone's dyed fabric (vertex colours, sRGB) and, while a cash-in runs, glints that fill it from the floor up
 uniform float sparkle = 0.0;   // 0 to 1: the cash-in's progress
 varying vec3 lp;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -36,13 +29,23 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	vec3 lin = mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
 	ALBEDO = lin;
-	ROUGHNESS = 0.45;
-	EMISSION = lin * 0.35;
+	ROUGHNESS = 0.82;
 	if (sparkle > 0.0) {
+		// cells laid across the fabric (round the cone, and up it), each maybe holding one four-point star
+		vec2 g = vec2(atan(lp.x, lp.z) * 3.4, lp.y) * 4.0;
+		vec2 cell = floor(g);
+		float h = hash(vec3(cell, 1.0));
+		float h2 = hash(vec3(cell, 2.0));
+		vec2 q = fract(g) - 0.5 - (vec2(h, h2) - 0.5) * 0.4;   // not on a grid
+		float tw = pow(max(0.0, sin(TIME * 4.0 + h * 60.0)), 3.0);
+		float sz = 0.6 + tw * 0.8;                              // grows as it twinkles
+		float arms = smoothstep(0.03 * sz, 0.0, abs(q.x)) * smoothstep(0.34 * sz, 0.0, abs(q.y))
+			+ smoothstep(0.03 * sz, 0.0, abs(q.y)) * smoothstep(0.34 * sz, 0.0, abs(q.x));
+		float star = max(smoothstep(0.08 * sz, 0.0, length(q)), arms * 0.8);
 		float fill = step(lp.y, sparkle * 7.4 + 0.2);           // rising up the cone
-		float h = hash(floor(lp * 3.0));                        // a third of a metre of tube at a time
-		float tw = pow(max(0.0, sin(TIME * 5.0 + h * 60.0)), 6.0);
-		EMISSION = lin * (0.35 + fill * 1.6) + vec3(1.0, 0.93, 0.74) * fill * tw * 2.5;
+		float flake = step(0.5, h2) * clamp(star, 0.0, 1.0) * fill;
+		EMISSION = vec3(1.0, 0.93, 0.74) * flake * (0.8 + tw * 5.0) + lin * 0.25 * sparkle;
+		ROUGHNESS = mix(0.82, 0.2, flake);
 	}
 }"""
 const THICK := 0.08
@@ -107,8 +110,6 @@ static func _build(root: Node3D, mat: Material) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := StaticBody3D.new()
 	body.name = "Cone"
-	body.collision_layer = SHOT_LAYER   # shots stop at it; bodies, throws and sight lines don't
-	body.collision_mask = 0
 	root.add_child(body)
 	var step := TAU / PANELS
 	var apex := Vector3(0, H, 0)
@@ -119,32 +120,28 @@ static func _build(root: Node3D, mat: Material) -> void:
 		if absf(deg) <= BACK and absf(deg) > FRONT:
 			mids.append(deg)
 	mids.sort()
-	# the rainbow runs round the outline by angle, from the back left to the back right
-	var amin := deg_to_rad(float(mids[0])) - step * 0.5
-	var amax := deg_to_rad(float(mids[mids.size() - 1])) + step * 0.5
-	var col_at := func(a: float) -> Color: return _rainbow((a - amin) / (amax - amin))
-	var seams := {}
 	for k in mids.size():
 		var mid := deg_to_rad(float(mids[k]))
 		var a0 := mid - step * 0.5
 		var a1 := mid + step * 0.5
-		var p0 := _ring(a0, 0.0)
-		var p1 := _ring(a1, 0.0)
+		var col: Color = _rainbow(float(k) / maxf(1.0, mids.size() - 1.0))
+		var y0 := 0.0
+		var p0 := _ring(a0, y0)
+		var p1 := _ring(a1, y0)
 		var n := (p1 - p0).cross(apex - p0).normalized()
 		if n.dot(Vector3(sin(mid), 0, cos(mid))) < 0.0:
 			n = -n
 		_collider(body, p0, apex, apex, p1, n)
-		seams[snappedf(a0, 0.001)] = a0
-		seams[snappedf(a1, 0.001)] = a1
-		# the rings across this panel, curved (the slabs are flat, up to a quarter metre inside the curve at the foot)
-		for y in RINGS:
-			for j in SLICES:
-				var b0 := lerpf(a0, a1, float(j) / SLICES)
-				var b1 := lerpf(a0, a1, float(j + 1) / SLICES)
-				_tube(st, _ring(b0, y), _ring(b1, y), col_at.call(b0), col_at.call(b1))
-	# the seams, floor to the top
-	for a in seams.values():
-		_tube(st, _ring(a, 0.0), apex - Vector3(0, 0.15, 0), col_at.call(a), col_at.call(a))
+		# the look: the panel in SLICES thin strips with round normals, so it reads as a cone, not a pyramid (its
+		# collider stays one flat slab, up to a quarter metre inside the curve at the foot, less higher up)
+		for j in SLICES:
+			var b0 := lerpf(a0, a1, float(j) / SLICES)
+			var b1 := lerpf(a0, a1, float(j + 1) / SLICES)
+			for v in [[_ring(b0, y0), b0], [apex, (b0 + b1) * 0.5], [_ring(b1, y0), b1]]:
+				var a: float = v[1]
+				st.set_color(col)
+				st.set_normal(Vector3(sin(a) * H, R, cos(a) * H).normalized())
+				st.add_vertex(v[0])
 	var mi := MeshInstance3D.new()
 	mi.name = "Look"
 	mi.mesh = st.commit()
@@ -163,30 +160,6 @@ static func _build(root: Node3D, mat: Material) -> void:
 	fin.material_override = gold
 	fin.position = apex + Vector3.UP * 0.1
 	mi.add_child(fin)   # (rises with the look)
-
-## a round tube of the outline from a to b (8 sides, TUBE thick), coloured ca to cb, with a cap of a ball at a's end
-## so the joints don't show gaps
-static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ca: Color, cb: Color) -> void:
-	var d := (b - a).normalized()
-	var u := d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
-	var w := d.cross(u)
-	const SIDES := 8
-	for i in SIDES:
-		var t0 := TAU * i / SIDES
-		var t1 := TAU * (i + 1) / SIDES
-		var n0 := u * cos(t0) + w * sin(t0)
-		var n1 := u * cos(t1) + w * sin(t1)
-		for v in [[a, n0, ca], [b, n0, cb], [b, n1, cb], [a, n0, ca], [b, n1, cb], [a, n1, ca]]:
-			st.set_color(v[2])
-			st.set_normal(v[1])
-			st.add_vertex((v[0] as Vector3) + (v[1] as Vector3) * TUBE)
-	# the joint: a small diamond ball at a
-	var dirs := [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]
-	for f in [[0, 2, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 4, 2], [1, 3, 4], [1, 5, 3], [1, 2, 5]]:
-		for k in f:
-			st.set_color(ca)
-			st.set_normal(dirs[k])
-			st.add_vertex(a + (dirs[k] as Vector3) * TUBE * 1.15)
 
 ## a thin solid slab through four corners (two may be the same point), THICK deep, inwards from the outside face
 static func _collider(body: StaticBody3D, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:

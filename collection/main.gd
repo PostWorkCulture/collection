@@ -3471,14 +3471,6 @@ func _star_checks() -> void:
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(0.6)
 	var cone_started: bool = cone_up.call(game.shop_i)
-	# (5 Dec) an outline you walk through that still stops shots: out to the side from where you stand, a shot meets the
-	# cone (within 3.5 m), a body (or sight, or a throw) going the same way doesn't
-	var c_from: Vector3 = game.cash_point + Vector3.UP * 1.3
-	var c_to: Vector3 = c_from + face.cross(Vector3.UP).normalized() * 3.5
-	var space := get_world_3d().direct_space_state
-	var shot_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c_from, c_to, player.SHOT_MASK & ~player.LAYER_BODY, [player.get_rid()]))
-	var walk_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c_from, c_to, player.LAYER_WORLD | player.LAYER_BODY, [player.get_rid()]))
-	_log("AUTOTEST shop cone outline: a shot out to the side stopped by the cone=%s, a body or sight line stopped=%s (want true, false) [%s shop; shot hit %s at %s]" % [not shot_hit.is_empty() and shot_hit.collider == game.covers[game.shop_i].get_node("Cone"), not walk_hit.is_empty(), spots[game.shop_i].name, shot_hit.collider.name if not shot_hit.is_empty() else "nothing", shot_hit.position if not shot_hit.is_empty() else Vector3.ZERO])
 	player.place(game.cash_point + face * 5.0 + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(0.3)
 	_log("AUTOTEST shop cone: up before a cash-in=%s, once started=%s; stepped out: counting %.1f, cone up=%s (want false, true, 0.0, false)" % [cone_before, cone_started, float(game.cash_t.get(player, 0.0)), cone_up.call(game.shop_i)])
