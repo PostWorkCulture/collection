@@ -13,6 +13,7 @@ extends Node3D
 ## The fall faces +z (the river runs away from the cliff that way).
 
 const SHADER := preload("res://level/valley_fall.gdshader")
+const FogPocket := preload("res://level/fog_pocket.gd")
 const REACH := 9.5            # metres its foam and bubbles reach over the water
 const RATES := [1.0, 1.1, 1.22]
 
@@ -21,6 +22,7 @@ var emitters := 0
 var foot := Vector3.ZERO      # the middle of the line it lands on
 var half := 0.0               # half its width there
 var top := 0.0                # the lip's height
+var mist: FogVolume           # the mist bank round its foot (fog_pocket.gd)
 
 func build(water: Node3D, spray: Node3D, meshes: Array, pool_foam: MeshInstance3D) -> void:
 	name = "Fall"
@@ -76,6 +78,11 @@ func build(water: Node3D, spray: Node3D, meshes: Array, pool_foam: MeshInstance3
 	var tall := (top - foot.y) * 0.5
 	pm = _process_mat(Vector3(half - 0.5, tall * 0.8, 0.5), Vector3(0, -1, 0.25), 20.0, 1.0, 2.6, Vector3(0, -0.6, 0.1), 2.6, 4.6)
 	_emitter(pm, spray.puff_mesh(1.6, 0.07, 0.3), 16, 3.2, Vector3(foot.x, foot.y + tall, foot.z + 0.7), GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD)
+	# (5 Dec) a bank of mist round the foot, low on the water, rising and carried off downstream (fog_pocket.gd), so
+	# the puffs above sit in a haze instead of on clear air
+	mist = FogPocket.make(self, foot + Vector3(0, 2.0, 2.6), Vector3(half * 2.0 + 5.0, 4.5, 9.0), RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID,
+		{"density": 0.1, "albedo": Color(0.93, 0.97, 1.0), "scale": 0.3, "drift": Vector3(0.0, 0.35, 0.6),
+		"low": 0.65, "edge": 1.4, "breakup": 0.7})
 
 func _process_mat(box: Vector3, dir: Vector3, spread: float, v0: float, v1: float, grav: Vector3, s0: float, s1: float) -> ParticleProcessMaterial:
 	var pm := ParticleProcessMaterial.new()

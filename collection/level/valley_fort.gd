@@ -28,6 +28,7 @@ const Pickup := preload("res://pickups/pickup.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const FogPocket := preload("res://level/fog_pocket.gd")
 
 const S := 1.3                      # valley.gd S
 const CAVE_LAYER := 1 << 18         # render layer 19: the cave's insides (no sun)
@@ -60,6 +61,8 @@ const ROLL_T := 60.0
 const GOODIES_CHANCE := 0.6
 const STAR_CHANCE := 0.5
 const CAVE_GUNS := ["rocket", "shotgun", "crossbow"]
+const CAVE_SMOKE := 0.035           # the cave's smoke at rest (fog_pocket.gd density, per metre)
+const BLAST_SMOKE := 0.045          # more of it while the dragon fires, then thinning over about 8 s
 
 var valley: Node3D
 var dragon: Node3D
@@ -80,6 +83,8 @@ var _mats := {}
 var _smoke_t := 2.0
 var _torches: Array = []            # [light, flame or null]: the entrance's lights, flickering
 var _flick_t := 0.0
+var _fog: FogVolume                 # the cave's smoke (fog_pocket.gd)
+var smoke := 0.0                    # (and the checks) its extra thickness after a blast
 
 ## (valley.gd _colliders) whether one of 1v1's collider boxes (scaled to metres) is part of the old island
 static func drops(box: AABB) -> bool:
@@ -170,6 +175,13 @@ func build(v: Node3D, look_root: Node3D) -> void:
 	_tower()
 	_roof()
 	_cave()
+	# (5 Dec) smoke hanging in the cave, thicker on the floor, drifting slowly to the crack: the crystals light it
+	# teal and the dragon's fire orange, and each blast leaves the cave smokier for a while (tick)
+	var hh := CEIL_Y - FLOOR_Y
+	_fog = FogPocket.make(self, Vector3((X0 + X1) * 0.5 + 0.2, FLOOR_Y + hh * 0.5, (Z0 + Z1) * 0.5),
+		Vector3(X1 - X0 - WALL * 2.0 + 0.6, hh, Z1 - Z0 - WALL * 2.0), RenderingServer.FOG_VOLUME_SHAPE_BOX,
+		{"density": CAVE_SMOKE, "albedo": Color(0.52, 0.49, 0.46), "scale": 0.22, "drift": Vector3(0.14, 0.03, 0.0),
+		"low": 0.55, "edge": 0.5, "breakup": 0.55})
 	dragon = Dragon.new()
 	dragon.name = "Dragon"
 	add_child(dragon)
@@ -578,6 +590,13 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 		(tl[0] as OmniLight3D).light_energy = (2.2 if tl[1] == null else 1.6) * f
 		if tl[1] != null:
 			(tl[1] as Node3D).scale = Vector3(1.0, 0.8 + 0.3 * f, 1.0)
+	# the cave fills with smoke while it fires and slowly clears after
+	if String(dragon.phase) == "fire":
+		smoke = minf(BLAST_SMOKE, smoke + BLAST_SMOKE * dt * 0.8)
+	else:
+		smoke *= exp(-dt / 8.0)
+	if _fog:
+		(_fog.material as ShaderMaterial).set_shader_parameter("boost", smoke)
 	# the dragon's smoke drifts out of the crack now and then while it sleeps
 	if not dragon.busy():
 		_smoke_t -= dt

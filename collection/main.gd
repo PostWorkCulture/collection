@@ -1458,6 +1458,8 @@ func _fort_checks() -> void:
 	# all of a sudden: it wakes and blasts fire all round the cave (you in the open)
 	var r: Array = await _dragon_blast(dragon, fort, "settle", "fort_04_dragon_fire.png", Vector3(12.8, 2.8, 8.2), Vector3(5.0, 1.6, 9.2), 1.6)
 	_log("AUTOTEST fort dragon woke: wakes %d, blasts %d, burns in the cave %d, you lost %.0f health, downed=%s; a bot here would hide at %s (want 1, 1, some, some, -, behind a pillar)" % [dragon.wakes, dragon.fires, r[0], r[2], player.downed, str(r[3])])
+	_log("AUTOTEST fort cave smoke: fog %s, extra smoke after the blast %.3f (want true, over 0.02)" % [fort._fog != null and fort._fog.is_inside_tree(), fort.smoke])
+	await _eye_snap("fort_04b_smoke_after.png", Vector3(12.4, 2.0, 11.8), Vector3(5.0, 1.0, 8.0))
 	# behind a pillar: the fire doesn't reach
 	player.downed = false
 	var pil := Vector2(6.6, 6.4)

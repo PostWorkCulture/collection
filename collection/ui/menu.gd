@@ -1152,7 +1152,7 @@ func _tab_graphics(p: Node) -> void:
 	_gfx(p, "Ambient occlusion", "soft shade where things meet", "ssao", [[true, "On"], [false, "Off"]])
 	_gfx(p, "Indirect light", "light bouncing off nearby surfaces", "ssil", [[true, "On"], [false, "Off"]])
 	_gfx(p, "Reflections", "glossy floors and glass reflect the room", "ssr", [[true, "On"], [false, "Off"]])
-	_gfx(p, "Light shafts", "a faint haze the sun lights through the windows", "fog", [[true, "On"], [false, "Off"]])
+	_gfx(p, "Light shafts", "a faint haze the sun lights through the windows, smoke in the Fort's cave, mist at the waterfall", "fog", [[true, "On"], [false, "Off"]])
 	_gfx(p, "Glow", "round bright lamps and signs", "glow", [[true, "On"], [false, "Off"]])
 	_opt(p, "Resolution", "the 3D view drawn at a lower resolution and sharpened back up (FSR): faster", "render_scale",
 		[[50, "50%"], [67, "67%"], [77, "77%"], [85, "85%"], [100, "100%"]], "display")
