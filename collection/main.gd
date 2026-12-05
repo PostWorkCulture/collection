@@ -1396,6 +1396,14 @@ func _fort_checks() -> void:
 	player.invulnerable = false
 	player.shield_t = 0.0
 	var west := atan2(-1.0, 0.0)
+	# (5 Dec) walk in: from the pond in front of the crack, straight west, into the cave on foot (Pete: "The entrance to
+	# the dragon cave is blocked")
+	player.place(fort.exit_out + Vector3(2.0, 0.3, 0), west)
+	await _wait(0.4)
+	player.autopilot = false
+	var walked_in: bool = await _walk_until(func() -> bool: return fort.in_cave(player.global_position), 6.0)
+	player.autopilot = true
+	_log("AUTOTEST fort walk in: from the pond through the crack into the cave=%s, got to %v (want true)" % [walked_in, player.global_position])
 	# goodies on the dais
 	player.place(fort.exit_out + Vector3(2.0, 0.2, 0), west)
 	await _wait(0.3)

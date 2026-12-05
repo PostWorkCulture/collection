@@ -34,6 +34,10 @@ const CAVE_LAYER := 1 << 18         # render layer 19: the cave's insides (no su
 ## 1v1's island, its ramp and the flag on it (1v1's units: min, max), cut out of the look and the colliders; the rock
 ## beside the island's north-east corner (KEEP) stays
 const CUT := [[Vector3(0.4, -3.2, 1.9), Vector3(11.6, 14.0, 11.3)], [Vector3(5.0, -3.0, 10.0), Vector3(8.0, 4.0, 17.3)]]
+## (5 Dec) the way in to the crack (1v1's units): the island's rocks (rock_24, every rock in one mesh) left big faces
+## across the crack's mouth and the step up to it, part in and part out of CUT (Pete: "The entrance to the dragon cave
+## is blocked"). Any face touching this box goes.
+const DOOR_CUT := [Vector3(10.0, -3.2, 5.8), Vector3(15.4, 2.0, 8.0)]
 const KEEP := [Vector3(9.6, -5.0, -1.0), Vector3(16.0, 5.0, 3.0)]
 ## the keep (metres): outside, the walls' thickness, the cave's floor, its ceiling and the roof's deck
 const X0 := 0.8
@@ -45,8 +49,8 @@ const BASE_Y := -2.8
 const FLOOR_Y := -0.2
 const CEIL_Y := 5.0
 const ROOF_Y := 6.4
-const DOOR_Z := Vector2(8.2, 9.8)   # the crack in the east wall
-const DOOR_H := 2.4
+const DOOR_Z := Vector2(7.9, 10.1)  # the crack in the east wall (5 Dec: 2.2 m wide, was 1.6, to draw you in)
+const DOOR_H := 2.8                 # (was 2.4)
 const TOWER := Vector3(1.4, 0, 4.0) # the round tower's middle
 const TOWER_R := 2.4
 const TOWER_TOP := 12.6
@@ -74,6 +78,8 @@ var _started := false
 var _rng := RandomNumberGenerator.new()
 var _mats := {}
 var _smoke_t := 2.0
+var _torches: Array = []            # [light, flame or null]: the entrance's lights, flickering
+var _flick_t := 0.0
 
 ## (valley.gd _colliders) whether one of 1v1's collider boxes (scaled to metres) is part of the old island
 static func drops(box: AABB) -> bool:
@@ -101,7 +107,8 @@ static func cut_mesh(mi: MeshInstance3D, xf: Transform3D) -> int:
 	if not mi.mesh is ArrayMesh:
 		return 0
 	var ab := xf * mi.get_aabb()
-	var any := false
+	var door := AABB(DOOR_CUT[0], DOOR_CUT[1] - DOOR_CUT[0])
+	var any := ab.intersects(door)
 	for c in CUT:
 		if ab.intersects(AABB(c[0], c[1] - c[0])):
 			any = true
@@ -117,18 +124,22 @@ static func cut_mesh(mi: MeshInstance3D, xf: Transform3D) -> int:
 		var prim := src.surface_get_primitive_type(si)
 		if prim == Mesh.PRIMITIVE_TRIANGLES:
 			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var inside := PackedByteArray()
+			var inside := PackedByteArray()   # 1: in CUT, 2: in DOOR_CUT (as well)
 			inside.resize(vs.size())
 			var hit := false
 			for i in vs.size():
-				var b := _cut_point(xf * vs[i])
-				inside[i] = 1 if b else 0
-				hit = hit or b
+				var p := xf * vs[i]
+				var b := _cut_point(p)
+				inside[i] = (2 if door.has_point(p) else 0) | (1 if b else 0)
+				hit = hit or inside[i] != 0
 			if hit:
 				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
 				var keep := PackedInt32Array()
 				for t in range(0, idx.size(), 3):
-					if inside[idx[t]] == 1 and inside[idx[t + 1]] == 1 and inside[idx[t + 2]] == 1:
+					var a0 := inside[idx[t]]
+					var a1 := inside[idx[t + 1]]
+					var a2 := inside[idx[t + 2]]
+					if (a0 & 1 and a1 & 1 and a2 & 1) or (a0 | a1 | a2) & 2:
 						gone += 1
 						continue
 					keep.append(idx[t])
@@ -209,6 +220,10 @@ func _materials(look_root: Node3D) -> void:
 	flag.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats.flag = flag
 	_mats.wood = Materials.kit("wood_dark")
+	var flame := StandardMaterial3D.new()   # the entrance's torches
+	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.albedo_color = Color(1.0, 0.68, 0.25)
+	_mats.flame = flame
 
 ## a box (centre, size, material, turn in degrees), solid and known to the valley's collider list unless said otherwise
 func _b(at: Vector3, size: Vector3, mat: String, rot := Vector3.ZERO, solid := true, cave := false) -> MeshInstance3D:
@@ -303,11 +318,56 @@ func _keep() -> void:
 	var bed: float = valley.height(foot_x, (DOOR_Z.x + DOOR_Z.y) * 0.5)
 	var rise := FLOOR_Y - bed
 	var run := foot_x - X1
-	var ang := rad_to_deg(atan2(rise, run))
+	var ang := -rad_to_deg(atan2(rise, run))   # down towards the pond (+x); turned the other way it was a 1.4 m wall at the foot (Pete, 5 Dec: "The entrance to the dragon cave is blocked")
 	_b(Vector3((X1 + foot_x) * 0.5, (FLOOR_Y + bed) * 0.5 - 0.35, (DOOR_Z.x + DOOR_Z.y) * 0.5), Vector3(sqrt(run * run + rise * rise) + 0.4, 0.7, DOOR_Z.y - DOOR_Z.x + 0.6), "rock", Vector3(0, 0, ang))
 	exit_out = Vector3(foot_x + 1.0, bed, (DOOR_Z.x + DOOR_Z.y) * 0.5)
 	_lump(Vector3(X1 + 2.2, 0.2, DOOR_Z.x - 2.2), Vector3(2.6, 3.2, 2.4))
 	_lump(Vector3(X1 + 2.6, 0.0, DOOR_Z.y + 2.4), Vector3(2.8, 3.0, 2.6))
+	_entrance(foot_x, bed)
+
+## (Pete, 5 Dec: "make the entrance to the cave more enticing to enter") a lit way in: a torch on a post either side of
+## the crack, a warm gold glow from just inside it, and gold coins spilling out of the crack down the step (non-solid:
+## the dragon's hoard leaking out, a hint at the goodies)
+func _entrance(foot_x: float, bed: float) -> void:
+	var mz := (DOOR_Z.x + DOOR_Z.y) * 0.5
+	for z in [DOOR_Z.x - 0.55, DOOR_Z.y + 0.55]:
+		var base := Vector3(X1 + 0.45, FLOOR_Y, z)
+		_b(base + Vector3(0, 0.95, 0), Vector3(0.16, 1.9, 0.16), "wood", Vector3.ZERO, false)
+		_b(base + Vector3(0, 1.95, 0), Vector3(0.3, 0.14, 0.3), "wood", Vector3.ZERO, false)   # the cup
+		var fl := PrismMesh.new()
+		fl.size = Vector3(0.24, 0.5, 0.24)
+		var flame := _put(fl, base + Vector3(0, 2.25, 0), "flame", Vector3.ZERO, false, false, Vector3.ZERO)
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.62, 0.3)
+		l.light_energy = 1.6
+		l.omni_range = 6.0
+		l.shadow_enabled = false
+		add_child(l)
+		l.position = base + Vector3(0.2, 2.4, 0)
+		_torches.append([l, flame])
+	# the glow from inside: warm gold, just in from the crack, so the way in shines from across the pond
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.72, 0.32)
+	glow.light_energy = 2.2
+	glow.omni_range = 5.5
+	glow.shadow_enabled = false
+	add_child(glow)
+	glow.position = Vector3(X1 - WALL - 0.8, FLOOR_Y + 1.0, mz)
+	_torches.append([glow, null])
+	# coins: thick on the crack's floor, thinning down the step towards the pond
+	for i in 34:
+		var t := pow(_rng.randf(), 1.6)   # most near the crack
+		var x := lerpf(X1 - WALL - 0.6, foot_x - 0.2, t)
+		var y := FLOOR_Y if x < X1 else lerpf(FLOOR_Y, bed, (x - X1) / (foot_x - X1))
+		var z := mz + _rng.randf_range(-1.0, 1.0) * lerpf(0.9, 0.5, t)
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.09
+		cm.bottom_radius = 0.09
+		cm.height = 0.025
+		cm.radial_segments = 10
+		var coin := _put(cm, Vector3(x, y + 0.02, z), "gold", Vector3(_rng.randf_range(-20, 20), 0, _rng.randf_range(-20, 20)), false, x < X1 - WALL, Vector3.ZERO)
+		coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## the round tower at the north-west corner: up past the roof to a crenellated top with a flag (no way up: it's the
 ## landmark you see from everywhere)
@@ -510,6 +570,14 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 			goodies.remove_at(i)
 	if state == "goodies" and goodies.is_empty():
 		state = "empty"
+	# the entrance's torches and glow flicker
+	_flick_t += dt
+	for k in _torches.size():
+		var tl: Array = _torches[k]
+		var f := 0.82 + 0.1 * sin(_flick_t * 9.0 + k * 2.1) + 0.08 * sin(_flick_t * 23.0 + k)
+		(tl[0] as OmniLight3D).light_energy = (2.2 if tl[1] == null else 1.6) * f
+		if tl[1] != null:
+			(tl[1] as Node3D).scale = Vector3(1.0, 0.8 + 0.3 * f, 1.0)
 	# the dragon's smoke drifts out of the crack now and then while it sleeps
 	if not dragon.busy():
 		_smoke_t -= dt
