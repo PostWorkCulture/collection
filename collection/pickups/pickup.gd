@@ -208,17 +208,17 @@ func _take(f: Node) -> bool:
 				f.last_item = "stun"
 			"boost":
 				f.boost_t = f.BOOST_T
-		Sfx.play(game, "bing", global_position, -4.0, 1.2, 10.0)
+		Sfx.play(game, "pick_boost" if kind == "boost" else "pick_item", global_position, -4.0, 1.0, 10.0, 0.05)
 	elif kind == "bat":
 		if not f.can_take_bat():
 			return false
 		f.give_bat()
-		Sfx.play(game, "batswing", global_position, -2.0, 1.0, 10.0)
+		Sfx.play(game, "pick_bat", global_position, -3.0, 1.0, 10.0, 0.05)
 	elif f.gun_id == id:   # the same gun as yours: just its ammo (Pete, 4 Dec)
 		if not f.can_take_ammo(id):
 			return false
 		var took: int = f.give_ammo(ammo)
-		Sfx.play(game, "bing", global_position, -4.0, 1.0, 10.0)
+		Sfx.play(game, "pick_ammo", global_position, -4.0, 1.0, 10.0, 0.06)
 		game.feed_ammo(f, id, took)
 		if took < ammo:   # full up: the rest stays here for later or for someone else
 			ammo -= took
@@ -232,7 +232,7 @@ func _take(f: Node) -> bool:
 		if not f.can_take_gun():
 			return false
 		f.give_gun(id, ammo, skin)
-		Sfx.play(game, "bing", global_position, -4.0, 1.0, 10.0)
+		Sfx.play(game, "pick_gun", global_position, -3.0, 1.0, 10.0, 0.05)
 	game.feed_pickup(f, self)
 	if temporary:
 		_remove()
@@ -249,7 +249,7 @@ func swap(f: Node) -> void:
 	var old_skin: String = f.gun_skin
 	f.give_gun(id, ammo, skin)
 	f.swap_offer = null
-	Sfx.play(game, "bing", global_position, -4.0, 1.0, 10.0)
+	Sfx.play(game, "pick_gun", global_position, -3.0, 1.0, 10.0, 0.05)
 	game.feed_pickup(f, self)
 	game.drop_gun(f.global_position, old_id, old_ammo, old_skin)
 	_burst(f)

@@ -8,6 +8,9 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - cash_fail:   a cash-in cut short (shot or stepped off), a soft falling two-note
 - aim_a..aim_d: four subtle options for "someone is aiming at you" (Pete picks one)
 - dragon_roar, dragon_fire, dragon_snore: the Valley fort's cave dragon (4 Dec) waking, breathing fire, asleep
+- star_a..star_d: four options for an ordinary star pickup in place of "bing" (Pete picks one)
+- the small sounds (5 Dec): pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air,
+  land_soft, ladder1, ladder2, crouch
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -184,6 +187,161 @@ def dragon_snore():
     return finish(breath * (inhale + exhale * 0.7) + rumble * 0.8, 0.6, 0.0)
 
 
+# ---------------------------------------------------------------- 5 Dec: the small sounds (Pete: "we need alot more
+# fx sounds - subtle ones"), each short and quiet, played at small ranges
+
+def noise(secs):
+    return rng.normal(0, 1, int(SR * secs))
+
+
+def env_ad(t, attack, decay):
+    return np.minimum(1, t / attack) * np.exp(-t * decay)
+
+
+def star_a():
+    """star option a, sparkle: a quick bright two-note rise (E6, B6) with a breath of shimmer"""
+    out = np.zeros(int(SR * 0.9))
+    place(out, bell(1318.5, 0.8, 7.0), 0.0)
+    place(out, bell(1975.5, 0.8, 6.0) * 0.8, 0.06)
+    t = t_of(0.6)
+    sh = highpass(noise(0.6), 6000) * env_ad(t, 0.02, 9.0)
+    place(out, sh * 0.08, 0.04)
+    return finish(out, 0.75, 0.1)
+
+
+def star_b():
+    """star option b, pluck: three soft marimba notes running up (C6 E6 G6), woody and round"""
+    out = np.zeros(int(SR * 0.7))
+    for k, f in enumerate([1046.5, 1318.5, 1568.0]):
+        t = t_of(0.4)
+        s = (np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * 4.0 * f * t) * np.exp(-t * 40)) * env_ad(t, 0.002, 14)
+        place(out, s * (0.8 + 0.1 * k), 0.05 * k)
+    return finish(lowpass(out, 6000), 0.7, 0.08)
+
+
+def star_c():
+    """star option c, glass: one clear high chime that blooms and rings, a slow shimmer on its tail"""
+    t = t_of(1.2)
+    s = bell(1760.0, 1.2, 3.5, ((1, 1.0), (2.0, 0.2), (2.76, 0.18), (5.4, 0.05)))
+    s *= 1.0 + 0.15 * np.sin(2 * np.pi * 6 * t)
+    return finish(s, 0.6, 0.15)
+
+
+def star_d():
+    """star option d, coin blip: a short ting that flicks up an octave, playful"""
+    out = np.zeros(int(SR * 0.5))
+    place(out, bell(1567.98, 0.08, 30.0, ((1, 1.0), (2.0, 0.3))), 0.0)
+    place(out, bell(3135.96, 0.45, 10.0, ((1, 1.0), (2.0, 0.2), (3.0, 0.08))), 0.07)
+    return finish(out, 0.6, 0.06)
+
+
+def pick_gun():
+    """a gun picked up: a hand closing on metal and a short slide click"""
+    out = np.zeros(int(SR * 0.4))
+    t = t_of(0.08)
+    grab = lowpass(noise(0.08), 1800) * env_ad(t, 0.002, 60) + np.sin(2 * np.pi * 140 * t) * env_ad(t, 0.002, 45) * 0.6
+    place(out, grab, 0.0)
+    for at, f in [(0.12, 3100), (0.19, 2300)]:
+        t = t_of(0.04)
+        clk = (np.sin(2 * np.pi * f * t) + highpass(noise(0.04), 2500) * 0.6) * env_ad(t, 0.0008, 160)
+        place(out, clk * 0.7, at)
+    return finish(out, 0.7, 0.03)
+
+
+def pick_ammo():
+    """ammo topped up: three little shell clinks"""
+    out = np.zeros(int(SR * 0.35))
+    for k, at in enumerate([0.0, 0.055, 0.12]):
+        f = 4200 + rng.uniform(-400, 400)
+        s = bell(f, 0.15, 45.0, ((1, 1.0), (1.47, 0.5), (2.32, 0.25))) * (1.0 - 0.2 * k)
+        place(out, s, at)
+    return finish(highpass(out, 1200), 0.55, 0.03)
+
+
+def pick_item():
+    """a mine or stun picked up: a soft rounded pop, rising"""
+    t = t_of(0.18)
+    f = 380 + 520 * (t / 0.18) ** 0.6
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * env_ad(t, 0.004, 22)
+    t2 = t_of(0.05)
+    tap = lowpass(noise(0.05), 2500) * env_ad(t2, 0.001, 120)
+    out = np.zeros(int(SR * 0.25))
+    place(out, s, 0.0)
+    place(out, tap * 0.4, 0.0)
+    return finish(out, 0.6, 0.03)
+
+
+def pick_boost():
+    """a speed boost picked up: an airy swish rising, a light tone riding it"""
+    secs = 0.45
+    t = t_of(secs)
+    air = highpass(lowpass(noise(secs), 5000), 800) * np.sin(np.pi * t / secs) ** 2
+    f = 600 * 2 ** (1.2 * t / secs)
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / secs) ** 3 * 0.35
+    return finish(air * 0.6 + tone, 0.55, 0.04)
+
+
+def pick_bat():
+    """the bat picked up: a dry wooden knock in the hand"""
+    t = t_of(0.2)
+    knock = (np.sin(2 * np.pi * 420 * t) + 0.5 * np.sin(2 * np.pi * 980 * t) + 0.25 * np.sin(2 * np.pi * 1730 * t)) * env_ad(t, 0.001, 38)
+    knock += lowpass(noise(0.2), 3000) * env_ad(t, 0.001, 90) * 0.5
+    return finish(knock, 0.6, 0.03)
+
+
+def jump():
+    """a jump: a short cloth swish and a soft push off the floor"""
+    secs = 0.22
+    t = t_of(secs)
+    swish = highpass(lowpass(noise(secs), 3200), 400) * np.sin(np.pi * np.minimum(1, t / secs)) ** 1.5
+    push = np.sin(2 * np.pi * (110 - 50 * t / secs) * t) * env_ad(t, 0.003, 40)
+    return finish(swish * 0.5 + push * 0.6, 0.5, 0.03)
+
+
+def jump_air():
+    """the double jump: a lighter puff of air, a touch higher"""
+    secs = 0.26
+    t = t_of(secs)
+    puff = highpass(lowpass(noise(secs), 4500), 900) * env_ad(t, 0.01, 14)
+    return finish(puff, 0.45, 0.04)
+
+
+def land_soft():
+    """a short drop: a padded little thump, no crunch"""
+    t = t_of(0.16)
+    thud = np.sin(2 * np.pi * (95 - 35 * t / 0.16) * t) * env_ad(t, 0.002, 30)
+    scuff = lowpass(noise(0.16), 1800) * env_ad(t, 0.002, 45) * 0.5
+    return finish(thud + scuff, 0.5, 0.03)
+
+
+def ladder1():
+    """a hand or foot on a ladder rung: a small hollow tap"""
+    t = t_of(0.14)
+    s = (np.sin(2 * np.pi * 620 * t) + 0.4 * np.sin(2 * np.pi * 1550 * t)) * env_ad(t, 0.001, 45)
+    s += lowpass(noise(0.14), 2500) * env_ad(t, 0.001, 110) * 0.6
+    return finish(s, 0.5, 0.02)
+
+
+def ladder2():
+    """the other rung tap, a little lower"""
+    t = t_of(0.14)
+    s = (np.sin(2 * np.pi * 540 * t) + 0.4 * np.sin(2 * np.pi * 1380 * t)) * env_ad(t, 0.001, 42)
+    s += lowpass(noise(0.14), 2500) * env_ad(t, 0.001, 110) * 0.6
+    return finish(s, 0.5, 0.02)
+
+
+def crouch():
+    """crouching or standing: a quiet cloth rustle"""
+    secs = 0.25
+    t = t_of(secs)
+    n = highpass(lowpass(noise(secs), 2800), 300)
+    flutter = 0.6 + 0.4 * np.sin(2 * np.pi * 23 * t)
+    return finish(n * flutter * np.sin(np.pi * t / secs) ** 2, 0.4, 0.02)
+
+
+SMALL = (star_a, star_b, star_c, star_d,pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air, land_soft, ladder1, ladder2, crouch)
+
+
 def write(name, x):
     wav = os.path.join(OUT, name + ".wav")
     mp3 = os.path.join(OUT, name + ".mp3")
@@ -202,7 +360,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore):
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x)

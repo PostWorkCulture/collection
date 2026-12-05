@@ -230,6 +230,8 @@ var _look_pad := Vector2.ZERO
 var _step_dist := 0.0
 var _step_n := 0
 var _air_t := 0.0
+var _rung_dist := 0.0   # metres climbed since the last rung tap
+var _rung_n := 0
 var _pad_used := false
 var _tilt_t := 0.0          # how long the look stick has been held right over (it turns faster)
 
@@ -1102,6 +1104,8 @@ func _set_crouch(on: bool) -> void:
 		var t := global_transform
 		if test_move(t, Vector3.UP * (HEIGHT - CROUCH_HEIGHT)):
 			return
+	if on != crouching and alive and not downed:
+		_small_sound("crouch", -14.0, 6.0)
 	crouching = on
 	_shape.height = CROUCH_HEIGHT if on else HEIGHT
 	_cs.position.y = _shape.height * 0.5
@@ -1258,6 +1262,7 @@ func _physics_process(dt: float) -> void:
 		latched = false
 		ladder_off_t = 1.0   # no grabbing it again until you land (or a second has gone)
 		jump_press = false   # the push-off is this press, not a double jump too
+		_small_sound("jump", -10.0, 10.0)
 	elif latched and climb > 0 and global_position.y > ladder_top - 0.6:
 		hv = -ladder_n * 3.0
 	elif latched:
@@ -1279,8 +1284,10 @@ func _physics_process(dt: float) -> void:
 		if jump_press and grounded:
 			velocity.y = JUMP
 			_jump_off_glass()
+			_small_sound("jump", -10.0, 10.0)
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
 			velocity.y = max(velocity.y, JUMP * 1.05)
+			_small_sound("jump_air", -10.0, 10.0)
 			air_jumps -= 1
 			stamina -= DJ_COST
 			stam_rest = 0.0
@@ -1401,11 +1408,19 @@ func _ride_move(dt: float) -> void:
 ## a thump when you land from a real fall. Bots hear every fourth running step within 10 m.
 func _footsteps(dt: float, was_grounded: bool) -> void:
 	var on := is_on_floor()
+	if on_ladder and absf(velocity.y) > 0.5:   # a tap on every rung climbed (5 Dec)
+		_rung_dist += absf(velocity.y) * dt
+		if _rung_dist > 0.55:
+			_rung_dist = 0.0
+			_rung_n += 1
+			_small_sound("ladder1" if _rung_n % 2 == 0 else "ladder2", -12.0, 10.0)
 	if not on:
 		_air_t += dt
 		return
 	if _air_t > 0.45 and not was_grounded:
 		Sfx.play(get_parent(), "land", global_position, -6.0 if is_player else -3.0, 1.0, 16.0, 0.06)
+	elif _air_t > 0.25 and not was_grounded and not on_ladder:   # a hop or short drop: a soft pad (5 Dec)
+		_small_sound("land_soft", -9.0, 10.0)
 	_air_t = 0.0
 	var sp := Vector2(velocity.x, velocity.z).length()
 	if sp < 1.5:
@@ -1428,6 +1443,13 @@ func _footsteps(dt: float, was_grounded: bool) -> void:
 	Sfx.play(get_parent(), "step%d" % (1 + randi() % 5), p, vol, (1.0 if indoors else 0.82), 6.0 if (crouching or downed) else 16.0, 0.05)
 	if game and not (crouching or downed) and _step_n % 4 == 0:
 		game.make_noise(p, 10.0, self)
+
+## the small movement sounds (5 Dec: jump, double jump, soft landing, ladder rungs, crouching): quiet and close, a
+## little louder for the bots around you than for your own, each pitch nudged so repeats don't sound the same
+func _small_sound(snd: String, vol_db: float, dist: float) -> void:
+	if get_parent() == null:
+		return
+	Sfx.play(get_parent(), snd, global_position + Vector3.UP * 0.3, vol_db + (0.0 if is_player else 3.0), 1.0, dist, 0.06)
 
 func _tick_health(dt: float) -> void:
 	if downed:
