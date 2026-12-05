@@ -1613,10 +1613,14 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		await _wait(0.3)
 		player.in_move = Vector2(0, 1)
 		var most := 0.0
+		var turn := 0.0   # (5 Dec) the most any plank leaned or twisted while walking
+		var k0: int = rb.kicks
 		var mid := (p0 + p1) * 0.5
 		for i in 300:
 			await get_tree().physics_frame
 			most = maxf(most, rb.dip_at(player.global_position))
+			for pl in ps:
+				turn = maxf(turn, maxf(absf(float(pl.roll)), absf(float(pl.yaw))))
 			if (player.global_position - mid).dot(dir) > 0.0:
 				break
 		player.in_move = Vector2.ZERO
@@ -1645,7 +1649,7 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		var left := 0.0
 		for pl in ps:
 			left = maxf(left, absf(float(pl.off)))
-		_log("AUTOTEST rope bridge %s: walked to the middle (%.1f, %.1f, %.1f); deepest dip under the feet %.3f m, standing %.3f m (want 0.05-0.13); standing feet off the wood %.3f m (want under 0.05); 1.5 s after getting off the planks are %.4f m from rest (want under 0.002)" % [d.axis, at.x, at.y, at.z, most, under, gap, left])
+		_log("AUTOTEST rope bridge %s: walked to the middle (%.1f, %.1f, %.1f); deepest dip under the feet %.3f m, standing %.3f m (want 0.08-0.26); planks knocked by steps %d (want several), most lean or twist %.3f rad (want 0.03-0.15); standing feet off the wood %.3f m (want under 0.05); 1.5 s after getting off the planks are %.4f m from rest (want under 0.005)" % [d.axis, at.x, at.y, at.z, most, under, rb.kicks - k0, turn, gap, left])
 	await _valley_open_checks()
 	player.autopilot = false
 

@@ -3,6 +3,9 @@ extends Node3D
 ## shoulder) give under your feet (Pete, 4 Dec): the plank you stand on and the one beside it dip a few centimetres and
 ## spring back, with one small bounce, once you're off. The span sags a touch more towards whoever's on it (most in the
 ## middle), and the planks lean a little to the side you walk on.
+## Shakier (Pete, 5 Dec: "make the rope bridges wooden slates move more so you get a sense of shaky movement when you walk
+## over it"): deeper dips, a knock each time you step onto a plank, a rattle (lean and twist) round your feet that grows
+## with your speed, a ripple through the neighbouring planks, and a few bounces before it settles.
 ## 1v1 drew the planks inside one merged mesh with the rest of its boards, so each plank's faces are lifted out here into
 ## a mesh of its own. Its collider box becomes an AnimatableBody3D that moves with it, so feet stay on the wood.
 
@@ -11,21 +14,29 @@ const S := 1.3
 const SPANS := [["x", -8.25, 10.3, -6.0], ["z", -42.9, -24.3, -9.9]]
 const HALF := 1.7 * S        # half the planks' width
 const THICK := 0.12 * S      # a plank's thickness
-const DIP := 0.075           # how far the plank under your feet goes down (m)
+const DIP := 0.13            # how far the plank under your feet goes down (m) (Pete, 5 Dec: shakier; was 0.075)
 const REACH := 1.9           # how far along the span one walker's weight reaches: the plank underfoot and the next (1.27 m apart)
-const SAG := 0.035           # the whole span's extra sag towards a walker, most in the middle
+const SAG := 0.07            # the whole span's extra sag towards a walker, most in the middle (was 0.035)
 const SAG_REACH := 7.0
-const ROLL := 0.03           # how far (rad) the planks lean to the side you walk on
+const ROLL := 0.07           # how far (rad) the planks lean to the side you walk on (was 0.03)
 const K := 170.0             # spring
-const C := 9.0               # damping: it settles after one small bounce
+const C := 5.5               # damping while someone's on it: the planks bounce a few times (was 9)
+const C_OFF := 8.0           # and once everyone's off: they settle within a second or so
+const KICK := 0.75           # a plank you step onto is knocked down this fast (m/s)...
+const KICK_TURN := 0.9       # ...and given a random knock this hard (rad/s) to its lean and twist
+const RATTLE := 0.03         # the planks near a walker rattle: lean and twist this far (rad) at full walking speed
+const RATTLE_HZ := 9.0
+const COUPLE := 55.0         # each plank tugs its neighbours, so a step sends a ripple along the span
 
-## each: {axis, a0, a1, c, w (walkers this frame: Vector2(along, across -1..1)), still, planks:
-## [{box, s (along), mi, body, rest (Vector3), off, vel, roll, rvel}]}
+## each: {axis, a0, a1, c, w (walkers this frame: Vector3(along, across -1..1, speed 0..1)), still, planks:
+## [{box, s (along), mi, body, rest (Vector3), off, vel, roll, rvel, yaw, yvel, held, ph}]}
 var spans: Array = []
 var planks := 0
 var faces := 0               # triangles lifted out of the merged mesh
 var on_frames := 0           # fighter-frames spent on a bridge (the check)
 var _all: Array = []         # every plank, both spans
+var kicks := 0               # planks knocked by a step (the check)
+var _t := 0.0
 
 func build(v: Node3D, look: Node3D) -> void:
 	name = "RopeBridges"
@@ -40,7 +51,7 @@ func build(v: Node3D, look: Node3D) -> void:
 			var cr := ctr.z if ax == "x" else ctr.x
 			var wide := b.size.z if ax == "x" else b.size.x
 			if absf(b.size.y - THICK) < 0.01 and absf(cr - float(d.c)) < 0.05 and absf(wide - 2.0 * HALF) < 0.05 and al > float(d.a0) and al < float(d.a1):
-				d.planks.append({"box": b, "s": al, "rest": ctr, "off": 0.0, "vel": 0.0, "roll": 0.0, "rvel": 0.0, "mi": null, "body": null, "surf": []})
+				d.planks.append({"box": b, "s": al, "rest": ctr, "off": 0.0, "vel": 0.0, "roll": 0.0, "rvel": 0.0, "yaw": 0.0, "yvel": 0.0, "held": false, "ph": randf() * TAU, "mi": null, "body": null, "surf": []})
 		d.planks.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return float(p.s) < float(q.s))
 		spans.append(d)
 		planks += d.planks.size()
@@ -207,6 +218,7 @@ func _xf_to(n: Node3D, top: Node) -> Transform3D:
 # ---------------------------------------------------------------- the match
 
 func tick(dt: float, fighters: Array) -> void:
+	_t += dt
 	for d in spans:
 		d.w = []
 	for f in fighters:
@@ -221,7 +233,8 @@ func tick(dt: float, fighters: Array) -> void:
 			var top := _top_at(d, al)
 			if p.y - top > 0.35 or p.y - top < -0.3:   # (in the air over it, or under it)
 				continue
-			d.w.append(Vector2(al, clampf(cr / HALF, -1.0, 1.0)))
+			var fv: Vector3 = f.velocity if "velocity" in f else Vector3.ZERO
+			d.w.append(Vector3(al, clampf(cr / HALF, -1.0, 1.0), clampf(Vector2(fv.x, fv.z).length() / 6.0, 0.0, 1.0)))
 			on_frames += 1
 	for d in spans:
 		if d.still and d.w.is_empty():
@@ -229,22 +242,40 @@ func tick(dt: float, fighters: Array) -> void:
 		var still := true
 		var ps: Array = d.planks
 		var span_len := float(d.a1) - float(d.a0)
-		for pl in ps:
+		var damp := C if not d.w.is_empty() else C_OFF
+		for i in ps.size():
+			var pl: Dictionary = ps[i]
 			var tgt := 0.0
 			var rt := 0.0
-			for w: Vector2 in d.w:
+			var yt := 0.0
+			var held := false
+			for w: Vector3 in d.w:
 				var ds := absf(float(pl.s) - w.x)
 				var k := clampf(1.0 - ds / REACH, 0.0, 1.0)
 				k = k * k * (3.0 - 2.0 * k)
 				tgt += DIP * k + SAG * sin(PI * (w.x - float(d.a0)) / span_len) * maxf(0.0, 1.0 - ds / SAG_REACH)
-				rt += ROLL * k * w.y
+				var shake := RATTLE * k * (0.35 + 0.65 * w.z)   # (a little even standing still)
+				rt += ROLL * k * w.y + shake * sin(_t * RATTLE_HZ * TAU * 0.5 + float(pl.ph))
+				yt += shake * sin(_t * RATTLE_HZ * TAU * 0.37 + float(pl.ph) * 1.7)
+				held = held or ds < 0.64
 			tgt = minf(tgt, DIP * 2.0)
-			rt = clampf(rt, -ROLL, ROLL)
-			pl.vel = float(pl.vel) + (K * (-tgt - float(pl.off)) - C * float(pl.vel)) * dt
+			rt = clampf(rt, -ROLL - RATTLE, ROLL + RATTLE)
+			if held and not pl.held:   # stepped onto: a knock down and a random jolt
+				pl.vel = float(pl.vel) - KICK
+				pl.rvel = float(pl.rvel) + randf_range(-KICK_TURN, KICK_TURN)
+				pl.yvel = float(pl.yvel) + randf_range(-KICK_TURN, KICK_TURN)
+				kicks += 1
+			pl.held = held
+			var na: float = ps[maxi(i - 1, 0)].off
+			var nb: float = ps[mini(i + 1, ps.size() - 1)].off
+			var pull := COUPLE * ((na + nb) * 0.5 - float(pl.off))   # the neighbours' tug: a ripple along the span
+			pl.vel = float(pl.vel) + (K * (-tgt - float(pl.off)) + pull - damp * float(pl.vel)) * dt
 			pl.off = float(pl.off) + float(pl.vel) * dt
-			pl.rvel = float(pl.rvel) + (K * (rt - float(pl.roll)) - C * float(pl.rvel)) * dt
+			pl.rvel = float(pl.rvel) + (K * (rt - float(pl.roll)) - damp * float(pl.rvel)) * dt
 			pl.roll = float(pl.roll) + float(pl.rvel) * dt
-			if absf(float(pl.off)) > 0.0005 or absf(float(pl.vel)) > 0.002 or absf(float(pl.roll)) > 0.0005 or tgt > 0.0:
+			pl.yvel = float(pl.yvel) + (K * (yt - float(pl.yaw)) - damp * float(pl.yvel)) * dt
+			pl.yaw = float(pl.yaw) + float(pl.yvel) * dt
+			if absf(float(pl.off)) > 0.0005 or absf(float(pl.vel)) > 0.002 or absf(float(pl.roll)) > 0.0005 or absf(float(pl.yaw)) > 0.0005 or tgt > 0.0:
 				still = false
 		for i in ps.size():   # each plank follows the dip's slope along the span, and leans across it
 			var pl: Dictionary = ps[i]
@@ -254,9 +285,9 @@ func tick(dt: float, fighters: Array) -> void:
 			var g := (float(pb.off) - float(pa.off)) / ds if ds > 0.01 else 0.0
 			var b: Basis
 			if d.axis == "x":
-				b = Basis(Vector3.BACK, atan(g)) * Basis(Vector3.RIGHT, float(pl.roll))
+				b = Basis(Vector3.UP, float(pl.yaw)) * Basis(Vector3.BACK, atan(g)) * Basis(Vector3.RIGHT, float(pl.roll))
 			else:
-				b = Basis(Vector3.RIGHT, -atan(g)) * Basis(Vector3.BACK, -float(pl.roll))
+				b = Basis(Vector3.UP, float(pl.yaw)) * Basis(Vector3.RIGHT, -atan(g)) * Basis(Vector3.BACK, -float(pl.roll))
 			var xf := Transform3D(b, (pl.rest as Vector3) + Vector3(0, float(pl.off), 0))
 			if pl.mi:
 				(pl.mi as Node3D).transform = xf
@@ -269,6 +300,9 @@ func tick(dt: float, fighters: Array) -> void:
 				pl.vel = 0.0
 				pl.roll = 0.0
 				pl.rvel = 0.0
+				pl.yaw = 0.0
+				pl.yvel = 0.0
+				pl.held = false
 				if pl.mi:
 					(pl.mi as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
 				if pl.body:
