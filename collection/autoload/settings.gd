@@ -8,7 +8,7 @@ extends Node
 var camera_mode := "third"   # "third" (default, as on the web) or "first"
 var fov := 70.0
 var quality := "high"        # graphics: "low", "medium" or "high"
-var aa := "msaa2"            # anti-aliasing: "off", "fxaa", "msaa2", "msaa4", "taa"
+var aa := "msaa2"            # anti-aliasing: "off", "fxaa", "smaa", "msaa2", "msaa4", "taa", "fsr2"
 var render_scale := 100      # % of the screen's resolution the 3D view is drawn at
 var brightness := 100        # %
 var preset := "high"         # graphics preset: "low", "medium", "high", "ultra", or "custom" once one of its settings is changed

@@ -720,13 +720,22 @@ func _apply_quality() -> void:
 	_env.adjustment_contrast = 1.1 if valley else 1.05
 	_env.adjustment_saturation = 1.08 if valley else 1.04
 
-## anti-aliasing (Settings → Graphics): off, FXAA, MSAA 2× / 4×, or TAA
+## anti-aliasing (Settings → Graphics): off, FXAA, SMAA, MSAA 2× / 4×, TAA or FSR 2. FSR 2 is AMD's temporal
+## upscaler: it smooths edges itself (at 100% it's anti-aliasing only), so it takes over from TAA and MSAA and from FSR 1
+## below 100%. Debanding is always on: it breaks up the steps in the sky's, fog's and glow's smooth gradients for next
+## to nothing (Godot comparison, 5 Dec).
 func _apply_aa() -> void:
 	var vp := get_viewport()
 	var aa: String = Settings.aa
+	var fsr2 := aa == "fsr2"
 	vp.msaa_3d = Viewport.MSAA_2X if aa == "msaa2" else (Viewport.MSAA_4X if aa == "msaa4" else Viewport.MSAA_DISABLED)
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if aa == "fxaa" else (Viewport.SCREEN_SPACE_AA_SMAA if aa == "smaa" else Viewport.SCREEN_SPACE_AA_DISABLED)
 	vp.use_taa = aa == "taa"
+	vp.use_debanding = true
+	if fsr2:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if int(Settings.render_scale) < 100 else Viewport.SCALING_3D_MODE_BILINEAR
 
 ## Settings → Display and Graphics: window mode, v-sync, frame-rate limit, the 3D view's resolution, brightness,
 ## anti-aliasing and the size of the HUD and menus
@@ -741,8 +750,7 @@ func _apply_display() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Settings.vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(Settings.max_fps)
 	var vp := get_viewport()
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if int(Settings.render_scale) < 100 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = clampf(float(Settings.render_scale) / 100.0, 0.5, 1.0)
+	vp.scaling_3d_scale = clampf(float(Settings.render_scale) / 100.0, 0.5, 1.0)   # (the upscaler: _apply_aa)
 	get_window().content_scale_factor = clampf(float(Settings.ui_scale) / 100.0, 0.75, 1.5)
 	if _env:
 		_env.adjustment_brightness = clampf(float(Settings.brightness) / 100.0, 0.5, 1.5)
@@ -3930,7 +3938,15 @@ func _menu_checks() -> void:
 	Settings.ui_scale = 110
 	_on_settings_changed("display")
 	await get_tree().process_frame
-	_log("AUTOTEST display: fxaa=%s msaa=%d max_fps=%d 3d scale %.2f (%s) brightness %.2f ui %.2f" % [get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, get_viewport().msaa_3d, Engine.max_fps, get_viewport().scaling_3d_scale, "FSR" if get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR else "bilinear", _env.adjustment_brightness, get_window().content_scale_factor])
+	_log("AUTOTEST display: fxaa=%s msaa=%d max_fps=%d 3d scale %.2f (%s) brightness %.2f ui %.2f debanding %s" % [get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA, get_viewport().msaa_3d, Engine.max_fps, get_viewport().scaling_3d_scale, "FSR" if get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR else "bilinear", _env.adjustment_brightness, get_window().content_scale_factor, get_viewport().use_debanding])
+	Settings.aa = "smaa"
+	_on_settings_changed("display")
+	await get_tree().process_frame
+	var smaa_ok := get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_SMAA and get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+	Settings.aa = "fsr2"
+	_on_settings_changed("display")
+	await get_tree().process_frame
+	_log("AUTOTEST display aa: smaa=%s, fsr2 at 77%% = %s (taa %s, msaa %d)" % [smaa_ok, "FSR 2" if get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 else "not FSR 2", get_viewport().use_taa, get_viewport().msaa_3d])
 	for k in keep:
 		Settings.set(k, keep[k])
 	_on_settings_changed("display")

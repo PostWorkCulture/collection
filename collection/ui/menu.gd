@@ -1145,8 +1145,8 @@ func _tab_graphics(p: Node) -> void:
 			settings_changed.emit("quality")
 			settings_changed.emit("display")
 			show_settings("", "gfx")))
-	_gfx(p, "Anti-aliasing", "smooths jagged edges; MSAA is the sharpest, TAA the smoothest", "aa",
-		[["off", "Off"], ["fxaa", "FXAA"], ["msaa2", "MSAA 2×"], ["msaa4", "MSAA 4×"], ["taa", "TAA"]], "display")
+	_gfx(p, "Anti-aliasing", "smooths jagged edges; MSAA is the sharpest, TAA the smoothest, FSR 2 also upscales below 100% resolution", "aa",
+		[["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["msaa2", "MSAA 2×"], ["msaa4", "MSAA 4×"], ["taa", "TAA"], ["fsr2", "FSR 2"]], "display")
 	_gfx(p, "Shadows", "how far the sun's shadows reach; Low turns off the room lights' shadows, Ultra softens the edges", "shadows",
 		[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]])
 	_gfx(p, "Ambient occlusion", "soft shade where things meet", "ssao", [[true, "On"], [false, "Off"]])
