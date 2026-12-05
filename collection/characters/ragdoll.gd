@@ -103,7 +103,9 @@ func start(push: Vector3, carry := Vector3.ZERO, fwd := Vector3.FORWARD) -> void
 			_seg[p[0]] = [frame.origin - half, frame.origin + half, rad]
 		rb.add_child(cs)
 		_holder.add_child(rb)
+		rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) drawn between ticks: see below
 		rb.global_transform = frame
+		rb.reset_physics_interpolation()
 		rb.linear_velocity = carry + push * (1.0 if String(p[0]) in ["Spine1", "Head"] else 0.6)
 		bodies[p[0]] = rb
 		_rel[p[0]] = bw.affine_inverse() * frame
@@ -213,7 +215,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	var inv := sk.global_transform.affine_inverse()
+	# (5 Dec, smooth motion) the bodies move at the 120 Hz physics tick; reading where they are between ticks (and the
+	# skeleton, which rides the interpolated fighter) keeps a fall smooth on 144-240 Hz screens instead of stepping
+	var inv := sk.get_global_transform_interpolated().affine_inverse()
 	for p in PARTS:
 		var n: String = p[0]
 		if not bodies.has(n):
@@ -221,6 +225,6 @@ func _process_modification_with_delta(delta: float) -> void:
 		var rb: RigidBody3D = bodies[n]
 		if not is_instance_valid(rb):
 			continue
-		var bw: Transform3D = rb.global_transform * (_rel[n] as Transform3D).affine_inverse()
+		var bw: Transform3D = rb.get_global_transform_interpolated() * (_rel[n] as Transform3D).affine_inverse()
 		var g := inv * bw
 		sk.set_bone_global_pose(int(_ids[n]), Transform3D(g.basis.orthonormalized(), g.origin))

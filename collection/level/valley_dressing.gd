@@ -355,6 +355,8 @@ func _tyre_stack(at: Vector3) -> void:
 		var a := p - dir * (TYRE_R + 1.2)
 		a.y = valley.height(a.x, a.z)
 		warps.append({"a": [a.x, a.y, a.z], "b": [roof.x, roof.y, roof.z], "t": [p.x, p.z], "c": 4.0})
+	stack.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) its squash drawn between ticks
+	stack.reset_physics_interpolation()
 	tyres.append({"p": p + Vector3(0, 0.92, 0), "base": p, "stack": stack, "k": 0.0, "roof": roof})
 	placed.tyres += 1
 

@@ -166,6 +166,9 @@ func setup(g: Node, lv: Node) -> void:
 	_setup_hall_of_fame()
 	_setup_star_ceiling()
 	_scope = level.edits.get("scope") as Node3D
+	if _scope:   # (5 Dec) it spins at the physics tick: drawn between ticks
+		_scope.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+		_scope.reset_physics_interpolation()
 	if game.has_signal("state_changed"):
 		game.state_changed.connect(func(s: String) -> void:
 			if s == "countdown":
@@ -379,6 +382,7 @@ func _setup_ball_pit() -> void:
 	_balls.multimesh = mm
 	_balls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_balls.custom_aabb = AABB(Vector3(-40, UF - 1, -9), Vector3(16, 7, 18))
+	_balls.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) the balls move at the tick: drawn between
 	add_child(_balls)
 	_pit_home()
 
@@ -389,6 +393,7 @@ func _pit_home() -> void:
 		_awake[i] = 0
 		_cd[i] = 0.0
 		_balls.multimesh.set_instance_transform(i, Transform3D(Basis(), _pos[i]))
+		_balls.multimesh.reset_instance_physics_interpolation(i)
 
 func _ball_pit(dt: float) -> void:
 	if _balls == null:
@@ -577,7 +582,8 @@ func _animate(dt: float) -> void:
 		var y := -1.0
 		for f in game.fighters:
 			if is_instance_valid(f) and f.ride == cr[1]:
-				y = f.global_position.y
+				# (5 Dec) where the rider is drawn (between physics ticks), not their last tick: the car stepped under them
+				y = (f as Node3D).get_global_transform_interpolated().origin.y
 				break
 		car.position.y = maxf(0.0, y - 0.18) if y >= 0.0 else maxf(0.0, car.position.y - dt * 10.0)
 	for i in TRAMPS.size():

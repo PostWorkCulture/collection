@@ -66,9 +66,11 @@ func _bolt_mesh() -> Node3D:
 func fire(f: Node, from: Vector3, dir: Vector3) -> void:
 	var g := Weapons.stat("crossbow")
 	var mesh := _bolt_mesh()
+	mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) its flight drawn between ticks
 	add_child(mesh)
 	mesh.global_position = from
 	mesh.look_at(from + dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+	mesh.reset_physics_interpolation()
 	bolts.append({"f": f, "pos": from, "vel": dir * float(g.speed), "t": 0.0, "mesh": mesh})
 
 # ---------------------------------------------------------------- rockets (Pete, 2 Dec: 1v1's launcher, 2 rockets)
@@ -159,9 +161,11 @@ func _rocket_mesh() -> Node3D:
 func fire_rocket(f: Node, from: Vector3, dir: Vector3) -> void:
 	var g := Weapons.stat("rocket")
 	var mesh := _rocket_mesh()
+	mesh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) its flight drawn between ticks
 	add_child(mesh)
 	mesh.global_position = from
 	mesh.look_at(from + dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT)
+	mesh.reset_physics_interpolation()
 	rockets.append({"f": f, "pos": from, "vel": dir * float(g.speed), "t": 0.0, "mesh": mesh})
 
 func _rockets(dt: float) -> void:
@@ -264,6 +268,7 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 		if foe.alive:   # stuck in them, moving with them
 			mesh.reparent(foe as Node3D, true)
 			mesh.global_position = at - dir * 0.12
+			mesh.reset_physics_interpolation()
 			get_tree().create_timer(STICK).timeout.connect(func() -> void:
 				if is_instance_valid(mesh): mesh.queue_free())
 		else:

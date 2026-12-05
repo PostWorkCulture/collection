@@ -556,6 +556,7 @@ func _add_box(b: Dictionary, index: int = -1) -> void:
 		rb.can_sleep = true
 		rb.sleeping = true
 		rb.continuous_cd = rb.mass < 12.0
+		rb.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) knocked about smoothly on fast screens
 		var pm := PhysicsMaterial.new()
 		pm.friction = 0.7
 		pm.bounce = 0.05
@@ -629,6 +630,7 @@ func send_home(l: Dictionary) -> void:
 	rb.angular_velocity = Vector3.ZERO
 	rb.global_transform = l.home
 	PhysicsServer3D.body_set_state(rb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, l.home)
+	rb.reset_physics_interpolation()
 	rb.sleeping = true
 
 ## the indoor pool is sunk 0.8 m (x 11..21, z -5..5): the ground has a hole there and the pool floor sits below it

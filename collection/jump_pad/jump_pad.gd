@@ -38,7 +38,9 @@ func _ready() -> void:
 	add_child(rim)
 	_cushion = Node3D.new()
 	_cushion.position.y = H * 0.75
+	_cushion.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) its squash drawn between ticks
 	add_child(_cushion)
+	_cushion.reset_physics_interpolation()
 	var pad := _cyl(R - 0.04, R, H * 0.3, YELLOW, true)
 	pad.position.y = H * 0.15
 	_cushion.add_child(pad)

@@ -1320,9 +1320,37 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if pf:
 			pf.store_string("shot,quality,fps,worst_ms,draw_calls,triangles\n" + "\n".join(perf_rows) + "\n")
 	Settings.camera_mode = "third"
+	_smooth_report()
 	_log("AUTOTEST done")
 	if cfg.get("quit", true):
 		get_tree().quit()
+
+## (5 Dec, smooth motion) what is drawn between physics ticks now, by kind: everything moved at the 120 Hz tick
+func _smooth_report() -> void:
+	var kinds := {}
+	for n in find_children("*", "Node3D", true, false):
+		var nd := n as Node3D
+		if nd.physics_interpolation_mode != Node.PHYSICS_INTERPOLATION_MODE_ON:
+			continue
+		var k := "other"
+		if nd is RigidBody3D:
+			k = "ragdoll part" if nd.collision_layer == 8 else ("loose thing" if nd.has_meta("loose") else "shard or chunk")
+		elif nd is CharacterBody3D:
+			k = "fighter"
+		elif nd is MultiMeshInstance3D:
+			k = "ball pit"
+		elif String(nd.name) == "JumpPad" or (nd.get_parent() and String(nd.get_parent().name) == "JumpPad"):
+			k = "jump pad"
+		elif nd.get_script() and String((nd.get_script() as Script).resource_path).ends_with("pickup.gd"):
+			k = "pickup"
+		elif nd.get_parent() and String(nd.get_parent().name).to_lower().contains("zip"):
+			k = "zip handle"
+		elif nd.get_parent() and nd.get_parent().get_script() and String((nd.get_parent().get_script() as Script).resource_path).ends_with("rope_bridges.gd"):
+			k = "bridge plank"
+		elif nd.get_parent() and nd.get_parent().get_script() and String((nd.get_parent().get_script() as Script).resource_path).ends_with("bolts.gd"):
+			k = "bolt or rocket"
+		kinds[k] = int(kinds.get(k, 0)) + 1
+	_log("AUTOTEST smooth motion: drawn between physics ticks %s" % str(kinds))
 
 var _step_n := 0
 func _movement_checks(cfg: Dictionary) -> void:

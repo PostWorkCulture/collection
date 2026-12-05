@@ -1233,6 +1233,7 @@ func warm_up() -> void:
 		sh.linear_velocity = Vector3.ZERO
 		sh.angular_velocity = Vector3.ZERO
 		sh.global_position = Vector3(0, -50, 0)
+		sh.reset_physics_interpolation()
 		sh.sleeping = true
 	if not _holes.is_empty():
 		_hole_t[_hole_i] = 0.0
@@ -1364,6 +1365,7 @@ func _shatter(center: Vector3, size: Vector3) -> void:
 			mi.mesh = _shard_mesh
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sh.add_child(mi)
+			sh.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) smooth between physics ticks
 			add_child(sh)
 			_shards.append(sh)
 		else:
@@ -1374,6 +1376,7 @@ func _shatter(center: Vector3, size: Vector3) -> void:
 		sh.sleeping = false
 		sh.global_position = center + Vector3(randf_range(-0.5, 0.5) * size.x, randf_range(-0.5, 0.5) * size.y, randf_range(-0.5, 0.5) * size.z)
 		sh.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		sh.reset_physics_interpolation()   # (a pooled shard jumps here from its last pane: no slide across)
 		sh.linear_velocity = Vector3(randf_range(-1.5, 1.5), randf_range(0.0, 2.0), randf_range(-1.5, 1.5))
 		sh.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
 
@@ -1442,6 +1445,7 @@ func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
 		ch.sleeping = false
 		ch.global_position = box.position + Vector3(randf() * box.size.x, randf() * box.size.y, randf() * box.size.z)
 		ch.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		ch.reset_physics_interpolation()
 		ch.linear_velocity = away * randf_range(1.0, 3.5) + Vector3(randf_range(-1.5, 1.5), randf_range(1.0, 3.5), randf_range(-1.5, 1.5))
 		ch.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 
@@ -1461,6 +1465,7 @@ func _chunk() -> RigidBody3D:
 		(mi.mesh as BoxMesh).size = Vector3.ONE
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ch.add_child(mi)
+		ch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) smooth between physics ticks
 		add_child(ch)
 		_chunks.append(ch)
 		return ch

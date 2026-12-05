@@ -196,6 +196,9 @@ func _add_roof_zip(z: Dictionary) -> void:
 ## a handle: a clamp on the cable with a bar to hold
 func _handle(clamp_h: float, bar_mat: Material) -> Node3D:
 	var h := Node3D.new()
+	# (5 Dec) it moves at the physics tick with its rider, who is drawn between ticks: so is the handle, or it juddered
+	# against their hands on screens faster than 120 Hz
+	h.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	add_child(h)
 	var cl := MeshInstance3D.new()
 	var clb := BoxMesh.new()
@@ -308,6 +311,9 @@ func _place_handle(line: Dictionary) -> void:
 	var h: Node3D = line.handle
 	h.global_position = _hook(line)
 	h.rotation.y = float(line.yaw)
+	if not line.get("placed", false):   # (first placed: no slide in from the middle of the world)
+		line.placed = true
+		h.reset_physics_interpolation()
 
 func _physics_process(dt: float) -> void:
 	if game == null:

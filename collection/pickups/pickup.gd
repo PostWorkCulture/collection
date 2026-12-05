@@ -73,7 +73,10 @@ func _ready() -> void:
 	visible = false
 
 func show_at(p: Vector3, new_id: String) -> void:
+	# (5 Dec) its spin and bob run at the physics tick: drawn between ticks so they stay smooth on fast screens
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	global_position = p
+	reset_physics_interpolation()
 	id = new_id
 	if _model:
 		_model.queue_free()

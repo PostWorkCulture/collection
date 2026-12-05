@@ -71,7 +71,9 @@ func build(v: Node3D, look: Node3D) -> void:
 			mi.mesh = am
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mi.position = pl.rest
+			mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) its dips drawn between ticks, as the walker on it is
 			add_child(mi)
+			mi.reset_physics_interpolation()
 			pl.mi = mi
 			pl.surf = []
 
