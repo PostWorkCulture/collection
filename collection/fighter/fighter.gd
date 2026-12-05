@@ -77,7 +77,7 @@ const HEAD_TOP := 0.55          # the top 0.55 m of a standing body counts as th
 const LAYER_WORLD := 1
 const LAYER_BODY := 2           # standing players: solid to each other and to bullets
 const LAYER_DOWNED := 4         # downed players: bullets hit them, people walk over them
-const SHOT_MASK := LAYER_WORLD | LAYER_BODY | LAYER_DOWNED
+const SHOT_MASK := LAYER_WORLD | LAYER_BODY | LAYER_DOWNED | (1 << 6)   # 1 << 6: the shop cone's slabs (shop_cover.gd SHOT_LAYER), which only shots hit
 
 # who this is
 var is_player := true
