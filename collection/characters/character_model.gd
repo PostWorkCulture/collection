@@ -20,6 +20,7 @@ extends Node3D
 ##   the head steadies towards the aim
 
 const SpineTwist := preload("res://characters/spine_twist.gd")
+const Glance := preload("res://characters/glance.gd")
 const HandIK := preload("res://characters/hand_ik.gd")
 const FootIK := preload("res://characters/foot_ik.gd")
 const Ragdoll := preload("res://characters/ragdoll.gd")
@@ -60,6 +61,7 @@ var skel: Skeleton3D
 var player: AnimationPlayer
 var tree: AnimationTree
 var twist: Node                    # SpineTwist modifier
+var glance = Glance.new()          # where the head glances when she isn't aiming (characters/glance.gd)
 var hik: Node                      # HandIK modifier (after the twist): the fighter sets its targets each frame
 var feet: Node                     # FootIK modifier (before the twist): feet on stairs and slopes
 var sway: Node                     # Sway modifier: springy hair and chains
@@ -776,6 +778,14 @@ func tick(dt: float, f) -> void:
 	# at the floor ahead, crouched a little down.
 	twist.head_up = 0.25 if alive and fighting and not gun else 0.0   # eyes on the target over the guard
 	twist.head_max = HEAD_TURN_CRAWL if f.downed else (HEAD_TURN_CROUCH if f.crouching else (0.8 if fighting else 0.6))
+	# a glance at whoever's about (Pete, 6 Dec): not while aiming, firing or just after a punch or swing, nor on a ladder,
+	# crawling or in the air (the chest's own turn is taken off, so the head ends up on them)
+	var free_look: bool = alive and not aiming and _combat <= 0.0 and not _climbing and not f.crouching \
+			and _state == "ground" and amt <= 0.0
+	glance.update(dt, f, body_yaw, float(twist.yaw), free_look)
+	twist.look_yaw = glance.yaw
+	twist.look_up = glance.up
+	twist.look_w = glance.w
 
 func attack(weapon: String, _left: bool) -> void:
 	if not tree:

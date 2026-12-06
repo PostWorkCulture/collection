@@ -12,6 +12,9 @@ var arm_drop := 0.0 # radians: both upper arms lowered at the shoulder (a guard 
 var arm_in := 0.0   # radians: both upper arms brought in towards the body
 var bank := 0.0     # radians: the back leans over towards her left (+) or right, into a turn
 var calm := 0.0     # 0..1: the chest and neck steadied against the clip's own rocking (running)
+var look_yaw := 0.0 # radians: a glance (glance.gd), the head and neck turned against the chest, + = to her left
+var look_up := 0.0  # radians: how far up the glance looks ...
+var look_w := 0.0   # 0..1: ... and how much it takes over from looking along the aim
 
 const BONES := ["Spine1", "Spine2", "Neck"]
 const SHARE := [0.4, 0.35, 0.25]      # a turn of the chest, then the neck: the head stays level, it doesn't tip
@@ -78,23 +81,28 @@ func _process_modification_with_delta(delta: float) -> void:
 			sk.set_bone_pose_rotation(ab, (shg.affine_inverse() * ag2).basis.get_rotation_quaternion())
 	if _head < 0 or steady <= 0.0:
 		return
+	# a glance turns the neck and the head half each (as the lean below does, so the skin at the collar isn't wrung)
+	var neck_turn := look_yaw * 0.5 if neck >= 0 else 0.0
+	var head_turn := look_yaw - neck_turn
 	var hg := pg * sk.get_bone_pose(_head)
+	hg = Transform3D(Basis(Vector3.UP, look_yaw) * hg.basis, hg.origin)   # (where the head will face, for the lean's axis)
 	var fwd := (hg.basis.orthonormalized() * _head_fwd).normalized()
 	var fh := Vector3(fwd.x, 0, fwd.z)
 	if fh.length() < 0.2:
 		return
 	fh = fh.normalized()
 	var cur := asin(clampf(fwd.y, -1.0, 1.0))
-	var want := pitch * 0.6 + head_up
+	var want := lerpf(pitch * 0.6 + head_up, look_up, look_w)
 	var corr := clampf((want - cur) * steady, -head_max, head_max)
 	var axis := fh.cross(Vector3.UP).normalized()
 	# the neck takes half of it (30 Nov): all of it at the head bent the neck in one place, and with the head now one
 	# rigid piece the skin between chin and collar stretched into shards when she ran leaning forward
 	if neck >= 0:
-		var ng := Transform3D(Basis(axis, corr * 0.5) * pg.basis, pg.origin)
+		var ng := Transform3D(Basis(axis, corr * 0.5) * Basis(Vector3.UP, neck_turn) * pg.basis, pg.origin)
 		sk.set_bone_pose_rotation(neck, (neck_par.affine_inverse() * ng).basis.get_rotation_quaternion())
 		pg = ng
 		hg = pg * sk.get_bone_pose(_head)
+		hg = Transform3D(Basis(Vector3.UP, head_turn) * hg.basis, hg.origin)
 		corr *= 0.5
 	var hb := Basis(axis, corr) * hg.basis
 	# and level: the eyes stay level instead of the head tipping over to one side

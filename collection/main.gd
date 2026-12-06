@@ -2562,6 +2562,48 @@ func _attack_until(target: Node, done: Callable, secs: float, snap_at_hit := -1,
 	Input.action_release("fire")
 	player.dealt_hit.disconnect(cb)
 
+## glancing heads (Pete, 6 Dec): a dummy looks round at you when you come up beside it, and its chest stays put
+func _glance_check() -> void:
+	var dum: Node = dummies[0]
+	if dum.model == null:
+		return
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	var by: float = dum.model.body_yaw
+	var fw := Vector3(sin(by), 0, cos(by))
+	var lt := Vector3(fw.z, 0, -fw.x)   # her left (+ yaw turns to it)
+	var cam := Camera3D.new()
+	add_child(cam)
+	# on her left you point a gun at her (a threat: she looks straight round), on her right you just stand there
+	for side in [1.0, -1.0]:
+		if side > 0:
+			player.give_gun("mp5")
+		else:
+			player.select_slot("melee")
+		player.place(dum.global_position + (fw * 1.6 + lt * 2.6 * side), by + PI)
+		_face(player, dum.global_position + Vector3.UP * 1.4)
+		await _wait(3.2)
+		var g = dum.model.glance
+		var who: Node = g.target if g.target else player
+		var to: Vector3 = who.global_position - dum.global_position
+		var want := rad_to_deg(wrapf(atan2(to.x, to.z) - by, -PI, PI))
+		# (the head bone itself can't be read here: the pose read back is the clip's, before the modifiers run)
+		_log("AUTOTEST glance (you on her %s%s): looking at %s, %.0f deg round from her body; head and neck turned %.0f deg on a chest turned %.0f deg" % ["left" if side > 0 else "right", ", gun on her" if side > 0 else "", g.target.display_name if g.target else "nobody", want, rad_to_deg(float(g.yaw)), rad_to_deg(float(dum.model.twist.yaw))])
+		cam.global_position = dum.global_position + fw * 2.3 + lt * 1.1 * side + Vector3.UP * 1.55
+		cam.look_at(dum.global_position + Vector3.UP * 1.45)
+		cam.current = true
+		await _wait(0.2)
+		await _snap("glance_%s.png" % ("left" if side > 0 else "right"))
+		player.cam.current = true
+	# and back to ahead after a while (a look is held a second or two, not a stare)
+	var away := 0.0
+	for i in 40:
+		await _wait(0.1)
+		if dum.model.glance.target == null:
+			away += 0.1
+	_log("AUTOTEST glance: looked away %.1f s of the next 4 s" % away)
+	cam.queue_free()
+
 func _combat_checks() -> void:
 	player.force_input = true
 	var hits := [0, 0]
@@ -2590,6 +2632,7 @@ func _combat_checks() -> void:
 		_log("AUTOTEST pickup %s %s at %v" % [pk.kind, pk.id, pk.global_position])
 	for d in dummies:
 		_log("AUTOTEST dummy %s at %v floor=%s" % [d.display_name, d.global_position, d.is_on_floor()])
+	await _glance_check()
 	# the bat: two hits put someone down
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
