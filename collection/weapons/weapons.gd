@@ -11,7 +11,9 @@ extends RefCounted
 const AMMO := 40            # every gun pickup holds 40 bullets, no reload (was 20)
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
-const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
+# the guns placed as pickups. The Dual Pistols are out (Pete, 6 Dec: "remove the double pistols and just have the 2 new
+# ones in the game", the Pistol and the Revolver); their stats, model and hold stay, unused, should they come back
+const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
 const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
 
 ## a gun for a pickup, SMGs weighted SMG_WEIGHT
