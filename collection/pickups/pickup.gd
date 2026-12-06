@@ -210,8 +210,11 @@ func _take(f: Node) -> bool:
 				f.stuns += 1
 				f.last_item = "stun"
 			"boost":
-				f.boost_t = f.BOOST_T
-		Sfx.play(game, "pick_boost" if kind == "boost" else "pick_item", global_position, -4.0, 1.0, 10.0, 0.05)
+				f.start_boost()
+		if kind == "boost":   # (6 Dec: a punchy zap, louder and further than the other pickups)
+			Sfx.play(game, "pick_boost", global_position, 0.0, 1.0, 18.0, 0.04)
+		else:
+			Sfx.play(game, "pick_item", global_position, -4.0, 1.0, 10.0, 0.05)
 	elif kind == "bat":
 		if not f.can_take_bat():
 			return false

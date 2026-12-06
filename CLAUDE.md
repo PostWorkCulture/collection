@@ -45,7 +45,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/dragon/        dragon.gd: the Valley fort cave's dragon (Pete's Tripo model, props/valley/red_dragon.glb), its fire and the jet out of the crack
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
-                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore, star_a-d, the pick_* pickups, jump, jump_air, land_soft, ladder1-2, crouch); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
+                           /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore, star_a-d, the pick_* pickups, jump, jump_air, land_soft, ladder1-2, crouch, boost_hum, boost_end); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
                            heartbeat from 8 stars, music/heartbeat.mp3)
 /collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,

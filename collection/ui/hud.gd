@@ -25,6 +25,7 @@ const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Crosshair := preload("res://ui/crosshair.gd")
 const ItemReveal := preload("res://crates/item_reveal.gd")
+const BoostHud := preload("res://ui/boost_hud.gd")
 
 const WHITE := Color(1, 1, 1)
 const GREY := Color(0.62, 0.62, 0.62)
@@ -221,6 +222,9 @@ func _ready() -> void:
 		_float(l)
 	_build_health()
 	_build_ammo()
+	var boost_hud := BoostHud.new()   # the speed boost's speed lines, flash and countdown ring
+	boost_hud.setup(player)
+	add_child(boost_hud)
 	_white = ColorRect.new()
 	_white.color = Color(1, 1, 1, 0)
 	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1095,8 +1099,7 @@ func _process(dt: float) -> void:
 		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
 		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
-	if player.boost_t > 0.0:
-		gl.append("BOOST %d" % ceili(player.boost_t))
+	# (the boost's time left is its ring now: ui/boost_hud.gd)
 	if player.daze_t > 0.0:
 		gl.append("STUNNED")
 	_gadget_lbl.text = "     ".join(gl)

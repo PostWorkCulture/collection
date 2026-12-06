@@ -28,6 +28,14 @@ const HEIGHT := 2.25
 const CROUCH_HEIGHT := 1.45
 const BOOST_MUL := 1.5           # speed boost pickup: half as fast again for 10 s (Pete, 26 Nov)
 const BOOST_T := 10.0
+# (6 Dec, Pete: "speed boost needs making much more fun") jumps 30% higher while boosted (height goes with the square
+# of the take-off speed: 1.14^2), the speed eases back over its last 0.8 s, the view widens (and kicks wider as you
+# take it), and gadgets/boost_fx.gd draws the trail and plays the hum
+const BOOST_JUMP := 1.14
+const BOOST_EASE := 0.8
+const BOOST_FOV := 7.0          # degrees wider while boosted and running
+const BOOST_KICK_FOV := 12.0    # and this much more for a moment as you take it
+const BoostFx := preload("res://gadgets/boost_fx.gd")
 const GOLD_BAT := 2.0            # the gold bat hits twice as hard (Pete, 26 Nov)
 const AUTO_ADS_HOLD := 0.35
 const RUN := 8.6               # Pete, 4 Dec: "Reduce the speed by 25% for all characters and bots" (11.5 x 0.75); 3 Dec: "increase speed" (was 10.5); 1 Dec: 8.5 was "very slow" (24 Nov: the web's 11.25 x 1.125 = 12.7 m/s was far too fast)
@@ -177,6 +185,9 @@ var throw_aim := false            # (you) holding the throw: the arc shows (gadg
 var _throw_arc: Node3D = null
 var _aim_on := false              # Settings → aim toggle: aiming until you press aim again
 var boost_t := 0.0                # speed boost left (seconds)
+var boost_kick := 0.0             # 1 as a boost is taken, fading (the view's kick, the HUD's flash)
+var _boost_fov := 0.0
+var _boost_fx: Node3D
 var daze_t := 0.0                 # stunned: a quarter speed, can't attack
 var flash_a := 0.0                # the white flash of a stun grenade on your own screen (the player)
 var zip_ride := false             # on a zipline (ziplines/ziplines.gd moves you)
@@ -766,6 +777,7 @@ func _die(src: Node) -> void:
 	has_mine = false   # gadgets are lost with the gun
 	has_stun = false
 	boost_t = 0.0
+	boost_kick = 0.0
 	daze_t = 0.0
 	slot = "melee"
 	ads = false
@@ -1166,6 +1178,7 @@ func _physics_process(dt: float) -> void:
 	_fire_ads_t -= dt
 	ads = (in_aim or _fire_ads_t > 0.0) and not melee and not downed and daze_t <= 0.0
 	boost_t = maxf(0.0, boost_t - dt)
+	boost_kick = maxf(0.0, boost_kick - dt * 2.0)
 	daze_t = maxf(0.0, daze_t - dt)
 	flash_a = maxf(0.0, flash_a - dt * 1.2)
 	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / float(Weapons.ads(id).time))
@@ -1230,7 +1243,7 @@ func _physics_process(dt: float) -> void:
 	if wading and global_position.y < 0.25:
 		speed *= 0.8
 	if boost_t > 0.0:
-		speed *= BOOST_MUL
+		speed *= 1.0 + (BOOST_MUL - 1.0) * boost_k()
 	if daze_t > 0.0:
 		speed *= 0.25
 	var target := wish * speed
@@ -1286,11 +1299,11 @@ func _physics_process(dt: float) -> void:
 		if jump_press and crouching:
 			_set_crouch(false)
 		if jump_press and grounded:
-			velocity.y = JUMP
+			velocity.y = JUMP * (BOOST_JUMP if boost_t > 0.0 else 1.0)
 			_jump_off_glass()
 			_small_sound("jump", -10.0, 10.0)
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
-			velocity.y = max(velocity.y, JUMP * 1.05)
+			velocity.y = max(velocity.y, JUMP * 1.05 * (BOOST_JUMP if boost_t > 0.0 else 1.0))
 			_small_sound("jump_air", -10.0, 10.0)
 			air_jumps -= 1
 			stamina -= DJ_COST
@@ -1455,6 +1468,21 @@ func _small_sound(snd: String, vol_db: float, dist: float) -> void:
 		return
 	Sfx.play(get_parent(), snd, global_position + Vector3.UP * 0.3, vol_db + (0.0 if is_player else 3.0), 1.0, dist, 0.06)
 
+## a speed boost taken (the pickup): 10 s of it, the view's kick, and its trail and hum (gadgets/boost_fx.gd)
+func start_boost() -> void:
+	boost_t = BOOST_T
+	boost_kick = 1.0
+	if _boost_fx == null or not is_instance_valid(_boost_fx):
+		_boost_fx = BoostFx.new()
+		_boost_fx.name = "BoostFx"
+		add_child(_boost_fx)
+		_boost_fx.call("setup", self)
+	_boost_fx.call("started")
+
+## how much of the boost's speed is on: 1, easing to 0 over its last BOOST_EASE seconds
+func boost_k() -> float:
+	return clampf(boost_t / BOOST_EASE, 0.0, 1.0)
+
 func _tick_health(dt: float) -> void:
 	if downed:
 		bleed -= dt
@@ -1511,6 +1539,11 @@ func _update_view(dt: float) -> void:
 		if not fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees
 			zoom = maxf(zoom, minf(45.0, Settings.fov))
 		cam.fov = lerpf(Settings.fov, zoom, ae) if not Weapons.is_melee(current_weapon()) else Settings.fov
+		# the boost widens the view while you run, and kicks it wider as you take it (none of it while aiming in)
+		var run_v := Vector2(velocity.x, velocity.z).length()
+		var bw := BOOST_FOV * boost_k() * clampf(run_v / RUN, 0.0, 1.0) + BOOST_KICK_FOV * boost_kick * boost_kick
+		_boost_fov = lerpf(_boost_fov, bw, 1.0 - exp(-dt * 8.0))
+		cam.fov += _boost_fov * (1.0 - ae)
 		if not fp:
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not downed else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame

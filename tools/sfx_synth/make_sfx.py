@@ -11,6 +11,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - star_a..star_d: four options for an ordinary star pickup in place of "bing" (Pete picks one)
 - the small sounds (5 Dec): pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air,
   land_soft, ladder1, ladder2, crouch
+- the speed boost (6 Dec): pick_boost (now a punchy zap), boost_hum (a seamless 1 s loop while it runs), boost_end
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -272,13 +273,55 @@ def pick_item():
 
 
 def pick_boost():
-    """a speed boost picked up: an airy swish rising, a light tone riding it"""
-    secs = 0.45
+    """a speed boost picked up (6 Dec, Pete: "much more fun"): a punchy electric zap, a quick crackle and a bright
+    whoosh that shoots up two octaves"""
+    noise(0.45)   # (the old swish's draw: keeps the shared random numbers where they were for the sounds after it)
+    r = np.random.default_rng(31)
+    secs = 0.6
     t = t_of(secs)
-    air = highpass(lowpass(noise(secs), 5000), 800) * np.sin(np.pi * t / secs) ** 2
-    f = 600 * 2 ** (1.2 * t / secs)
-    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / secs) ** 3 * 0.35
-    return finish(air * 0.6 + tone, 0.55, 0.04)
+    # the zap: a buzzy saw that leaps up, square-ish and bright, quickly gone
+    f = 220 * 2 ** (2.2 * np.minimum(1, t / 0.25))
+    ph = np.cumsum(f) / SR
+    saw = 2 * (ph % 1.0) - 1
+    zap = np.tanh(3 * saw) * env_ad(t, 0.002, 7.5)
+    # crackle: sparse sharp clicks in the first quarter second
+    crk = np.zeros_like(t)
+    for at in r.uniform(0.0, 0.22, 18):
+        place(crk, highpass(r.normal(0, 1, int(SR * 0.006)), 3000) * np.exp(-np.arange(int(SR * 0.006)) / SR * 600), at)
+    # the whoosh riding up
+    air = highpass(lowpass(r.normal(0, 1, len(t)), 7000), 1500) * np.sin(np.pi * np.minimum(1, t / 0.5)) ** 2
+    thump = np.sin(2 * np.pi * (90 - 40 * t) * t) * env_ad(t, 0.002, 25)
+    return finish(zap * 0.45 + crk * 0.5 + air * 0.35 + thump * 0.6, 0.8, 0.06)
+
+
+def boost_hum():
+    """the boost running (6 Dec): a light electric hum with a soft crackle, 1 s, loops seamlessly (whole-hertz
+    partials and a crackle pattern that wraps)"""
+    r = np.random.default_rng(41)
+    secs = 1.0
+    t = t_of(secs)
+    hum = (np.sin(2 * np.pi * 110 * t) * 0.5 + np.sin(2 * np.pi * 220 * t) * 0.3 + np.sin(2 * np.pi * 333 * t) * 0.12
+           + np.sin(2 * np.pi * 660 * t) * 0.08) * (0.8 + 0.2 * np.sin(2 * np.pi * 6 * t))
+    crk = np.zeros(len(t) + int(SR * 0.01))
+    for at in r.uniform(0.0, secs, 14):
+        n = int(SR * 0.005)
+        place(crk, highpass(r.normal(0, 1, n), 3500) * np.exp(-np.arange(n) / SR * 700) * r.uniform(0.3, 1.0), at)
+    tail = crk[len(t):]
+    crk = crk[: len(t)]
+    crk[: len(tail)] += tail   # wrap
+    return finish(hum * 0.7 + crk * 0.35, 0.5, 0.0)
+
+
+def boost_end():
+    """the boost running out (6 Dec): a power-down, a falling buzzy tone and a soft fizzle"""
+    r = np.random.default_rng(51)
+    secs = 0.7
+    t = t_of(secs)
+    f = 520 * 2 ** (-2.0 * t / secs)
+    ph = np.cumsum(f) / SR
+    tone = np.tanh(2.5 * (2 * (ph % 1.0) - 1)) * env_ad(t, 0.005, 4.5)
+    fizz = highpass(lowpass(r.normal(0, 1, len(t)), 5000), 1200) * env_ad(t, 0.01, 6)
+    return finish(lowpass(tone, 3500) * 0.6 + fizz * 0.25, 0.55, 0.08)
 
 
 def pick_bat():
@@ -339,7 +382,7 @@ def crouch():
     return finish(n * flutter * np.sin(np.pi * t / secs) ** 2, 0.4, 0.02)
 
 
-SMALL = (star_a, star_b, star_c, star_d,pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air, land_soft, ladder1, ladder2, crouch)
+SMALL = (star_a, star_b, star_c, star_d,pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air, land_soft, ladder1, ladder2, crouch, boost_hum, boost_end)
 
 
 def write(name, x):

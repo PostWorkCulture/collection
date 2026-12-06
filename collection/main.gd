@@ -1171,6 +1171,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		if sh.has("move"):   # "move": [right, forward]: you walk that way till the picture (a picture of you wading)
 			player.autopilot = true
 			player.in_move = Vector2(sh.move[0], sh.move[1])
+		if sh.get("boost", false):   # "boost": true: a speed boost taken as the shot starts (its trail, lines and ring)
+			player.start_boost()
 		# "eye" and "look" (with optional "fov"): a fixed camera instead of yours, for overviews; "ground": true puts the
 		# eye 1.7 m above the Valley's ground at that x/z
 		var eye_cam: Camera3D = null
@@ -1936,6 +1938,19 @@ func _hold(action: String, secs: float) -> void:
 	Input.action_press(action)
 	await get_tree().create_timer(secs).timeout
 	Input.action_release(action)
+
+## one jump from standing: how high your feet got above where they started (m)
+func _jump_peak() -> float:
+	await _wait(0.3)
+	var y0 := player.global_position.y
+	var peak := y0
+	Input.action_press("jump")
+	for k in 90:
+		await get_tree().physics_frame
+		peak = maxf(peak, player.global_position.y)
+		if k == 3:
+			Input.action_release("jump")
+	return peak - y0
 
 func _track(secs: float) -> Array:   # [peak y, end position]
 	var peak := player.global_position.y
@@ -3038,11 +3053,21 @@ func _gadget_checks() -> void:
 	await _hold("move_forward", 1.0)
 	var plain := player.global_position.distance_to(a0)
 	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
-	player.boost_t = player.BOOST_T
+	var jump_plain := await _jump_peak()
+	player.place(Vector3(-30, 0.05, -32), PI * 0.5)
+	player.start_boost()
 	await _wait(0.3)
 	a0 = player.global_position
 	await _hold("move_forward", 1.0)
-	_log("AUTOTEST boost: 1 s run %.2f m, boosted %.2f m, %.0f s left" % [plain, player.global_position.distance_to(a0), player.boost_t])
+	var fx: Node = player.get_node_or_null("BoostFx")
+	var trail_n: int = fx.trail_points() if fx else 0
+	var humming: bool = fx.humming() if fx else false
+	_log("AUTOTEST boost: 1 s run %.2f m, boosted %.2f m, %.0f s left; trail %d points, hum %s" % [plain, player.global_position.distance_to(a0), player.boost_t, trail_n, humming])
+	var jump_boost := await _jump_peak()
+	_log("AUTOTEST boost jump: plain %.2f m, boosted %.2f m (want about 1.3x)" % [jump_plain, jump_boost])
+	player.boost_t = 0.3   # runs out: the hum stops
+	await _wait(1.0)
+	_log("AUTOTEST boost end: hum %s, boost %.1f" % [fx.humming() if fx else false, player.boost_t])
 	player.boost_t = 0.0
 	# the six skins on a bat and an SMG each (Pete, 26 Nov), for the preview
 	var WM := preload("res://weapons/weapon_model.gd")
