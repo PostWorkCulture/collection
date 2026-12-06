@@ -530,7 +530,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		select_slot("gun")
 	elif e.is_action_pressed("weapon_next"):
 		select_slot("gun" if slot == "melee" else "melee")
-	elif e.is_action_pressed("interact") and swap_offer and swap_offer_t > 0.0:
+	elif e.is_action_pressed("interact") and is_instance_valid(swap_offer) and swap_offer_t > 0.0:
 		swap_offer.swap(self)
 	elif e.is_action_pressed("use_mine"):
 		use_mine()

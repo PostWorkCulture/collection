@@ -1118,8 +1118,9 @@ func _process(dt: float) -> void:
 	else:
 		_center.text = ""
 		_center_sub.text = ""
-	var offer: Node = player.swap_offer
-	_swap_card.visible = player.alive and not player.downed and offer != null and is_instance_valid(offer)
+	var raw: Variant = player.swap_offer   # (untyped first: a gun lying there can be gone, freed, by the time this runs)
+	var offer: Node = raw if is_instance_valid(raw) else null
+	_swap_card.visible = player.alive and not player.downed and offer != null
 	if _swap_card.visible:   # standing on a different gun with 10+ bullets left in yours
 		_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),
 			Weapons.stat(player.gun_id).name, player.ammo, Weapons.stat(offer.id).name, offer.ammo]
