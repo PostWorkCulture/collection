@@ -357,7 +357,7 @@ func _take_star(f: Node, s: Node) -> void:
 	if f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
 		Sfx.play(self, "star_last", at, 0.0, 1.0, 20.0)
 	else:
-		Sfx.play(self, "bing", at, 0.0, 1.25, 14.0)
+		Sfx.play(self, "star_b", at, -1.0, 1.0, 14.0, 0.03)   # the pluck (Pete, 6 Dec)
 	if f.is_player:
 		feed_msg.emit("You found a star (%d/%d)" % [f.stars, STARS], true)
 		if f.stars >= STARS:
