@@ -135,8 +135,9 @@ func _crate_up() -> void:
 ## the item's picture, made once per item and skin (a frozen ItemView in the match)
 func _icon(k: String, gid: String, sk: String) -> Texture2D:
 	var key := "%s/%s/%s" % [k, gid, sk]
-	var v: SubViewport = _icons.get(key)
-	if v == null or not is_instance_valid(v):
+	var held: Variant = _icons.get(key)   # (static: after a map switch's reload it holds the last world's, freed)
+	var v: SubViewport = held as SubViewport if held != null and is_instance_valid(held) else null
+	if v == null:
 		v = ItemView.new()
 		v.name = "Icon"
 		(game if game else self).add_child(v)

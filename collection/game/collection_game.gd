@@ -145,14 +145,7 @@ func start(begin := true) -> void:
 	await get_tree().physics_frame
 	_find_spots()
 	await _bake_nav()
-	if mode == "collection":
-		if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), after the
-			covers = ShopCover.add_all(level)                       # bake (they're only up during a cash-in), down to start
-		if outlines.is_empty() or not is_instance_valid(outlines[0]):   # the closed spots' outlines (Pete, 5 Dec)
-			outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
-		_make_pad()
-		_open_shop(randi() % level.shop_spots.size())
-		_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
+	_shops_make()
 	gadgets = Gadgets.new()
 	gadgets.name = "Gadgets"
 	gadgets.game = self
@@ -161,17 +154,7 @@ func start(begin := true) -> void:
 	bolts.name = "Bolts"
 	bolts.game = self
 	add_child(bolts)
-	for i in (ON_MAP if mode == "collection" else 0):
-		var s := Star.new()
-		add_child(s)
-		stars.append(s)
-		var spot: Variant = _star_spot(s)
-		if spot == null:
-			s.hide_star()
-			_star_wait[s] = 1.0
-		else:
-			s.move_to(spot)
-			_maybe_pair(spot)
+	_stars_make()
 	for i in GUN_PICKS + BAT_PICKS:
 		var p := Pickup.new()
 		p.game = self
@@ -187,17 +170,118 @@ func start(begin := true) -> void:
 			add_child(p)
 			pickups.append(p)
 			place_pickup(p)
-	if mode == "king":
-		king = KingMode.new()
-		king.name = "King"
-		add_child(king)
-		king.setup(self)
+	_king_make()
 	ready_done = true
 	_add_room_echo()
 	if begin:
 		begin_countdown()
 	else:
 		_set_state("menu")
+
+# ---------------------------------------------------------------- the mode's own things
+
+## Both modes' own things are made at load, whichever is chosen, and the other's are parked (hidden, still, out of
+## the match's lists), so the start screen's Mode row swaps them at once (Pete, 6 Dec: "Change maps or modes in the
+## menu really needs to be instant"; it used to rebuild the whole world, and making them on the spot still took
+## 0.1-0.4 s: the Hill's spots are a survey of the map, and new things are slow to draw the first time).
+
+## Collection's shops: the rainbow cones (Pete, 4 Dec; after the bake, only up during a cash-in), the closed spots'
+## outlines (Pete, 5 Dec), the open shop's pad and glow
+var _parked_pad: MeshInstance3D
+func _shops_make() -> void:
+	if covers.is_empty() or not is_instance_valid(covers[0]):
+		covers = ShopCover.add_all(level)
+	if outlines.is_empty() or not is_instance_valid(outlines[0]):
+		outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
+	_make_pad()
+	_shops_on(mode == "collection")
+
+func _shops_on(on: bool) -> void:
+	if on:
+		if _pad == null:
+			_pad = _parked_pad
+		_open_shop(randi() % level.shop_spots.size())
+		_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
+		return
+	if _pad != null:
+		_parked_pad = _pad
+		_pad = null   # (_tick_shop_cue leaves it alone)
+	_parked_pad.visible = false
+	_glow.visible = false
+	for c in covers:
+		if is_instance_valid(c):
+			ShopCover.set_up(c, false)
+	for o in outlines:
+		if is_instance_valid(o):
+			(o as Node3D).visible = false
+	cash_t.clear()
+
+## Collection's stars on the map
+var _parked_stars: Array = []
+func _stars_make() -> void:
+	for i in ON_MAP:
+		var s := Star.new()
+		add_child(s)
+		stars.append(s)
+	_stars_on(mode == "collection")
+
+func _stars_on(on: bool) -> void:
+	if on:
+		stars.append_array(_parked_stars)
+		_parked_stars.clear()
+		for s in stars:
+			s.visible = true
+			s.process_mode = Node.PROCESS_MODE_INHERIT
+			var spot: Variant = _star_spot(s)
+			if spot == null:
+				s.hide_star()
+				_star_wait[s] = 1.0
+			else:
+				s.move_to(spot)
+				_maybe_pair(spot)
+		return
+	for s in bonus + drops:
+		if is_instance_valid(s):
+			s.queue_free()
+	bonus.clear()
+	drops.clear()
+	_star_wait.clear()
+	for s in stars:
+		s.hide_star()
+		s.visible = false
+		s.process_mode = Node.PROCESS_MODE_DISABLED
+	_parked_stars.append_array(stars)
+	stars.clear()
+
+## King of the Hill's crown, stand and Hill
+var _king_node: Node
+func _king_make() -> void:
+	_king_node = KingMode.new()
+	_king_node.name = "King"
+	add_child(_king_node)
+	_king_node.setup(self)
+	_king_on(mode == "king")
+
+func _king_on(on: bool) -> void:
+	king = _king_node if on else null
+	if on:
+		_king_node.hide_shops()
+	else:
+		_king_node.visible = false
+
+## another mode on the start screen, at once: the old mode's things parked, the new one's out. Only before a match.
+var mode_switches := 0   # (the checks)
+var mode_ms := 0.0       # (the checks) how long the last switch took
+func set_mode(m: String) -> void:
+	if m == mode or state != "menu":
+		return
+	var t0 := Time.get_ticks_usec()
+	mode = m
+	_shops_on(m == "collection")
+	_stars_on(m == "collection")
+	_king_on(m == "king")
+	mode_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	mode_switches += 1
 
 func begin_countdown() -> void:
 	reset_props()

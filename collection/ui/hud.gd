@@ -346,7 +346,7 @@ func _build_phase3() -> void:
 		hl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 		_float(hl)
 	head.name.text = "PLAYERS"
-	head.stars.text = "PTS" if _king_mode() else "★"
+	_head_score = head.stars
 	head.k.text = "K"
 	head.d.text = "D"
 	_corners.append([_lb_box, Vector2(-80, 0)])
@@ -367,7 +367,6 @@ func _build_phase3() -> void:
 	_clock.custom_minimum_size.x = 96
 	clv.add_child(_clock)
 	var goal := _label(9, GREY, "cap")
-	goal.text = "HOLD THE CROWN" if _king_mode() else "CASH IN 10 STARS"
 	goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clv.add_child(goal)
 	_goal_lbl = goal
@@ -451,14 +450,13 @@ func _build_phase3() -> void:
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 6)
 	_load_card.add_child(lv)
-	var l1 := _label(11, GOLD, "cap")
-	l1.text = (String(game.mode_name()).to_upper() if game else "COLLECTION") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
-	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lv.add_child(l1)
-	var l2 := _label(15, Color(1, 1, 1, 0.8))
-	l2.text = String(game.goal_text()) if _king_mode() else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
-	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lv.add_child(l2)
+	_load_l1 = _label(11, GOLD, "cap")
+	_load_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(_load_l1)
+	_load_l2 = _label(15, Color(1, 1, 1, 0.8))
+	_load_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(_load_l2)
+	refresh_mode()
 	_load_bots = _label(10, GREY, "cap")
 	_load_bots.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(_load_bots)
@@ -1032,6 +1030,21 @@ func _draw_dirs() -> void:
 ## King of the Hill (the mode is known before the match node makes its King, so the HUD asks the mode)
 func _king_mode() -> bool:
 	return game != null and String(game.get("mode")) == "king"
+
+## the mode's own words (built with the HUD, and again when the start screen switches mode: main.gd)
+var _head_score: Label
+var _load_l1: Label
+var _load_l2: Label
+func refresh_mode() -> void:
+	if _head_score:
+		_head_score.text = "PTS" if _king_mode() else "★"
+	if _goal_lbl:
+		_goal_lbl.text = "HOLD THE CROWN" if _king_mode() else "CASH IN 10 STARS"
+	if _load_l1:
+		_load_l1.text = (String(game.mode_name()).to_upper() if game else "COLLECTION") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
+	if _load_l2:
+		_load_l2.text = String(game.goal_text()) if _king_mode() else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
+	_last_stars = -1   # (the plate's pips are redrawn)
 
 ## (King of the Hill) a gold marker over the loose crown, and a ring marker over the Hill, each with how far; off
 ## screen they sit on the screen's edge pointing the way (plan_modes.md §1: "a pointer to the crown when it's loose")

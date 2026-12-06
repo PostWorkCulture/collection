@@ -23,6 +23,10 @@ const MAP_NAMES := {"mansion": "The Mansion", "valley": "The Valley"}
 
 ## the map's own words for the menus and the HUD
 func text(what: String) -> String:
+	return map_text(map, what)
+
+## (the start screen, for the map chosen, built or not)
+static func map_text(map: String, what: String) -> String:
 	var v := map == "valley"
 	match what:
 		"name": return MAP_NAMES.get(map, "The Mansion")

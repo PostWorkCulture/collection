@@ -218,6 +218,7 @@ func _ready() -> void:
 	menu.player = player
 	add_child(menu)
 	menu.play.connect(_on_play)
+	menu.build_first = _build_first
 	menu.resume.connect(_on_resume)
 	menu.quit_to_menu.connect(_on_quit_to_menu)
 	menu.settings_changed.connect(_on_settings_changed)
@@ -283,6 +284,12 @@ func _ready() -> void:
 		if not skip_menu:
 			hud.visible = false
 			menu.show_start()
+			if Settings.open_select:
+				Settings.open_select = false
+				menu.show_select()
+		if Settings.has_meta("map_play_t0"):   # (the checks' Play with another map: built, now say how it went)
+			_map_play_result()
+			return
 		_run_autotest(auto)
 	elif skip_menu:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -291,6 +298,9 @@ func _ready() -> void:
 		menu.show_start()
 		_music("menu")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if Settings.open_select:   # (Play pressed with this map chosen: on to character select)
+			Settings.open_select = false
+			menu.show_select()
 		_read_other_map()
 
 ## a faster map switch (Pete, 3 Dec: "Switching between maps in the menu is hella slow"). A switch rebuilds the world
@@ -298,7 +308,8 @@ func _ready() -> void:
 ## rules screen ~7 s more (its minimum counts frames, and the build is a few long ones): about 13.5 s in all. Now the
 ## switch skips the rules (Settings.quick_load), everything this load read is kept in Settings.kept (the autoload
 ## outlives the reload) so the next build finds it in memory, and while the start screen is up the other map's files
-## are read in the background: 3-4.5 s a switch (the first to the Valley in a session about 6.5 s: its first draw).
+## are read in the background: 3-4.5 s a switch (the first to the Valley in a session longer: its first draw).
+## Since 6 Dec (Pete: "really needs to be instant") the Map row only chooses; the build waits for Play (_build_first).
 ## Both maps stay in memory once read (about 150 MB of files).
 const KEEP_DIRS := ["res://level/", "res://props/", "res://characters/", "res://weapons/", "res://stars/", "res://crown/", "res://ui/", "res://audio/"]
 const KEEP_EXT := ["glb", "scn", "res", "tres", "png", "jpg", "exr", "lmbake", "mp3", "wav", "ttf", "otf", "gdshader"]
@@ -427,13 +438,44 @@ func _on_settings_changed(what: String) -> void:
 			Sfx.apply_volumes()
 		"bots":
 			set_bot_difficulty(Settings.bots)
-		"map", "mode":   # another map or mode: saved, then the whole world is built again (back on the start screen), without the rules
-			Settings.save()
-			Settings.quick_load = true
-			get_tree().reload_current_scene.call_deferred()
+		"mode":   # another mode, at once (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant"): the
+			# rules' own things swapped in this world, no rebuild
+			_switch_mode(String(Settings.mode))
+		"map":   # another map: chosen at once, built when Play is pressed (_build_first)
+			menu.map_picked = String(Settings.map)
+			menu.refresh_start()
 		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
 			for f in game.fighters:
 				f.refresh_mark()
+
+## the start screen's Mode row: the match node swaps stars and shops for the crown and the Hill (or back) in the
+## world as it is; the HUD's words, the start screen's blurb and the first-run tips follow
+func _switch_mode(m: String) -> void:
+	if not MODES.has(m) or m == game.mode:
+		return
+	game.set_mode(m)
+	hud.refresh_mode()
+	menu.refresh_start()
+	if tutorial and m != "collection":   # (Collection's tips; each mode's own: plan_modes.md phase 5)
+		tutorial.queue_free()
+		tutorial = null
+	elif tutorial == null and m == "collection" and Settings.tips and not bool(_autotest().get("enabled", false)):
+		tutorial = Tutorial.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.setup(player, game)
+
+## Play on the start screen with another map chosen on its Map row: that map is built now (the loading screen without
+## the rules, 3-4.5 s with its files already read in the background) and character select opens on it. True when
+## it's building.
+func _build_first() -> bool:
+	if menu.map_picked == "" or menu.map_picked == level.map:
+		return false
+	Settings.save()
+	Settings.quick_load = true
+	Settings.open_select = true
+	get_tree().reload_current_scene.call_deferred()
+	return true
 
 ## the web game's menu and match-end music on the Music bus, looping
 func _music(which: String) -> void:
@@ -524,6 +566,8 @@ func _add_brain(f: Node, style: String) -> void:
 ## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map" (the Mansion when it names none, so
 ## the checks never run on whichever map was last picked on the start screen), else the start screen's choice
 func _map_choice() -> String:
+	if Settings.open_select:   # (Play pressed with this map chosen on the start screen: it wins, in the checks too)
+		return String(Settings.map)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			return a.trim_prefix("--map=")
@@ -3549,6 +3593,80 @@ func _king_checks() -> void:
 	kg._tick_clock()
 	_log("AUTOTEST king time: at 100 \"%s\"; at 0:00 one ahead -> state %s, winner %s, on time=%s, \"%s\" (want won, %s, true, had the most points, 41)" % [won_100, game.state, game.winner.display_name if game.winner else "none", kg.on_time, game.how_won(), other.display_name])
 
+## the start screen's Mode and Map rows are instant (Pete, 6 Dec): Mode swaps the rules in this world (no reload), Map
+## is only chosen (built when Play is pressed); then both are put back as they were
+func _mode_switch_checks() -> void:
+	var mode_was: String = String(Settings.mode)
+	var map_was: String = String(Settings.map)
+	var level_was: Node = level
+	var m0: String = game.mode
+	var other: String = "king" if m0 == "collection" else "collection"
+	# the rows show what's built (a check's run picks its own map and mode, whatever was saved), then pressed as you would
+	Settings.mode = m0
+	Settings.map = level.map
+	menu.show_start()
+	await _wait(0.3)
+	var t0 := Time.get_ticks_usec()
+	menu.mode_row.pressed.emit()
+	var ms1 := (Time.get_ticks_usec() - t0) / 1000.0
+	await _wait(0.5)
+	var to_king: bool = game.mode == "king" and game.king != null and game.stars.is_empty() and not (level.shop_spots[0].look as Node3D).visible
+	var to_coll: bool = game.mode == "collection" and game.king == null and game.stars.size() == game.ON_MAP and game._pad != null
+	var shown: String = "%s / %s / %s" % [menu._start_blurb.text.left(40), hud._head_score.text, hud._goal_lbl.text]
+	var parts1: float = game.mode_ms
+	await _snap("p5_01_start_mode_%s.png" % other)
+	t0 = Time.get_ticks_usec()
+	menu.mode_row.pressed.emit()
+	var ms2 := (Time.get_ticks_usec() - t0) / 1000.0
+	await _wait(0.5)
+	var back: bool = game.mode == m0 and (game.king != null) == (m0 == "king") and game.stars.size() == (game.ON_MAP if m0 == "collection" else 0)
+	_log("AUTOTEST mode switch: %s -> %s in %.1f ms (the game's part %.1f ms, no reload=%s), set up=%s, shows \"%s\"; back to %s in %.1f ms (the game's part %.1f ms), set up=%s (want under 100 ms, true, true, true)" % [m0, other, ms1, parts1, level == level_was and is_instance_valid(level_was), to_king if other == "king" else to_coll, shown, m0, ms2, game.mode_ms, back])
+	var omap: String = "valley" if level.map == "mansion" else "mansion"
+	t0 = Time.get_ticks_usec()
+	menu.map_row.pressed.emit()
+	var ms3 := (Time.get_ticks_usec() - t0) / 1000.0
+	await _wait(0.3)
+	var picked_ok: bool = menu.map_picked == omap and menu._start_sub.text.contains(LevelBuilder.map_text(omap, "name").to_upper()) and level == level_was
+	await _snap("p5_01_start_map_%s.png" % omap)
+	menu.map_row.pressed.emit()
+	await _wait(0.1)
+	_log("AUTOTEST map pick: %s chosen in %.0f ms, the start screen shows it and nothing was rebuilt=%s; back to %s, nothing to build at Play=%s (want under 100 ms, true, true)" % [omap, ms3, picked_ok, level.map, not (menu.map_picked != "" and menu.map_picked != level.map)])
+	Settings.mode = mode_was
+	Settings.map = map_was
+	Settings.save()
+	menu.map_picked = ""
+	menu.show_start()
+	if bool(_autotest().get("map_play", false)):   # then Play with the other map chosen: built, character select opens
+		Settings.mode = m0
+		Settings.map = level.map
+		menu.show_start()
+		var r0 := Time.get_ticks_msec()
+		await _read_other_map()   # (as the start screen does while you look at it)
+		_log("AUTOTEST map play: the other map's files read in %d ms" % (Time.get_ticks_msec() - r0))
+		Settings.set_meta("map_play_was", [mode_was, map_was])
+		menu.map_row.pressed.emit()
+		Settings.set_meta("map_play_t0", Time.get_ticks_msec())
+		var went: bool = menu.build_first.call()
+		_log("AUTOTEST map play: Play with %s chosen -> rebuilding=%s (want true; the result is in the _play log)" % [menu.map_picked, went])
+		await _wait(600.0)   # (the reload ends this run's checks)
+
+## (the checks, after a reload from Play with another map chosen) how long the build took and that character select is up
+func _map_play_result() -> void:
+	_log_name = _log_name.get_basename() + "_play.txt"
+	var ms: int = Time.get_ticks_msec() - int(Settings.get_meta("map_play_t0"))
+	Settings.remove_meta("map_play_t0")
+	await _wait(1.0)
+	_log("AUTOTEST map play: built %s in %d ms from Play, mode %s, screen %s, line-up running=%s (want the other map, about 3000-6500 (the first to the Valley in a session draws it the first time), as chosen, select, true)" % [level.map, ms, game.mode, menu.screen, line_up != null and line_up.running])
+	_log("AUTOTEST map play: the build %d ms (steps from %d ms: %s), so %d ms before it (the old world freed)" % [load_ms, _t_start, ", ".join(load_steps), ms - load_ms - 1000])
+	await _snap("p5_01_map_play_select.png")
+	var was: Array = Settings.get_meta("map_play_was", [])
+	if was.size() == 2:
+		Settings.mode = was[0]
+		Settings.map = was[1]
+		Settings.save()
+	_log("AUTOTEST done")
+	get_tree().quit()
+
 ## double stars (Pete, 4 Dec): how many spots count as hard, a pair made at one, and both taken
 func _pair_checks() -> void:
 	player.force_input = true
@@ -4153,6 +4271,7 @@ func _menu_checks() -> void:
 	var char_before: String = Settings.character
 	_log("AUTOTEST menu: start screen shown=%s state=%s backdrop=%s" % [menu.visible and menu.screen == "start", game.state, backdrop.running and backdrop.cam.current])
 	await _snap("p5_01_start_menu.png")
+	await _mode_switch_checks()
 	# the loading screen, put up again for a picture (it's gone by the time the checks start)
 	var ls := LoadingScreen.new()
 	ls.map = level.map

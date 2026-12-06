@@ -75,6 +75,7 @@ var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): o
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
 var quick_load := false      # the start screen's Map choice: the next load doesn't wait to show the rules (not saved)
+var open_select := false     # and opens character select once it's built (Play pressed with another map chosen; not saved)
 var kept := {}               # path -> resource: the models, textures and lightmap already read, kept between reloads (main.gd, not saved)
 
 const PATH := "user://settings.cfg"

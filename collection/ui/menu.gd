@@ -28,6 +28,7 @@ const Crosshair := preload("res://ui/crosshair.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const UI := preload("res://ui/ui_style.gd")
 const BLUR := preload("res://ui/menu_blur.gdshader")
+const LevelBuilder := preload("res://level/level_builder.gd")
 
 const WHITE := UI.WHITE
 const GREY := UI.GREY
@@ -73,6 +74,9 @@ var _keys_from_settings := false
 var _grab: Texture2D
 var _grab_hi: Texture2D
 var cast: Array = []      # [name, colour] for each character (main.gd's CAST), for character select
+var build_first: Callable # (main.gd) Play on the start screen: true when it's building another map first (the Map row)
+var _start_sub: Label     # the start screen's "8 PLAYERS · <map>" and blurb, for the chosen mode and map
+var _start_blurb: Label
 var _sel := 0
 var _sel_name: Label
 var _sel_count: Label
@@ -467,7 +471,11 @@ func _slide(parent: Node, title: String, note: String, prop: String, lo: float, 
 
 func _focus() -> void:
 	if _first:
-		_first.grab_focus.call_deferred()
+		var id := _first.get_instance_id()
+		(func() -> void:   # (gone by then if another screen opened the same frame: Play with another map built)
+			var b := instance_from_id(id) as Control
+			if b and b.is_inside_tree():
+				b.grab_focus()).call_deferred()
 
 func _vbox(sep := 10) -> VBoxContainer:
 	var v := VBoxContainer.new()
@@ -562,8 +570,24 @@ func _map_text(what: String) -> String:
 func _mode_blurb() -> String:
 	if game and game.get("mode") == "king":
 		return "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
-	return _map_text("blurb")
+	return LevelBuilder.map_text(_start_map(), "blurb")
 
+## the map on the start screen: the one chosen on its Map row (built when you press Play, if it isn't the one here)
+var map_picked := ""
+func _start_map() -> String:
+	if map_picked != "":
+		return map_picked
+	return String(game.level.map) if game and game.level else "mansion"
+
+## (main.gd) the start screen's words again, after the Mode or Map row changed
+func refresh_start() -> void:
+	if _start_sub and is_instance_valid(_start_sub):
+		_start_sub.text = "8 PLAYERS · " + LevelBuilder.map_text(_start_map(), "name").to_upper()
+	if _start_blurb and is_instance_valid(_start_blurb):
+		_start_blurb.text = _mode_blurb()
+
+var mode_row: Button   # (main.gd's checks press them)
+var map_row: Button
 func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
@@ -586,24 +610,30 @@ func show_start() -> void:
 	_rule(col)
 	(col.get_child(col.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_gap(col, 22)
-	mid.call(_label(col, "8 PLAYERS · " + _map_text("name").to_upper(), 19, GREY, UI.spaced(UI.text(500), 2)))
+	_start_sub = _label(col, "", 19, GREY, UI.spaced(UI.text(500), 2))
+	mid.call(_start_sub)
 	_gap(col, 12)
-	var blurb := _label(col, _mode_blurb(), 22, Color(1, 1, 1, 0.78), UI.text(400), true)
-	blurb.custom_minimum_size.x = 720
-	mid.call(blurb)
+	_start_blurb = _label(col, "", 22, Color(1, 1, 1, 0.78), UI.text(400), true)
+	_start_blurb.custom_minimum_size.x = 720
+	mid.call(_start_blurb)
+	refresh_start()
 	_gap(col, 56)
 	var items := _vbox(6)
 	col.add_child(items)
 	_first = null
 	var p := _item(items, "Play", func():
+		if build_first.is_valid() and build_first.call():
+			return   # (another map chosen: main.gd builds it, then opens character select)
 		if cast.is_empty():
 			hide_menu()
 			play.emit()
 		else:
 			show_select(), 84)
 	_gap(items, 8)
-	_choice(items, "Mode", [["collection", "Collection"], ["king", "King of the Hill"]], "mode", "mode", 46)   # (Pete, 6 Dec; choosing one rebuilds the world, as Map does)
-	_choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map", 46)   # (Pete, 1 Dec: the Valley as a second map; choosing one rebuilds the world)
+	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
+	# once; Map is chosen at once and built when you press Play (main.gd)
+	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["king", "King of the Hill"]], "mode", "mode", 46)
+	map_row = _choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map", 46)   # (Pete, 1 Dec: the Valley as a second map)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)

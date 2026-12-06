@@ -79,8 +79,6 @@ const GOLD := Color("#ffc83a")
 ## once the floor spots and navigation are ready (collection_game.start)
 func setup(g: Node) -> void:
 	game = g
-	var lv: Node3D = game.level
-	ShopOutline.show_open(lv, [], -1, [], lv.SHOP_SIZE)   # no shops in this mode: every kiosk hidden, its collider off
 	for f in game.fighters:
 		pts[f] = 0.0
 	home = _find_home()
@@ -89,6 +87,10 @@ func setup(g: Node) -> void:
 	_build_hill()
 	_build_halo()
 	visible = false
+
+## (collection_game._king_on) no shops in this mode: every kiosk hidden, its collider off
+func hide_shops() -> void:
+	ShopOutline.show_open(game.level, [], -1, [], game.level.SHOP_SIZE)
 
 ## the fight has started: the crown on its stand, the Hill out
 func begin() -> void:
