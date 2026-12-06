@@ -751,7 +751,14 @@ func _get_up() -> void:
 	revive = 0.0
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY
+	# on to your feet only if there's the height, else a crouch (a crawl can take you under a footbridge)
+	crouching = false
 	_set_pose_standing()
+	if _squeezed():
+		crouching = true
+		_set_pose_standing()
+		_low_roof = true
+		low_roof_crouches += 1
 	apply_camera_mode()
 	got_up.emit()
 
@@ -1344,7 +1351,45 @@ func _physics_process(dt: float) -> void:
 	_footsteps(dt, grounded)
 	if downed:
 		_set_pose_downed()
+	_low_roof_step()
 	_update_view(dt)
+
+## never jammed under a low roof (6 Dec: bots wedged under the Valley's footbridge, 2 m over the river bed, for whole
+## matches): a standing body (2.25 m) squeezed into less height than that, floor and ceiling both inside it, crouches
+## (1.45 m) and can walk out; it stands again by itself once there's room. Only when it's really squeezed in, not
+## just touching a ceiling: crouching at every brush let bots creep under ramps they then couldn't climb from.
+## (Getting up from a crawl under one does the same: _get_up.)
+var _low_roof := false
+var low_roof_crouches := 0   # (the checks)
+var _jam_q: PhysicsShapeQueryParameters3D
+func _low_roof_step() -> void:
+	if downed or not alive:
+		return
+	if not crouching and is_on_floor() and is_on_ceiling() and _squeezed():
+		crouching = true
+		_set_pose_standing()
+		_low_roof = true
+		low_roof_crouches += 1
+	elif _low_roof:
+		if not crouching:
+			_low_roof = false   # (stood up some other way)
+		elif not test_move(global_transform, Vector3.UP * (HEIGHT - CROUCH_HEIGHT)):
+			crouching = false
+			_set_pose_standing()
+			_low_roof = false
+
+## whether the standing body overlaps the world, 5 cm in from its skin (a touch isn't an overlap)
+func _squeezed() -> bool:
+	if _jam_q == null:
+		var cap := CapsuleShape3D.new()
+		cap.radius = RADIUS - 0.05
+		cap.height = HEIGHT - 0.1
+		_jam_q = PhysicsShapeQueryParameters3D.new()
+		_jam_q.shape = cap
+		_jam_q.collision_mask = LAYER_WORLD
+	_jam_q.transform = Transform3D(Basis(), global_position + Vector3.UP * HEIGHT * 0.5)
+	_jam_q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(_jam_q, 1).is_empty()
 
 ## lifts and the pole (web ladderStep for `lift` ladders): walk into one (or drop in from the top) and it carries you
 ## 14 m/s to the other end, then steps you out 1.45 m past the top edge; nothing to steer while riding

@@ -264,5 +264,5 @@ Each has Claude's suggestion first. Phases start on the suggestion unless Pete s
   - The `"king"` autotest passes every line (on standing dummies, Mansion).
   - The 400 s 8-bot matches had no errors, and the crown changed hands about every 4 s.
   - Points at 400 s: the leader had 62 on the Mansion (after the chase tuning) and 71 on the Valley. Nobody reached 100, so an all-bot match would have run about 11 minutes. Pete then chose a 6-minute clock.
-  - On the Valley, one autopilot wedged in one spot (DESIGN.md Known issues).
+  - On the Valley, one autopilot wedged under the footbridge (fixed the same day: DESIGN.md Decision log, "nobody gets jammed under a low roof").
   - Previews: `docs/screenshots/modes_king/`.

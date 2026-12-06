@@ -1164,6 +1164,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _valley_ways_checks(cfg)
 	if cfg.get("valley_fort", false) and level.valley_map:
 		await _fort_checks()
+	if cfg.get("valley_ways", false) and level.valley_map:
+		await _low_roof_check()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	if cfg.get("guns", false):
@@ -1584,6 +1586,64 @@ func _eye_snap(file: String, eye: Vector3, look: Vector3) -> void:
 	cam.queue_free()
 	if prev:
 		prev.make_current()
+
+## (6 Dec) under the footbridge over the river, 2 m above its bed (bots wedged there for whole matches, standing 2.25 m
+## tall against the deck): you crouch and can walk out each way, and stand again in the open; getting up from a crawl
+## under it leaves you crouched too
+const UNDER_BRIDGE := Vector3(41.9, -1.6, 18.3)   # (where they wedged; placed 0.3 m up, the body settles against the deck)
+func _low_roof_check() -> void:
+	player.autopilot = true
+	var c0: int = player.low_roof_crouches
+	var moved: Array[String] = []
+	var out := 0
+	for i in 8:
+		player.place(UNDER_BRIDGE + Vector3(0, 0.3, 0), 0.0)
+		player.velocity = Vector3.ZERO
+		await _wait(0.4)
+		var s := player.global_position
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 2500:
+			player.yaw = TAU * i / 8.0
+			player.in_move = Vector2(0, 1)
+			await get_tree().physics_frame
+		player.in_move = Vector2.ZERO
+		var e := player.global_position
+		var d := Vector2(e.x - s.x, e.z - s.z).length()
+		moved.append("%d: %.1f m" % [i * 45, d])
+		if d > 1.5:
+			out += 1
+	var crouched_under: bool = player.low_roof_crouches > c0
+	# out into the open (north-east, 20 m clear): on your feet again
+	player.place(UNDER_BRIDGE + Vector3(0, 0.3, 0), 0.0)
+	await _wait(0.4)
+	var t2 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t2 < 2500:
+		player.yaw = PI * 0.25
+		player.in_move = Vector2(0, 1)
+		await get_tree().physics_frame
+	player.in_move = Vector2.ZERO
+	await _wait(0.3)
+	var stood: bool = not player.crouching
+	# getting up from a crawl under it
+	player.shield_t = 0.0
+	player.take_damage(500.0, dummies[0] if not dummies.is_empty() else null)
+	await _wait(0.1)
+	var was_down: bool = player.downed
+	player.place(UNDER_BRIDGE + Vector3(0, 0.3, 0), 0.0)
+	await _wait(0.4)
+	player._get_up()
+	await _wait(0.3)
+	var got_up_crouched: bool = player.crouching and not player.downed
+	var s2 := player.global_position
+	var t1 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t1 < 2500:
+		player.yaw = PI * 0.5
+		player.in_move = Vector2(0, 1)
+		await get_tree().physics_frame
+	player.in_move = Vector2.ZERO
+	var got_out: float = Vector2(player.global_position.x - s2.x, player.global_position.z - s2.z).length()
+	_log("AUTOTEST low roof: under the footbridge crouched=%s, walked out %d of 8 ways (%s), standing again after=%s; downed=%s and got up under it crouched=%s, then walked %.1f m (want true, 7 (north is a pillar), true; true, true, > 1.5)" % [crouched_under, out, ", ".join(moved), stood, was_down, got_up_crouched, got_out])
+	player.autopilot = false
 
 func _valley_ways_checks(cfg: Dictionary) -> void:
 	var vd: Node3D = level.valley_map.dressing
@@ -4009,6 +4069,10 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
+	var low_roofs := 0
+	for f in game.fighters:
+		low_roofs += int(f.low_roof_crouches)
+	_log("AUTOTEST bots match: crouched under a low roof %d times (fighter.gd _low_roof_step / _get_up)" % low_roofs)
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took

@@ -322,7 +322,6 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Default camera is third person; first person is a setting.
 
 ## Known issues
-- The Valley (6 Dec): bots can wedge at about (41, −1.6, 18), touching a static body with their next path point under a metre away. It happened in two King of the Hill bot matches: the autopilot "You" from 90 s on, then Raven for most of a match. It isn't seen in the Collection Valley runs. Not looked into yet.
 - The Valley (1 Dec): its look is 1v1's own (cartoon-styled, as in 1v1, next to the Mansion's realistic look). 1v1's waterfall spray and mist (particles and sprites) and the leaf burst when a tree crashes aren't ported (the export drops particles; a dust puff stands in for the leaves, studio rule). Three of the 26 trees weren't loaded when 1v1 was exported, so they use a turned copy of another tree. Normal matches ran 2¾–5¾ minutes in two runs. Not taken out of 1v1 yet (Pete does that once it's in).
 - Gym (3 Dec): the blue and red trampolines are out, but the lighting isn't re-baked yet (`.\tools\lightmap\bake.ps1` with every Collection Godot window closed); until then their rings' baked shadow may show faintly on the floor. The same bake also picks up the skirting boards taken out from under the three staircases (3 Dec, Decision log).
 - Template character (1 Dec): attachments sit on a bone, so a hat follows the head but doesn't push the template's own hair down: a hat over Glitch's big hair needs a texture or a model that clears it.
@@ -373,6 +372,18 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 ## Decision log
 - 2026-12-06: the shotgun fires on letting go (Pete: "Shotguns and crossbow and rocket should be hold then release to shoot"). The crossbow and the launcher already did (2 Dec); now the SPAS-12 does too (`weapons.gd` ADS "release"): holding fire raises it and aims, letting go shoots; let go before it's ready again and nothing fires. Only your own; bots fire as before. Check: "shotgun release".
 - 2026-12-06: Random starts the match (Pete: "When you choose random player it should select, show you what it landed on briefly then enter the game"). Before, it only chose and you pressed Play. Now, once the spin lands, the name pops in, it holds 1.6 s on who it got, then the match starts (`ui/menu.gd` LAND_HOLD, `_land_on`). In the hold, Play starts it at once, Random spins again, Back leaves; the arrows, bars and dragging do nothing. Check: "select random starts the match".
+- 2026-12-06: nobody gets jammed under a low roof (Pete: "Yes, fix it", for the Valley spot where bots wedged in two King of the Hill matches). The cause:
+  - The footbridge over the river at (40, 18) has its deck's underside 2.0 m above the river bed, but a standing body is 2.25 m tall.
+  - A downed body crawling into cover fits under it. Getting up there switched straight to standing height, so the body was pinned between bed and deck, unable to move any way, for the rest of the match.
+  - The bots' paths allow 1.6 m of headroom, so they also route under it.
+
+  The fix (`fighter.gd`), for everyone on both maps:
+  - Getting up checks for headroom and leaves you crouched (1.45 m) if there isn't any.
+  - A standing body squeezed between floor and ceiling (overlapping them, not just touching) crouches.
+  - Either way you stand again by yourself once there's room. Players can still stand by hand where there's room.
+  - Tried first and dropped: crouching at any ceiling touch. A Valley bot brushed under a walkway ramp, crept further in crouched, and couldn't climb out.
+
+  The footbridge and the paths are unchanged. Check: "low roof" in the Valley checks (`valley_ways`). At the wedge spot you crouch, walk out 7 ways of 8 (north is a pillar) and are standing again in the open. A downed body got up crouched under it and walked out 15 m. The bot-match report counts these crouches: 2 in a 6-minute Valley King of the Hill match and 0 on the Mansion, with nobody wedged.
 - 2026-12-06: King of the Hill gets a 6-minute clock (Pete, told all-bot matches to 100 took about 11 minutes, offered the plan's 8: "I think 8 minutes is still too long so let's try 6"). First to 100 still wins. Otherwise the most points at 0:00 wins. The clock counts down on the HUD and in the pause menu. "1 minute left" comes with the gong at 1:00. A tie at the top goes to the plan's overtime: "OT" on the clock, played on until one of them is ahead. The plan said "the next crown grab wins"; read here as the next point, so a non-leader grabbing it doesn't win outright. Checks: "king clock" and "king time".
 - 2026-12-06: King of the Hill built, with a Mode choice on the start screen (Pete: "Ok let's start developing King of the hill", answering the plan's questions: 4 "yes" (keep the moving Hill), 5 "First to 100", 6 "Yes" (the king keeps guns and full speed)). The rules are §13. Read as first to 100 with **no clock and no overtime**. My calls where the plan left room or didn't fit:
   - "No hiding with it": the plan's "no point in 20 s" can't happen, because a king always scores. It is now "20 s within 4 m of one place, outside the Hill".
