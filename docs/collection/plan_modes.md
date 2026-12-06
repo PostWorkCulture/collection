@@ -1,6 +1,6 @@
 # Collection: plan for two new game modes
 
-**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Nothing built yet. Waiting for Pete's answers to the open questions at the end. Each answer is marked here and moved into DESIGN.md §13 as it comes.
+**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Each answer is marked here and moved into DESIGN.md §13 as it comes. **6 Dec: phases 0 and 1 done (King of the Hill built, see Results), except the full Collection split (left for phase 2) and Hard bots guarding the next Hill spot. Questions 4–6 answered. Next: phase 2 (Hide & Seek), once Pete answers 1–3; meanwhile, whether King of the Hill keeps first to 100 with no clock (matches about 11 minutes with bots).**
 
 **Goal:** two more ways to play on the same two maps, with the same characters, weapons, gadgets and bots. The game keeps Collection as it is. A Mode choice on the start screen picks between:
 - **Collection**
@@ -253,10 +253,16 @@ Each has Claude's suggestion first. Phases start on the suggestion unless Pete s
    - the final-minute ping
    - seekers' trip alarms
    - hiders' one stun
-4. **King of the Hill, the Hill:** keep the moving gold ring where the king scores double (suggested), or crown only?
-5. **King of the Hill, win:** first to 100 points or the most after 8 minutes (suggested), or other numbers?
-6. **King of the Hill, the king's kit:** keeps guns and moves at full speed (suggested), or slowed or bat-only?
+4. **King of the Hill, the Hill:** keep the moving gold ring where the king scores double (suggested), or crown only? **Pete, 6 Dec: "yes" (keep it).**
+5. **King of the Hill, win:** first to 100 points or the most after 8 minutes (suggested), or other numbers? **Pete, 6 Dec: "First to 100" (built with no clock).**
+6. **King of the Hill, the king's kit:** keeps guns and moves at full speed (suggested), or slowed or bat-only? **Pete, 6 Dec: "Yes".**
 
 ## Results
 
-(Filled in as phases are done.)
+- **Phase 0 (6 Dec):** the Mode choice on the start screen, saved (`Settings.mode`, `--mode=`). Collection keeps its code in `collection_game.gd`. King of the Hill's rules are in `game/modes/king_mode.gd`. The full split is left for Hide & Seek (DESIGN.md §13). The Collection checks (combat, stars, mansion, menu) are unchanged.
+- **Phase 1 (6 Dec):** King of the Hill (DESIGN.md §13).
+  - The `"king"` autotest passes every line (on standing dummies, Mansion).
+  - The 400 s 8-bot matches had no errors, and the crown changed hands about every 4 s.
+  - Points at 400 s: the leader had 62 on the Mansion (after the chase tuning) and 71 on the Valley. Nobody reached 100, so an all-bot match runs about 11 minutes.
+  - On the Valley, one autopilot wedged in one spot (DESIGN.md Known issues).
+  - Previews: `docs/screenshots/modes_king/`.

@@ -147,6 +147,9 @@ var _cross: Control
 var _optic: Control
 var _dirc: Control               # damage direction markers (AAA phase 2)
 var _dirs: Array = []            # {src, at, t, k}
+var _marks: Control              # (King of the Hill) the loose crown's and the Hill's markers
+var _king_was: Node = null       # (King of the Hill) who wore the crown last frame, for the banner
+var _goal_lbl: Label             # under the clock: what the match is for
 const DIR_T := 1.6
 var _hit_t := 0.0
 var _hit_head := false
@@ -255,6 +258,12 @@ func _ready() -> void:
 	_dirc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dirc.draw.connect(_draw_dirs)
 	add_child(_dirc)
+	_marks = Control.new()   # (King of the Hill) where the loose crown and the Hill are
+	_marks.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marks.draw.connect(_draw_marks)
+	add_child(_marks)
+	move_child(_marks, 1)
 	_shield = _label(11, WHITE, "cap")
 	_shield.text = "SPAWN SHIELD"
 	_shield.custom_minimum_size.x = 160
@@ -337,7 +346,7 @@ func _build_phase3() -> void:
 		hl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 		_float(hl)
 	head.name.text = "PLAYERS"
-	head.stars.text = "★"
+	head.stars.text = "PTS" if _king_mode() else "★"
 	head.k.text = "K"
 	head.d.text = "D"
 	_corners.append([_lb_box, Vector2(-80, 0)])
@@ -358,9 +367,10 @@ func _build_phase3() -> void:
 	_clock.custom_minimum_size.x = 96
 	clv.add_child(_clock)
 	var goal := _label(9, GREY, "cap")
-	goal.text = "CASH IN 10 STARS"
+	goal.text = "HOLD THE CROWN" if _king_mode() else "CASH IN 10 STARS"
 	goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clv.add_child(goal)
+	_goal_lbl = goal
 	_star_plate = _plate(GOLD, 22, 7)
 	_top.add_child(_star_plate)
 	var sv := VBoxContainer.new()
@@ -442,11 +452,11 @@ func _build_phase3() -> void:
 	lv.add_theme_constant_override("separation", 6)
 	_load_card.add_child(lv)
 	var l1 := _label(11, GOLD, "cap")
-	l1.text = "COLLECTION · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
+	l1.text = (String(game.mode_name()).to_upper() if game else "COLLECTION") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
 	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(l1)
 	var l2 := _label(15, Color(1, 1, 1, 0.8))
-	l2.text = "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
+	l2.text = String(game.goal_text()) if _king_mode() else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(l2)
 	_load_bots = _label(10, GREY, "cap")
@@ -505,14 +515,14 @@ func _on_won(f: Node) -> void:
 	_win.visible = true
 	_win_t = 0.0
 	_win_title.text = "VICTORY" if f.is_player else "%s WINS" % String(f.display_name).to_upper()
-	_win_sub.text = "CASHED IN %d STARS" % game.STARS
+	_win_sub.text = String(game.how_won()).to_upper()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## fill a 4-column grid with Players · ★ · K · D for everyone, most stars first
 func _fill_table(grid: GridContainer, size: int) -> void:
 	for c in grid.get_children():
 		c.queue_free()
-	for h in ["PLAYERS", "★", "K", "D"]:
+	for h in ["PLAYERS", "PTS" if _king_mode() else "★", "K", "D"]:
 		var hl := _label(size - 3, GREY, "cap")
 		hl.text = h
 		if h != "PLAYERS":
@@ -522,7 +532,7 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 		var col: Color = UI.col("you") if f.is_player else UI.col("them")
 		if not f.alive:
 			col = col.darkened(0.55)
-		var cells := [f.display_name, str(f.stars), str(f.kills), str(f.deaths)]
+		var cells := [f.display_name, str(game.score_of(f)), str(f.kills), str(f.deaths)]
 		for i in 4:
 			var l := _label(size, col if i == 0 else (GOLD if i == 1 and f.marked else (WHITE if f.alive else GREY)), "strong" if i == 0 else "text")
 			l.text = cells[i]
@@ -823,20 +833,21 @@ func _fill_players() -> void:
 		if not plate.visible:
 			continue
 		var f = list[i]
-		var lead: bool = i == 0 and f.stars > 0
+		var lead: bool = i == 0 and game.score_of(f) > 0
 		var st := plate.get_theme_stylebox("panel") as StyleBoxFlat
 		st.bg_color = GOLD if lead else Color(PLATE, 0.74)
 		st.border_width_left = 4 if f.is_player else 0
 		st.border_color = UI.col("you")
 		(r.name as Label).text = String(f.display_name)
 		(r.name as Label).add_theme_color_override("font_color", INK if lead else (UI.col("you") if f.is_player else WHITE))
-		(r.stars as Label).text = str(f.stars)
+		(r.stars as Label).text = str(game.score_of(f))
 		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
 		(r.k as Label).text = str(f.kills)
 		(r.d as Label).text = str(f.deaths)
 		for k in ["k", "d"]:
 			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
 		(r.mk as Label).visible = f.marked
+		(r.mk as Label).text = "KING" if game.king else "MARKED"
 		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else UI.col("marked"))
 		plate.modulate.a = 1.0 if f.alive else 0.45
 
@@ -878,7 +889,7 @@ func add_feed(text: String, mine: bool) -> void:
 	var edge := Color(0, 0, 0, 0)
 	if "eliminated" in low or " lost " in low:
 		edge = UI.col("danger")
-	elif "star" in low or "cashed" in low or "shop" in low:
+	elif "star" in low or "cashed" in low or "shop" in low or "crown" in low or "hill" in low:
 		edge = GOLD
 	var c := _plate(Color(PLATE, 0.78), 14, 5)
 	if edge.a > 0.0:
@@ -1017,6 +1028,56 @@ func _draw_dirs() -> void:
 		var side := Vector2(cos(a), sin(a)) * 7.0
 		var base := c + Vector2(sin(a), -cos(a)) * (r + 3.0)
 		_dirc.draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), cc)
+
+## King of the Hill (the mode is known before the match node makes its King, so the HUD asks the mode)
+func _king_mode() -> bool:
+	return game != null and String(game.get("mode")) == "king"
+
+## (King of the Hill) a gold marker over the loose crown, and a ring marker over the Hill, each with how far; off
+## screen they sit on the screen's edge pointing the way (plan_modes.md §1: "a pointer to the crown when it's loose")
+func _draw_marks() -> void:
+	var kg: Node = game.king if game else null
+	if kg == null or not kg.on or game.state != "fight" or player.cam == null or not player.alive:
+		return
+	var cam: Camera3D = player.cam
+	if kg.holder == null and kg.crown_at != Vector3.INF:
+		_mark_at(cam, (kg.crown_at as Vector3) + Vector3.UP * 0.9, "crown", 1.0)
+	var hp: Vector3 = kg.hill_pos()
+	if hp != Vector3.INF and not kg.in_hill(player):
+		_mark_at(cam, hp + Vector3.UP * 1.2, "hill", 0.75 if kg.holder == player else 0.45)
+
+func _mark_at(cam: Camera3D, at: Vector3, kind: String, alpha: float) -> void:
+	var sz := _marks.size
+	var margin := 46.0
+	var behind := cam.is_position_behind(at)
+	var p := cam.unproject_position(at)
+	var on := not behind and p.x > margin and p.x < sz.x - margin and p.y > margin and p.y < sz.y - margin
+	var col := Color(GOLD, alpha)
+	var dist: float = player.global_position.distance_to(at)
+	if not on:   # on the edge, pointing the way
+		var c := sz * 0.5
+		var loc: Vector3 = cam.global_basis.inverse() * (at - cam.global_position)
+		var dir := Vector2(loc.x, -loc.y)   # (camera space: x right, y up; behind you it still says which side)
+		dir = dir.normalized() if dir.length() > 0.01 else Vector2.DOWN
+		var half := c - Vector2(margin, margin)
+		var k := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+		p = c + dir * k
+		var tip := p + dir * 14.0
+		var side := Vector2(-dir.y, dir.x) * 9.0
+		_marks.draw_colored_polygon(PackedVector2Array([tip, p + side, p - side]), col)
+	if kind == "crown":   # a little crown: a band and three points
+		var w := 13.0
+		var pts := PackedVector2Array([p + Vector2(-w, 6), p + Vector2(-w, -6), p + Vector2(-w * 0.5, 0), p + Vector2(0, -9),
+			p + Vector2(w * 0.5, 0), p + Vector2(w, -6), p + Vector2(w, 6)])
+		_marks.draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		_marks.draw_polyline(pts, Color(0.15, 0.1, 0.0, alpha * 0.8), 1.5, true)
+	else:   # the Hill: a ring
+		_marks.draw_arc(p, 10.0, 0, TAU, 28, col, 3.0, true)
+	var lbl := "%d m" % roundi(dist)
+	var fs := 12
+	var tw := _font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_marks.draw_string(_font, p + Vector2(-tw * 0.5, 26), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, alpha * 0.9))
 
 func _process(dt: float) -> void:
 	if player == null:
@@ -1185,29 +1246,41 @@ func _process_phase3(dt: float) -> void:
 		_fill_players()
 	var secs := int(game.clock)
 	_clock.text = "%d:%02d" % [secs / 60, secs % 60]
-	var n: int = player.stars
-	_star_num.text = "★ %d" % n
-	_star_of.text = "/ %d" % game.STARS
-	if n != _last_stars:
+	var kg: Node = game.king   # (King of the Hill: the plate counts the crown's points, a pip for every 10)
+	var n: int = game.score_of(player)
+	var pipn: int = n / 10 if kg else n
+	_star_num.text = str(n) if kg else "★ %d" % n
+	_star_of.text = "/ %d" % game.score_goal()
+	if pipn != _last_stars:
 		if _last_stars >= 0 and game.state == "fight":
-			var dn := n - _last_stars
-			if dn > 0:
+			var dn := pipn - _last_stars
+			if kg:
+				if dn > 0:
+					_pop(_star_plate)
+			elif dn > 0:
 				_show_banner("+%d STAR%s" % [dn, "" if dn == 1 else "S"], ("·  %d TO GO" % (game.STARS - n)) if n < game.STARS else "·  10 OF 10", GOLD)
 				_pop(_star_plate)
 			else:
 				_show_banner("−%d STAR%s" % [-dn, "" if dn == -1 else "S"], "·  DROPPED", UI.col("danger"))
 		for i in _pips.size():   # the pips fill; a new one flashes white
 			var pip: ColorRect = _pips[i]
-			var pc: Color = INK if i < n else Color(INK, 0.22)
-			if i < n and _last_stars >= 0 and i >= _last_stars:
+			var pc: Color = INK if i < pipn else Color(INK, 0.22)
+			if i < pipn and _last_stars >= 0 and i >= _last_stars:
 				pip.color = WHITE
 				pip.create_tween().tween_property(pip, "color", pc, 0.6)
 			else:
 				pip.color = pc
-		_last_stars = n
+		_last_stars = pipn
 	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
-	st.border_color = WHITE   # a white edge all round at 10
-	st.set_border_width_all(2 if n >= game.STARS else 0)
+	st.border_color = WHITE   # a white edge all round at 10 (King of the Hill: while you wear the crown)
+	st.set_border_width_all(2 if (kg.holder == player if kg else n >= game.STARS) else 0)
+	if kg:
+		if kg.holder != _king_was:
+			_king_was = kg.holder
+			if kg.holder == player:
+				_pop(_star_plate)
+		_goal_lbl.text = "YOU'RE KING" if kg.holder == player else ("%s IS KING" % String(kg.holder.display_name).to_upper() if kg.holder else "HOLD THE CROWN")
+	_marks.queue_redraw()
 	# the banner: a star change for a moment, else the shop hint while you hold 10 (it doesn't say which corner:
 	# Pete, 30 Nov, you find it close up)
 	_ban_t -= dt
@@ -1217,7 +1290,18 @@ func _process_phase3(dt: float) -> void:
 		_ban_b.text = _ban_tb
 		_banner.modulate.a = clampf(_ban_t / 0.35, 0.0, 1.0)
 		_banner.visible = true
-	elif n >= game.STARS and game.state == "fight":
+	elif kg and game.state == "fight" and kg.on and (kg.holder == player or kg.holder == null):
+		# King of the Hill: wearing it, or it's loose (plan_modes.md §1)
+		if kg.holder == player:
+			_ban_a.text = "YOU HAVE THE CROWN"
+			_ban_b.text = "·  IN THE HILL · DOUBLE POINTS" if kg.in_hill(player) else "·  HOLD IT · THE GOLD HILL SCORES DOUBLE"
+		else:
+			_ban_a.text = "CROWN DOWN" if kg.loose else "THE CROWN"
+			_ban_b.text = "·  GRAB IT" if kg.loose else "·  ON ITS STAND · GRAB IT"
+		_banner.modulate.a = 1.0
+		_banner.visible = true
+		bcol = GOLD
+	elif n >= game.STARS and game.state == "fight" and not kg:
 		_ban_a.text = "10 STARS"
 		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop (a lawn corner or the roof) and cash in").to_upper()
 		_banner.modulate.a = 1.0

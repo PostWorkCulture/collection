@@ -144,6 +144,9 @@ func _process(dt: float) -> void:
 	if game == null:
 		return
 	_t += dt
+	if game.get("king") != null:
+		_king_process(dt)
+		return
 	var want := leader()
 	if holder != null and not is_instance_valid(holder):
 		holder = null
@@ -169,6 +172,40 @@ func _process(dt: float) -> void:
 	var s := _shown
 	var k := 1.0 + 2.2 * pow(s - 1.0, 3.0) + 1.2 * pow(s - 1.0, 2.0)
 	_body.scale = Vector3.ONE * SIZE * maxf(0.001, k if want == holder else s)
+
+## King of the Hill (game/modes/king_mode.gd): the one crown is the prize. Worn, it sits over its king as above and
+## pops in when taken; off a head it shows bigger where the mode puts it (floating over its stand, tumbling through the
+## air when knocked off, hovering a hand over the floor where it landed)
+const LOOSE_SIZE := 1.6
+func _king_process(dt: float) -> void:
+	var k: Node = game.king
+	var h: Node = k.holder if k.holder != null and is_instance_valid(k.holder) else null
+	if h != holder:
+		holder = h
+		changes += 1
+		_shown = 0.0
+		if holder != null:
+			_at = _above(holder)
+	_shown = move_toward(_shown, 1.0, dt / IN_T)
+	if holder != null:
+		var to := _above(holder)
+		_at = to if _at.distance_to(to) > 3.0 else _at.lerp(to, 1.0 - exp(-dt * 18.0))
+		visible = not (holder == viewer and viewer.first_person())
+		global_position = _at + Vector3.UP * sin(_t * 2.2) * BOB
+		_body.rotation = Vector3(0, _t * SPIN, 0)
+		var s := _shown
+		_body.scale = Vector3.ONE * SIZE * maxf(0.001, 1.0 + 2.2 * pow(s - 1.0, 3.0) + 1.2 * pow(s - 1.0, 2.0))
+		return
+	var at: Vector3 = k.crown_at
+	if at == Vector3.INF or not k.on:
+		visible = false
+		return
+	visible = true
+	var flying: bool = k._flying
+	var lift := 0.0 if flying else (0.0 if not k.loose else 0.35)
+	global_position = at + Vector3.UP * (lift + (0.0 if flying else sin(_t * 2.2) * BOB * 2.0))
+	_body.rotation = Vector3(sin(_t * 9.0) * 0.6 if flying else 0.0, _t * SPIN * (5.0 if flying else 1.4), 0)
+	_body.scale = Vector3.ONE * SIZE * LOOSE_SIZE * maxf(0.001, _shown)
 
 ## the crown's place over this fighter: straight above the top of the head, wherever the body leans or lies
 func _above(f: Node) -> Vector3:

@@ -34,7 +34,11 @@ func _on_down(src: Node) -> void:
 func _physics_process(_dt: float) -> void:
 	if game == null or game.state != "fight":
 		return
+	var king: Node = game.get("king")
 	for f in _s:
+		if king:   # King of the Hill: the longest reign (seconds) and crowns knocked off, for the awards
+			_s[f].reign = int(king.reign_best.get(f, 0.0) if king.holder != f else maxf(float(king.reign_best.get(f, 0.0)), float(king._reign_t)))
+			_s[f].knocks = int(king.knocks.get(f, 0))
 		var now: int = f.stars
 		var was: int = _last[f]
 		if now > was:

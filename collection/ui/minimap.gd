@@ -144,6 +144,25 @@ func _draw() -> void:
 			if s.length() > rad - 9.0:
 				s = s.normalized() * (rad - 9.0)
 			_star(c + s, 8.0)
+	# (King of the Hill) the Hill as a gold ring to scale and the loose crown as a gold dot, pinned to the rim when far
+	var kg: Node = game.get("king") if game else null
+	if kg and kg.on:
+		var hp: Vector3 = kg.hill_pos()
+		if hp != Vector3.INF:
+			var dh := hp - me
+			var sh := Vector2(dh.x * r.x + dh.z * r.z, -(dh.x * f.x + dh.z * f.z)) * k
+			if sh.length() > rad - 9.0:
+				sh = sh.normalized() * (rad - 9.0)
+				draw_arc(c + sh, 5.0, 0, TAU, 16, GOLD, 2.0, true)
+			else:
+				draw_arc(c + sh, kg.HILL_R * k, 0, TAU, 32, GOLD, 2.0, true)
+		if kg.holder == null and kg.crown_at != Vector3.INF:
+			var dc: Vector3 = (kg.crown_at as Vector3) - me
+			var sc := Vector2(dc.x * r.x + dc.z * r.z, -(dc.x * f.x + dc.z * f.z)) * k
+			if sc.length() > rad - 9.0:
+				sc = sc.normalized() * (rad - 9.0)
+			draw_circle(c + sc, 5.5, GOLD)
+			draw_arc(c + sc, 5.5, 0, TAU, 16, Color(0.15, 0.1, 0.0), 1.5, true)
 	# (no shop marker: which shop is open only shows close up, at the shop itself; Pete, 30 Nov)
 	# you: a white arrow pointing the way you face
 	var tri := PackedVector2Array([c + Vector2(0, -8), c + Vector2(6, 6), c + Vector2(0, 3), c + Vector2(-6, 6)])

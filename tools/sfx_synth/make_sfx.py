@@ -12,6 +12,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the small sounds (5 Dec): pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air,
   land_soft, ladder1, ladder2, crouch
 - the speed boost (6 Dec): pick_boost (now a punchy zap), boost_hum (a seamless 1 s loop while it runs), boost_end
+- King of the Hill (6 Dec): crown_take (a regal sting), crown_lost (a falling clink), crown_home (a soft chime),
+  hill_tick (a gentle tick each point in the Hill)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -385,6 +387,51 @@ def crouch():
 SMALL = (star_a, star_b, star_c, star_d,pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air, land_soft, ladder1, ladder2, crouch, boost_hum, boost_end)
 
 
+# ---------------------------------------------------------------- King of the Hill (6 Dec)
+
+def crown_take():
+    """a bright regal sting: a brass-like fanfare figure (C5 G5 C6, the last held) over a soft bell shimmer"""
+    out = np.zeros(int(SR * 1.5))
+    for k, (f, at, secs) in enumerate([(523.3, 0.0, 0.16), (784.0, 0.1, 0.16), (1046.5, 0.2, 1.1)]):
+        t = t_of(secs)
+        ph = 2 * np.pi * f * t + 0.004 * np.sin(2 * np.pi * 5.5 * t) * (t > 0.25)   # a little vibrato on the held note
+        tone = np.zeros_like(t)
+        for h, a in [(1, 1.0), (2, 0.55), (3, 0.35), (4, 0.2), (5, 0.12), (6, 0.06)]:
+            tone += a * np.sin(h * ph)
+        env = np.minimum(1, t / 0.012) * np.exp(-t * (9.0 if secs < 0.5 else 1.8))
+        place(out, tone * env * (0.7 if k < 2 else 0.9), at)
+    for k, f in enumerate([2093.0, 2637.0, 3136.0]):
+        place(out, bell(f, 1.0, 4.0) * 0.12, 0.2 + 0.04 * k)
+    return finish(lowpass(out, 7000), 0.85, 0.2)
+
+
+def crown_lost():
+    """a falling clink: two metal pings dropping, then a bounce and a small rattle on the floor"""
+    out = np.zeros(int(SR * 1.0))
+    metal = ((1, 1.0), (2.76, 0.5), (5.4, 0.25), (8.9, 0.1))
+    for k, (f, at, amp) in enumerate([(1568.0, 0.0, 1.0), (1175.0, 0.09, 0.8), (880.0, 0.34, 0.55), (880.0, 0.5, 0.3), (880.0, 0.58, 0.18)]):
+        place(out, bell(f, 0.45, 9.0 + 3 * k, metal) * amp, at)
+    return finish(out, 0.8, 0.1)
+
+
+def crown_home():
+    """a soft chime: two gentle bell notes rising (E6 then A6)"""
+    out = np.zeros(int(SR * 1.4))
+    place(out, bell(1318.5, 1.2, 3.0) * 0.8, 0.0)
+    place(out, bell(1760.0, 1.2, 2.6), 0.16)
+    return finish(lowpass(out, 6000), 0.7, 0.2)
+
+
+def hill_tick():
+    """a gentle tick each point in the Hill, heard only by the king: a short soft wooden-bell tap"""
+    out = np.zeros(int(SR * 0.18))
+    place(out, bell(1975.5, 0.16, 30.0, ((1, 1.0), (2.0, 0.2))), 0.0)
+    return finish(out, 0.6, 0.02)
+
+
+KING = (crown_take, crown_lost, crown_home, hill_tick)
+
+
 def write(name, x):
     wav = os.path.join(OUT, name + ".wav")
     mp3 = os.path.join(OUT, name + ".mp3")
@@ -403,7 +450,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x)

@@ -155,7 +155,7 @@ func _on_died(src: Node) -> void:
 func _refresh() -> void:
 	_fill.anchor_right = clampf(1.0 - float(player.respawn_t) / _respawn, 0.0, 1.0)
 	if killer and is_instance_valid(killer):
-		_stars.text = "★ %d" % int(killer.stars)
+		_stars.text = ("%d PTS" % int(game.score_of(killer))) if game and game.get("king") else "★ %d" % int(killer.stars)
 		var hp: float = float(killer.hp) if killer.alive and not killer.downed else 0.0
 		_hp.text = "HP %d" % ceili(hp) if killer.alive and not killer.downed else ("DOWN" if killer.alive else "OUT")
 		_hp_bar.size.x = 90.0 * clampf(hp / 100.0, 0.0, 1.0)

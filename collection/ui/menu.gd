@@ -553,6 +553,12 @@ func _map_text(what: String) -> String:
 		return game.level.text(what)
 	return ""
 
+## the start screen's blurb: the map's own for Collection, the mode's for the others (plan_modes.md §3)
+func _mode_blurb() -> String:
+	if game and game.get("mode") == "king":
+		return "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100 wins."
+	return _map_text("blurb")
+
 func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
@@ -577,7 +583,7 @@ func show_start() -> void:
 	_gap(col, 22)
 	mid.call(_label(col, "8 PLAYERS · " + _map_text("name").to_upper(), 19, GREY, UI.spaced(UI.text(500), 2)))
 	_gap(col, 12)
-	var blurb := _label(col, _map_text("blurb"), 22, Color(1, 1, 1, 0.78), UI.text(400), true)
+	var blurb := _label(col, _mode_blurb(), 22, Color(1, 1, 1, 0.78), UI.text(400), true)
 	blurb.custom_minimum_size.x = 720
 	mid.call(blurb)
 	_gap(col, 56)
@@ -591,6 +597,7 @@ func show_start() -> void:
 		else:
 			show_select(), 84)
 	_gap(items, 8)
+	_choice(items, "Mode", [["collection", "Collection"], ["king", "King of the Hill"]], "mode", "mode", 46)   # (Pete, 6 Dec; choosing one rebuilds the world, as Map does)
 	_choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map", 46)   # (Pete, 1 Dec: the Valley as a second map; choosing one rebuilds the world)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
@@ -951,7 +958,7 @@ func show_pause() -> void:
 	var left := _vbox(0)
 	left.custom_minimum_size.x = 520
 	h.add_child(left)
-	_eyebrow(left, "Collection · " + _map_text("name"), GOLD)
+	_eyebrow(left, (game.mode_name() if game else "Collection") + " · " + _map_text("name"), GOLD)
 	_gap(left, 10)
 	_title(left, "Paused", 112)
 	_gap(left, 6)
@@ -984,6 +991,10 @@ func _pause_meta() -> String:
 		return ""
 	var secs := int(game.clock)
 	var bits: Array[String] = ["%d:%02d" % [secs / 60, secs % 60], "★ %d / %d" % [player.stars, game.STARS]]
+	if game.king:   # King of the Hill: your points and who's king
+		var k: Node = game.king.holder
+		bits[1] = "Crown %d / %d" % [game.score_of(player), game.score_goal()]
+		bits.append("King: " + ("you" if k == player else (String(k.display_name) if k else "nobody")))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
 
@@ -995,13 +1006,13 @@ func _score_card(parent: Node) -> void:
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 5)
-	for t in ["Player", "★", "K", "D"]:
+	for t in ["Player", "Pts" if game.king else "★", "K", "D"]:
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
 		var col: Color = UI.col("you") if f == player else (Color(1, 1, 1, 0.4) if not f.alive else Color(1, 1, 1, 0.9))
 		var n := _label(g, String(f.display_name), 14, col, UI.text(600 if f == player else 400))
 		n.custom_minimum_size.x = 250
-		_label(g, str(f.stars), 14, GOLD if f.stars >= 8 else col, UI.text(600))
+		_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
 		_label(g, str(f.kills), 14, col, UI.text(400))
 		_label(g, str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)

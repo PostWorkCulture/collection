@@ -308,6 +308,8 @@ func _pick_target() -> void:
 		if bool(_d.revenge) and o == killer:
 			sc += 8.0
 		sc += 1.5 * float(mini(o.stars, 10))
+		if game.king != null and o == game.king.holder:   # (King of the Hill) the king is the chasers' first pick; the rest
+			sc += 14.0 if game.king.chasing(f) else 4.0   # only lean that way, so a king isn't shot by the whole house
 		if sc > best_s:
 			best_s = sc
 			best = o
@@ -363,6 +365,8 @@ func _think() -> void:
 	var flee := _dragon_flee()
 	if flee != Vector3.INF:
 		_set_state("flee", flee)   # (the Valley fort's cave) the dragon is up: into cover, whatever it was doing
+	elif game.king != null and _king_goal(tdist, fight_r):
+		pass   # (King of the Hill: the crown, the Hill or the king came first)
 	elif f.stars >= game.STARS:
 		# the cash-in run (AAA phase 7): heal in cover first if it's badly hurt and being shot at; at the shop, fight off
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
@@ -442,6 +446,67 @@ func _think() -> void:
 				_set_state("explore", spot if spot != null else f.global_position)
 			else:
 				state = "explore"
+
+## King of the Hill (plan_modes.md §1): what the crown asks of it, in place of stars and shops. Returns false to fall
+## through to the usual (fights in its face, pickups, exploring), e.g. for a bot that isn't one of the king's chasers.
+## - its own crown: to the Hill (a spot inside the ring, moved about now and then), fighting anyone who comes close,
+##   backing off to heal under its usual caution
+## - the crown loose or on its stand: the nearest few (as below) go for it, fighting only what's in its face
+## - someone else is king: the nearest few (Easy 3, Normal 5, Hard all) go after them; the king is marked, so known
+##   wherever they are, but only shot at in sight
+const HILL_WANDER := 2.6
+var _hill_spot := Vector3.INF
+var _hill_spot_t := 0.0
+var king_hunts := 0                # (the checks) times it set off after a king
+func _king_goal(tdist: float, fight_r: float) -> bool:
+	var k: Node = game.king
+	if not k.on:
+		return false
+	if k.holder == f:
+		if _take_cover(tdist):
+			_set_state("cover", _cover)
+			return true
+		if target and visible_foes.has(target) and tdist < fight_r and not target.downed:
+			_set_state("fight", target.global_position)
+			return true
+		var h: Vector3 = k.hill_pos()
+		if h == Vector3.INF:
+			return false
+		_hill_spot_t -= THINK
+		if _hill_spot == Vector3.INF or _hill_spot.distance_to(h) > k.HILL_R or _hill_spot_t <= 0.0:
+			_hill_spot_t = randf_range(3.0, 6.0)
+			var a := randf() * TAU
+			var want := h + Vector3(cos(a), 0, sin(a)) * randf_range(0.0, HILL_WANDER)
+			var near := NavigationServer3D.map_get_closest_point(f.get_world_3d().navigation_map, want)
+			_hill_spot = near if near.distance_to(want) < 1.0 else h
+		_set_state("hill", _hill_spot)
+		return true
+	if k.holder == null:
+		if k.crown_at == Vector3.INF or not k.chasing(f):   # (only the nearest few go for it)
+			return false
+		if target and visible_foes.has(target) and tdist < fight_r * 0.4 and not target.downed:
+			_set_state("fight", target.global_position)
+			return true
+		var at: Vector3 = k.crown_at
+		_set_state("crown", Vector3(at.x, at.y - (k.STAND_H + k.FLOAT) if not k.loose else at.y, at.z))
+		return true
+	if not k.chasing(f):
+		return false
+	var kg: Node = k.holder
+	if target != kg:
+		target = kg
+		_react_t = 0.0
+		_burst_left = 0
+		_new_aim_error()
+	var kd: float = kg.global_position.distance_to(f.global_position)
+	if visible_foes.has(kg) and kd < fight_r * 1.6:
+		_set_state("fight", kg.global_position)
+	else:
+		if state != "hunt":
+			king_hunts += 1
+		_set_state("hunt", kg.global_position)
+	_chase_foe = kg
+	return true
 
 ## (the Valley) where to run from the Fort cave's dragon while it's awake, if this bot is in the cave (behind a pillar)
 ## or in front of the crack (off to the side), else Vector3.INF
@@ -573,7 +638,7 @@ func _roof_trip() -> bool:
 ## whether it's on a refill trip (see REFILL_CHANCE): only with a dry gun waiting (f.empty_gun) and nothing in hand;
 ## weighed every 15–25 s from when it runs dry, kept up till the shop refills it or 40 s pass
 func _refill_trip() -> bool:
-	if f.empty_gun.is_empty() or f.gun_id != "":
+	if f.empty_gun.is_empty() or f.gun_id != "" or game.king != null:   # (no shops in King of the Hill)
 		_refill_left = 0.0
 		_refill_t = 0.0   # (the next time it runs dry it weighs a trip at once)
 		return false

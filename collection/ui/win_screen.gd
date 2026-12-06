@@ -24,6 +24,19 @@ var _winner: Node
 var _rows: Array = []
 var _stars := 10
 var map_name := "The Mansion"   # set by main.gd
+var game: Node = null           # (main.gd) the match: its mode's score and how it was won
+## King of the Hill's awards (plan_modes.md §1): the longest single reign and the most crowns knocked off
+const KING_AWARDS := [["Longest reign", "reign", "%d second", "%d seconds"], ["Crown breaker", "knocks", "%d knock-off", "%d knock-offs"],
+	["Most eliminations", "kills", "%d elimination", "%d eliminations"], ["Hardest hitter", "damage", "%d damage", "%d damage"]]
+
+func _king() -> bool:
+	return game != null and game.get("king") != null
+
+func _score(f: Node) -> int:
+	return int(game.score_of(f)) if game else int(f.stars)
+
+func _how() -> String:
+	return String(game.how_won()) if game else "cashed in %d stars" % _stars
 var _stats: Node = null     # game/match_stats.gd
 var _clock := 0.0
 var page_open := false
@@ -99,7 +112,7 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(rule)
 	_gap(col, 18)
-	_label(col, ("Cashed in %d stars" % stars).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
+	_label(col, _how().to_upper() if game else ("Cashed in %d stars" % stars).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(fill)
@@ -172,16 +185,19 @@ func _build_results() -> void:
 	_gap(col, 18)
 	var secs := int(_clock)
 	var who := "You" if _winner.is_player else String(_winner.display_name)
-	var bits := ["%d:%02d" % [secs / 60, secs % 60], map_name, "%s cashed in %d stars" % [who, _stars],
+	var bits := ["%d:%02d" % [secs / 60, secs % 60], map_name, "%s %s" % [who, _how()],
 		"Bots: %s" % String(Settings.bots).capitalize()]
-	if int(_stats.shop_moves) > 0:
+	if _king():
+		bits.insert(1, "King of the Hill")
+		bits.append("the crown changed heads %d time%s" % [game.king.takes, "" if game.king.takes == 1 else "s"])
+	elif int(_stats.shop_moves) > 0:
 		bits.append("the shop moved %d time%s" % [_stats.shop_moves, "" if _stats.shop_moves == 1 else "s"])
 	_label(col, "   ·   ".join(bits).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
 	_gap(col, 30)
 	var awards := HBoxContainer.new()
 	awards.add_theme_constant_override("separation", 14)
 	col.add_child(awards)
-	for a in AWARDS:
+	for a in (KING_AWARDS if _king() else AWARDS):
 		var b: Array = _stats.best(String(a[1]))
 		if b.is_empty():
 			continue
@@ -241,6 +257,8 @@ func _table() -> Control:
 	g.add_theme_constant_override("v_separation", 9)
 	pc.add_child(g)
 	var heads := ["", "PLAYER", "★", "FOUND", "LOST", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
+	if _king():   # points, the longest reign (seconds) and crowns knocked off in place of the stars' three
+		heads = ["", "PLAYER", "PTS", "REIGN", "KNOCKS", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 	for i in heads.size():
 		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if i >= 2:
@@ -252,7 +270,8 @@ func _table() -> Control:
 		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.custom_minimum_size.x = 190
-		for x in [f.stars, s.found, s.lost, f.kills, s.downs, f.deaths, s.damage, s.heads]:
+		var first3: Array = [_score(f), s.get("reign", 0), s.get("knocks", 0)] if _king() else [f.stars, s.found, s.lost]
+		for x in first3 + [f.kills, s.downs, f.deaths, s.damage, s.heads]:
 			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return pc
@@ -274,7 +293,7 @@ func _standings(rows: Array) -> Control:
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 7)
 	pc.add_child(g)
-	for h in ["", "PLAYER", "★", "K", "D"]:
+	for h in ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]:
 		var l := _label(g, h, 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if h != "PLAYER" and h != "":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -284,7 +303,7 @@ func _standings(rows: Array) -> Control:
 		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for v in [f.stars, f.kills, f.deaths]:
+		for v in [_score(f), f.kills, f.deaths]:
 			var c := _label(g, str(v), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			c.custom_minimum_size.x = 28

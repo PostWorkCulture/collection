@@ -35,6 +35,8 @@ func setup(_p: Node, g: Node) -> void:
 func stage_now() -> Array:
 	if game == null or game.state != "fight":
 		return [0, 0.0]
+	if game.get("king") != null:   # King of the Hill: from 80 points while that king wears the crown (plan_modes.md §1)
+		return [game.king.heart_stage(), 0.0]
 	var top := 0
 	var cash := 0.0
 	for f in game.fighters:

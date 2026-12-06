@@ -39,6 +39,13 @@ const ShopCover := preload("res://shop/shop_cover.gd")
 const ShopOutline := preload("res://shop/shop_outline.gd")
 const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
+const KingMode := preload("res://game/modes/king_mode.gd")
+
+## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), or "king" (King of
+## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, no shops). main.gd sets it
+## before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
+var mode := "collection"
+var king: Node = null                 # game/modes/king_mode.gd in King of the Hill
 
 const STARS := 10             # to win
 const LOSE := 2               # lost when you go down
@@ -138,13 +145,14 @@ func start(begin := true) -> void:
 	await get_tree().physics_frame
 	_find_spots()
 	await _bake_nav()
-	if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), after the
-		covers = ShopCover.add_all(level)                       # bake (they're only up during a cash-in), down to start
-	if outlines.is_empty() or not is_instance_valid(outlines[0]):   # the closed spots' outlines (Pete, 5 Dec)
-		outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
-	_make_pad()
-	_open_shop(randi() % level.shop_spots.size())
-	_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
+	if mode == "collection":
+		if covers.is_empty() or not is_instance_valid(covers[0]):   # the rainbow cones over the shops (Pete, 4 Dec), after the
+			covers = ShopCover.add_all(level)                       # bake (they're only up during a cash-in), down to start
+		if outlines.is_empty() or not is_instance_valid(outlines[0]):   # the closed spots' outlines (Pete, 5 Dec)
+			outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
+		_make_pad()
+		_open_shop(randi() % level.shop_spots.size())
+		_sparkle_covers()   # (a rematch: the last winner's cone stops sparkling)
 	gadgets = Gadgets.new()
 	gadgets.name = "Gadgets"
 	gadgets.game = self
@@ -153,7 +161,7 @@ func start(begin := true) -> void:
 	bolts.name = "Bolts"
 	bolts.game = self
 	add_child(bolts)
-	for i in ON_MAP:
+	for i in (ON_MAP if mode == "collection" else 0):
 		var s := Star.new()
 		add_child(s)
 		stars.append(s)
@@ -179,6 +187,11 @@ func start(begin := true) -> void:
 			add_child(p)
 			pickups.append(p)
 			place_pickup(p)
+	if mode == "king":
+		king = KingMode.new()
+		king.name = "King"
+		add_child(king)
+		king.setup(self)
 	ready_done = true
 	_add_room_echo()
 	if begin:
@@ -194,7 +207,24 @@ func begin_countdown() -> void:
 		bolts.clear_all()
 	countdown = COUNTDOWN
 	_set_state("countdown")
-	center_msg.emit("COLLECTION · 8 PLAYERS · " + level.text("name").to_upper(), level.text("goal"), COUNTDOWN)
+	center_msg.emit(mode_name().to_upper() + " · 8 PLAYERS · " + level.text("name").to_upper(), goal_text(), COUNTDOWN)
+
+func mode_name() -> String:
+	return "King of the Hill" if mode == "king" else "Collection"
+
+## the match's goal in a line (the countdown, the HUD's loading card)
+func goal_text() -> String:
+	if mode == "king":
+		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d wins" % KingMode.WIN
+	return level.text("goal")
+
+## what the standings count: stars, or the crown's points
+func score_of(f: Node) -> int:
+	return king.points(f) if king else int(f.stars)
+
+## and the most there is (the HUD's plate): 10 stars, or 100 points
+func score_goal() -> int:
+	return KingMode.WIN if mode == "king" else STARS
 
 func _set_state(s: String) -> void:
 	state = s
@@ -216,10 +246,15 @@ func _physics_process(dt: float) -> void:
 				Sfx.play_ui(self, "tick", -8.0)
 			if countdown <= 0.0:
 				_set_state("fight")
-				center_msg.emit("GO", "Find 10 stars", 1.0)
+				center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
+				if king:
+					king.begin()
 		"fight":
 			clock += dt
 			_tick_bounds(dt)
+			if king:
+				king.tick(dt)
+				return
 			_tick_stars(dt)
 			_tick_cash_in(dt)
 			_tick_refill()
@@ -601,10 +636,14 @@ func _win(f: Node) -> void:
 	_set_state("won")
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
-	Sfx.play_ui(self, "cash", -2.0)
+	Sfx.play_ui(self, "crown_take" if king else "cash", -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
-	feed_msg.emit("%s cashed in %d stars" % ["You" if f.is_player else f.display_name, STARS], f.is_player)
+	feed_msg.emit("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
+
+## how the match was won, after the winner's name (the feed, the podium, the results)
+func how_won() -> String:
+	return "held the crown for %d" % KingMode.WIN if king else "cashed in %d stars" % STARS
 
 # ---------------------------------------------------------------- room echo
 
@@ -1042,7 +1081,7 @@ func feed_pickup(f: Node, p: Node) -> void:
 
 func feed_out_of_ammo(f: Node) -> void:
 	if f.is_player:
-		feed_msg.emit("Out of bullets: back to the bat (refill it at the shop)", true)
+		feed_msg.emit("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
 
 # ---------------------------------------------------------------- health events
 
@@ -1050,9 +1089,12 @@ func feed_ammo(f: Node, id: String, took: int) -> void:
 	var u: String = Weapons.unit(id)
 	_feed(f, "picked up %d %s for the %s" % [took, u if took != 1 else u.trim_suffix("s"), Weapons.stat(id).name])
 
-func _on_down(_src: Node, f: Node) -> void:
+func _on_down(src: Node, f: Node) -> void:
 	cash_t[f] = 0.0
 	_feed(f, "are down" if f.is_player else "is down")
+	if king:
+		king.on_down(f, src)
+		return
 	lose_stars(f, LOSE)
 
 func _on_up(f: Node) -> void:
@@ -1097,6 +1139,8 @@ func _on_died(src: Node, f: Node) -> void:
 	if not dg.is_empty():
 		drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
 		f.death_gun = []
+	if king:
+		king.on_died(f, src)
 	if _fell.has(f):
 		_fell.erase(f)
 		_feed(f, "fell out of the grounds")
@@ -1567,8 +1611,8 @@ func reset_props() -> void:
 
 # ---------------------------------------------------------------- leaderboard
 
-## everyone, most stars first, then most kills
+## everyone, most stars (or crown points) first, then most kills
 func standings() -> Array:
 	var l := fighters.duplicate()
-	l.sort_custom(func(a, b): return a.stars > b.stars or (a.stars == b.stars and a.kills > b.kills))
+	l.sort_custom(func(a, b): return score_of(a) > score_of(b) or (score_of(a) == score_of(b) and a.kills > b.kills))
 	return l

@@ -127,6 +127,7 @@ func _ready() -> void:
 	game = CollectionGame.new()
 	game.name = "Game"
 	game.level = level
+	game.mode = _mode_choice()
 	add_child(game)
 	if lights:
 		game.star_alarm.connect(lights.on_star_alarm)   # the rooms' yellow lights (Pete, 3 Dec)
@@ -163,7 +164,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -206,7 +207,7 @@ func _ready() -> void:
 	add_child(heartbeat)
 	heartbeat.setup(player, game)
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
-	if (Settings.tips and not testing) or (testing and auto.get("tutorial", false)):
+	if game.mode == "collection" and ((Settings.tips and not testing) or (testing and auto.get("tutorial", false))):   # (each mode's own tips: plan_modes.md phase 5)
 		tutorial = Tutorial.new()
 		tutorial.name = "Tutorial"
 		add_child(tutorial)
@@ -372,6 +373,7 @@ func _show_podium(winner: Node) -> void:
 			rows.append(f)
 	win_screen = WinScreen.new()
 	win_screen.map_name = level.text("name")
+	win_screen.game = game
 	add_child(win_screen)
 	win_screen.again.connect(func():
 		Settings.play_now = true   # play again, straight into the countdown
@@ -425,7 +427,7 @@ func _on_settings_changed(what: String) -> void:
 			Sfx.apply_volumes()
 		"bots":
 			set_bot_difficulty(Settings.bots)
-		"map":   # another map: saved, then the whole world is built again (back on the start screen), without the rules
+		"map", "mode":   # another map or mode: saved, then the whole world is built again (back on the start screen), without the rules
 			Settings.save()
 			Settings.quick_load = true
 			get_tree().reload_current_scene.call_deferred()
@@ -529,6 +531,18 @@ func _map_choice() -> String:
 	if auto.get("enabled", false):
 		return String(auto.get("map", "mansion"))
 	return String(Settings.map) if LevelBuilder.MAP_NAMES.has(String(Settings.map)) else "mansion"
+
+## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
+## else the start screen's choice (DESIGN §13)
+const MODES := ["collection", "king"]
+func _mode_choice() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mode="):
+			return a.trim_prefix("--mode=")
+	var auto := _autotest()
+	if auto.get("enabled", false):
+		return String(auto.get("mode", "collection"))
+	return String(Settings.mode) if MODES.has(String(Settings.mode)) else "collection"
 
 ## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
 ## at its spawns all round the valley, facing the middle (1v1's)
@@ -1137,6 +1151,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _combat_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
+	if cfg.get("king", false) and game.king:
+		await _king_checks()
 	if cfg.get("stars", false):
 		await _pair_checks()
 		await _star_checks()
@@ -3330,6 +3346,107 @@ func _crown_checks() -> void:
 	await _wait(0.6)
 	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
 
+## King of the Hill ("king" in the autotest file, with "mode": "king"; plan_modes.md §1): the crown on its stand, taken
+## by walking into it, scoring 1 a second and 2 in the Hill, knocked off by a down (the knock counted, the one who lost
+## it blocked a moment), taken by someone else, knocked off by a death, home after 10 s lying, slipping off a king who
+## stays put 20 s, the heartbeat from 80, the alarm at 90, and the win at 100
+func _king_checks() -> void:
+	var kg: Node = game.king
+	var alarms := [0]
+	game.star_alarm.connect(func(k: String) -> void:
+		if k == "nine":
+			alarms[0] += 1)
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	await _wait(0.4)
+	var stand_ok: bool = kg.on and kg.holder == null and not kg.loose and kg.crown_at.distance_to(kg.home + Vector3.UP * (kg.STAND_H + kg.FLOAT)) < 0.01 and crown.visible
+	var shops_off := true
+	for sp in level.shop_spots:
+		if (sp.look as Node3D).visible:
+			shops_off = false
+	_log("AUTOTEST king setup: stand at %v (%s), crown on it=%s, %d Hill spots %s, Hill at %d, shops hidden=%s, stars out %d" % [kg.home, level.map, stand_ok, kg.hill_spots.size(), str(kg.hill_spots.map(func(p): return "(%.0f,%.0f,%.0f)" % [p.x, p.y, p.z])), kg.hill_i, shops_off, game.stars.size()])
+	var fwd := Vector3(0, 0, 1)
+	player.place(kg.home - fwd * 3.2 + Vector3(0.9, 0, 0), 0.0)
+	await _wait(0.5)
+	await _eye_snap("king_01_stand.png", kg.home + Vector3(2.2, 1.7, -2.6), kg.home + Vector3.UP * 1.0)
+	# take it
+	player.place(kg.home + Vector3(0.3, 0.05, 0), 0.0)
+	await _wait(0.3)
+	var took: bool = kg.holder == player and player.marked and crown.holder == player
+	player.place(kg.home + Vector3(6, 0.05, 0), 0.0)
+	var p0: float = float(kg.pts[player])
+	await _wait(2.0)
+	var out_rate: float = (float(kg.pts[player]) - p0) / 2.0
+	# into the Hill
+	var hp: Vector3 = kg.hill_pos()
+	player.place(hp + Vector3(0, 0.05, 0), 0.0)
+	await _wait(0.4)
+	var in_hill: bool = kg.in_hill(player)
+	p0 = float(kg.pts[player])
+	await _wait(2.0)
+	var hill_rate: float = (float(kg.pts[player]) - p0) / 2.0
+	await _snap("king_02_in_hill_hud.png")
+	await _eye_snap("king_03_hill.png", hp + Vector3(7.0, 4.5, -7.0), hp + Vector3.UP * 1.0)
+	_log("AUTOTEST king scoring: took it walking in=%s, %.2f a second outside the Hill, in the Hill=%s %.2f a second (want true, 1, true, 2)" % [took, out_rate, in_hill, hill_rate])
+	# knocked off by a down
+	var other: Node = dummies[2]
+	var k0: int = int(kg.knocks.get(other, 0))
+	player.take_damage(500.0, other)
+	await _wait(0.05)
+	var dropped: bool = kg.holder == null and kg.loose and not player.marked
+	var t := 0.0
+	while kg._flying and t < 3.0:
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+	var landed_d: float = Vector2(kg.crown_at.x - hp.x, kg.crown_at.z - hp.z).length()
+	_log("AUTOTEST king knock: dropped on a down=%s, landed after %.2f s %.1f m off, knock counted to %s=%s" % [dropped, t, landed_d, other.display_name, int(kg.knocks.get(other, 0)) == k0 + 1])
+	await _eye_snap("king_04_loose.png", kg.crown_at + Vector3(2.4, 1.8, 2.4), kg.crown_at + Vector3.UP * 0.4)
+	player.place(kg.home + Vector3(-4.0, 0.05, 0), 0.0)   # (out of the way, so it doesn't take the crown back when it gets up)
+	# someone else takes it, then dies with it
+	other.place(kg.crown_at + Vector3(0.2, 0.05, 0), 0.0)
+	await _wait(0.3)
+	var other_took: bool = kg.holder == other and other.marked
+	other._die(player)
+	await _wait(1.6)
+	var dropped2: bool = kg.holder == null and kg.loose
+	var homes0: int = kg.homes
+	await _wait(kg.LOOSE_HOME + 0.3)
+	var went_home: bool = kg.homes == homes0 + 1 and not kg.loose and kg.crown_at.distance_to(kg.home + Vector3.UP * (kg.STAND_H + kg.FLOAT)) < 0.01
+	_log("AUTOTEST king hand-over: %s took it=%s, dropped on a death=%s, back on its stand after 10 s=%s" % [other.display_name, other_took, dropped2, went_home])
+	# no hiding with it: 20 s in one place outside the Hill
+	if player.downed:
+		player._get_up()
+	await _wait(0.3)
+	player.place(kg.home + Vector3(0.3, 0.05, 0), 0.0)
+	await _wait(0.3)
+	var spot: Vector3 = kg.home + Vector3(5, 0.05, 2)
+	player.place(spot, 0.0)
+	var s0: int = kg.slips
+	Engine.time_scale = 4.0
+	await _wait(19.0)
+	var held_19: bool = kg.holder == player
+	await _wait(1.6)
+	Engine.time_scale = 1.0
+	var slipped: bool = kg.slips == s0 + 1 and kg.holder == null
+	_log("AUTOTEST king slip: still held at 19 s=%s, slipped off by 20.5 s=%s" % [held_19, slipped])
+	# the heartbeat from 80, the alarm at 90, the win at 100
+	while kg._flying:
+		await get_tree().physics_frame
+	await _wait(kg.BLOCK + 0.1)
+	player.place(kg.crown_at - Vector3.UP * (kg.STAND_H + kg.FLOAT if not kg.loose else 0.0) + Vector3(0.2, 0.05, 0), 0.0)
+	await _wait(0.3)
+	var retook: bool = kg.holder == player
+	kg.pts[player] = 84.0
+	await _wait(1.5)
+	var beat_80: float = heartbeat.bpm
+	var a0: int = alarms[0]
+	kg.pts[player] = 89.6
+	await _wait(1.0)
+	var alarm_90: bool = alarms[0] == a0 + 1
+	kg.pts[player] = 99.5
+	await _wait(1.0)
+	_log("AUTOTEST king end: took it back=%s, heartbeat at 84 %.0f bpm, the alarm at 90=%s, state %s, winner %s (want true, >0, true, won, You); takes %d, drops %d, homes %d" % [retook, beat_80, alarm_90, game.state, game.winner.display_name if game.winner else "none", kg.takes, kg.drops, kg.homes])
+
 ## double stars (Pete, 4 Dec): how many spots count as hard, a pair made at one, and both taken
 func _pair_checks() -> void:
 	player.force_input = true
@@ -3666,6 +3783,8 @@ func _star_checks() -> void:
 ## (6 Dec) a bot with a dry gun sent on a refill trip from about 16 m off the open shop (knowing which one is open, the
 ## gun crates away for the moment) gets there and comes back armed
 func _bot_refill_check() -> void:
+	if game.king:   # (no shops in King of the Hill)
+		return
 	var b: Node = null
 	for f in game.fighters:
 		if _brain(f) and f.alive and not f.downed:
@@ -3831,7 +3950,7 @@ func _bots_match(cfg: Dictionary) -> void:
 						var pts: PackedVector3Array = b.agent.get_current_navigation_path()
 						_log("AUTOTEST     why: move %v vel %v crouch=%s touching %s next %v path %s" % [f.in_move, f.velocity, f.crouching, str(hits), b.agent.get_next_path_position(), str(Array(pts).slice(0, 4).map(func(q): return "(%.1f,%.1f,%.1f)" % [q.x, q.y, q.z]))])
 				last_pos[f] = f.global_position
-				parts.append("%s %d★ %dk/%dd %s y%.0f" % [f.display_name, f.stars, f.kills, f.deaths, b.state if b else "-", f.global_position.y])
+				parts.append("%s %d%s %dk/%dd %s y%.0f" % [f.display_name, game.score_of(f), "pt" if game.king else "★", f.kills, f.deaths, b.state if b else "-", f.global_position.y])
 			_log("AUTOTEST t=%ds %d fps (worst frame %.0f ms, %d over 50 ms, %d bodies moving) stars out %d | %s" % [int(t), Engine.get_frames_per_second(), gap_worst, gap_hitches, PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS), _active_stars().size(), " | ".join(parts)])
 			gap_worst = 0.0
 			gap_hitches = 0
@@ -3868,8 +3987,14 @@ func _bots_match(cfg: Dictionary) -> void:
 			for k in _brain(f).window_kinds:
 				wk[k] = int(wk.get(k, 0)) + int(_brain(f).window_kinds[k])
 	_log("AUTOTEST window trips by kind and what for: %s" % str(wk))
+	if game.king:
+		var kg: Node = game.king
+		_log("AUTOTEST king match: crown taken %d, knocked or lost %d, went home %d, slipped off %d, the Hill moved %d (%d spots), bots set off after a king %d, king now %s" % [kg.takes, kg.drops, kg.homes, kg.slips, kg.hill_moves, kg.hill_spots.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).king_hunts if _brain(f) else 0), 0), kg.holder.display_name if kg.holder else "nobody"])
 	for f in game.standings():
-		_log("AUTOTEST   %s: %d stars, %d kills, %d deaths" % [f.display_name, f.stars, f.kills, f.deaths])
+		if game.king:
+			_log("AUTOTEST   %s: %d points (longest reign %.0f s, knocked off %d), %d kills, %d deaths" % [f.display_name, game.score_of(f), float(game.king.reign_best.get(f, 0.0)), int(game.king.knocks.get(f, 0)), f.kills, f.deaths])
+		else:
+			_log("AUTOTEST   %s: %d stars, %d kills, %d deaths" % [f.display_name, f.stars, f.kills, f.deaths])
 	_log("AUTOTEST props broken in the match: %d" % game.props_broken)
 	_log("AUTOTEST Mansion features used: %s" % str(features.uses) + ", lift and pole rides " + str(game.fighters.reduce(func(a, f): return a + f.rides, 0)) + ", zip rides " + str(ziplines.rides))
 	if game.state == "won" and cfg.has("end_shot"):
