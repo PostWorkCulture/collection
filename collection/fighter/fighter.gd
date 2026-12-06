@@ -1184,7 +1184,7 @@ func _physics_process(dt: float) -> void:
 	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / float(Weapons.ads(id).time))
 	var semi: bool = Weapons.stat(id).get("semi", false) and is_player and not autopilot
 	if is_player and not autopilot and not melee and Weapons.on_release(id):
-		# the crossbow and the launcher (Pete, 2 Dec): holding fire raises it and aims, letting go shoots. Let go while
+		# the crossbow and the launcher (Pete, 2 Dec), and the shotgun (Pete, 6 Dec): holding fire raises it and aims, letting go shoots. Let go while
 		# it's still getting ready, after a swap, or because the game took the mouse (a menu) and nothing is fired.
 		if in_fire and not _fire_was:
 			_draw_id = id

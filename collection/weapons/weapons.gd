@@ -46,14 +46,15 @@ static func unit(id: String) -> String:
 ## person: "optic" the SMGs' mini reflex sight (weapons/optic.gd), "dot" a small red dot on the pistols' iron
 ## sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens, "rpg" the launcher's optic (the gun gives way
 ## to the lens); raise = how far the gun swings up onto the eye.
-## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher).
+## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher; 6 Dec: "Shotguns and
+## crossbow and rocket should be hold then release to shoot", so the shotgun too).
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"); the heavier ones a touch slower.
 const ADS := {
 	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
 	"duals": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
 	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
 	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
-	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018},
+	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true},
 	"crossbow": {"time": 0.09, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.025, "release": true},
 	"rocket": {"time": 0.11, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
 }
@@ -70,7 +71,7 @@ const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug"]
 ## one pistol in the right hand, the left steadying it (the Dual Pistols are their own case)
 const PISTOL_IDS := ["pistol", "revolver"]
 
-## fires when the trigger is let go (the bow and the launcher), not when it's pulled
+## fires when the trigger is let go (the shotgun, the bow and the launcher), not when it's pulled
 static func on_release(id: String) -> bool:
 	return ads(id).get("release", false)
 

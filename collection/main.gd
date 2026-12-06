@@ -2793,6 +2793,16 @@ func _combat_checks() -> void:
 	await _wait(0.2)
 	player.dealt_hit.disconnect(sg_cb)
 	_log("AUTOTEST shotgun: one pull at 6 m, %d hit(s) for %d damage, dummy hp %d downed=%s, shells left %d" % [sg_hits[0], sg_hits[1], xd.hp, xd.downed, player.ammo])
+	# it fires on letting go, like the bow and the launcher (Pete, 6 Dec)
+	await _wait(0.9)
+	var s1: int = player.ammo
+	Input.action_press("fire")
+	await _wait(0.6)
+	var sg_held: int = s1 - player.ammo
+	var sg_k: float = player.ads_k
+	Input.action_release("fire")
+	await _wait(0.1)
+	_log("AUTOTEST shotgun release: held 0.6 s fired %d (aimed %.2f), let go fired %d (want 0, 1.00, 1)" % [sg_held, sg_k, s1 - player.ammo - sg_held])
 	# the rocket launcher (Pete, 2 Dec: 2 rockets): a direct hit at 15 m, then one at the ground beside it (the blast)
 	reset_xd.call(Vector3(-2, 0.05, -31))
 	player.give_gun("rocket", Weapons.full("rocket"))
