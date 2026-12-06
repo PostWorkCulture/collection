@@ -759,7 +759,8 @@ func _apply_display() -> void:
 		match String(Settings.window_mode):
 			"borderless": mode = DisplayServer.WINDOW_MODE_FULLSCREEN
 			"fullscreen": mode = DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
-		if DisplayServer.window_get_mode() != mode and not (mode == DisplayServer.WINDOW_MODE_WINDOWED and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED):
+		# (played inside the editor's Game tab, the editor owns the window: leave it be)
+		if not Engine.is_embedded_in_editor() and DisplayServer.window_get_mode() != mode and not (mode == DisplayServer.WINDOW_MODE_WINDOWED and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED):
 			DisplayServer.window_set_mode(mode)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Settings.vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(Settings.max_fps)

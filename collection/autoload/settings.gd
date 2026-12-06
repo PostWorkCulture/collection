@@ -26,7 +26,10 @@ const PRESETS := {
 	"ultra": {"quality": "high", "aa": "msaa4", "shadows": "ultra", "ssao": true, "ssil": true, "ssr": true, "fog": true, "glow": true},
 }
 # ---- display
-var window_mode := "windowed"   # "windowed", "borderless" (full screen without a border) or "fullscreen"
+var window_mode := "borderless"   # "windowed", "borderless" (full screen without a border) or "fullscreen"
+## (Pete, 6 Dec: the game starts full screen, borderless; it was windowed. A file saved before then with "windowed",
+## the old default, moves to borderless once; one saved since keeps whatever you picked)
+var window_v := 2
 var vsync := true
 var max_fps := 0             # 0 = no limit
 var show_fps := true
@@ -81,7 +84,7 @@ const SAVED := [
 	["view", "render_scale", "render_scale"], ["view", "brightness", "brightness"], ["view", "preset", "preset"],
 	["view", "shadows", "shadows"], ["view", "ssao", "ssao"], ["view", "ssil", "ssil"], ["view", "ssr", "ssr"],
 	["view", "fog", "fog"], ["view", "glow", "glow"],
-	["display", "window_mode", "window_mode"], ["display", "vsync", "vsync"], ["display", "max_fps", "max_fps"],
+	["display", "window_mode", "window_mode"], ["display", "window_v", "window_v"], ["display", "vsync", "vsync"], ["display", "max_fps", "max_fps"],
 	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "colour_blind", "colour_blind"], ["display", "ui_scale", "ui_scale"],
 	["audio", "master", "vol_master"], ["audio", "weapons", "vol_weapons"], ["audio", "sfx", "vol_sfx"],
 	["audio", "music", "vol_music"], ["audio", "voice", "vol_voice"], ["audio", "hit_sound", "hit_sound"],
@@ -105,6 +108,10 @@ func _ready() -> void:
 	if c.load(PATH) == OK:
 		for s in SAVED:
 			set(s[2], c.get_value(s[0], s[1], get(s[2])))
+		if not c.has_section_key("display", "window_v"):   # saved when windowed was the default
+			if window_mode == "windowed":
+				window_mode = "borderless"
+			window_v = 2
 		if not c.has_section_key("view", "preset"):   # saved before the presets: the preset its quality was
 			var aa_was: String = aa
 			apply_preset(quality if PRESETS.has(quality) else "high")
