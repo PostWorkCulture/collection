@@ -4129,9 +4129,10 @@ func _menu_checks() -> void:
 			spin_shot = true
 			await _snap("p6_13_select_random_spinning.png")
 	var spin_took := (Time.get_ticks_msec() - spin_t0) / 1000.0
-	await _wait(1.8)
-	_log("AUTOTEST select random: from %s, spun %.1f s (planned %.1f) past %d of %d, stopped on %s (want %s), line-up on %s, arrows ignored mid-spin=%s, row let go=%s" % [menu._cid(spin_from), spin_took, spin_plan, spin_passed.size(), CAST.size(), menu._cid(menu._sel), menu._cid(6), line_up.ids[line_up.sel], spin_ignored, line_up._hold == INF])
+	await _wait(0.8)
+	_log("AUTOTEST select random: from %s, spun %.1f s (planned %.1f) past %d of %d, stopped on %s (want %s), line-up on %s, arrows ignored mid-spin=%s, row let go=%s, holding on them before the match=%s (want true)" % [menu._cid(spin_from), spin_took, spin_plan, spin_passed.size(), CAST.size(), menu._cid(menu._sel), menu._cid(6), line_up.ids[line_up.sel], spin_ignored, line_up._hold == INF, menu._land_on])
 	await _snap("p6_13_select_random_stopped.png")
+	menu._land_on = false   # (the check stays on character select; the hold's own start is checked at the end)
 	# its button hangs above the row, over the one you're on (Pete, 4 Dec); Up from Play reaches it; a click spins
 	var rb: Button = menu._sel_random
 	var rb_rect: Rect2 = rb.get_global_rect()
@@ -4146,13 +4147,15 @@ func _menu_checks() -> void:
 	var spin_mid: bool = menu._spin_on
 	menu._select_play()
 	_log("AUTOTEST select random then Play mid-spin: was spinning=%s, landed on %s (heading for %s, not %s), screen=%s, spinning=%s (want true, where it was heading, select, false)" % [spin_mid, menu._cid(menu._sel), menu._cid(spin_to), menu._cid(6), menu.screen, menu._spin_on])
-	await _wait(1.2)
-	menu._select_back()
+	await _wait(0.6)
+	menu._select_back()   # (Back in the hold: no match)
 	await _wait(0.3)
 	_log("AUTOTEST select back: screen=%s line-up running=%s backdrop running=%s" % [menu.screen, line_up.running, backdrop.running])
 	# dragging the row, a flick, a tap on a neighbour and the big arrows (Pete, 1 Dec: drag to choose, big arrows on mobile)
 	menu.big_arrows = true
 	menu.show_select()
+	if get_viewport().get_visible_rect().size.x < 400.0:
+		menu._sel_random.hide()   # (the headless window is tiny: Random would be under every press, and now it starts a match)
 	menu._select_to(2)
 	await _wait(1.6)
 	var vs: Vector2 = get_viewport().get_visible_rect().size
@@ -4196,7 +4199,15 @@ func _menu_checks() -> void:
 	await _wait(1.8)
 	_log("AUTOTEST select big arrows on desktop: shown=%s (want false: phones and tablets only, Pete)" % [menu.find_child("BigArrowLeft", true, false) != null])
 	await _snap("p6_13_select_%s.png" % menu._cid(5))
-	menu._select_play()   # what PLAY on character select does
+	# Random lands, holds on who it got for a moment, then starts the match by itself (Pete, 6 Dec)
+	menu._select_random(5)
+	var land_t0 := Time.get_ticks_msec()
+	var land_stop := -1.0
+	while menu.visible and Time.get_ticks_msec() - land_t0 < 12000:
+		await get_tree().process_frame
+		if land_stop < 0.0 and not menu._spin_on:
+			land_stop = (Time.get_ticks_msec() - land_t0) / 1000.0
+	_log("AUTOTEST select random starts the match: stopped at %.1f s, match started at %.1f s (want about %.1f later), menu shown=%s (want false), playing as %s (want %s)" % [land_stop, (Time.get_ticks_msec() - land_t0) / 1000.0, menu.LAND_HOLD, menu.visible, Settings.character, menu._cid(5)])
 	await get_tree().process_frame
 	var who := {}
 	var twice := []

@@ -109,6 +109,11 @@ var _spin_secs := 0.0
 var _spin_from := 0.0
 var _spin_dist := 0.0
 var _spin_to := 0
+## once it lands it holds on who it picked for a moment, then starts the match (Pete, 6 Dec: "it should select, show you
+## what it landed on briefly then enter the game"). In the hold Play starts it now, Random spins again, Back leaves.
+const LAND_HOLD := 1.6        # seconds on who it landed on before the match starts
+var _land_on := false
+var _land_t := 0.0
 
 func _ready() -> void:
 	layer = 10
@@ -701,6 +706,7 @@ func show_select() -> void:
 		spare.add_child(_big_arrow(1))
 	_drag_on = false
 	_spin_on = false
+	_land_on = false
 	_select_show(false)
 	_hints()
 	_focus()
@@ -796,7 +802,7 @@ func _big_arrow(d: int) -> Button:
 
 ## pressing, dragging and letting go on character select (see DRAG_PX); true when the event was used
 func _select_drag(e: InputEvent) -> bool:
-	if _spin_on:
+	if _spin_on or _land_on:
 		return false
 	var k: float = get_viewport().get_visible_rect().size.y / 1080.0
 	if e is InputEventMouseButton and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -843,7 +849,7 @@ func _select_drag(e: InputEvent) -> bool:
 	return false
 
 func _select_to(i: int) -> void:
-	if cast.is_empty() or _spin_on:
+	if cast.is_empty() or _spin_on or _land_on:
 		return
 	i = wrapi(i, 0, cast.size())
 	if i == _sel:
@@ -868,9 +874,10 @@ func _select_show(animate: bool) -> void:
 		tw.tween_property(_sel_name, "position:x", 0.0, 0.3)
 
 func _select_play() -> void:
-	if _spin_on:   # mid-spin: land it; Play again starts the match
+	if _spin_on:   # mid-spin: land it (the match starts after the hold, or at once with Play again)
 		_spin_stop(true)
 		return
+	_land_on = false
 	Settings.character = _cid(_sel)
 	Settings.save()
 	hide_menu()
@@ -878,6 +885,7 @@ func _select_play() -> void:
 
 func _select_back() -> void:
 	_spin_stop(false)
+	_land_on = false
 	show_start()
 	select_back.emit()
 
@@ -888,6 +896,7 @@ func _select_random(to := -1) -> void:
 		return
 	if cast.size() < 2:
 		return
+	_land_on = false   # (in the hold: spin again)
 	if to < 0:
 		to = randi() % (cast.size() - 1)
 		if to >= _sel:
@@ -922,10 +931,30 @@ func _spin_stop(landed: bool) -> void:
 	if landed:
 		_sel = _spin_to
 		_select_show(true)
+		_land_pop()
+		_land_on = true
+		_land_t = 0.0
+		set_process(true)
 	select_pick.emit(_sel)
 	select_drag.emit(INF)
 
+## the name of who it landed on pops in a little bigger, so you see who you got
+func _land_pop() -> void:
+	if not is_instance_valid(_sel_name):
+		return
+	_sel_name.pivot_offset = Vector2(0.0, _sel_name.size.y * 0.5)
+	_sel_name.scale = Vector2(1.3, 1.3)
+	_sel_name.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(_sel_name, "scale", Vector2.ONE, 0.45)
+
 func _process(dt: float) -> void:
+	if _land_on:
+		if screen != "select" or not visible:
+			_land_on = false
+		else:
+			_land_t += dt
+			if _land_t >= LAND_HOLD:
+				_select_play()
+			return
 	if not _spin_on:
 		set_process(false)
 		return
