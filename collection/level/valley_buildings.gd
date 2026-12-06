@@ -42,6 +42,7 @@ const ITEMS := [
 	[45.7, 0.6, 17.6, 47.3, 1.6, 18.8], [45.95, 1.6, 17.65, 47.05, 2.4, 18.75], [52.0, 0.6, 15.6, 54.0, 1.5, 16.4], [47.0, 0.6, 13.9, 48.2, 1.45, 14.5],
 ]
 const FRAME := 0.12
+const LIP := 0.03           # how far the frame reaches into the opening, past the wall's edge (× 1.3 = 4 cm)
 
 var valley: Node3D
 var faces := 0          # (the checks) faces cut out of the look
@@ -224,11 +225,14 @@ func _solid_box(c: Vector3, size: Vector3, mat: Material, solid: bool = true) ->
 	mi.add_child(body)
 	valley.boxes.append(AABB(c - size * 0.5, size))
 
-## a cream frame round a window, standing a little proud of both faces, and a sill board
+## a cream frame round a window, standing a little proud of both faces, and a sill board. Each bar reaches LIP into the
+## opening, so the wall's own edge faces sit inside the frame: they used to share the frame's inner faces exactly, and
+## the two flickered over which was in front (Pete, 6 Dec: "some window frames are flickering")
 func _frame(along_x: bool, at: float, t: float, h0: float, h1: float, y0: float, y1: float) -> void:
 	var d := t + 0.08
 	var f := FRAME
-	for e in [[h0 - f, h0, y0, y1], [h1, h1 + f, y0, y1], [h0 - f, h1 + f, y1, y1 + f], [h0 - f, h1 + f, y0 - f, y0]]:
+	var l := LIP
+	for e in [[h0 - f, h0 + l, y0 + l, y1 - l], [h1 - l, h1 + f, y0 + l, y1 - l], [h0 - f, h1 + f, y1 - l, y1 + f], [h0 - f, h1 + f, y0 - f, y0 + l]]:
 		var c := Vector3((e[0] + e[1]) * 0.5, (e[2] + e[3]) * 0.5, at) if along_x else Vector3(at, (e[2] + e[3]) * 0.5, (e[0] + e[1]) * 0.5)
 		var size := Vector3(e[1] - e[0], e[3] - e[2], d) if along_x else Vector3(d, e[3] - e[2], e[1] - e[0])
 		_solid_box(c * S, size * S, _frame_mat, false)
