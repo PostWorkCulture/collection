@@ -416,7 +416,7 @@ func _refresh_weapon_models() -> void:
 		_view_model.queue_free()
 	_held_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin)
 	_held.add_child(_held_model)
-	_view_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin)
+	_view_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin, true)
 	_view.add_child(_view_model)
 	_bat_marks = []
 	if id == "bat":
@@ -1637,7 +1637,7 @@ func _update_view(dt: float) -> void:
 			var zoom_k := tan(deg_to_rad(Settings.fov) * 0.5) / tan(deg_to_rad(cam.fov) * 0.5)
 			var sight := _view_model.get_node_or_null("Sight") as Node3D
 			if sight:   # (only its distance grows with the zoom, so the sight line stays on the centre)
-				aimed = Vector3(-sight.position.x, -sight.position.y, -SIGHT_EYE * zoom_k - sight.position.z) / zoom_k
+				aimed = Vector3(-sight.position.x, -sight.position.y, -float(adsd.get("eye", SIGHT_EYE)) * zoom_k - sight.position.z) / zoom_k
 			if current_weapon() == "duals":
 				hip = Vector3(0.0, -0.2, -0.5)
 				aimed = Vector3(0.0, -0.15, -0.5)

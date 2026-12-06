@@ -1,36 +1,29 @@
 extends RefCounted
-## The SMGs' optic (Pete, 3 Dec: "a simple ADS scope for SMGs", the mini reflex picked from four): a small open reflex
-## sight (a low body, a thin hood round an angled amber glass) on a mount, built from a few boxes and merged into one
-## mesh per gun (a few draw calls). Its red dot is drawn by the HUD at the centre of the screen (ui/hud.gd
-## _draw_reflex_dot), so it sits on the aim like a real red dot, wherever the window sways to. The optic is built with
-## its base at y 0 and -Z forward; "wc" is the height of the middle of its window, "rear" the z of its back face, "eye"
-## the z of the hood you look through.
+## The SMGs' optic (Pete, 3 Dec: "a simple ADS scope for SMGs", the mini reflex picked from four; 6 Dec: "a simple
+## clean scope for smgs"): a small open reflex sight, one thin rounded frame round a clear glass at the back of a low
+## body, on a slim mount, merged into one mesh per gun (a few draw calls). Nothing of it stands behind the window or
+## wider than the frame from the eye, so aimed you see the frame, the world through it and the dot. Its red dot is
+## drawn by the HUD at the centre of the screen (ui/hud.gd _draw_reflex_dot), so it sits on the aim like a real red
+## dot, wherever the window sways to. The optic is built with its base at y 0 and -Z forward; "wc" is the height of
+## the middle of its window, "rear" the z of its back face, "eye" the z of the frame you look through.
 
 static var _meshes := {}   # gun id -> {"mesh": ArrayMesh, "sight": Vector3, "gun": ArrayMesh}
 
 static func _mat(kind: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	match kind:
-		"body":   # black anodised aluminium
-			m.albedo_color = Color(0.075, 0.078, 0.085)
-			m.metallic = 0.55
-			m.roughness = 0.38
+		"body":   # satin graphite
+			m.albedo_color = Color(0.085, 0.09, 0.1)
+			m.metallic = 0.35
+			m.roughness = 0.5
 		"mount":
-			m.albedo_color = Color(0.11, 0.115, 0.12)
-			m.metallic = 0.7
-			m.roughness = 0.45
-		"steel":   # the screw on top
-			m.albedo_color = Color(0.36, 0.37, 0.39)
-			m.metallic = 1.0
-			m.roughness = 0.3
-		"rubber":   # the buttons
-			m.albedo_color = Color(0.035, 0.035, 0.038)
-			m.roughness = 0.85
-		"amber":   # the glass: a thin amber coat, the world clear through it
-			m.albedo_color = Color(1.0, 0.72, 0.35, 0.12)
+			m.albedo_color = Color(0.11, 0.115, 0.125)
+			m.metallic = 0.5
+			m.roughness = 0.5
+		"glass":   # clear, with the faintest cool coat (unshaded: no haze from the sky)
+			m.albedo_color = Color(0.7, 0.88, 1.0, 0.055)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.roughness = 0.03
-			m.metallic_specular = 1.0
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # (thin parts, seen from every side)
 	m.resource_name = "optic_" + kind
 	return m
@@ -40,35 +33,69 @@ static func _box(parts: Array, kind: String, size: Vector3, pos: Vector3, rot :=
 	b.size = size
 	parts.append([b, Transform3D(Basis.from_euler(rot), pos), kind])
 
-## the screw on top (a short cylinder standing up)
-static func _screw(parts: Array, r: float, length: float, pos: Vector3) -> void:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = length
-	c.radial_segments = 16
-	c.rings = 1
-	parts.append([c, Transform3D(Basis(), pos), "steel"])
-
-static func _pane(parts: Array, kind: String, w: float, h: float, pos: Vector3, tilt := 0.0) -> void:
+static func _pane(parts: Array, kind: String, w: float, h: float, pos: Vector3) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(w, h)
-	parts.append([q, Transform3D(Basis(Vector3.RIGHT, tilt), pos), kind])
+	parts.append([q, Transform3D(Basis(), pos), kind])
+
+## the outline of a rectangle w x h with its corners rounded to r, anticlockwise from the right
+static func _round_rect(w: float, h: float, r: float, seg := 6) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var cx := w * 0.5 - r
+	var cy := h * 0.5 - r
+	for c in 4:
+		var mid := Vector2(cx if (c == 0 or c == 3) else -cx, cy if c < 2 else -cy)
+		for s in seg + 1:
+			var a := (c + float(s) / seg) * PI * 0.5
+			pts.append(mid + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+## a rounded frame: w x h outside, t thick, d deep (along z), its corners rounded to r
+static func _frame(parts: Array, kind: String, w: float, h: float, r: float, t: float, d: float, pos: Vector3) -> void:
+	var outer := _round_rect(w, h, r)
+	var inner := _round_rect(w - t * 2.0, h - t * 2.0, maxf(r - t, 0.0006))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, e: Vector3, n: Vector3) -> void:
+		for q in [a, b, c, a, c, e]:
+			st.set_normal(n)
+			st.add_vertex(q)
+	var n := outer.size()
+	var zf := -d * 0.5
+	var zb := d * 0.5
+	for i in n:
+		var j := (i + 1) % n
+		var o0 := outer[i]
+		var o1 := outer[j]
+		var i0 := inner[i]
+		var i1 := inner[j]
+		quad.call(Vector3(o0.x, o0.y, zf), Vector3(o1.x, o1.y, zf), Vector3(i1.x, i1.y, zf), Vector3(i0.x, i0.y, zf), Vector3(0, 0, -1))
+		quad.call(Vector3(o0.x, o0.y, zb), Vector3(i0.x, i0.y, zb), Vector3(i1.x, i1.y, zb), Vector3(o1.x, o1.y, zb), Vector3(0, 0, 1))
+		var eo := (o1 - o0).normalized()
+		var no := Vector3(eo.y, -eo.x, 0.0)
+		quad.call(Vector3(o0.x, o0.y, zb), Vector3(o1.x, o1.y, zb), Vector3(o1.x, o1.y, zf), Vector3(o0.x, o0.y, zf), no)
+		var ei := (i1 - i0).normalized()
+		var ni := Vector3(-ei.y, ei.x, 0.0)
+		quad.call(Vector3(i0.x, i0.y, zf), Vector3(i1.x, i1.y, zf), Vector3(i1.x, i1.y, zb), Vector3(i0.x, i0.y, zb), ni)
+	st.index()   # (the boxes it's merged with are indexed)
+	parts.append([st.commit(), Transform3D(Basis(), pos), kind])
+
+const WIN := Vector2(0.032, 0.024)   # the window you look through
+const RIM := 0.0021                  # the frame round it
+const BASE_H := 0.007                # the low body under it
+const BASE_W := 0.03
+const BASE_LEN := 0.03
 
 ## the reflex sight's parts in its own frame; returns {"parts", "wc", "rear", "eye"}
 static func _build() -> Dictionary:
 	var p: Array = []
-	var wc := 0.023
-	_box(p, "body", Vector3(0.03, 0.011, 0.05), Vector3(0, 0.0055, 0))
-	_box(p, "body", Vector3(0.025, 0.007, 0.014), Vector3(0, 0.014, 0.017))
-	_box(p, "body", Vector3(0.0045, 0.026, 0.011), Vector3(-0.0148, 0.011 + 0.013, -0.014), Vector3(0, 0, 0.08))
-	_box(p, "body", Vector3(0.0045, 0.026, 0.011), Vector3(0.0148, 0.011 + 0.013, -0.014), Vector3(0, 0, -0.08))
-	_box(p, "body", Vector3(0.031, 0.0045, 0.011), Vector3(0, 0.0372, -0.014))
-	_box(p, "rubber", Vector3(0.004, 0.005, 0.008), Vector3(-0.0165, 0.006, 0.01))
-	_box(p, "rubber", Vector3(0.004, 0.005, 0.008), Vector3(0.0165, 0.006, 0.01))
-	_screw(p, 0.0022, 0.0015, Vector3(0, 0.0178, 0.017))
-	_pane(p, "amber", 0.026, 0.025, Vector3(0, wc + 0.001, -0.014), -0.12)
-	return {"parts": p, "wc": wc, "rear": 0.024, "eye": -0.014}
+	var wc := BASE_H - 0.0004 + RIM + WIN.y * 0.5
+	var fz := -0.001   # the frame, at the back of the body (the body runs forward from it, out of sight behind it)
+	_box(p, "body", Vector3(BASE_W, BASE_H, BASE_LEN), Vector3(0, BASE_H * 0.5, 0.004 - BASE_LEN * 0.5))
+	_frame(p, "body", WIN.x + RIM * 2.0, WIN.y + RIM * 2.0, 0.0055, RIM, 0.007, Vector3(0, wc, fz))
+	_pane(p, "glass", WIN.x + 0.0006, WIN.y + 0.0006, Vector3(0, wc, fz))
+	return {"parts": p, "wc": wc, "rear": 0.004, "eye": fz}
+
 ## the highest point of the gun's mesh within dz of z and dx of the middle
 static func _top(gun_mesh: ArrayMesh, z: float, dz: float, dx: float) -> float:
 	var top := -INF
@@ -78,6 +105,13 @@ static func _top(gun_mesh: ArrayMesh, z: float, dz: float, dx: float) -> float:
 			if absf(q.z - z) < dz and absf(q.x) < dx:
 				top = maxf(top, q.y)
 	return top
+
+## the shotgun in first person without its ghost ring (the HUD draws its one thin ring: ui/hud.gd _draw_pellet_ring)
+static var _plain := {}
+static func no_ring(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> ArrayMesh:
+	if not _plain.has(id):
+		_plain[id] = _no_rear_sight(gun_mesh, sight, _top(gun_mesh, sight.z - 0.06, 0.02, 0.02), false)
+	return _plain[id]
 
 ## the gun without its iron sights (taken off for the optic: they'd fill the bottom of the window): every
 ## triangle within 3.5 cm of the rear sight that stands on the top of the gun and reaches above it goes
@@ -108,13 +142,20 @@ static func _no_rear_sight(gun_mesh: ArrayMesh, sight: Vector3, gun_top: float, 
 ## the optic for one gun: placed where its rear sight was, its window on the old sight line, a mount down to the top
 ## of the gun; returns the merged mesh (in the gun's frame), the gun without its iron sights ("gun") and the new
 ## "Sight": the middle of the hood you look through, SIGHT_EYE (fighter.gd) in front of the eye
-static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> Dictionary:
-	if _meshes.has(id):
-		return _meshes[id]
+## how much higher than the others a gun wears it, so less of the gun stands under the window (the AUG most: its
+## long stock runs back under your eye at nearly the height of its sight line)
+const RAISE := {"p90": 0.006, "uzi": 0.006, "sting": 0.006, "vector": 0.011, "ump": 0.004, "aug": 0.025}
+
+## (key: what to remember it under, when a gun has more than one mesh: weapon_model.gd's first-person ones)
+static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3, key := "") -> Dictionary:
+	if key == "":
+		key = id
+	if _meshes.has(key):
+		return _meshes[key]
 	var o := _build()
 	var wc: float = o.wc
 	var rear: float = o.rear
-	var y := sight.y + 0.006   # the window's middle, just over the old sight line
+	var y := sight.y + 0.006 + float(RAISE.get(id, 0.0))   # the window's middle, just over the old sight line
 	var oz := sight.z - 0.005 - rear   # its back face where the rear sight was
 	var base := Vector3(0.0, y - wc, oz)
 	var parts: Array = []
@@ -125,11 +166,13 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> Dictiona
 	# (the AUG: straight under it; ahead of its receiver the barrel block stands higher)
 	var gun_top := _top(gun_mesh, sight.z - (0.0 if id == "aug" else 0.06), 0.02, 0.02)
 	var rise := base.y - gun_top
+	var mz := oz + 0.004 - BASE_LEN * 0.5   # under the middle of the body
 	if rise > 0.002:
-		_box(parts, "mount", Vector3(0.02, rise + 0.004, 0.032), Vector3(0, gun_top + rise * 0.5 - 0.002, oz))
-		_box(parts, "mount", Vector3(0.028, 0.005, 0.036), Vector3(0, gun_top + 0.0015, oz))
+		var long := 0.044 if rise > 0.02 else 0.024   # (a tall one is a bridge, not a post: the AUG's)
+		_box(parts, "mount", Vector3(0.018, rise + 0.004, long), Vector3(0, gun_top + rise * 0.5 - 0.002, mz))
+		_box(parts, "mount", Vector3(0.024, 0.004, long + 0.004), Vector3(0, gun_top + 0.001, mz))
 	var mesh := ArrayMesh.new()
-	for kind in ["body", "mount", "steel", "rubber", "amber"]:
+	for kind in ["body", "mount", "glass"]:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var any := false
@@ -141,6 +184,6 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> Dictiona
 			continue
 		st.set_material(_mat(kind))
 		st.commit(mesh)
-	_meshes[id] = {"mesh": mesh, "sight": Vector3(sight.x, y, oz + float(o.eye)),
+	_meshes[key] = {"mesh": mesh, "sight": Vector3(sight.x, y, oz + float(o.eye)),
 		"gun": _no_rear_sight(gun_mesh, sight, gun_top, not (id in ["p90", "aug"]))}   # (the AUG has no iron sights)
-	return _meshes[id]
+	return _meshes[key]

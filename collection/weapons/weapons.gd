@@ -45,16 +45,18 @@ static func unit(id: String) -> String:
 ## ADS_SPEED; look = look speed while aimed, against the usual 65%; sight = what's on the screen once aimed in first
 ## person: "optic" the SMGs' mini reflex sight (weapons/optic.gd), "dot" a small red dot on the pistols' iron
 ## sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens, "rpg" the launcher's optic (the gun gives way
-## to the lens); raise = how far the gun swings up onto the eye.
+## to the lens); raise = how far the gun swings up onto the eye; eye = how far in front of the eye its rear sight
+## sits once aimed (fighter.gd SIGHT_EYE unless given: the pistols and the shotgun are held out further, so they're
+## small on the screen and the view round the sights is clear; Pete, 6 Dec: "clean ads for the other weapons").
 ## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher; 6 Dec: "Shotguns and
 ## crossbow and rocket should be hold then release to shoot", so the shotgun too).
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"); the heavier ones a touch slower.
 const ADS := {
 	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
 	"duals": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
-	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
-	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
-	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true},
+	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
+	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
+	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true, "eye": 0.15},
 	"crossbow": {"time": 0.09, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.025, "release": true},
 	"rocket": {"time": 0.11, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
 }

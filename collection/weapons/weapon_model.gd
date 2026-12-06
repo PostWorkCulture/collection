@@ -212,9 +212,24 @@ static func _mat_key(m: Material) -> String:
 		tex.call(b.albedo_texture), tex.call(b.roughness_texture), tex.call(b.normal_texture), b.transparency, b.shading_mode,
 		b.emission.to_html() if b.emission_enabled else "", b.emission_energy_multiplier, b.cull_mode, b.metallic_texture_channel]
 
-static func _gun(id: String) -> Dictionary:
-	if _guns.has(id):
-		return _guns[id]
+## Parts left off the gun in your hands in first person, by their names in the GLB, so nothing of the gun stands in
+## or beside the sight's window once aimed (Pete, 6 Dec: "a simple clean scope for smgs"): each SMG's whole front
+## sight (the optic's own cut only takes its top off), the UMP's cocking handle, the Uzi's cocking knob, the Vector's
+## stock hinge. (Names from tools/gun_export/: check them again if a gun is re-exported.)
+const VIEW_HIDE := {
+	"mp5": ["Mesh78", "Mesh79", "Mesh80", "Mesh81", "Mesh82"],
+	"uzi": ["Mesh80", "Mesh81", "Mesh82", "Mesh83", "Mesh84", "Mesh13", "Mesh15", "Mesh16", "Mesh17"],
+	"vector": ["Mesh102", "Mesh103", "Mesh104", "Mesh105", "Mesh106", "Mesh107", "Mesh94"],
+	"p90": ["Mesh105", "Mesh106", "Mesh107", "Mesh108", "Mesh109"],
+	"sting": ["Mesh113", "Mesh114", "Mesh115", "Mesh116", "Mesh117"],
+	"ump": ["Mesh172", "Mesh173", "Mesh174", "Mesh175", "Mesh176", "Mesh177", "Mesh66", "Mesh67", "Mesh68", "Mesh69", "Mesh70"],
+}
+
+static func _gun(id: String, view := false) -> Dictionary:
+	var key := id + (":view" if view and VIEW_HIDE.has(id) else "")
+	if _guns.has(key):
+		return _guns[key]
+	var hide: Array = VIEW_HIDE.get(id, []) if key != id else []
 	var scene := load("res://weapons/guns/%s.glb" % id) as PackedScene
 	var inst := scene.instantiate() as Node3D
 	var groups := {}    # material key -> [material, [[mesh, surface, transform], ...]]
@@ -225,7 +240,7 @@ static func _gun(id: String) -> Dictionary:
 		var it: Array = stack.pop_back()
 		var n: Node3D = it[0]
 		var xf: Transform3D = it[1]
-		if n is MeshInstance3D:
+		if n is MeshInstance3D and not (String(n.name) in hide):
 			var mi := n as MeshInstance3D
 			for s in mi.mesh.get_surface_count():
 				var m: Material = mi.get_active_material(s)
@@ -255,8 +270,8 @@ static func _gun(id: String) -> Dictionary:
 		if (groups[k][0] as Material).resource_name == "accent":
 			accent.append(mesh.get_surface_count() - 1)
 	inst.free()
-	_guns[id] = {"mesh": mesh, "accent": accent, "marks": marks}
-	return _guns[id]
+	_guns[key] = {"mesh": mesh, "accent": accent, "marks": marks, "key": key}
+	return _guns[key]
 
 ## a surface placed by a mirroring transform, as its own mesh: moved, with its triangles turned back round (a mirror
 ## turns them inside out, so they'd be culled from the outside) and its normals and tangents mirrored too
@@ -311,8 +326,9 @@ static func _mirrored(src: Mesh, s: int, xf: Transform3D) -> ArrayMesh:
 	return m
 
 ## one gun under parent: the shared mesh, the skin on its accent surfaces, and its markers (muzzle_name for "Muzzle")
-static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "Muzzle") -> void:
-	var g := _gun(id)
+## view: the one in your hands in first person (the shotgun's without its ghost ring, so the aimed view is one ring)
+static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "Muzzle", view := false) -> void:
+	var g := _gun(id, view)
 	var mi := MeshInstance3D.new()
 	mi.name = "Gun"
 	mi.mesh = g.mesh
@@ -322,8 +338,10 @@ static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "M
 			mi.set_surface_override_material(s, skin_mat(skin, "body"))
 	parent.add_child(mi)
 	var marks: Dictionary = g.marks.duplicate()
+	if view and id == "shotgun" and marks.has("Sight"):
+		mi.mesh = Optic.no_ring(id, g.mesh, marks["Sight"])
 	if id in Weapons.OPTIC_IDS and marks.has("Sight"):   # the SMGs' mini reflex sight (Pete, 3 Dec), the AUG's too; you aim through it
-		var o := Optic.for_gun(id, g.mesh, marks["Sight"])
+		var o := Optic.for_gun(id, g.mesh, marks["Sight"], g.key)
 		mi.mesh = o.gun   # (its iron sights taken off; same surfaces, so the skin above still holds)
 		var om := MeshInstance3D.new()
 		om.name = "Optic"
@@ -335,7 +353,7 @@ static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "M
 		_muzzle(parent, marks[nm], muzzle_name if nm == "Muzzle" else nm)
 
 ## skin: one of SKINS (the bat's or the gun's finish)
-static func make(id: String, skin := "classic") -> Node3D:
+static func make(id: String, skin := "classic", view := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon_" + id
 	match id:
@@ -352,5 +370,5 @@ static func make(id: String, skin := "classic") -> Node3D:
 				_add_gun(p, "duals", skin, "Muzzle" if side < 0 else "Muzzle2")
 		_:
 			if id in GUN_IDS:
-				_add_gun(root, id, skin)
+				_add_gun(root, id, skin, "Muzzle", view)
 	return root

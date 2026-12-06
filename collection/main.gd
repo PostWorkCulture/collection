@@ -2397,17 +2397,21 @@ func _face(f: Node, target: Vector3) -> void:
 
 ## the guns (1v1's models, 1 Dec): each one in first person at the hip and aimed, in your character's hands from the side
 ## (carried and aimed), and floating as a pickup, on the front lawn. Writes shots/gun_<id>_<n>_<view>.png ("guns": true;
-## "gun_ids" picks some; "gun_skins" adds first-person shots in those skins).
+## "gun_ids" picks some; "gun_skins" adds first-person shots in those skins; "gun_at" [x, y, z] and "gun_yaw" stand you
+## somewhere else, for the Valley). gun_<id>_6_aimed_shoulder.png is aimed in third person, through your own camera.
 func _gun_shots(cfg: Dictionary) -> void:
 	var p := player
 	p.invulnerable = true
 	var at := Vector3(-14, 0.05, -33)
+	if cfg.has("gun_at"):
+		at = Vector3(cfg.gun_at[0], cfg.gun_at[1], cfg.gun_at[2])
+	var gyaw: float = float(cfg.get("gun_yaw", 0.0))
 	var ids: Array = cfg.get("gun_ids", Weapons.CO_GUNS)
 	var cam := Camera3D.new()
 	cam.fov = 40.0
 	add_child(cam)
 	for id in ids:
-		p.place(at, 0.0)
+		p.place(at, gyaw)
 		p.pitch = -0.02
 		Settings.camera_mode = "first"
 		p.apply_camera_mode()
@@ -2437,6 +2441,10 @@ func _gun_shots(cfg: Dictionary) -> void:
 		Input.action_press("aim")
 		await _wait(0.6)
 		await _snap("gun_%s_4_aimed_third.png" % id)
+		p.cam.current = true
+		await _wait(0.2)
+		await _snap("gun_%s_6_aimed_shoulder.png" % id)
+		cam.current = true
 		Input.action_release("aim")
 		if not game.pickups.is_empty():
 			var pk: Node = game.pickups[0]
