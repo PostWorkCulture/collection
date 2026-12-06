@@ -215,8 +215,15 @@ func mode_name() -> String:
 ## the match's goal in a line (the countdown, the HUD's loading card)
 func goal_text() -> String:
 	if mode == "king":
-		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d wins" % KingMode.WIN
+		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]
 	return level.text("goal")
+
+## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill
+func clock_text() -> String:
+	if king and king.overtime:
+		return "OT"
+	var secs: int = ceili(king.time_left()) if king else int(clock)
+	return "%d:%02d" % [secs / 60, secs % 60]
 
 ## what the standings count: stars, or the crown's points
 func score_of(f: Node) -> int:
@@ -643,7 +650,9 @@ func _win(f: Node) -> void:
 
 ## how the match was won, after the winner's name (the feed, the podium, the results)
 func how_won() -> String:
-	return "held the crown for %d" % KingMode.WIN if king else "cashed in %d stars" % STARS
+	if king:
+		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
+	return "cashed in %d stars" % STARS
 
 # ---------------------------------------------------------------- room echo
 

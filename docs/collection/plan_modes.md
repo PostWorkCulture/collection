@@ -1,6 +1,6 @@
 # Collection: plan for two new game modes
 
-**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Each answer is marked here and moved into DESIGN.md §13 as it comes. **6 Dec: phases 0 and 1 done (King of the Hill built, see Results), except the full Collection split (left for phase 2) and Hard bots guarding the next Hill spot. Questions 4–6 answered. Next: phase 2 (Hide & Seek), once Pete answers 1–3; meanwhile, whether King of the Hill keeps first to 100 with no clock (matches about 11 minutes with bots).**
+**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Each answer is marked here and moved into DESIGN.md §13 as it comes. **6 Dec: phases 0 and 1 done (King of the Hill built, see Results), except the full Collection split (left for phase 2) and Hard bots guarding the next Hill spot. Questions 4–6 answered. King of the Hill has a 6-minute clock (Pete). Next: phase 2 (Hide & Seek), once Pete answers 1–3.**
 
 **Goal:** two more ways to play on the same two maps, with the same characters, weapons, gadgets and bots. The game keeps Collection as it is. A Mode choice on the start screen picks between:
 - **Collection**
@@ -34,7 +34,7 @@ Grab the crown and keep it. While it's on your head you score. Everyone knows wh
 | Losing it | Going down or dying knocks the crown off. It flies 1–2 m and lands, and anyone can grab it. Nobody gets it just for landing the knock. Left alone for 10 s, or knocked out of the grounds or into deep water, it goes back to its stand with a chime. |
 | No hiding with it | A king who doesn't score a point in 20 s, because they're stuck or tucked away, has the crown slip off. |
 | Downed, regen, respawn | As Collection: downed with 30 HP, back up after 5 s, finished by a hit or shot; regen after 3 s; respawn 3 s after death. |
-| Win | First to 100 points. Otherwise, the most points when the 8-minute clock runs out (it counts down). A tie goes to overtime: the next crown grab wins. |
+| Win | First to 100 points. Otherwise, the most points when the ~~8-minute~~ **6-minute (Pete, 6 Dec)** clock runs out (it counts down). A tie goes to overtime: ~~the next crown grab wins~~ play on till one of them is ahead (as built). |
 | Tension | From the Collection tension cues: from 80 points, the heartbeat plays for everyone. At 90, the alarm lights flash in every room of the Mansion and the siren sounds once. |
 | Dragon | Stays on the Valley. A king burnt by it loses the crown like any other knock. |
 
@@ -254,7 +254,7 @@ Each has Claude's suggestion first. Phases start on the suggestion unless Pete s
    - seekers' trip alarms
    - hiders' one stun
 4. **King of the Hill, the Hill:** keep the moving gold ring where the king scores double (suggested), or crown only? **Pete, 6 Dec: "yes" (keep it).**
-5. **King of the Hill, win:** first to 100 points or the most after 8 minutes (suggested), or other numbers? **Pete, 6 Dec: "First to 100" (built with no clock).**
+5. **King of the Hill, win:** first to 100 points or the most after 8 minutes (suggested), or other numbers? **Pete, 6 Dec: "First to 100"; then, told bot matches took about 11 minutes: "8 minutes is still too long so let's try 6". Built as first to 100 or the most after 6 minutes.**
 6. **King of the Hill, the king's kit:** keeps guns and moves at full speed (suggested), or slowed or bat-only? **Pete, 6 Dec: "Yes".**
 
 ## Results
@@ -263,6 +263,6 @@ Each has Claude's suggestion first. Phases start on the suggestion unless Pete s
 - **Phase 1 (6 Dec):** King of the Hill (DESIGN.md §13).
   - The `"king"` autotest passes every line (on standing dummies, Mansion).
   - The 400 s 8-bot matches had no errors, and the crown changed hands about every 4 s.
-  - Points at 400 s: the leader had 62 on the Mansion (after the chase tuning) and 71 on the Valley. Nobody reached 100, so an all-bot match runs about 11 minutes.
+  - Points at 400 s: the leader had 62 on the Mansion (after the chase tuning) and 71 on the Valley. Nobody reached 100, so an all-bot match would have run about 11 minutes. Pete then chose a 6-minute clock.
   - On the Valley, one autopilot wedged in one spot (DESIGN.md Known issues).
   - Previews: `docs/screenshots/modes_king/`.

@@ -3429,6 +3429,27 @@ func _king_checks() -> void:
 	Engine.time_scale = 1.0
 	var slipped: bool = kg.slips == s0 + 1 and kg.holder == null
 	_log("AUTOTEST king slip: still held at 19 s=%s, slipped off by 20.5 s=%s" % [held_19, slipped])
+	# the 6-minute clock (Pete, 6 Dec): counts down, the gong at a minute left, a tie at 0:00 goes to overtime (nobody
+	# wears the crown now, so nobody scores); then the clock is put back for the rest
+	var clock_was: float = game.clock
+	var pts_was: Dictionary = kg.pts.duplicate()
+	var shown_start: String = game.clock_text()
+	game.clock = kg.TIME - 59.5
+	await _wait(0.2)
+	var shown_59: String = game.clock_text()
+	var warned: bool = kg._warned
+	for f in game.fighters:
+		kg.pts[f] = 10.0
+	kg.pts[player] = 50.0
+	kg.pts[other] = 50.0
+	game.clock = kg.TIME + 0.01
+	await _wait(0.2)
+	var ot: bool = kg.overtime and game.state == "fight" and game.clock_text() == "OT"
+	_log("AUTOTEST king clock: shown %s at %.0f s, %s with a minute left (want 1:00), the gong's warning=%s, a tie at 0:00 -> overtime and still playing=%s (want true, true)" % [shown_start, clock_was, shown_59, warned, ot])
+	game.clock = clock_was
+	kg.overtime = false
+	kg._warned = false
+	kg.pts = pts_was
 	# the heartbeat from 80, the alarm at 90, the win at 100
 	while kg._flying:
 		await get_tree().physics_frame
@@ -3446,6 +3467,16 @@ func _king_checks() -> void:
 	kg.pts[player] = 99.5
 	await _wait(1.0)
 	_log("AUTOTEST king end: took it back=%s, heartbeat at 84 %.0f bpm, the alarm at 90=%s, state %s, winner %s (want true, >0, true, won, You); takes %d, drops %d, homes %d" % [retook, beat_80, alarm_90, game.state, game.winner.display_name if game.winner else "none", kg.takes, kg.drops, kg.homes])
+	# and a win on time: the match put back into play, the most points (one ahead) when the clock runs out
+	var won_100: String = game.how_won()
+	game.state = "fight"
+	game.winner = null
+	for f in game.fighters:
+		kg.pts[f] = 20.0
+	kg.pts[other] = 41.0
+	game.clock = kg.TIME + 0.01
+	kg._tick_clock()
+	_log("AUTOTEST king time: at 100 \"%s\"; at 0:00 one ahead -> state %s, winner %s, on time=%s, \"%s\" (want won, %s, true, had the most points, 41)" % [won_100, game.state, game.winner.display_name if game.winner else "none", kg.on_time, game.how_won(), other.display_name])
 
 ## double stars (Pete, 4 Dec): how many spots count as hard, a pair made at one, and both taken
 func _pair_checks() -> void:

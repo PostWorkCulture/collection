@@ -556,7 +556,7 @@ func _map_text(what: String) -> String:
 ## the start screen's blurb: the map's own for Collection, the mode's for the others (plan_modes.md §3)
 func _mode_blurb() -> String:
 	if game and game.get("mode") == "king":
-		return "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100 wins."
+		return "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
 	return _map_text("blurb")
 
 func show_start() -> void:
@@ -989,8 +989,7 @@ func show_pause() -> void:
 func _pause_meta() -> String:
 	if game == null or player == null:
 		return ""
-	var secs := int(game.clock)
-	var bits: Array[String] = ["%d:%02d" % [secs / 60, secs % 60], "★ %d / %d" % [player.stars, game.STARS]]
+	var bits: Array[String] = [game.clock_text(), "★ %d / %d" % [player.stars, game.STARS]]
 	if game.king:   # King of the Hill: your points and who's king
 		var k: Node = game.king.holder
 		bits[1] = "Crown %d / %d" % [game.score_of(player), game.score_goal()]

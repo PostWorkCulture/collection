@@ -2,7 +2,8 @@ extends Node3D
 ## King of the Hill (Pete, 6 Dec; docs/collection/plan_modes.md §1, DESIGN §13). The match node (collection_game.gd)
 ## makes one of these when the mode is "king" and hands it the fight's ticks, downs and deaths; stars and shops are off.
 ## - One crown, on a stand in the middle of the map (the Mansion's grand hall, the Valley's Fort roof). Run into it to
-##   wear it: you score 1 point a second, 2 while you stand in the Hill. First to 100 wins (Pete, 6 Dec: no clock).
+##   wear it: you score 1 point a second, 2 while you stand in the Hill. First to 100 wins, or the most points when the
+##   6-minute clock runs out (Pete, 6 Dec); a tie there goes to overtime, played on till one of them is ahead.
 ## - The king is marked: outlined through walls and pinned on every minimap.
 ## - Going down or dying knocks the crown off: it flies a metre or two and lands, and anyone can take it (the one who
 ##   lost it after a moment). Left lying 10 s, or knocked out of the grounds, it goes back to its stand.
@@ -14,6 +15,8 @@ const Sfx := preload("res://audio/sfx.gd")
 const ShopOutline := preload("res://shop/shop_outline.gd")
 
 const WIN := 100              # points to win (Pete, 6 Dec)
+const TIME := 360.0           # or the most points when this runs out (Pete, 6 Dec: "8 minutes is still too long so let's try 6")
+const LAST_MINUTE := 60.0     # the gong and "1 minute left"
 const HILL_R := 4.0           # the Hill's ring: 8 m across
 const HILL_UP := 3.0          # how far above its floor still counts as in it (and 1 m below)
 const HILL_MOVE := 60.0       # it moves on after this long
@@ -44,6 +47,9 @@ var hill_spots: Array[Vector3] = []
 var hill_i := -1
 var hill_t := HILL_MOVE
 var on := false               # the fight has started: the crown and the Hill are out
+var overtime := false         # the clock ran out on a tie at the top
+var on_time := false          # (how_won) the match was won when the clock ran out, not at 100
+var _warned := false          # (the last minute's gong)
 # (the checks)
 var takes := 0
 var drops := 0
@@ -95,6 +101,10 @@ func begin() -> void:
 func points(f: Node) -> int:
 	return int(floorf(float(pts.get(f, 0.0))))
 
+## (the HUD's and pause's clock) seconds left; 0 in overtime
+func time_left() -> float:
+	return maxf(0.0, TIME - float(game.clock))
+
 ## where the crown is: on its king's head, or wherever it lies or floats
 func crown_pos() -> Vector3:
 	if holder != null and is_instance_valid(holder):
@@ -133,6 +143,8 @@ func tick(dt: float) -> void:
 			_block.erase(k)
 	if holder != null:
 		_tick_king(dt)
+		if game.state != "fight":
+			return   # (won at 100)
 	else:
 		if _flying:
 			_fly(dt)
@@ -154,6 +166,37 @@ func tick(dt: float) -> void:
 		_chase_t = 1.0
 		_pick_chasers()
 	_tick_looks(dt)
+	_tick_clock()
+
+## the 6-minute clock: the gong with a minute left; at 0:00 the most points wins, or a tie at the top goes to overtime
+## (plan §1), which ends the moment one of them is ahead
+func _tick_clock() -> void:
+	var left := time_left()
+	if not _warned and left <= LAST_MINUTE:
+		_warned = true
+		Sfx.play_ui(game, "gong", -6.0)
+		game.feed_msg.emit("1 minute left", false)
+	if left > 0.0:
+		return
+	var best := -1
+	var top: Array = []
+	for f in game.fighters:
+		var p := points(f)
+		if p > best:
+			best = p
+			top = [f]
+		elif p == best:
+			top.append(f)
+	if top.size() == 1:
+		on_time = true
+		if holder != null:
+			_end_reign()
+		game._win(top[0])
+	elif not overtime:
+		overtime = true
+		Sfx.play_ui(game, "gong", -4.0)
+		game.center_msg.emit("OVERTIME", "A tie at %d · the next point wins" % best, 2.5)
+		game.feed_msg.emit("Time's up: a tie at %d. Overtime" % best, false)
 
 func _tick_king(dt: float) -> void:
 	var f := holder

@@ -1244,8 +1244,7 @@ func _process_phase3(dt: float) -> void:
 	if _lb_t <= 0.0:
 		_lb_t = 0.25
 		_fill_players()
-	var secs := int(game.clock)
-	_clock.text = "%d:%02d" % [secs / 60, secs % 60]
+	_clock.text = game.clock_text()
 	var kg: Node = game.king   # (King of the Hill: the plate counts the crown's points, a pip for every 10)
 	var n: int = game.score_of(player)
 	var pipn: int = n / 10 if kg else n

@@ -277,12 +277,12 @@ CollectionGame is **not** an autoload: it is a node (`collection/game/collection
 - The full plan (rules, reuse, new work, bots, phases, the open questions) is `docs/collection/plan_modes.md`. Its rules move here as Pete answers and each phase lands.
 - How it's built: `game/collection_game.gd` keeps Collection exactly as it was; in King of the Hill it makes `game/modes/king_mode.gd`, which takes the fight's ticks, downs and deaths, and skips the stars, the shops and the shop cone (the kiosks are hidden). Hide & Seek will be a second mode script beside it. (The plan's full split of Collection into its own mode script was left for when Hide & Seek needs it: done now, it would have moved 600 lines of tuned Collection code for nothing.)
 
-### King of the Hill **(Pete, 6 Dec: "Hide & Seek and Crown Keeper (call it King of the Hill)"; answers 6 Dec: keep the Hill, first to 100, the king keeps guns and full speed)**
+### King of the Hill **(Pete, 6 Dec: "Hide & Seek and Crown Keeper (call it King of the Hill)"; answers 6 Dec: keep the Hill, first to 100 or the most in 6 minutes, the king keeps guns and full speed)**
 | Rule | Value |
 |---|---|
 | Players and kit | 8, everyone against everyone; a bat each spawn, guns and gadgets in crates as Collection (same counts and respawns). No stars, no shops (and so no ammo refills). |
 | The crown | One, on a stand in the middle of the map: the Mansion's grand hall (the floor spot nearest the house's middle), the Valley's Fort roof. It appears when the countdown ends. Run into it (1.3 m) to wear it. |
-| Scoring | **1 point a second** while you wear it, **2 in the Hill**. **First to 100 wins (Pete: no clock)**. |
+| Scoring | **1 point a second** while you wear it, **2 in the Hill**. **First to 100 wins, or the most points when the 6-minute clock runs out (Pete)**. The clock counts down, with the gong and "1 minute left" at 1:00. A tie at the top at 0:00 goes to overtime ("OT" on the clock): play on till one of them is ahead. |
 | The king is shown | Outlined through walls and pinned on every minimap (the marked look); "KING" on the leaderboard. |
 | The Hill | A gold ring 8 m across on the floor with a faint column of light, one of 6 open spots picked at load (spread over the map, at least 12 m from the stand, reachable by bots). Moves every 60 s, with the gong and "The Hill has moved". Shown on the minimap and by a screen marker. |
 | Losing it | Going down or dying knocks it off: it flies 1.6–2.6 m (away from whoever did it) and lands; anyone can take it, the one who lost it after 1 s. The knock counts to whoever landed it. Left lying 10 s, or knocked out of the grounds, it goes back to its stand with a chime. |
@@ -292,7 +292,7 @@ CollectionGame is **not** an autoload: it is a node (`collection/game/collection
 | Sounds | `crown_take` (a regal sting), `crown_lost` (a falling clink), `crown_home` (a soft chime), `hill_tick` (a tick each point in the Hill, the king only), made by `tools/sfx_synth/make_sfx.py`. |
 | HUD | The plate shows your points "47 / 100" with a pip per 10; under the clock "YOU'RE KING" / "<NAME> IS KING" / "HOLD THE CROWN"; the banner "YOU HAVE THE CROWN · HOLD IT" (or "IN THE HILL · DOUBLE POINTS"), "CROWN DOWN · GRAB IT" while it's loose; gold screen markers with distance for the loose crown and the Hill (edge arrows off screen); leaderboard Players · Pts · K · D; feed lines for taking, knocking off, going home and the Hill moving. |
 | Bots | The king heads for the Hill (wandering inside it), fights whoever comes close and backs off to heal as usual. A loose crown (or the one on its stand): the nearest few go for it (Easy 3, Normal 5, Hard all), fighting only what's in their face. Someone else king: the nearest few go after them, with the king their first pick as a target; the rest play as usual and only lean towards shooting the king. No shop trips for refills. |
-| Results | Awards: Longest reign, Crown breaker (knock-offs), Most eliminations, Hardest hitter; the table's Pts · Reign · Knocks in place of the stars' columns. The win reads "held the crown for 100". |
+| Results | Awards: Longest reign, Crown breaker (knock-offs), Most eliminations, Hardest hitter; the table's Pts · Reign · Knocks in place of the stars' columns. The win reads "held the crown for 100", or "had the most points, N" on time. |
 | Not yet (plan phase 5) | Its own loading-screen panels and first-run tips (the Collection tips are off in this mode). |
 
 ## Build status
@@ -322,8 +322,7 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Default camera is third person; first person is a setting.
 
 ## Known issues
-- King of the Hill (6 Dec): the matches are long. At first to 100, an all-bot match on Normal takes about 11 minutes, because the crown rarely stays on one head for more than a few seconds with 8 players (Decision log). Waiting on Pete: keep it, add the plan's 8-minute clock, or score faster.
-- The Valley (6 Dec): in one King of the Hill bot match, the autopilot "You" wedged at about (40.7, −1.5, 18.6) from 90 s on, touching a static body with its next path point under a metre away. It isn't seen in the Collection Valley runs; not looked into yet.
+- The Valley (6 Dec): bots can wedge at about (41, −1.6, 18), touching a static body with their next path point under a metre away. It happened in two King of the Hill bot matches: the autopilot "You" from 90 s on, then Raven for most of a match. It isn't seen in the Collection Valley runs. Not looked into yet.
 - The Valley (1 Dec): its look is 1v1's own (cartoon-styled, as in 1v1, next to the Mansion's realistic look). 1v1's waterfall spray and mist (particles and sprites) and the leaf burst when a tree crashes aren't ported (the export drops particles; a dust puff stands in for the leaves, studio rule). Three of the 26 trees weren't loaded when 1v1 was exported, so they use a turned copy of another tree. Normal matches ran 2¾–5¾ minutes in two runs. Not taken out of 1v1 yet (Pete does that once it's in).
 - Gym (3 Dec): the blue and red trampolines are out, but the lighting isn't re-baked yet (`.\tools\lightmap\bake.ps1` with every Collection Godot window closed); until then their rings' baked shadow may show faintly on the floor. The same bake also picks up the skirting boards taken out from under the three staircases (3 Dec, Decision log).
 - Template character (1 Dec): attachments sit on a bone, so a hat follows the head but doesn't push the template's own hair down: a hat over Glitch's big hair needs a texture or a model that clears it.
@@ -372,6 +371,7 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Publishing method for the Windows PC build: not decided (platform decided 25 Nov: Windows PC first).
 
 ## Decision log
+- 2026-12-06: King of the Hill gets a 6-minute clock (Pete, told all-bot matches to 100 took about 11 minutes, offered the plan's 8: "I think 8 minutes is still too long so let's try 6"). First to 100 still wins. Otherwise the most points at 0:00 wins. The clock counts down on the HUD and in the pause menu. "1 minute left" comes with the gong at 1:00. A tie at the top goes to the plan's overtime: "OT" on the clock, played on until one of them is ahead. The plan said "the next crown grab wins"; read here as the next point, so a non-leader grabbing it doesn't win outright. Checks: "king clock" and "king time".
 - 2026-12-06: King of the Hill built, with a Mode choice on the start screen (Pete: "Ok let's start developing King of the hill", answering the plan's questions: 4 "yes" (keep the moving Hill), 5 "First to 100", 6 "Yes" (the king keeps guns and full speed)). The rules are §13. Read as first to 100 with **no clock and no overtime**. My calls where the plan left room or didn't fit:
   - "No hiding with it": the plan's "no point in 20 s" can't happen, because a king always scores. It is now "20 s within 4 m of one place, outside the Hill".
   - The Hill's 6 spots are picked at load (open floor on the bots' paths, 12 m or more from the stand, spread apart) in place of hand-named spots, so both maps get them the same way.
