@@ -77,6 +77,11 @@ const ROOF_EXPLORE := 0.3      # chance an explore spot is on the roof (from ins
 const ROOF_STAY := 0.4         # chance of another roof spot once up there
 const ROOF_EVERY := [40.0, 70.0]   # seconds between roof checks (the first after 15–45 s)
 const SHOP_SEE := 10.0         # it can tell whether a shop is the open one from this close (the cue shows from 12 m)
+## refill trips (Pete, 6 Dec: "Bots should occasionally go to refill their guns from the shop"): with a gun run dry and
+## no gun in sight, it now and then heads for the shop (finding the open one as it does with 10 stars) to have it refilled
+const REFILL_CHANCE := 0.35        # chance of a trip each time it weighs one
+const REFILL_EVERY := [15.0, 25.0] # seconds between those (the first as soon as it runs dry)
+const REFILL_GIVE_UP := 40.0       # a trip ends after this long, refilled or not
 
 var difficulty := "normal"
 var style := "duelist"
@@ -84,7 +89,7 @@ var game: Node = null
 
 var f: CharacterBody3D             # the fighter it drives
 var agent: NavigationAgent3D
-var state := "explore"             # shop / fight / item / roof / listen / explore
+var state := "explore"             # shop / fight / item / refill / roof / listen / explore
 var goal := Vector3.INF
 var target: Node = null
 var seen := {}                     # item → where it was when seen
@@ -99,6 +104,10 @@ var _explore_t := 0.0
 var _roof_t := 0.0                 # time to the next roof check
 var _roof_goal := Vector3.INF      # the roof spot of the check under way
 var _roof_left := 0.0
+var _refill_t := 0.0               # time to the next refill weighing (while its gun is dry)
+var _refill_left := 0.0            # > 0: on a refill trip
+var refill_trips := 0              # (the checks) trips started
+var refill_chance := REFILL_CHANCE # (the checks set it)
 var _floor_y := 0.0                # height it last stood at (a big change means it fell or rode: plan again)
 var _shop_known := -1             # the open shop, once it has been close enough to see it (-1: doesn't know)
 var _shops_checked := {}           # shop index → true: corners it has seen are closed since the shop last moved
@@ -326,6 +335,8 @@ func _think() -> void:
 				_explore_t = 0.0
 			"roof":
 				_roof_left = 0.0
+			"refill":
+				_refill_left = 0.0
 			"chase":
 				_chase_foe = null
 	# a path that starts on another floor: plan again from where it stands (the gym stuck spot, 1 Dec: hopping onto one of
@@ -400,6 +411,8 @@ func _think() -> void:
 		var it: Variant = _best_item()
 		if it != null:
 			_set_state("item", it.global_position)
+		elif _refill_trip():
+			_set_state("refill", _shop_goal())
 		elif _roof_trip():
 			_set_state("roof", _roof_goal)
 		elif style == "hunter" and _hunt_spot() != Vector3.INF:
@@ -555,6 +568,26 @@ func _roof_trip() -> bool:
 		return false
 	_roof_goal = game.cand_roof[randi() % game.cand_roof.size()]
 	_roof_left = 28.0
+	return true
+
+## whether it's on a refill trip (see REFILL_CHANCE): only with a dry gun waiting (f.empty_gun) and nothing in hand;
+## weighed every 15–25 s from when it runs dry, kept up till the shop refills it or 40 s pass
+func _refill_trip() -> bool:
+	if f.empty_gun.is_empty() or f.gun_id != "":
+		_refill_left = 0.0
+		_refill_t = 0.0   # (the next time it runs dry it weighs a trip at once)
+		return false
+	if _refill_left > 0.0:
+		_refill_left -= THINK
+		return _refill_left > 0.0
+	_refill_t -= THINK
+	if _refill_t > 0.0:
+		return false
+	_refill_t = randf_range(REFILL_EVERY[0], REFILL_EVERY[1])
+	if randf() >= refill_chance:
+		return false
+	_refill_left = REFILL_GIVE_UP
+	refill_trips += 1
 	return true
 
 ## where to go with 10 stars: the open shop if it has seen which one that is, else the nearest corner it hasn't

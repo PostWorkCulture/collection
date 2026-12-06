@@ -3663,6 +3663,53 @@ func _star_checks() -> void:
 	_log("AUTOTEST podium ended: camera back=%s hud=%s" % [player.cam.current, hud.visible])
 	player.force_input = false
 
+## (6 Dec) a bot with a dry gun sent on a refill trip from about 16 m off the open shop (knowing which one is open, the
+## gun crates away for the moment) gets there and comes back armed
+func _bot_refill_check() -> void:
+	var b: Node = null
+	for f in game.fighters:
+		if _brain(f) and f.alive and not f.downed:
+			b = f
+			break
+	if b == null:
+		_log("AUTOTEST bot refill: no bot")
+		return
+	var bb := _brain(b)
+	var cp: Vector3 = game.cash_point
+	var from := Vector3.INF
+	var best := INF
+	for p in game.cand_out + game.cand_in:   # the spot nearest 16 m off it, on its level
+		var d: float = Vector2(p.x - cp.x, p.z - cp.z).length()
+		if absf(p.y - cp.y) < 2.0 and absf(d - 16.0) < best:
+			best = absf(d - 16.0)
+			from = p
+	if from == Vector3.INF:
+		_log("AUTOTEST bot refill: no start spot near the shop")
+		return
+	b.place(from + Vector3(0, 0.1, 0), 0.0)
+	b.give_gun("mp5", 0, "lava")
+	b._after_shot(game)   # (its last bullet just fired)
+	var chance: float = bb.refill_chance
+	bb.refill_chance = 1.0
+	bb._refill_t = 0.0
+	bb._shop_known = game.shop_i
+	for p in game.pickups:   # (the gun crates away for a bit: it would take one on the way, as it should)
+		if p.kind == "gun" and p.active and not p.temporary:
+			p.wait(50.0)
+	var r0: int = game.refills
+	var t := 0.0
+	var went := false
+	var states := []
+	while t < 45.0 and b.gun_id == "" and b.alive:   # (a fight on the way holds it up, as it should)
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time() * Engine.time_scale
+		went = went or bb.state == "refill"
+		if states.is_empty() or states[-1] != bb.state:
+			states.append(bb.state)
+	_log("AUTOTEST bot refill trail: states %s, ends %.1f m from the cash spot (goal %.1f m off it), alive %s downed %s" % [str(states), b.global_position.distance_to(cp), bb.goal.distance_to(cp) if bb.goal != Vector3.INF else -1.0, b.alive, b.downed])
+	bb.refill_chance = chance
+	_log("AUTOTEST bot refill: %s from %.0f m off the shop: went=%s, back with %s %d after %.1f s, refills %d (want true, mp5 40, 1)" % [b.display_name, Vector2(from.x - cp.x, from.z - cp.z).length(), went, b.gun_id if b.gun_id != "" else "nothing", b.ammo, t, game.refills - r0])
+
 # ---------------- phase 4: a full 8-bot match ----------------
 func _bots_match(cfg: Dictionary) -> void:
 	var limit: float = cfg.get("match_secs", 300.0)
@@ -3679,6 +3726,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	if cfg.has("star_wait"):
 		game.star_wait = Vector2(float(cfg.star_wait[0]), float(cfg.star_wait[1]))
 		_log("AUTOTEST stars come back after %.0f-%.0f s (tuning)" % [game.star_wait.x, game.star_wait.y])
+	await _bot_refill_check()
 	var t0: float = game.clock
 	var next_report := 15.0
 	var stuck := {}
@@ -3806,6 +3854,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		# (4 Dec: bots follow you anywhere) the ways up they took
 		_log("AUTOTEST valley movement: ledge links %d up / %d down, ledge jumps %d, pull-ups %d, chases %d, pads thrown the way run %d, tyre throws onto roofs %d, zip jump-offs %d" % [game.ledge_up, game.ledge_down, game.fighters.reduce(func(a, f): return a + (_brain(f).ledge_jumps if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + int(f.mantles), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).chases if _brain(f) else 0), 0), level.valley_map.dressing.free_launches, level.valley_map.dressing.roof_throws, ziplines.jump_offs])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
 	for f in game.fighters:
