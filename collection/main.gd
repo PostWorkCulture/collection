@@ -3115,6 +3115,41 @@ func _combat_checks() -> void:
 		player.place(Vector3(sky2.global_position.x, top2 + 1.6, sky2.global_position.z), 0.0)
 		await _wait(2.0)
 		_log("AUTOTEST skylight landing: broken=%s, fell through to y=%.1f (skylight %.1f)" % [not is_instance_valid(sky2), player.global_position.y, top2])
+	# all ceiling glass breaks when you jump on it (Pete, 7 Dec): every roof pane is found under your feet, and standing
+	# across the seam of two panes breaks both
+	var panes: Array = []
+	for c in level.get_children():
+		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.is_queued_for_deletion():
+			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
+			if sz.y < minf(sz.x, sz.z):
+				panes.append(c)
+	var unfound := 0
+	for c in panes:
+		var tp: float = c.global_position.y + ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
+		player.global_position = Vector3(c.global_position.x, tp + 0.02, c.global_position.z)
+		if not player._glass_below().has(c):
+			unfound += 1
+	var pa: Node3D = null
+	var pb: Node3D = null
+	for c in panes:
+		for d in panes:
+			if c != d and absf(c.global_position.x - d.global_position.x) < 0.1 and absf(absf(c.global_position.z - d.global_position.z) - 3.8) < 0.1:
+				pa = c
+				pb = d
+		if pa:
+			break
+	var both := false
+	if pa:
+		var tp2: float = pa.global_position.y + ((pa.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
+		var mid: Vector3 = (pa.global_position + pb.global_position) * 0.5
+		player.place(Vector3(mid.x, tp2 + 0.05, mid.z), 0.0)
+		await _wait(0.4)
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		await _wait(0.3)
+		both = not is_instance_valid(pa) and not is_instance_valid(pb)
+	_log("AUTOTEST ceiling glass: %d roof panes, %d not found underfoot, seam jump broke both=%s (want 0, true)" % [panes.size(), unfound, both])
 	# out of the grounds (review, 2 Dec): a double jump off the front parapet stays in, and anyone found outside goes down
 	# back inside with their stars dropped there
 	var bd: Dictionary = level.layout.bounds

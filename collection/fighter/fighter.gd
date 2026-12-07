@@ -1108,23 +1108,33 @@ func _after_shot(world: Node) -> void:
 ## jumping on glass breaks it (Pete, 30 Nov / 1 Dec): jump off a roof skylight and you come back down through the
 ## hole; land on one from a jump or a drop and you go straight through. A ray down finds it (standing still on the
 ## glass leaves no slide contact to read, which is why the first version missed most jumps).
+## All ceiling glass (Pete, 7 Dec): one ray down the middle missed a pane when you stood across the seam between two
+## panes or with one foot on the roof, so the feet are read in a ring as well, and every pane under them breaks.
 func _jump_off_glass() -> void:
 	if game == null:
 		return
-	var col := _glass_below()
-	if col:
+	for col in _glass_below():
 		game.break_glass(col, global_position)
 
-func _glass_below() -> StaticBody3D:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.3, 0), global_position - Vector3(0, 0.35, 0))
-	q.exclude = [get_rid()]
-	var r := get_world_3d().direct_space_state.intersect_ray(q)
-	if r.is_empty() or r.normal.y < 0.7:
-		return null
-	var col := r.collider as StaticBody3D
-	if col and col.has_meta("glass") and not col.is_queued_for_deletion():
-		return col
-	return null
+func _glass_below() -> Array[StaticBody3D]:
+	var found: Array[StaticBody3D] = []
+	var space := get_world_3d().direct_space_state
+	var r_ring := RADIUS * 0.85
+	for i in 9:
+		var off := Vector3.ZERO
+		if i > 0:
+			var a := TAU * float(i - 1) / 8.0
+			off = Vector3(cos(a), 0.0, sin(a)) * r_ring
+		var at := global_position + off
+		var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.3, 0), at - Vector3(0, 0.35, 0))
+		q.exclude = [get_rid()]
+		var r := space.intersect_ray(q)
+		if r.is_empty() or r.normal.y < 0.7:
+			continue
+		var col := r.collider as StaticBody3D
+		if col and col.has_meta("glass") and not col.is_queued_for_deletion() and not found.has(col):
+			found.append(col)
+	return found
 
 # ---------------------------------------------------------------- crouch
 
