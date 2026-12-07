@@ -18,6 +18,9 @@ const WRIST := Vector3(0.102, -0.014, -0.036)   # where the sleeve joins the mod
 const FINGERS := [   # [height up the handle, thickness, how far round it reaches (degrees)]: index, middle, ring, little
 	[0.0475, 0.0165, 302.0], [0.0160, 0.0172, 306.0], [-0.0160, 0.0165, 302.0], [-0.0462, 0.0148, 294.0]]
 const JOINTS := [148.0, 208.0, 258.0]   # where the knuckles come round the handle (degrees)
+# the hold on a pistol: the middle, ring and little fingers round the grip, slimmer, under the trigger guard; the
+# index finger and the thumb are their own shapes (_model)
+const PISTOL_FINGERS := [[0.0160, 0.0150, 300.0], [-0.0150, 0.0145, 298.0], [-0.0440, 0.0130, 292.0]]
 
 const SKIN := Color(0.89, 0.72, 0.58)           # for a fighter with no character model
 const SLEEVE := Color(0.085, 0.09, 0.105)
@@ -32,22 +35,25 @@ const BAT_REST := Vector3(0.30, -0.27, -0.47)   # the bat's handle at rest, in t
 ## "l": the left hand: ["grip", ...the same five] on a front grip or the magazine; ["cup", height of the middle of
 ##      the front end, how far forward (as z), half its width, half its height] holding it from underneath;
 ##      none: the pistols are held in the right hand alone (two hands wrapped on one small grip were a lump)
-## "s": the hands' size on this gun, if not GUN_SIZE: smaller on the Pistol and Revolver, where the fist was three
-##      times the gun's width looking down the sights
+## "s": the hands' size on this gun, if not GUN_SIZE
+## "hold": "pistol": the pistols' own hold (Pete, 7 Dec: "the hands shouldn't be bigger than the pistols", and they
+##      were the weakest of the hands): a slimmer hand sized to the grip, three fingers round it under the trigger
+##      guard, the index finger out along the side to the trigger, the thumb lying forward along the other side. Its
+##      height is the hand's middle, set so the index finger is at the trigger
 const GUNS := {
 	"mp5": {"r": [-0.092, 0.040, 14.0, 0.036, 0.018], "l": ["cup", 0.015, -0.239, 0.022, 0.023]},
 	"uzi": {"r": [-0.068, 0.030, 0.0, 0.040, 0.019], "l": ["cup", 0.014, -0.114, 0.024, 0.021]},
 	"vector": {"r": [-0.086, 0.046, 14.0, 0.035, 0.018], "l": ["grip", -0.090, -0.115, 0.0, 0.045, 0.021]},
 	"p90": {"r": [-0.066, 0.025, 0.0, 0.026, 0.025], "l": ["grip", -0.062, -0.060, 0.0, 0.022, 0.025]},
 	"ump": {"r": [-0.092, 0.036, 12.0, 0.035, 0.018], "l": ["cup", 0.000, -0.172, 0.024, 0.026]},
-	"sting": {"r": [-0.088, 0.040, 13.0, 0.034, 0.014], "l": ["grip", -0.100, -0.107, -5.0, 0.027, 0.012]},
-	"duals": {"r": [-0.056, -0.008, 8.0, 0.032, 0.016]},
+	"sting": {"r": [-0.078, 0.040, 13.0, 0.034, 0.014], "l": ["grip", -0.100, -0.107, -5.0, 0.027, 0.012], "s": 0.60, "hold": "pistol"},
+	"duals": {"r": [-0.048, 0.000, 0.0, 0.016, 0.017], "s": 0.50, "hold": "pistol"},
 	"crossbow": {"r": [-0.062, 0.042, 15.0, 0.028, 0.021], "l": ["cup", 0.000, -0.229, 0.030, 0.030]},
 	"shotgun": {"r": [-0.092, 0.032, 14.0, 0.036, 0.018], "l": ["cup", 0.010, -0.239, 0.029, 0.027]},
 	"rocket": {"r": [-0.046, 0.027, 0.0, 0.027, 0.017], "l": ["grip", -0.038, -0.175, 0.0, 0.027, 0.016]},
 	"aug": {"r": [-0.100, 0.050, 12.0, 0.030, 0.018], "l": ["grip", -0.072, -0.200, 0.0, 0.022, 0.021]},
-	"pistol": {"r": [-0.062, -0.010, 12.0, 0.036, 0.022], "s": 0.62},
-	"revolver": {"r": [-0.066, 0.000, 12.0, 0.032, 0.019], "s": 0.62},
+	"pistol": {"r": [-0.059, -0.010, 8.0, 0.042, 0.024], "s": 0.55, "hold": "pistol"},
+	"revolver": {"r": [-0.074, 0.006, 6.0, 0.029, 0.019], "s": 0.52, "hold": "pistol"},
 }
 
 static var _meshes := {}    # shape key -> [glove mesh, its wrist]; "cuff", "sleeve" -> mesh
@@ -165,15 +171,15 @@ static func _fit(p: Vector3, a: float, b: float, s: float) -> Vector3:
 
 ## the hand. a, b: the handle's half-depth and half-width (0: the bat's own handle); s: its size; wrap: how far
 ## round the fingers go at most (degrees); along: the thumb lies along the handle (not across the fingers);
-## left: the left hand (the mirror image). Returns [mesh, where the wrist is]
-static func _glove(a: float, b: float, s: float, wrap: float, along: bool, left: bool) -> Array:
-	var key := "%.4f|%.4f|%.3f|%.0f|%s|%s" % [a, b, s, wrap, along, left]
+## left: the left hand (the mirror image); pistol: the pistols' hold. Returns [mesh, where the wrist is]
+static func _glove(a: float, b: float, s: float, wrap: float, along: bool, left: bool, pistol := false) -> Array:
+	var key := "%.4f|%.4f|%.3f|%.0f|%s|%s|%s" % [a, b, s, wrap, along, left, pistol]
 	if _meshes.has(key):
 		return _meshes[key]
 	# the hand as modelled, before it is fitted to this handle: made once for each way of holding and kept
-	var bkey := "base|%s|%.0f|%s" % [a <= 0.0, wrap, along]
+	var bkey := "base|%s|%.0f|%s|%s" % [a <= 0.0, wrap, along, pistol]
 	if not _meshes.has(bkey):
-		_meshes[bkey] = _model(a <= 0.0, wrap, along)
+		_meshes[bkey] = _model(a <= 0.0, wrap, along, pistol)
 	var g := Geo.new()
 	g.v = (_meshes[bkey] as Geo).v.duplicate()   # (packed arrays are shared unless copied)
 	g.n = (_meshes[bkey] as Geo).n.duplicate()
@@ -205,7 +211,7 @@ static func _glove(a: float, b: float, s: float, wrap: float, along: bool, left:
 			g.n[k] = Vector3(c * n_out - sn * n_round, nn.y / s, sn * n_out + c * n_round).normalized()
 		wrist = _fit(WRIST, a, b, s)
 	# the wrist: a ball, so the cuff meets it in a clean ring whichever way the arm is turned
-	_blob(g, wrist, Basis.from_scale(Vector3.ONE * 0.041 * s), 1.0, 10, 18)
+	_blob(g, wrist, Basis.from_scale(Vector3.ONE * (0.036 if pistol else 0.041) * s), 1.0, 10, 18)
 	if left:
 		for k in g.v.size():
 			g.v[k].z = -g.v[k].z
@@ -219,11 +225,11 @@ static func _glove(a: float, b: float, s: float, wrap: float, along: bool, left:
 	return _meshes[key]
 
 ## the modelled hand on the R0 handle (bat: on the bat's own, which thickens up its length)
-static func _model(bat: bool, wrap: float, along: bool) -> Geo:
+static func _model(bat: bool, wrap: float, along: bool, pistol := false) -> Geo:
 	var g := Geo.new()
 	# the four fingers: each starts in the back of the hand behind the handle, comes round the far side and curls
 	# back over the front, standing a little proud at each knuckle
-	for f in FINGERS:
+	for f in (PISTOL_FINGERS if pistol else FINGERS):
 		var y: float = f[0]
 		var rf: float = f[1]
 		var pts := PackedVector3Array()
@@ -240,6 +246,9 @@ static func _model(bat: bool, wrap: float, along: bool) -> Geo:
 			pts.append(Vector3(cos(deg_to_rad(ps)) * rho, y, -sin(deg_to_rad(ps)) * rho))
 			rad.append(rf * (1.0 + 0.05 * knuckle) * (1.0 - 0.14 * smoothstep(0.78, 1.0, u)))
 		_tube(g, pts, rad)
+	if pistol:
+		_pistol_parts(g)
+		return g
 	# the back of the hand, behind the handle, from the knuckles to the wrist
 	_blob(g, Vector3(0.030, 0.001, -0.052), Basis(Vector3(0.066, 0, 0), Vector3(0, 0.068, 0), Vector3(0, 0, 0.0215)), 0.6)
 	# the palm against the handle: one pad from the ball of the thumb down to the heel, and the ball itself
@@ -258,6 +267,31 @@ static func _model(bat: bool, wrap: float, along: bool) -> Geo:
 	_tube(g, tp, tr, 16)
 	return g
 
+## the rest of the hand in the pistols' hold (the three fingers on the grip are made already). The gun points down
+## -X here, its right side is -Z and its left side +Z
+static func _pistol_parts(g: Geo) -> void:
+	# the index finger: from its knuckle forward along the right side, its tip curled in onto the trigger
+	var iy := 0.0475
+	var ip := _spline([Vector3(0.012, iy, -0.043), Vector3(-0.018, iy, -0.044), Vector3(-0.046, iy + 0.002, -0.041),
+		Vector3(-0.068, iy + 0.003, -0.030), Vector3(-0.079, iy + 0.002, -0.013)], 6)
+	var ir := PackedFloat32Array()
+	for k in ip.size():
+		var u := float(k) / (ip.size() - 1)
+		ir.append(lerpf(0.0148, 0.0118, u) * (1.0 + 0.06 * exp(-pow((u - 0.42) / 0.09, 2.0)) + 0.05 * exp(-pow((u - 0.76) / 0.08, 2.0))))
+	_tube(g, ip, ir)
+	# the back of the hand on the right side, the heel of the palm behind the grip, and the ball of the thumb
+	_blob(g, Vector3(0.030, 0.004, -0.045), Basis(Vector3(0.060, 0, 0), Vector3(0, 0.063, 0), Vector3(0, 0, 0.016)), 0.6)
+	_blob(g, Vector3(0.058, -0.004, -0.006), Basis(Vector3(0.030, 0, 0), Vector3(0, 0.058, 0), Vector3(0, 0, 0.032)), 0.78)
+	_blob(g, Vector3(0.052, 0.036, 0.010), Basis(Vector3(0.026, 0, 0), Vector3(0, 0.030, 0), Vector3(0, 0, 0.026)))
+	# the thumb: from its ball up over the top of the grip and forward along the left side, high, under the slide
+	var tp := _spline([Vector3(0.056, 0.040, 0.008), Vector3(0.036, 0.060, 0.030), Vector3(0.008, 0.068, 0.038),
+		Vector3(-0.016, 0.069, 0.038), Vector3(-0.036, 0.067, 0.036)], 6)
+	var tr := PackedFloat32Array()
+	for k in tp.size():
+		var u := float(k) / (tp.size() - 1)
+		tr.append(lerpf(0.0190, 0.0142, u) * (1.0 + 0.07 * exp(-pow((u - 0.55) / 0.12, 2.0))))
+	_tube(g, tp, tr, 16)
+
 static func _arm_meshes() -> void:
 	if _meshes.has("cuff"):
 		return
@@ -275,12 +309,12 @@ static func _arm_meshes() -> void:
 	_meshes["cuff"] = cuff.mesh()
 	_meshes["sleeve"] = sleeve.mesh()
 
-## one hand with its cuff and sleeve. shape: {"a", "b", "s", "wrap", "along", "left"} (all optional: the right hand
+## one hand with its cuff and sleeve. shape: {"a", "b", "s", "wrap", "along", "left", "pistol"} (all optional: the right hand
 ## on the bat); elbow: where its sleeve goes to, in the camera's space
 static func make(cols: Dictionary, elbow: Vector3, shape := {}) -> Node3D:
 	var s := float(shape.get("s", 1.0))
 	var gl := _glove(float(shape.get("a", 0.0)), float(shape.get("b", 0.0)), s, float(shape.get("wrap", 360.0)),
-		bool(shape.get("along", false)), bool(shape.get("left", false)))
+		bool(shape.get("along", false)), bool(shape.get("left", false)), bool(shape.get("pistol", false)))
 	_arm_meshes()
 	var hand := Node3D.new()
 	hand.name = "HandL" if bool(shape.get("left", false)) else "Hand"
@@ -323,7 +357,7 @@ static func add(view_model: Node3D, id: String, cols: Dictionary) -> Array:
 	var d: Dictionary = GUNS[id]
 	var r: Array = d.r
 	var size := float(d.get("s", GUN_SIZE))
-	var grip := {"a": float(r[3]), "b": float(r[4]), "s": size}
+	var grip := {"a": float(r[3]), "b": float(r[4]), "s": size, "pistol": String(d.get("hold", "")) == "pistol"}
 	var at := _on_grip(float(r[0]), float(r[1]), float(r[2]))
 	if id == "duals":   # a pistol in each hand
 		for nm in ["PistolR", "PistolL"]:
