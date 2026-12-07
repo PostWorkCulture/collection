@@ -1197,9 +1197,7 @@ func _process(dt: float) -> void:
 	_swap_card.visible = player.alive and not player.downed and offer != null
 	if _swap_card.visible:   # standing on a different gun with 10+ bullets left in yours
 		var o_name: String = Weapons.stat(offer.id).name
-		if bool(offer.by_choice) and player.gun_id == offer.id:   # (a gun dropped by someone eliminated: 7 Dec)
-			_swap_text.text = "%s   Take the %d %s for your %s" % [_key_of("interact"), offer.ammo, Weapons.unit(offer.id), o_name]
-		elif bool(offer.by_choice) and (player.gun_id == "" or player.ammo <= 0):
+		if bool(offer.by_choice) and (player.gun_id == "" or player.ammo <= 0):   # (a gun dropped by someone eliminated: 7 Dec)
 			_swap_text.text = "%s   Pick up the %s (%d)" % [_key_of("interact"), o_name, offer.ammo]
 		else:
 			_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),

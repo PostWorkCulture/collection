@@ -1099,7 +1099,15 @@ func _carry_checks() -> void:
 	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var after: Array = lying.call()
-	_log("AUTOTEST same gun ammo: 6 + %d -> %s; + %d more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 46 gold, 80, and two more lying: 6 and 40)" % [mag, first, mag, second, player.ammo_cap("mp5"), str(before), str(after)])
+	_log("AUTOTEST same gun ammo: 6 + %d -> %s; + %d more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 46 gold, 80, and one more lying: 40, the one you couldn't take any of; the second went with its spare 6, 7 Dec)" % [mag, first, mag, second, player.ammo_cap("mp5"), str(before), str(after)])
+	# (7 Dec) the same gun dropped by someone eliminated isn't offered: walking over it takes its bullets and it goes
+	for p in game.pickups.filter(func(p): return p.temporary):
+		p._remove()
+	player.ammo = 10
+	var bc: Node = game.drop_gun(player.global_position, "mp5", 12, "lava")
+	bc.by_choice = true
+	await _wait(0.3)
+	_log("AUTOTEST same gun dropped by the eliminated: 10 + 12 -> %d, gun gone=%s, offered=%s (want 22, true, false)" % [player.ammo, not is_instance_valid(bc) or not bc.active, player.swap_offer != null and is_instance_valid(player.swap_offer)])
 	for p in game.pickups.filter(func(p): return p.temporary):
 		p._remove()
 	player.gun_id = ""

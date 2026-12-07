@@ -193,10 +193,11 @@ func _physics_process(dt: float) -> void:
 			continue
 		var d: Vector3 = f.global_position - global_position
 		if Vector2(d.x, d.z).length() < TAKE_R and absf(d.y) < TAKE_H:
-			if by_choice and f.is_player:   # offered, not taken: interact picks it up (swap)
-				if f.gun_id == "" or f.gun_id != id or f.can_take_ammo(id):
-					f.swap_offer = self
-					f.swap_offer_t = 0.15
+			# offered, not taken: interact picks it up (swap). The same gun as yours isn't offered: its bullets are
+			# taken as you walk over (Pete, 7 Dec)
+			if by_choice and f.is_player and f.gun_id != id:
+				f.swap_offer = self
+				f.swap_offer_t = 0.15
 				continue
 			if _take(f):
 				_burst(f)
@@ -235,9 +236,8 @@ func _take(f: Node) -> bool:
 		var took: int = f.give_ammo(ammo)
 		Sfx.play(game, "pick_ammo", global_position, -4.0, 1.0, 10.0, 0.06)
 		game.feed_ammo(f, id, took)
-		if took < ammo:   # full up: the rest stays here for later or for someone else
-			ammo -= took
-			return true
+		# the gun goes once its bullets are taken, even if you couldn't carry them all (Pete, 7 Dec: "If its the same
+		# gun as yours then you get the bullets when you walk over it and gun dissapears"; the rest used to stay)
 		if temporary:
 			_remove()
 		else:
