@@ -13,6 +13,7 @@ extends Node3D
 ## The fall faces +z (the river runs away from the cliff that way).
 
 const SHADER := preload("res://level/valley_fall.gdshader")
+const Sfx := preload("res://audio/sfx.gd")
 const FogPocket := preload("res://level/fog_pocket.gd")
 const REACH := 9.5            # metres its foam and bubbles reach over the water
 const RATES := [1.0, 1.1, 1.22]
@@ -23,6 +24,7 @@ var foot := Vector3.ZERO      # the middle of the line it lands on
 var half := 0.0               # half its width there
 var top := 0.0                # the lip's height
 var mist: FogVolume           # the mist bank round its foot (fog_pocket.gd)
+var roar: AudioStreamPlayer3D # its sound (7 Dec)
 
 func build(water: Node3D, spray: Node3D, meshes: Array, pool_foam: MeshInstance3D) -> void:
 	name = "Fall"
@@ -62,6 +64,13 @@ func build(water: Node3D, spray: Node3D, meshes: Array, pool_foam: MeshInstance3
 	if pool_foam:
 		pool_foam.visible = false
 	water.set_fall(foot.x, foot.z, half - 0.5, REACH)
+	# (7 Dec, Pete: "sound effects missing") its roar, from the foot where it lands, heard across the pool and down the river
+	roar = Sfx.looping(self, "waterfall", -4.0, 42.0)
+	if roar:
+		roar.position = foot + Vector3(0, 1.5, 0)
+		roar.autoplay = true   # (once it's in the world: this may be built before)
+		if roar.is_inside_tree():
+			roar.play()
 
 	# white water thrown up where it lands
 	var pm := _process_mat(Vector3(half - 0.6, 0.15, 0.7), Vector3(0, 1, 0.45), 36.0, 3.0, 7.4, Vector3(0, -9.8, 0), 0.5, 1.3)

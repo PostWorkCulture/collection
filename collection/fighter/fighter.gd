@@ -1460,6 +1460,9 @@ func start_ride(i: int, dir: int) -> void:
 	velocity = Vector3.ZERO
 	if crouching:
 		_set_crouch(false)
+	# (7 Dec, Pete: "sound effects missing") the pole's brass zing, or a lift's motor whirr and its ding at the top
+	var pole: bool = bool(lifts[i].get("pole", false)) if i < lifts.size() else false
+	Sfx.play(get_parent(), "pole_slide" if pole else "lift_ride", global_position + Vector3.UP, -6.0 if is_player else -3.0, 1.0 if ride_dir > 0 else 0.9, 18.0, 0.05)
 
 func _ride_move(dt: float) -> void:
 	var L: Dictionary = lifts[ride]

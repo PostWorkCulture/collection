@@ -345,6 +345,9 @@ func _physics_process(dt: float) -> void:
 				continue
 			line.t = minf(1.0, float(line.t) + SPEED * dt / length)
 			hook = _hook(line)
+			var run: AudioStreamPlayer3D = line.get("run")
+			if run and is_instance_valid(run):
+				run.global_position = hook
 			line.gt = float(line.get("gt", 9.0)) + dt
 			var swing: Vector3 = (line.get("g", Vector3.ZERO) as Vector3) * maxf(0.0, 1.0 - float(line.gt) / GRAB_EASE)
 			f.global_position = hook + (line.off as Vector3) - Vector3.UP * HANG + swing
@@ -409,10 +412,23 @@ func _grab(line: Dictionary, f: Node) -> void:
 	f.yaw = float(line.yaw)
 	rides += 1
 	Sfx.play(self, "fistwhoosh", f.global_position + Vector3.UP * 2.0, 0.0, 0.5, 20.0)
+	# (7 Dec) the trolley's whine along the cable while they ride, from the handle
+	var run: AudioStreamPlayer3D = line.get("run")
+	if run == null or not is_instance_valid(run):
+		run = Sfx.looping(self, "zip_run", -8.0, 22.0)
+		line.run = run
+	if run:
+		run.global_position = _hook(line)
+		run.pitch_scale = randf_range(0.95, 1.05)
+		run.play()
 
 func _let_go(line: Dictionary, at_top: bool) -> void:
 	var f: Node = line.rider
 	line.rider = null
+	var run: AudioStreamPlayer3D = line.get("run")
+	if run and is_instance_valid(run) and run.playing:
+		run.stop()
+		Sfx.play(self, "zip_end", run.global_position, -4.0, 1.0, 16.0, 0.06)
 	if f == null or not is_instance_valid(f):
 		return
 	f.zip_ride = false

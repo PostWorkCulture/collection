@@ -132,6 +132,7 @@ func setup(g: Node, lv: Node) -> void:
 		var c: Vector3 = (level.lifts[i].box as AABB).get_center()
 		if Vector2(c.x, c.z).distance_to(POLE) < 1.5:
 			_pole = i
+			level.lifts[i]["pole"] = true   # (fighter.start_ride: the pole's whizz, not a lift's whirr and ding)
 	_pole_beam()
 	var parts: Dictionary = level.parts
 	for car in parts.get("lift_car", []):

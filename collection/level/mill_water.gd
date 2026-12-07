@@ -13,6 +13,7 @@ extends Node3D
 ## All in the game's metres: 1v1's numbers (its units) times S.
 
 const SHADER := preload("res://level/mill_water.gdshader")
+const Sfx := preload("res://audio/sfx.gd")
 const S := 1.3
 const P1 := Vector3(-35.0, 5.36, -44.35)    # 1v1's chute: its high end on the lintel...
 const P2 := Vector3(-33.65, 3.45, -40.85)   # ...and its lip over the wheel
@@ -29,6 +30,7 @@ var land := Vector3.ZERO      # where the jet meets the wheel
 var land_angle := 0.0         # (rad, from the top of the wheel, + towards +z)
 var end_y := 0.0              # where the buckets' water ends (in the race)
 var emitters := 0
+var sound: AudioStreamPlayer3D   # (7 Dec) the wheel's loop
 var _spray: Node3D
 var _water: Node3D
 var _entry := Vector3.ZERO
@@ -48,6 +50,13 @@ func build(look: Node3D, spray: Node3D, water: Node3D) -> void:
 	var up := (Vector3.UP - d * d.y).normalized()   # the chute floor's up
 	var across := up.cross(d).normalized()
 	var surf := up * (0.05 * S + 0.05)               # the water's top over the chute's middle line
+	# (7 Dec, Pete: "sound effects missing") water slopping out of the buckets and the axle's groan, twice a turn
+	sound = Sfx.looping(self, "mill_wheel", -5.0, 24.0)
+	if sound:
+		sound.position = ax
+		sound.autoplay = true   # (once it's in the world: this is built before)
+		if sound.is_inside_tree():
+			sound.play()
 
 	# down the chute
 	var pts: Array[Vector3] = []

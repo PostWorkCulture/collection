@@ -1390,6 +1390,10 @@ func _run_autotest(cfg: Dictionary) -> void:
 			pf.store_string("shot,quality,fps,worst_ms,draw_calls,triangles\n" + "\n".join(perf_rows) + "\n")
 	Settings.camera_mode = "third"
 	_smooth_report()
+	var heard := {}   # (7 Dec) the sounds added for Pete's "sound effects missing", and how often each played
+	for n in ["plank1", "plank2", "plank3", "rope_creak", "ui_move", "ui_ok", "ui_back", "pole_slide", "lift_ride", "zip_end"]:
+		heard[n] = int(Sfx.played.get(n, 0))
+	_log("AUTOTEST new sounds played: %s" % str(heard))
 	_log("AUTOTEST done")
 	if cfg.get("quit", true):
 		get_tree().quit()
@@ -1799,6 +1803,8 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 	if mw:
 		var ax: Vector3 = mw.AXLE * mw.S
 		_log("AUTOTEST mill water: 1v1's pieces hidden %d (want 3); the jet meets the wheel %.2f m from the axle (want %.1f) at %.0f deg from the top (want -40 to 40); the buckets' water ends at %.2f m (the race %.2f, want just under); emitters %d (want 6)" % [mw.hidden, Vector2(mw.land.z - ax.z, mw.land.y - ax.y).length(), mw.R, rad_to_deg(mw.land_angle), mw.end_y, level.valley_map.features.water.level_y, mw.emitters])
+	var fall: Node = level.valley_map.find_child("Fall", true, false)
+	_log("AUTOTEST valley sounds (7 Dec): the waterfall's roar playing=%s, the mill wheel's playing=%s (want true, true)" % [fall != null and fall.roar != null and fall.roar.playing, mw != null and mw.sound != null and mw.sound.playing])
 	_log("AUTOTEST armour plates: pieces taken out of the look %d (want 12: two plates, each a plate, rim, two chevrons, label and ring)" % level.valley_map.armour_hidden)
 	_log("AUTOTEST shops: 1v1's own kiosk pieces taken out %d (want some), the four shops' looks %s (want the Mansion's kiosk)" % [level.valley_map.kiosk_hidden, ", ".join(level.shop_spots.map(func(sp: Dictionary) -> String: return "kiosk" if (sp.look as Node).find_child("Kiosk", true, false) else "grey box"))])
 	for d in rb.spans:
@@ -1812,6 +1818,8 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		var most := 0.0
 		var turn := 0.0   # (5 Dec) the most any plank leaned or twisted while walking
 		var k0: int = rb.kicks
+		var n0: int = rb.knocks
+		var c0: int = rb.creaks
 		var mid := (p0 + p1) * 0.5
 		for i in 300:
 			await get_tree().physics_frame
@@ -1846,7 +1854,7 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		var left := 0.0
 		for pl in ps:
 			left = maxf(left, absf(float(pl.off)))
-		_log("AUTOTEST rope bridge %s: walked to the middle (%.1f, %.1f, %.1f); deepest dip under the feet %.3f m, standing %.3f m (want 0.08-0.26); planks knocked by steps %d (want several), most lean or twist %.3f rad (want 0.03-0.15); standing feet off the wood %.3f m (want under 0.05); 1.5 s after getting off the planks are %.4f m from rest (want under 0.005)" % [d.axis, at.x, at.y, at.z, most, under, rb.kicks - k0, turn, gap, left])
+		_log("AUTOTEST rope bridge %s: walked to the middle (%.1f, %.1f, %.1f); deepest dip under the feet %.3f m, standing %.3f m (want 0.08-0.26); planks knocked by steps %d (want several), most lean or twist %.3f rad (want 0.03-0.15); standing feet off the wood %.3f m (want under 0.05); 1.5 s after getting off the planks are %.4f m from rest (want under 0.005); sounds: plank knocks %d, rope creaks %d (7 Dec: want several, one or more)" % [d.axis, at.x, at.y, at.z, most, under, rb.kicks - k0, turn, gap, left, rb.knocks - n0, rb.creaks - c0])
 	await _valley_open_checks()
 	player.autopilot = false
 

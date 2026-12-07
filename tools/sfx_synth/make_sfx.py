@@ -14,6 +14,9 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the speed boost (6 Dec): pick_boost (now a punchy zap), boost_hum (a seamless 1 s loop while it runs), boost_end
 - King of the Hill (6 Dec): crown_take (a regal sting), crown_lost (a falling clink), crown_home (a soft chime),
   hill_tick (a gentle tick each point in the Hill)
+- the missing sounds (7 Dec): plank1-3 and rope_creak (the Valley's rope bridges), ui_move, ui_ok, ui_back (the menus),
+  pole_slide and lift_ride (the Mansion's pole and lifts), zip_run (a 1 s loop) and zip_end (zip lines), and two
+  ambient loops written as .ogg: waterfall (6 s) and mill_wheel (3.93 s, half the wheel's turn)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -432,25 +435,220 @@ def hill_tick():
 KING = (crown_take, crown_lost, crown_home, hill_tick)
 
 
-def write(name, x):
+# ---------------------------------------------------------------- 7 Dec: the missing sounds (Pete: "No sound effect from
+# crossing the rickety wooden bridges? ... I feel like there are sound effects missing"). Each has its own random seed.
+
+def stick_slip(r, secs, rate0, rate1, res, decay, wobble=0.15):
+    """a creak: the stick-slip of wood or rope, a train of tiny clicks (its rate gliding from rate0 to rate1 Hz), each
+    ringing the material's resonances (res: [(Hz, amp)]) for a moment"""
+    t = t_of(secs)
+    rate = rate0 + (rate1 - rate0) * (t / secs)
+    rate *= 1.0 + wobble * np.sin(2 * np.pi * r.uniform(3, 7) * t + r.uniform(0, 6))
+    ph = np.cumsum(rate) / SR
+    clicks = np.zeros_like(t)
+    idx = np.nonzero(np.diff(np.floor(ph)) > 0)[0]
+    clicks[idx] = r.uniform(0.5, 1.0, len(idx))
+    n = int(SR * 0.03)
+    tk = np.arange(n) / SR
+    kern = np.zeros(n)
+    for f, a in res:
+        kern += a * np.sin(2 * np.pi * f * tk) * np.exp(-tk * decay)
+    return np.convolve(clicks, kern)[: len(t)]
+
+
+def _plank(seed, f0, creak_res):
+    r = np.random.default_rng(seed)
+    secs = 0.5
+    t = t_of(secs)
+    # the knock: a hollow plank under a boot, its body and two woody overtones, and a scuff of grit
+    knock = (np.sin(2 * np.pi * f0 * t) + 0.45 * np.sin(2 * np.pi * f0 * 2.31 * t) + 0.2 * np.sin(2 * np.pi * f0 * 4.12 * t)) * env_ad(t, 0.0015, 26)
+    knock += lowpass(r.normal(0, 1, len(t)), 2200) * env_ad(t, 0.001, 70) * 0.45
+    # then it gives: a short creak where it's tied to the ropes
+    creak = np.zeros_like(t)
+    c = stick_slip(r, 0.3, r.uniform(110, 150), r.uniform(55, 75), creak_res, 380)
+    place(creak, c * np.sin(np.pi * np.minimum(1, t_of(0.3) / 0.3)) ** 0.8, 0.05)
+    return finish(knock * 0.9 + creak * 0.5, 0.6, 0.05)
+
+
+def plank1():
+    """a rope bridge plank stepped on: a hollow wooden knock, then a short creak as it gives"""
+    return _plank(71, 175, [(820, 1.0), (1370, 0.45), (2300, 0.2)])
+
+
+def plank2():
+    """the same, another plank: a little higher"""
+    return _plank(72, 205, [(760, 1.0), (1240, 0.5), (2150, 0.2)])
+
+
+def plank3():
+    """and a third, lower and looser"""
+    return _plank(73, 150, [(900, 1.0), (1480, 0.4), (2500, 0.15)])
+
+
+def rope_creak():
+    """the bridge's ropes taking the weight: a slow strained creak of fibres, rising then easing off"""
+    r = np.random.default_rng(74)
+    secs = 0.85
+    t = t_of(secs)
+    a = stick_slip(r, secs, 38, 70, [(480, 1.0), (1150, 0.5), (1900, 0.18)], 260, 0.25)
+    a *= np.sin(np.pi * t / secs) ** 1.5
+    fibre = highpass(lowpass(r.normal(0, 1, len(t)), 5000), 1500) * np.sin(np.pi * t / secs) ** 2 * 0.12
+    return finish(lowpass(a, 4000) + fibre, 0.5, 0.06)
+
+
+def ui_move():
+    """the menus: moving to another item, a tiny soft tick"""
+    out = np.zeros(int(SR * 0.08))
+    place(out, bell(2350, 0.07, 80, ((1, 1.0), (2.0, 0.15))), 0.0)
+    return finish(out, 0.3, 0.01)
+
+
+def ui_ok():
+    """the menus: a choice made, two quick soft ticks stepping up"""
+    out = np.zeros(int(SR * 0.22))
+    place(out, bell(1568, 0.1, 50, ((1, 1.0), (2.0, 0.2))) * 0.8, 0.0)
+    place(out, bell(2349, 0.15, 36, ((1, 1.0), (2.0, 0.2))), 0.055)
+    return finish(out, 0.4, 0.02)
+
+
+def ui_back():
+    """the menus: back out, the same two ticks stepping down"""
+    out = np.zeros(int(SR * 0.22))
+    place(out, bell(2093, 0.1, 50, ((1, 1.0), (2.0, 0.2))) * 0.8, 0.0)
+    place(out, bell(1397, 0.15, 36, ((1, 1.0), (2.0, 0.2))), 0.055)
+    return finish(out, 0.35, 0.02)
+
+
+def pole_slide():
+    """the fireman's pole: hands and legs whizzing along polished brass, a singing metal zing"""
+    r = np.random.default_rng(75)
+    secs = 0.75
+    t = t_of(secs)
+    env = np.minimum(1, t / 0.04) * np.exp(-np.maximum(0, t - 0.45) * 9)
+    ring = np.zeros_like(t)
+    for mul, amp in [(1, 1.0), (2.76, 0.45), (5.4, 0.2)]:
+        f = 980 * mul * (1 + 0.04 * t / secs)
+        ring += amp * np.sin(2 * np.pi * np.cumsum(f) / SR)
+    rub = highpass(lowpass(r.normal(0, 1, len(t)), 6500), 1800) * (0.7 + 0.3 * np.sin(2 * np.pi * 31 * t))
+    thump = np.zeros_like(t)
+    place(thump, np.sin(2 * np.pi * 85 * t_of(0.12)) * env_ad(t_of(0.12), 0.002, 30), 0.0)
+    return finish(ring * env * 0.25 + rub * env * 0.45 + thump * 0.5, 0.5, 0.08)
+
+
+def lift_ride():
+    """a lift: its motor whirring up to speed for the short ride, a soft clunk and a ding on arrival"""
+    r = np.random.default_rng(76)
+    secs = 1.1
+    t = t_of(secs)
+    f = 70 + 60 * np.minimum(1, t / 0.35)
+    ph = np.cumsum(f) / SR
+    motor = lowpass(2 * (ph % 1.0) - 1, 900) * np.minimum(1, t / 0.06) * np.exp(-np.maximum(0, t - 0.5) * 14)
+    air = highpass(lowpass(r.normal(0, 1, len(t)), 2500), 300) * np.sin(np.pi * np.minimum(1, t / 0.55)) ** 2 * 0.4
+    out = motor * 0.7 + air
+    place(out, np.sin(2 * np.pi * 110 * t_of(0.1)) * env_ad(t_of(0.1), 0.002, 40) * 0.6, 0.52)
+    place(out, bell(1318.5, 0.55, 5.5) * 0.35, 0.55)
+    return finish(out, 0.5, 0.1)
+
+
+def zip_run():
+    """riding a zip line (loops, 1 s): the trolley's wheels whining along the cable, a light rattle"""
+    r = np.random.default_rng(77)
+    secs = 1.0
+    t = t_of(secs)
+    whine = (np.sin(2 * np.pi * 310 * t) * 0.5 + np.sin(2 * np.pi * 620 * t) * 0.3 + np.sin(2 * np.pi * 1247 * t) * 0.12) \
+        * (0.75 + 0.25 * np.sin(2 * np.pi * 23 * t))
+    hiss = _loop(highpass(lowpass(r.normal(0, 1, len(t) + SR // 5), 4500), 900), len(t))
+    rattle = np.zeros(len(t) + SR // 50)
+    for k in range(12):   # 12 even ticks a second: wraps cleanly
+        place(rattle, highpass(r.normal(0, 1, SR // 200), 2000) * np.exp(-np.arange(SR // 200) / SR * 900) * r.uniform(0.4, 1.0), k / 12.0)
+    tail = rattle[len(t):]
+    rattle = rattle[: len(t)]
+    rattle[: len(tail)] += tail
+    return finish(lowpass(whine, 5000) * 0.6 + hiss * 0.35 + rattle * 0.25, 0.5, 0.0)
+
+
+def zip_end():
+    """off a zip line: the handle's metal clunk"""
+    out = np.zeros(int(SR * 0.4))
+    place(out, bell(520, 0.35, 16, ((1, 1.0), (2.76, 0.5), (5.4, 0.2))), 0.0)
+    place(out, np.sin(2 * np.pi * 120 * t_of(0.1)) * env_ad(t_of(0.1), 0.002, 35) * 0.6, 0.0)
+    return finish(out, 0.45, 0.05)
+
+
+def _loop(x, n):
+    """x (longer than n) cut to n samples that loop seamlessly: its end crossfaded (equal power) into its start"""
+    f = len(x) - n
+    out = x[:n].copy()
+    k = np.linspace(0, 1, f)
+    out[:f] = out[:f] * np.sin(k * np.pi / 2) + x[n:] * np.cos(k * np.pi / 2)
+    return out
+
+
+def waterfall():
+    """the Valley's waterfall (loops, 6 s): a deep roar of falling water, its rush, and a breath of spray"""
+    r = np.random.default_rng(78)
+    secs = 6.0
+    n = int(SR * secs)
+    m = n + SR
+    w = r.normal(0, 1, m)
+    roar = lowpass(lowpass(w, 500), 700)
+    rush = highpass(lowpass(r.normal(0, 1, m), 3200), 350)
+    spray = highpass(r.normal(0, 1, m), 4500)
+    s = lowpass(lowpass(r.normal(0, 1, m), 2.0), 2.0)
+    surge = 1.0 + 0.12 * (s - s.mean()) / s.std()
+    roar *= 0.55 / roar.std()
+    rush *= 0.25 / rush.std()
+    spray *= 0.05 / spray.std()
+    x = (roar + rush + spray) * np.clip(surge, 0.7, 1.3)
+    return finish(_loop(x, n), 0.6, 0.0)
+
+
+def mill_wheel():
+    """the mill wheel (loops, half its turn: 3.93 s): water slopping out of its buckets and dripping, a wooden groan
+    from its axle"""
+    r = np.random.default_rng(79)
+    secs = np.pi / 0.8   # (mill_water.gd SPIN 0.8 rad/s: two groans a turn)
+    n = int(SR * secs)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    slosh = lowpass(highpass(r.normal(0, 1, m), 150), 1400) * (0.6 + 0.4 * np.sin(2 * np.pi * (8 / secs) * t) ** 2)
+    drops = np.zeros(m)
+    for at in r.uniform(0, secs, 46):
+        dn = int(SR * 0.05)
+        td = np.arange(dn) / SR
+        f = r.uniform(600, 1700)
+        place(drops, np.sin(2 * np.pi * np.cumsum(f * (1 + 6 * td)) / SR) * np.exp(-td * 70) * r.uniform(0.3, 1.0), at)
+    groan = np.zeros(m)
+    g = stick_slip(r, 0.9, 22, 34, [(210, 1.0), (520, 0.5), (980, 0.2)], 140, 0.2)
+    place(groan, g * np.sin(np.pi * t_of(0.9) / 0.9) ** 1.2, 1.0)
+    x = slosh * 0.5 + drops * 0.35 + lowpass(groan, 2500) * 0.55
+    return finish(_loop(x, n), 0.55, 0.0)
+
+
+MISSING = (plank1, plank2, plank3, rope_creak, ui_move, ui_ok, ui_back, pole_slide, lift_ride, zip_run, zip_end)
+LOOPS = (waterfall, mill_wheel)   # written as .ogg: an mp3 starts with a gap, which you'd hear each time round
+
+
+def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
-    mp3 = os.path.join(OUT, name + ".mp3")
+    out = os.path.join(OUT, name + "." + ext)
     data = (np.clip(x, -1, 1) * 32767).astype(np.int16)
     with wave.open(wav, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(data.tobytes())
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "128k", mp3], check=True)
+    codec = ["-codec:a", "libmp3lame", "-b:a", "128k"] if ext == "mp3" else ["-codec:a", "libvorbis", "-q:a", "5"]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav] + codec + [out], check=True)
     os.remove(wav)
-    print(name, f"{len(x) / SR:.2f} s")
+    print(name + "." + ext, f"{len(x) / SR:.2f} s")
 
 
 if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x)
+            write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

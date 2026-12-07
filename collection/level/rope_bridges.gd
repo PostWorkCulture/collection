@@ -8,7 +8,11 @@ extends Node3D
 ## with your speed, a ripple through the neighbouring planks, and a few bounces before it settles.
 ## 1v1 drew the planks inside one merged mesh with the rest of its boards, so each plank's faces are lifted out here into
 ## a mesh of its own. Its collider box becomes an AnimatableBody3D that moves with it, so feet stay on the wood.
+## Sounds (Pete, 7 Dec: "No sound effect from crossing the rickety wooden bridges?"): each plank stepped onto knocks
+## hollow and creaks as it gives (plank1-3), and the ropes creak under the weight now and then while someone's on the
+## span, more often the faster they go (rope_creak).
 
+const Sfx := preload("res://audio/sfx.gd")
 const S := 1.3
 ## 1v1's rope bridges (tag valley-v1, ropeBridge(ax, a0, a1, c, ...)): along x or z from a0 to a1, centred on c across
 const SPANS := [["x", -8.25, 10.3, -6.0], ["z", -42.9, -24.3, -9.9]]
@@ -36,7 +40,12 @@ var faces := 0               # triangles lifted out of the merged mesh
 var on_frames := 0           # fighter-frames spent on a bridge (the check)
 var _all: Array = []         # every plank, both spans
 var kicks := 0               # planks knocked by a step (the check)
+var knocks := 0              # plank sounds played (the check)
+var creaks := 0              # rope creaks played (the check)
 var _t := 0.0
+const KNOCK_GAP := 0.09      # at most one plank sound a span this often (two walkers' steps together are one)
+const PLANK_RANGE := 18.0
+const ROPE_RANGE := 22.0
 
 func build(v: Node3D, look: Node3D) -> void:
 	name = "RopeBridges"
@@ -44,7 +53,8 @@ func build(v: Node3D, look: Node3D) -> void:
 		var ax := String(sp[0])
 		var a0 := float(sp[1]) * S
 		var a1 := float(sp[2]) * S
-		var d := {"axis": ax, "a0": minf(a0, a1), "a1": maxf(a0, a1), "c": float(sp[3]) * S, "w": [], "still": true, "planks": []}
+		var d := {"axis": ax, "a0": minf(a0, a1), "a1": maxf(a0, a1), "c": float(sp[3]) * S, "w": [], "still": true, "planks": [],
+				"knock_t": 0.0, "creak_t": randf_range(0.3, 0.8)}
 		for b: AABB in v.boxes:
 			var ctr := b.get_center()
 			var al := ctr.x if ax == "x" else ctr.z
@@ -241,6 +251,7 @@ func tick(dt: float, fighters: Array) -> void:
 	for d in spans:
 		if d.still and d.w.is_empty():
 			continue
+		_rope_creak(d, dt)
 		var still := true
 		var ps: Array = d.planks
 		var span_len := float(d.a1) - float(d.a0)
@@ -267,6 +278,10 @@ func tick(dt: float, fighters: Array) -> void:
 				pl.rvel = float(pl.rvel) + randf_range(-KICK_TURN, KICK_TURN)
 				pl.yvel = float(pl.yvel) + randf_range(-KICK_TURN, KICK_TURN)
 				kicks += 1
+				if _t >= float(d.knock_t):
+					d.knock_t = _t + KNOCK_GAP
+					knocks += 1
+					Sfx.play(self, "plank%d" % (1 + randi() % 3), (pl.rest as Vector3) + Vector3(0, float(pl.off), 0), -3.0, 1.0, PLANK_RANGE, 0.08)
 			pl.held = held
 			var na: float = ps[maxi(i - 1, 0)].off
 			var nb: float = ps[mini(i + 1, ps.size() - 1)].off
@@ -309,6 +324,25 @@ func tick(dt: float, fighters: Array) -> void:
 					(pl.mi as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
 				if pl.body:
 					(pl.body as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
+
+## the ropes creak under whoever's on the span: every 0.6-1.8 s, sooner and louder the faster they move, from beside
+## the walker (where the hand rope takes the pull)
+func _rope_creak(d: Dictionary, dt: float) -> void:
+	if d.w.is_empty():
+		return
+	var w: Vector3 = d.w[0]
+	for o: Vector3 in d.w:
+		if o.z > w.z:
+			w = o
+	d.creak_t = float(d.creak_t) - dt * (0.6 + 1.4 * w.z)
+	if float(d.creak_t) > 0.0:
+		return
+	d.creak_t = randf_range(0.9, 1.8)
+	creaks += 1
+	var side := (1.0 if randf() < 0.5 else -1.0) * HALF
+	var y := _top_at(d, w.x) + 0.9
+	var at := Vector3(w.x, y, float(d.c) + side) if d.axis == "x" else Vector3(float(d.c) + side, y, w.x)
+	Sfx.play(self, "rope_creak", at, -9.0 + 6.0 * w.z, randf_range(0.85, 1.15), ROPE_RANGE)
 
 ## the top of the plank under this point along the span, as it is now
 func _top_at(d: Dictionary, al: float) -> float:

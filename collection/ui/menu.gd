@@ -29,6 +29,7 @@ const Weapons := preload("res://weapons/weapons.gd")
 const UI := preload("res://ui/ui_style.gd")
 const BLUR := preload("res://ui/menu_blur.gdshader")
 const LevelBuilder := preload("res://level/level_builder.gd")
+const Sfx := preload("res://audio/sfx.gd")
 
 const WHITE := UI.WHITE
 const GREY := UI.GREY
@@ -122,6 +123,7 @@ var _land_t := 0.0
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_viewport().gui_focus_changed.connect(_on_focus)
 	_blur = ColorRect.new()
 	_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_blur_mat = ShaderMaterial.new()
@@ -203,6 +205,7 @@ func _box(bg: Color, edge: Color, pad: float, radius := 3) -> StyleBoxFlat:
 
 ## a new screen: the old one goes, the new one fades in and slides a little from the left (when it's a different screen)
 func _set_screen(root: Control, animate := true) -> void:
+	_quiet_until = Time.get_ticks_msec() + 250   # (its first item takes the focus: no tick for that)
 	for c in _holder.get_children():
 		_holder.remove_child(c)
 		c.queue_free()
@@ -281,11 +284,29 @@ func _item(parent: Node, text: String, cb: Callable, size := 34) -> Button:
 	b.mouse_entered.connect(b.grab_focus)
 	b.focus_entered.connect(func(): _glide(b, sb, 1.0))
 	b.focus_exited.connect(func(): _glide(b, sb, 0.0))
+	b.pressed.connect(func(): _ui_press(b, text))   # (first: the item's own job may open another screen)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	if _first == null:
 		_first = b
 	return b
+
+## the menus' sounds (Pete, 7 Dec: "sound effects missing"): a soft tick as the highlight moves (ui_move), a click as
+## you choose (ui_ok), a lower one going back (ui_back). Not the tick a new screen makes putting its first item in focus.
+var _quiet_until := 0
+func _ui_sound(n: String) -> void:
+	if n == "ui_move" and Time.get_ticks_msec() < _quiet_until:
+		return
+	Sfx.play_ui(self, n, -4.0 if n == "ui_move" else -2.0)
+
+func _ui_press(b: Button, text: String) -> void:
+	if b.has_meta("cycle"):   # (a Mode / Map / Bots row: its own step ticks)
+		return
+	_ui_sound("ui_back" if text.to_lower() in ["back", "resume", "quit to menu"] else "ui_ok")
+
+func _on_focus(c: Control) -> void:
+	if visible and c and is_ancestor_of(c):
+		_ui_sound("ui_move")
 
 ## an item that stays white when it isn't in focus (the open settings tab)
 func _keep_lit(b: Button) -> void:
@@ -321,8 +342,10 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 	var setv := func(i: int) -> void:
 		at[0] = wrapi(i, 0, options.size())
 		val.text = String(options[at[0]][1]).to_upper()
+		_ui_sound("ui_ok")
 		_changed(prop, options[at[0]][0], what)
 	var b := _item(row, title, func(): setv.call(at[0] + 1), size)
+	b.set_meta("cycle", true)
 	b.gui_input.connect(func(e: InputEvent):
 		if e.is_action_pressed("ui_left"):
 			setv.call(at[0] - 1)
@@ -390,7 +413,9 @@ func _seg(options: Array, current: Variant, cb: Callable) -> HBoxContainer:
 		b.button_pressed = str(o[0]) == str(current)
 		_chip(b)
 		var v: Variant = o[0]
-		b.pressed.connect(func(): cb.call(v))
+		b.pressed.connect(func():
+			_ui_sound("ui_ok")
+			cb.call(v))
 		h.add_child(b)
 		if _first == null:
 			_first = b
@@ -1467,17 +1492,21 @@ func _input(e: InputEvent) -> void:
 				d = -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
 			if d != 0:
 				get_viewport().set_input_as_handled()
+				_ui_sound("ui_move")
 				_select_to(_sel + d)
 			elif e.is_action_pressed("ui_cancel"):
 				get_viewport().set_input_as_handled()
+				_ui_sound("ui_back")
 				_select_back()
 			return
 		if screen == "pause" and (e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel")):
 			get_viewport().set_input_as_handled()   # Esc / Start (or B) again resumes
+			_ui_sound("ui_back")
 			hide_menu()
 			resume.emit()
 		elif e.is_action_pressed("ui_cancel") and screen in ["settings", "keys"]:
 			get_viewport().set_input_as_handled()
+			_ui_sound("ui_back")
 			if screen == "keys":
 				_keys_back()
 			else:

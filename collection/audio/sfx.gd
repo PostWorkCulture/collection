@@ -17,6 +17,7 @@ const AREA_LAYER := 1 << 5          # the room echo areas live on their own phys
 static var _streams := {}
 static var listener := Callable()   # told of every sound played (name, where, range): the subtitles, ui/captions.gd
 static var _setup_done := false
+static var played := {}             # name -> times played (the checks)
 
 ## make the buses once (they aren't in a project file, so the open editor can't lose them)
 static func setup() -> void:
@@ -61,11 +62,13 @@ static func _stream(name: String) -> AudioStream:
 	if _streams.has(name):
 		return _streams[name]
 	var path := name if name.begins_with("res://") else DIR + name + ".mp3"
+	if not name.begins_with("res://") and not ResourceLoader.exists(path) and not FileAccess.file_exists(path):
+		path = DIR + name + ".ogg"   # (the ambient loops, 7 Dec: an mp3 starts with a gap you'd hear each time round)
 	var s: AudioStream = null
 	if ResourceLoader.exists(path):
 		s = load(path)
-	elif FileAccess.file_exists(path):   # not imported yet (new file, editor closed): read the mp3 directly
-		s = AudioStreamMP3.load_from_file(path)
+	elif FileAccess.file_exists(path):   # not imported yet (new file, editor closed): read the file directly
+		s = AudioStreamOggVorbis.load_from_file(path) if path.ends_with(".ogg") else AudioStreamMP3.load_from_file(path)
 	_streams[name] = s
 	return s
 
@@ -73,10 +76,10 @@ static func _stream(name: String) -> AudioStream:
 static func preload_all() -> void:
 	var names := {}
 	for f in ResourceLoader.list_directory(DIR):
-		if f.ends_with(".mp3"):
+		if f.ends_with(".mp3") or f.ends_with(".ogg"):
 			names[f.get_basename()] = true
 	for f in DirAccess.get_files_at(DIR):   # (a fresh file the editor hasn't imported yet)
-		if f.ends_with(".mp3"):
+		if f.ends_with(".mp3") or f.ends_with(".ogg"):
 			names[f.get_basename()] = true
 	for n in names:
 		_stream(n)
@@ -108,6 +111,7 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return null
+	played[name] = int(played.get(name, 0)) + 1
 	if listener.is_valid():
 		listener.call(name, pos, range)
 	setup()
@@ -137,11 +141,36 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	p.play()
 	return p
 
+## a sound that loops where it's put (7 Dec: the waterfall, the mill wheel, a zip line's ride), added to `parent` and
+## not yet playing. Not muffled through walls: it keeps playing as you move about (the Valley's are out in the open).
+static func looping(parent: Node, name: String, vol_db := 0.0, range := 30.0) -> AudioStreamPlayer3D:
+	var s := _stream(name)
+	if s == null or parent == null:
+		return null
+	setup()
+	s = s.duplicate()
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = true
+	elif s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+	var p := AudioStreamPlayer3D.new()
+	p.name = name.capitalize().replace(" ", "")
+	p.stream = s
+	p.bus = "SFX"
+	p.volume_db = vol_db
+	p.max_distance = range
+	p.unit_size = range * 0.18
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.area_mask = AREA_LAYER
+	parent.add_child(p)
+	return p
+
 ## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues
 static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX") -> void:
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return
+	played[name] = int(played.get(name, 0)) + 1
 	if listener.is_valid():
 		listener.call(name, Vector3.INF, 0.0)
 	setup()
