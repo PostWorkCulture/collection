@@ -33,7 +33,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/game/          the match node: state and clock, fighters, stars, pickups, shop cash-in, win, respawns, glass, kill feed
 /collection/characters/    rigged characters: character_model.gd (animation tree, clip speeds, emotes), spine_twist.gd and hand_ik.gd
                            (after-animation turns and hand IK), one folder per character (<id>.glb + <id>.json clip list)
-/collection/fighter/       player/bot body, movement, camera, health, weapons in hand; bat_hand.gd (the first-person glove on the bat); bot_brain.gd (the bots); dummy_brain.gd for tests
+/collection/fighter/       player/bot body, movement, camera, health, weapons in hand; view_hands.gd (the first-person hands on the bat and on every gun, and the bat's swing); bot_brain.gd (the bots); dummy_brain.gd for tests
 /collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models, and Pete's AUG, Pistol and Revolver), hit/gun effects
 /collection/pickups/       weapon pickups
 /collection/crates/        the wooden crate (crate.gd, reusable), the pickups' crates bursting (crate_burst.gd), item pictures

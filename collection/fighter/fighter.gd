@@ -21,7 +21,7 @@ const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
-const BatHand := preload("res://fighter/bat_hand.gd")
+const ViewHands := preload("res://fighter/view_hands.gd")
 const ThrowArc := preload("res://gadgets/throw_arc.gd")
 
 const RADIUS := 0.45
@@ -236,7 +236,9 @@ var _view_model: Node3D
 var _held_model: Node3D
 var _bat_ready := 0.0           # 0 = the bat carried on the shoulder, 1 = held up in both hands ready to swing
 var _gloves: Array[MeshInstance3D] = []
-var _bat_hand: Node3D            # the first person hand on the bat's handle (bat_hand.gd), while the bat is out
+var _hands: Array = []           # the first person hands on the bat or the gun (view_hands.gd)
+var _bat_back := 1.0             # first person: the bat coming back to rest after a swing (0..1)
+const BAT_BACK := 0.2            # and how long that takes
 var _eye := EYE
 var _jump_held := false
 var _shown_weapon := "?"
@@ -332,7 +334,8 @@ func _ready() -> void:
 	cam.current = is_player
 	cam.near = 0.05
 	_arm.add_child(cam)
-	# first person hands: boxing gloves in your colour, and the gun
+	# first person: the weapon's holder, and the fists' gloves (not seen in play: everyone carries a bat, and the
+	# bat and the guns have their own hands, view_hands.gd)
 	_view = Node3D.new()
 	cam.add_child(_view)
 	for side in [-1.0, 1.0]:
@@ -387,6 +390,8 @@ func switch_character(cid: String) -> void:
 	if model:
 		model.restart()
 		apply_camera_mode()
+	_shown_weapon = ""   # the first-person hands take the new character's colours
+	_refresh_weapon_models()
 
 func apply_camera_mode() -> void:
 	var fp := Settings.camera_mode == "first" and not downed and is_player
@@ -421,19 +426,16 @@ func _refresh_weapon_models() -> void:
 	_view_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin, true)
 	_view.add_child(_view_model)
 	_bat_marks = []
-	_bat_hand = null
+	_bat_back = 1.0   # a newly drawn bat is at rest, not part-way back from a swing made before the switch
 	if id == "bat":
 		for m in [_view_model, _held_model]:
 			_bat_marks.append(m.find_child("Tip", true, false))
 			_bat_marks.append(m.find_child("Mid", true, false))
-		# the first-person hand on the handle: a glove in your colour with fingers, a thumb, a cuff and a sleeve
-		# (bat_hand.gd; Pete, 7 Dec). It is on the bat, so it swings with it; the sleeve is turned to your elbow
-		# every frame (_update_view)
-		var bat := _view_model.find_child("Bat", true, false) as Node3D
-		if bat:
-			_bat_hand = BatHand.make(band_color)
-			bat.add_child(_bat_hand)
-	for i in _gloves.size():   # gloves show with fists only; the bat has its own hand on the handle; guns hide them
+	# the first-person hands on it (view_hands.gd; Pete, 7 Dec): your character's own hand and sleeve colours, one
+	# on the bat's handle, both on a gun. They are on the weapon, so they move with it; each sleeve is turned to
+	# its elbow every frame (_update_view)
+	_hands = ViewHands.add(_view_model, id, ViewHands.colours(model)) if is_player else []
+	for i in _gloves.size():   # gloves show with fists only; the bat and the guns have their own hands on them
 		_gloves[i].visible = id == "fists"
 	weapon_changed.emit()
 
@@ -1661,17 +1663,18 @@ func _update_view(dt: float) -> void:
 				hip = Vector3(0.0, -0.2, -0.5)
 				aimed = Vector3(0.0, -0.15, -0.5)
 			elif current_weapon() == "bat":
-				# a full swing from over the right shoulder across to the left, in SWING seconds
-				# at rest it leans out to the right, clear of the crosshair; drawn at 85% so the longer bat
-				# (27 Nov) doesn't fill the view. Held 9 cm higher and 5 cm further out than it was (7 Dec), so the
-				# hand on it is in the picture: it was at the very bottom edge at a 90 field of view and off it at 70
-				hip = Vector3(0.30, -0.27, -0.47)
+				# at rest it leans out to the right, clear of the crosshair; drawn at 85% so the longer bat (27 Nov)
+				# doesn't fill the view. A swing goes from the right across to the left in SWING seconds (Pete, 7 Dec:
+				# it went left to right, the wrong way for the right hand), then the bat drops out of sight and comes
+				# back up on the right in BAT_BACK (view_hands.gd bat_pose: the pose and where the elbow is)
+				_bat_back = 0.0 if swing_t > 0.0 else minf(1.0, _bat_back + dt / BAT_BACK)
+				var pose := ViewHands.bat_pose(1.0 - swing_t / SWING if swing_t > 0.0 else -1.0, _bat_back)
+				hip = pose.pos
 				aimed = hip
-				_view_model.scale = Vector3.ONE * 0.85
-				var u := 1.0 - swing_t / SWING if swing_t > 0.0 else 0.0
-				var e := u * u * (3.0 - 2.0 * u)
-				_view_model.rotation = Vector3(-0.6 * sin(u * PI), lerpf(1.25, -1.45, e) if swing_t > 0.0 else -0.5, -0.8 * sin(u * PI) if swing_t > 0.0 else -0.3)
-				hip += Vector3(lerpf(0.05, -0.5, e), 0.1 * sin(u * PI), -0.14 * sin(u * PI)) if swing_t > 0.0 else Vector3.ZERO
+				# (the model's "Bat" is tipped 1.05 forward in it: weapon_model.gd)
+				_view_model.basis = ((pose.basis as Basis) * Basis(Vector3.RIGHT, 1.05)).scaled(Vector3.ONE * 0.85)
+				if not _hands.is_empty() and is_instance_valid(_hands[0]):
+					(_hands[0] as Node3D).set_meta("elbow", pose.elbow)
 			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
 			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
 				# (aimed through a reflex sight the gun comes back a third as far and hardly tips: kicked right back to
@@ -1687,8 +1690,9 @@ func _update_view(dt: float) -> void:
 				var tip := _kick_rise * kick_t * lerpf(1.0, 0.1, optic_k)
 				_view_model.rotation = HIP_TURN * (1.0 - ae) + Vector3(tip + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k + arc * 3.0)
 			_view_model.position = (hip.lerp(aimed, ae) + vm_off) * zoom_k
-			if _bat_hand and is_instance_valid(_bat_hand):   # the sleeve, from the wrist back to your elbow
-				BatHand.aim(_bat_hand, _view_model.transform * (_bat_hand.get_parent() as Node3D).transform, zoom_k)
+			for h in _hands:   # each sleeve, from the wrist back to your elbow
+				if is_instance_valid(h):
+					ViewHands.aim(h as Node3D, _view_model, zoom_k)
 	if model:
 		model.tick(dt, self)
 		_hold_in_hand()
@@ -1696,7 +1700,7 @@ func _update_view(dt: float) -> void:
 	elif current_weapon() == "bat" and swing_t > 0.0:
 		var u2 := 1.0 - swing_t / SWING
 		var e2 := u2 * u2 * (3.0 - 2.0 * u2)
-		_held.rotation = Vector3(0.6 * sin(u2 * PI), PI + lerpf(1.3, -1.4, e2), 0.0)
+		_held.rotation = Vector3(0.6 * sin(u2 * PI), PI + lerpf(-1.3, 1.4, e2), 0.0)   # (right to left: 7 Dec)
 	else:
 		_held.rotation = Vector3(0.0, PI, 0.0)
 	_shell.visible = shield_t > 0.0 and _body_mesh.visible
