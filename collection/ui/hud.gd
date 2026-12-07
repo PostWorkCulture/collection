@@ -1196,8 +1196,14 @@ func _process(dt: float) -> void:
 	var offer: Node = raw if is_instance_valid(raw) else null
 	_swap_card.visible = player.alive and not player.downed and offer != null
 	if _swap_card.visible:   # standing on a different gun with 10+ bullets left in yours
-		_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),
-			Weapons.stat(player.gun_id).name, player.ammo, Weapons.stat(offer.id).name, offer.ammo]
+		var o_name: String = Weapons.stat(offer.id).name
+		if bool(offer.by_choice) and player.gun_id == offer.id:   # (a gun dropped by someone eliminated: 7 Dec)
+			_swap_text.text = "%s   Take the %d %s for your %s" % [_key_of("interact"), offer.ammo, Weapons.unit(offer.id), o_name]
+		elif bool(offer.by_choice) and (player.gun_id == "" or player.ammo <= 0):
+			_swap_text.text = "%s   Pick up the %s (%d)" % [_key_of("interact"), o_name, offer.ammo]
+		else:
+			_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),
+				Weapons.stat(player.gun_id).name, player.ammo, o_name, offer.ammo]
 	_shield.visible = player.alive and player.shield_t > 0.0
 	_perf_tick(dt)
 	_help.visible = Settings.show_help

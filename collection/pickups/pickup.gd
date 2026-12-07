@@ -39,6 +39,9 @@ var skin := "classic"       # its skin (WeaponModel.SKINS): random each time it'
 var active := false
 var temporary := false
 var crated := false         # a temporary one in a crate all the same (the Valley fort's cave goodies)
+## the gun someone dropped as they were eliminated: you only take it if you choose to, with interact (Pete, 7 Dec: "you
+## shouldn't automatically pickup a downed enemies weapon unless you choose to"); bots still take it as they walk over
+var by_choice := false
 var life := 0.0
 var _back := 0.0
 var _spin: Node3D
@@ -190,6 +193,11 @@ func _physics_process(dt: float) -> void:
 			continue
 		var d: Vector3 = f.global_position - global_position
 		if Vector2(d.x, d.z).length() < TAKE_R and absf(d.y) < TAKE_H:
+			if by_choice and f.is_player:   # offered, not taken: interact picks it up (swap)
+				if f.gun_id == "" or f.gun_id != id or f.can_take_ammo(id):
+					f.swap_offer = self
+					f.swap_offer_t = 0.15
+				continue
 			if _take(f):
 				_burst(f)
 				return
@@ -247,9 +255,24 @@ func _take(f: Node) -> bool:
 		wait(PICK_BACK)
 	return true
 
-## swap: the fighter's gun drops here (20 s, with its bullets) and they take this one
+## swap: the fighter's gun drops here (20 s, with its bullets) and they take this one. A gun dropped by someone
+## eliminated (by_choice) is taken this way too: picked up with nothing in hand or an empty gun (that one's let go),
+## its ammo taken if it's the same as yours
 func swap(f: Node) -> void:
-	if not active or kind != "gun" or f.gun_id == "" or f.gun_id == id or not f.alive or f.downed:
+	if not active or kind != "gun" or not f.alive or f.downed:
+		return
+	if by_choice and (f.gun_id == "" or f.gun_id == id or f.ammo <= 0):
+		if f.gun_id == id:   # (its ammo, into yours)
+			if not _take(f):
+				return
+		else:
+			f.give_gun(id, ammo, skin)
+			Sfx.play(game, "pick_gun", global_position, -3.0, 1.0, 10.0, 0.05)
+			game.feed_pickup(f, self)
+			_remove()
+		f.swap_offer = null
+		return
+	if f.gun_id == "" or f.gun_id == id:
 		return
 	var old_id: String = f.gun_id
 	var old_ammo: int = f.ammo

@@ -1145,6 +1145,31 @@ func _carry_checks() -> void:
 		await _wait(5.4)
 		var left: int = lie.filter(func(p): return is_instance_valid(p) and p.active).size()
 		_log("AUTOTEST death drop: their gun on the ground: %s; still there after 5.4 s: %d (want 1 (12 bullets, toxic, 5.0 s), 0)" % [lie_s, left])
+		# (7 Dec) you only take it if you choose to: standing on it offers it, interact picks it up
+		var dv2: Node = null
+		for o in game.fighters:
+			if o != player and o != dv and o.alive and not o.downed:
+				dv2 = o
+				break
+		if dv2:
+			player.gun_id = ""
+			player.ammo = 0
+			player.select_slot("melee")
+			dv2.give_gun("vector", 9, "gold")
+			var d2pos: Vector3 = dv2.global_position
+			for o in game.fighters:
+				if o != dv2 and o != player and o.alive and o.global_position.distance_to(d2pos) < 3.0:
+					o.place(o.global_position + Vector3(6, 0.1, 0), 0.0)
+			dv2._die(player)
+			player.place(d2pos + Vector3(0, 0.1, 0), 0.0)
+			await _wait(0.4)
+			var stood := "%s, offered %s" % [player.current_weapon(), player.swap_offer != null and is_instance_valid(player.swap_offer) and player.swap_offer.id == "vector"]
+			if player.swap_offer != null and is_instance_valid(player.swap_offer):
+				player.swap_offer.swap(player)
+			_log("AUTOTEST death drop by choice: standing on it -> %s; interact -> %s %d %s (want bat, offered true; vector 9 gold)" % [stood, player.current_weapon(), player.ammo, player.gun_skin])
+			player.gun_id = ""
+			player.ammo = 0
+			player.select_slot("melee")
 	# (4 Dec) pickups in crates: walk into one and it bursts, and the HUD spins what was in it
 	var box: Node = null
 	var boxed := 0

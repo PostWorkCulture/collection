@@ -1235,7 +1235,8 @@ func _on_died(src: Node, f: Node) -> void:
 	# collect/swap") their gun, with the bullets it had left, lies where they fell
 	var dg: Array = f.death_gun
 	if not dg.is_empty():
-		drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
+		var dropped := drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
+		dropped.by_choice = true   # you take it only if you choose to (Pete, 7 Dec)
 		f.death_gun = []
 	if king:
 		king.on_died(f, src)
