@@ -687,7 +687,9 @@ var refills := 0   # (the checks)
 
 func _tick_refill() -> void:
 	for f in fighters:
-		if f.empty_gun.is_empty() or f.gun_id != "" or not f.alive or f.downed:
+		if f.empty_gun.is_empty() or not f.alive or f.downed:
+			continue
+		if f.gun_id != "" and not (f.gun_id == String(f.empty_gun[0]) and f.ammo <= 0):   # (yours kept in hand, empty: 7 Dec)
 			continue
 		if not (in_cone(f) or at_shop(f)):
 			continue
@@ -1174,7 +1176,10 @@ func feed_pickup(f: Node, p: Node) -> void:
 
 func feed_out_of_ammo(f: Node) -> void:
 	if f.is_player:
-		feed_msg.emit("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
+		if f.gun_id != "":   # kept in hand, empty (Pete, 7 Dec)
+			feed_msg.emit("Out of %s: refill the %s at the shop" % [Weapons.unit(f.gun_id), Weapons.stat(f.gun_id).name], true)
+		else:
+			feed_msg.emit("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
 
 # ---------------------------------------------------------------- health events
 

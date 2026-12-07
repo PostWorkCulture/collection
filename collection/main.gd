@@ -1113,12 +1113,16 @@ func _carry_checks() -> void:
 	var msg := [""]
 	var on_msg := func(a: String, b: String, _t: float) -> void: msg[0] = "%s / %s" % [a, b]
 	game.center_msg.connect(on_msg)
+	# (7 Dec) you keep it in your hands, empty: the trigger only clicks, with a reminder
+	player.fire_t = 0.0
+	player._attack()
+	_log("AUTOTEST empty gun kept: holding %s with %d, a pull says '%s' (want uzi, 0, OUT OF AMMO / Refill it at the shop)" % [player.current_weapon(), player.ammo, msg[0]])
 	var sp: Dictionary = level.shop_spots[game.shop_i]
 	player.place(sp.pos + sp.face * ShopCover.CENTRE + Vector3(0, 0.1, 0), 0.0)
 	await _wait(0.3)
 	await _snap("refill.png")
 	game.center_msg.disconnect(on_msg)
-	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want bat, [uzi, toxic]; uzi 40 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
+	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want uzi, [uzi, toxic]; uzi 40 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
@@ -2819,7 +2823,7 @@ func _combat_checks() -> void:
 	await _snap("p2_03_mp5_aim_first.png")
 	hits[0] = 0
 	hits[1] = 0
-	await _attack_until(still, func(): return player.gun_id == "", 3.0, 6, "p2_04_mp5_firing_first.png")
+	await _attack_until(still, func(): return player.ammo <= 0, 3.0, 6, "p2_04_mp5_firing_first.png")
 	Input.action_release("aim")
 	_log("AUTOTEST mp5: 20 bullets, %d hits (%d head), now holding %s, target hp %d downed=%s alive=%s" % [hits[0], hits[1], player.current_weapon(), still.hp, still.downed, still.alive])
 	# dual pistols in third person, hip fire, inside the house
@@ -2832,7 +2836,7 @@ func _combat_checks() -> void:
 	hits[0] = 0
 	await _attack_until(hall, func(): return player.ammo <= 12, 3.0, 2, "p2_05_duals_third.png")
 	_log("AUTOTEST duals: 8 shots, %d hits at ~7 m on a strafing target" % hits[0])
-	# every gun fires its 20 and drops back to the bat (one shot a pull ones: 2, pulled again and again)
+	# every gun fires its 20 and is kept, empty (7 Dec; one shot a pull ones: 2, pulled again and again)
 	var was_inv: bool = player.invulnerable
 	player.invulnerable = true   # (rockets go off close by)
 	for id in Weapons.CO_GUNS:
@@ -2840,7 +2844,7 @@ func _combat_checks() -> void:
 		player.give_gun(id, 2 if semi else Weapons.AMMO)
 		var t1 := Time.get_ticks_msec()
 		Input.action_press("fire")
-		while player.gun_id != "" and Time.get_ticks_msec() - t1 < 6000:
+		while player.ammo > 0 and Time.get_ticks_msec() - t1 < 6000:
 			await get_tree().physics_frame
 			if semi:   # one shot a pull: let go and pull again (for a few frames, so a slow frame still sees it)
 				Input.action_release("fire")
@@ -2848,7 +2852,7 @@ func _combat_checks() -> void:
 				Input.action_press("fire")
 				await _wait(0.05)
 		Input.action_release("fire")
-		_log("AUTOTEST %s: emptied in %.2f s, back to %s" % [id, (Time.get_ticks_msec() - t1) / 1000.0, player.current_weapon()])
+		_log("AUTOTEST %s: emptied in %.2f s, still holding %s (want %s)" % [id, (Time.get_ticks_msec() - t1) / 1000.0, player.current_weapon(), id])
 		await _wait(0.4)
 	player.invulnerable = was_inv
 	# the crossbow (Pete, 27 Nov): a bolt at a dummy 15 m off, in the body, then one in the head

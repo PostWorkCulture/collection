@@ -677,6 +677,8 @@ func can_take_ammo(id: String) -> bool:
 func give_ammo(bullets: int) -> int:
 	var took := mini(bullets, ammo_cap(gun_id) - ammo)
 	ammo += took
+	if took > 0:
+		empty_gun = []   # (your empty gun has bullets again)
 	return took
 
 func can_take_bat() -> bool:
@@ -872,6 +874,9 @@ func stun(secs: float, strength: float) -> void:
 
 func _attack() -> void:
 	var id := current_weapon()
+	if not Weapons.is_melee(id) and ammo <= 0:   # an empty gun kept for the shop
+		_dry_pull()
+		return
 	var g := Weapons.stat(id)
 	shield_t = 0.0    # attacking ends your spawn shield
 	fire_t = float(g.rate)
@@ -1082,7 +1087,20 @@ func _flinch(dmg: int, src: Node) -> void:
 		side = -signf(to.dot(left)) * 0.5   # + turns the view left
 	punch += Vector3(k * 0.7, side * k, side * k * 1.4)
 
-## out of bullets: back to the bat, and the empty gun waits for a refill at the open shop (Pete, 5 Dec)
+## out of bullets: the empty gun waits for a refill at the open shop (Pete, 5 Dec). You keep it in your hands, empty
+## (Pete, 7 Dec: "When you run out of ammo you should still have the weapon because you need to be able to go to the
+## shop and refill ammo"): pulling the trigger clicks, 1 takes out the bat, the open shop fills it, and walking over a
+## gun takes that one instead. Bots, and everyone in King of the Hill (no shops), go back to the bat as before.
+func keeps_empty_gun() -> bool:
+	return is_player and (game == null or game.get("king") == null)
+
+## an empty gun's trigger: a dry click, and a reminder where to fill it
+func _dry_pull() -> void:
+	fire_t = 0.45
+	Sfx.play(get_parent(), "dry", global_position, -8.0, 1.0, 8.0)
+	if game and game.has_signal("center_msg"):
+		game.center_msg.emit("OUT OF AMMO", "Refill it at the shop", 1.2)
+
 func _after_shot(world: Node) -> void:
 	if gun_id == "rocket" or gun_id == "shotgun":   # a kick on the controller for each shot (controller pass)
 		rumble(0.5, 0.45, 0.2)
@@ -1092,6 +1110,11 @@ func _after_shot(world: Node) -> void:
 		rumble(0.14, 0.0, 0.05)
 	if ammo <= 0:
 		empty_gun = [gun_id, gun_skin]
+		if keeps_empty_gun():   # yours stays in your hands, empty, for the shop (Pete, 7 Dec)
+			Sfx.play(world, "dry", global_position, -6.0, 1.0, 8.0)
+			if game:
+				game.feed_out_of_ammo(self)
+			return
 		gun_id = ""
 		slot = "melee"
 		ads = false
