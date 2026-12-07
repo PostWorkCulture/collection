@@ -1248,9 +1248,23 @@ func _on_died(src: Node, f: Node) -> void:
 	if src and src != f:
 		var victim: String = "you" if f.is_player else f.display_name
 		feed_msg.emit("%s eliminated %s" % [src.display_name, victim], src.is_player or f.is_player)
+		kill_ammo(src)
 	else:
 		_feed(f, "bled out")
 	lose_stars(f, f.stars, DIE_DROP)
+
+## a kill tops up the killer's gun by half a load of it (Pete, 7 Dec: "All should get half a mag of ammo of their
+## current gun when you get a kill. Nothing if you just have a bat"): bots too, the gun you carry (an empty one
+## waiting for the shop counts), up to the usual two-load cap
+func kill_ammo(src: Node) -> int:
+	if not is_instance_valid(src) or not src.alive or String(src.gun_id) == "":
+		return 0
+	var id := String(src.gun_id)
+	var took: int = src.give_ammo(ceili(Weapons.full(id) / 2.0))
+	if took > 0 and src.is_player:   # (only yours in the feed: eight bots' would crowd it)
+		var u: String = Weapons.unit(id)
+		_feed(src, "got %d %s for the kill" % [took, u if took != 1 else u.trim_suffix("s")])
+	return took
 
 func _feed(f: Node, what: String) -> void:
 	feed_msg.emit("%s %s" % [f.display_name, what], f.is_player)

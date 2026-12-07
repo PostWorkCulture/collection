@@ -1108,6 +1108,18 @@ func _carry_checks() -> void:
 	bc.by_choice = true
 	await _wait(0.3)
 	_log("AUTOTEST same gun dropped by the eliminated: 10 + 12 -> %d, gun gone=%s, offered=%s (want 22, true, false)" % [player.ammo, not is_instance_valid(bc) or not bc.active, player.swap_offer != null and is_instance_valid(player.swap_offer)])
+	# (7 Dec) a kill gives half a load of the gun you carry; nothing with just the bat
+	player.ammo = 5
+	var k_half: int = ceili(Weapons.full("mp5") / 2.0)
+	var k_gun: int = game.kill_ammo(player)
+	var k_after: int = player.ammo
+	var k_gid: String = player.gun_id
+	player.gun_id = ""
+	player.ammo = 0
+	var k_bat: int = game.kill_ammo(player)
+	player.gun_id = k_gid
+	player.ammo = k_after
+	_log("AUTOTEST kill ammo: mp5 5 + %d -> %d (want %d); with just the bat +%d (want 0)" % [k_gun, k_after, 5 + k_half, k_bat])
 	for p in game.pickups.filter(func(p): return p.temporary):
 		p._remove()
 	player.gun_id = ""
