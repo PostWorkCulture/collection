@@ -140,7 +140,7 @@ func _rocket_mesh() -> Node3D:
 	sm.local_coords = false
 	sm.amount = 70
 	sm.lifetime = 0.9
-	sm.mesh = Effects._puff_mesh(Color(0.78, 0.78, 0.8))
+	sm.mesh = _smoke_mesh()
 	sm.direction = Vector3(0, 0, 1)
 	sm.spread = 12.0
 	sm.initial_velocity_min = 0.4
@@ -154,9 +154,20 @@ func _rocket_mesh() -> Node3D:
 	sm.scale_amount_curve = curve
 	sm.color_ramp = Effects._fade_ramp()
 	sm.position.z = 0.3
+	sm.emitting = false   # (it starts once the rocket is clear of the tube: _rockets)
 	sm.name = "Smoke"
 	r.add_child(sm)
 	return r
+
+## the trail's puff: the shared soft puff, but keeping each particle's own size. Without that every particle is drawn a
+## metre wide whatever its size, the ones not yet let go included, and those sat on the rocket as a black ball for the
+## trail's first second (found playing it, 7 Dec)
+var _smoke_puff: Mesh
+func _smoke_mesh() -> Mesh:
+	if _smoke_puff == null:
+		_smoke_puff = Effects._puff_mesh(Color(0.78, 0.78, 0.8)).duplicate(true)
+		((_smoke_puff as QuadMesh).material as StandardMaterial3D).billboard_keep_scale = true
+	return _smoke_puff
 
 func fire_rocket(f: Node, from: Vector3, dir: Vector3) -> void:
 	var g := Weapons.stat("rocket")
@@ -190,6 +201,11 @@ func _rockets(dt: float) -> void:
 			rockets.erase(r)
 			_boom(r, hit.position if hit else nxt, hit.collider if hit else null, vel.normalized(), g)
 			continue
+		# its smoke starts 3 m out (a tenth of a second): started in the tube, the first puffs hung in front of the
+		# shooter's eye and filled the launcher's lens (found playing it, 7 Dec)
+		var sm0 := mesh.get_node_or_null("Smoke") as CPUParticles3D
+		if sm0 and not sm0.emitting and float(r.t) > 0.1:
+			sm0.emitting = true
 		r.vel = vel
 		r.pos = nxt
 		mesh.global_position = nxt

@@ -12,16 +12,17 @@ static var _meshes := {}   # gun id -> {"mesh": ArrayMesh, "sight": Vector3, "gu
 static func _mat(kind: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	match kind:
-		"body":   # satin graphite
+		"body":   # matt graphite (no shine: the muzzle flash lit a satin rim up white on every shot, 7 Dec)
 			m.albedo_color = Color(0.085, 0.09, 0.1)
-			m.metallic = 0.35
-			m.roughness = 0.5
+			m.roughness = 1.0
+			m.metallic_specular = 0.0
 		"mount":
 			m.albedo_color = Color(0.11, 0.115, 0.125)
-			m.metallic = 0.5
-			m.roughness = 0.5
-		"glass":   # clear, with the faintest cool coat (unshaded: no haze from the sky)
-			m.albedo_color = Color(0.7, 0.88, 1.0, 0.055)
+			m.roughness = 1.0
+			m.metallic_specular = 0.0
+		"glass":   # clear, with the faintest cool coat (unshaded: no haze from the sky; thinner and darker from 7 Dec:
+			# against a dark wall the old coat read as a milky pane)
+			m.albedo_color = Color(0.45, 0.6, 0.75, 0.03)
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # (thin parts, seen from every side)

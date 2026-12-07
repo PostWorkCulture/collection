@@ -165,7 +165,7 @@ static func tracer(world: Node, a: Vector3, b: Vector3, col := Color(1.0, 0.97, 
 
 ## a brief warm flash at the muzzle: a small light, a bright core and (given the barrel's direction) a short
 ## four-point flash along it, turned at random each shot, 0.05 s (AAA phase 2)
-static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO) -> void:
+static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO, size := 1.0) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.8, 0.52)
 	l.light_energy = randf_range(1.8, 2.8)
@@ -178,6 +178,7 @@ static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO) -> void
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(core)
 	core.global_position = pos
+	core.scale = Vector3.ONE * size
 	var tw := l.create_tween()
 	if dir.length() > 0.1:
 		var star := MeshInstance3D.new()
@@ -188,7 +189,7 @@ static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO) -> void
 		star.global_position = pos
 		star.look_at(pos + d, Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT)
 		star.rotate_object_local(Vector3.FORWARD, randf() * TAU)
-		star.scale = Vector3.ONE * randf_range(0.8, 1.25)
+		star.scale = Vector3.ONE * randf_range(0.8, 1.25) * size
 		tw.tween_interval(0.035)
 		tw.tween_callback(star.queue_free)
 		tw.tween_interval(0.015)

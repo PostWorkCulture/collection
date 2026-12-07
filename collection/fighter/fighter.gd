@@ -1030,7 +1030,9 @@ func _shoot(id: String, g: Dictionary) -> void:
 	elif shots % 2 == 1:   # a thin streak on every other bullet
 		Effects.tracer(world, mz, end)
 	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
-	Effects.muzzle_flash(world, mz, bdir)
+	# (your own flash is drawn at half size while you aim through a reflex sight: it sits in the bottom of the window)
+	var through_sight: bool = is_player and ads_k > 0.5 and Settings.camera_mode == "first" and String(Weapons.ads(id).get("sight", "")) == "optic"
+	Effects.muzzle_flash(world, mz, bdir, 0.5 if through_sight else 1.0)
 	# a spent case out of the right side, for you and anyone near the camera
 	var vcam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	# (not the revolver: its cases stay in the cylinder)
@@ -1654,13 +1656,18 @@ func _update_view(dt: float) -> void:
 				hip += Vector3(lerpf(0.05, -0.5, e), 0.1 * sin(u * PI), -0.14 * sin(u * PI)) if swing_t > 0.0 else Vector3.ZERO
 			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
 			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
-				vm_off = Vector3(-_sway.x * 0.25 * sway_k, _sway.y * 0.2 * sway_k, _kick_back * kick_t) + bob
+				# (aimed through a reflex sight the gun comes back a third as far and hardly tips: kicked right back to
+				# the eye and tipped up, its front and its flash rose into the sight's window on every shot. Found
+				# playing it, 7 Dec; the view's own jolt and climb still carry the recoil)
+				var optic_k := ae if String(adsd.sight) == "optic" else 0.0
+				vm_off = Vector3(-_sway.x * 0.25 * sway_k, _sway.y * 0.2 * sway_k, _kick_back * kick_t * lerpf(1.0, 0.35, optic_k)) + bob
 				# on the way up to the eye it dips and rolls in, then settles square on the sights (more for the heavy
 				# ones: weapons.gd ADS raise)
 				var arc := sin(ads_k * PI) * float(adsd.raise)
 				vm_off += Vector3(0.0, -arc, arc * 0.3)
 				# (at the hip it's turned in a little, so you see its side, and comes square as it's aimed)
-				_view_model.rotation = HIP_TURN * (1.0 - ae) + Vector3(_kick_rise * kick_t + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k + arc * 3.0)
+				var tip := _kick_rise * kick_t * lerpf(1.0, 0.1, optic_k)
+				_view_model.rotation = HIP_TURN * (1.0 - ae) + Vector3(tip + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k + arc * 3.0)
 			_view_model.position = (hip.lerp(aimed, ae) + vm_off) * zoom_k
 	if model:
 		model.tick(dt, self)
