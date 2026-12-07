@@ -87,7 +87,8 @@ const STATS := {
 	"ump": {"name": "UMP", "dmg": 18.0, "head": 1.6, "rate": 0.095, "spread": 0.75, "ads_spread": 0.35, "fall": [20.0, 48.0], "zoom": 40.0, "kick": 0.007, "bloom": 0.1, "weight": 1.03, "sound": ["smgnova", 0.9], "color": "#2f6bff"},
 	"sting": {"name": "Sting", "dmg": 8.0, "head": 1.5, "rate": 0.036, "spread": 1.1, "ads_spread": 0.8, "fall": [6.0, 18.0], "zoom": 64.0, "kick": 0.004, "bloom": 0.12, "weight": 1.05, "swap": 0.2, "sound": ["smgnova", 1.22], "color": "#13c7b6"},
 	# the crossbow (1v1's current GUNS table): a silent high-velocity bolt, 2x headshot, one shot then its 1.8 s reload
-	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 2.0, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
+	# (Pete, 7 Dec: "Crossbow should be 2 hits to down", no one-shot headshots: head x2 -> x1.15, 95, so always two bolts)
+	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 1.15, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
 	"duals": {"name": "Dual Pistols", "dmg": 30.0, "head": 1.8, "rate": 0.16, "spread": 1.6, "ads_spread": 0.9, "fall": [10.0, 28.0], "zoom": 70.0, "kick": 0.015, "bloom": 0.18, "weight": 1.08, "sound": ["pistol", 1.08], "color": "#e9edf5"},
 	# Pete's three (4 Dec). The AUG: a rifle between the SMGs and the crossbow, slower and steadier than an SMG, hitting
 	# harder and further (5 body shots; 210 a second against the MP5's 290). The Pistol: a hand cannon, 3 body shots or
