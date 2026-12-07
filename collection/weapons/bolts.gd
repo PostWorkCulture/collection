@@ -140,7 +140,7 @@ func _rocket_mesh() -> Node3D:
 	sm.local_coords = false
 	sm.amount = 70
 	sm.lifetime = 0.9
-	sm.mesh = _smoke_mesh()
+	sm.mesh = Effects._puff_mesh(Color(0.78, 0.78, 0.8))   # (the shared puff keeps each particle's own size: effects.gd)
 	sm.direction = Vector3(0, 0, 1)
 	sm.spread = 12.0
 	sm.initial_velocity_min = 0.4
@@ -158,16 +158,6 @@ func _rocket_mesh() -> Node3D:
 	sm.name = "Smoke"
 	r.add_child(sm)
 	return r
-
-## the trail's puff: the shared soft puff, but keeping each particle's own size. Without that every particle is drawn a
-## metre wide whatever its size, the ones not yet let go included, and those sat on the rocket as a black ball for the
-## trail's first second (found playing it, 7 Dec)
-var _smoke_puff: Mesh
-func _smoke_mesh() -> Mesh:
-	if _smoke_puff == null:
-		_smoke_puff = Effects._puff_mesh(Color(0.78, 0.78, 0.8)).duplicate(true)
-		((_smoke_puff as QuadMesh).material as StandardMaterial3D).billboard_keep_scale = true
-	return _smoke_puff
 
 func fire_rocket(f: Node, from: Vector3, dir: Vector3) -> void:
 	var g := Weapons.stat("rocket")

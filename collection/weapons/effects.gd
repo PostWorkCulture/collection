@@ -34,6 +34,7 @@ static func _puff_mesh(col: Color) -> Mesh:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true    # without it every puff is drawn 1 m wide, whatever size it was given
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _soft_dot()
 	m.albedo_color = col
@@ -67,6 +68,9 @@ static func _fade_ramp() -> Gradient:
 static func _burst(world: Node, pos: Vector3, mesh: Mesh, amount: int, life: float, speed: Vector2, grav: float,
 		dir := Vector3.UP, spread_deg := 70.0, scale := Vector2(1, 1), ramp: Gradient = null) -> void:
 	var p := CPUParticles3D.new()
+	# a new emitter is already emitting: it would go off where it is added, at the map's middle, before it is put in
+	# its place, and a burst that comes out all at once is then spent. Off till it is placed (_burst, glass_shards, shell).
+	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = amount
@@ -94,7 +98,7 @@ static func hit_spray(world: Node, pos: Vector3, dir: Vector3, big := false) -> 
 	var back := -dir if dir.length() > 0.01 else Vector3.UP
 	back = (back + Vector3.UP * 0.6).normalized()
 	_burst(world, pos, _drop_mesh(0.022, Color(0.62, 0.04, 0.06)), 16 if big else 7, 0.4, Vector2(1.5, 3.6), 14.0, back, 55.0, Vector2(0.6, 1.3))
-	_burst(world, pos, _puff_mesh(Color(0.77, 0.09, 0.12)), 3 if big else 2, 0.35, Vector2(0.2, 0.6), -0.5, back, 40.0, Vector2(0.35, 0.8) * (1.6 if big else 1.0), _fade_ramp())
+	_burst(world, pos, _puff_mesh(Color(0.77, 0.09, 0.12)), 3 if big else 2, 0.35, Vector2(0.2, 0.6), -0.5, back, 40.0, Vector2(0.22, 0.5) * (1.6 if big else 1.0), _fade_ramp())
 
 ## a bullet hitting a wall or floor: a few grey dust specks
 static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
@@ -107,6 +111,7 @@ static func dust_puff(world: Node, pos: Vector3, size: float) -> void:
 ## tiny clear shards falling from a broken pane
 static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 	var p := CPUParticles3D.new()
+	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.amount = 60
@@ -229,6 +234,7 @@ static func _flash_mesh() -> Mesh:
 ## a spent case flicked out of the right side of the gun (AAA phase 2): brass, tumbling, falling away
 static func shell(world: Node, pos: Vector3, right: Vector3) -> void:
 	var p := CPUParticles3D.new()
+	p.emitting = false
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = 1
