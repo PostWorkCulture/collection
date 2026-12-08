@@ -20,6 +20,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the pistols (8 Dec): pistol_shot and revolver_shot, in place of 1v1's pistol.mp3 (these need scipy too)
 - your shot landing (8 Dec): hit_soft, a deeper, softer thud in place of 1v1's hit.mp3 (the headshot keeps its own)
 - footsteps by surface (8 Dec): step_wood1-4, step_carpet1-4, step_tile1-4, step_stone1-4, step_grass1-4
+- the match countdown (8 Dec): count_beat (3, 2, 1), count_go
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -833,6 +834,41 @@ def _steps():
 STEPS = _steps()
 
 
+# ---------------------------------------------------------------- 8 Dec: the match countdown (Pete: "Countdown yes but
+# need to find a subtle one not annoying high pitch"; he picked "B marimba" of four). A muted marimba G3 on 3, 2 and 1,
+# and a soft C major chord with a low C under it on GO, in place of 1v1's tick and silence. Made at -18.6 / -16.6 LUFS
+# and played 8 dB down, as quiet as 1v1's tick was.
+
+def _marimba(f, secs, decay, partials, attack):
+    t = t_of(secs)
+    s = np.zeros_like(t)
+    for m, a in partials:
+        s += a * np.sin(2 * np.pi * f * m * t) * np.exp(-t * decay * (1 + 0.6 * (m - 1)))
+    return s * np.minimum(1, t / attack)
+
+
+def _fade_out(x, secs):
+    n = int(SR * secs)
+    x[-n:] *= np.linspace(1, 0, n) ** 2
+    return x
+
+
+def count_beat():
+    """3, 2, 1: one soft marimba G3"""
+    return _loudness(_fade_out(_marimba(196.0, 0.45, 9, ((1, 1.0), (4, 0.12), (10, 0.02)), 0.003), 0.08), -18.6)
+
+
+def count_go():
+    """GO: a soft C major chord, a low C under it"""
+    out = np.zeros(int(SR * 1.3))
+    for f, a in ((261.6, 1.0), (329.6, 0.7), (392.0, 0.6), (130.8, 0.5)):
+        place(out, _marimba(f, 1.2, 3.2, ((1, 1.0), (4, 0.08)), 0.004) * a, 0.0)
+    return _loudness(_fade_out(out, 0.35), -16.6)
+
+
+COUNT = (count_beat, count_go)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -852,7 +888,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

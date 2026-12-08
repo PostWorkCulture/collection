@@ -291,6 +291,7 @@ func begin_countdown() -> void:
 		bolts.clear_all()
 	countdown = COUNTDOWN
 	_set_state("countdown")
+	Sfx.play_ui(self, "count_beat", -8.0)   # (8 Dec) the 3; the 2 and 1 in _process, GO as the fight starts
 	center_msg.emit(mode_name().to_upper() + " · 8 PLAYERS · " + level.text("name").to_upper(), goal_text(), COUNTDOWN)
 
 func mode_name() -> String:
@@ -334,9 +335,10 @@ func _physics_process(dt: float) -> void:
 			var before := ceili(countdown)
 			countdown -= dt
 			if ceili(countdown) != before and countdown > 0.0:
-				Sfx.play_ui(self, "tick", -8.0)
+				Sfx.play_ui(self, "count_beat", -8.0)   # (8 Dec, Pete: "B marimba", in place of 1v1's tick)
 			if countdown <= 0.0:
 				_set_state("fight")
+				Sfx.play_ui(self, "count_go", -8.0)
 				center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
 				if king:
 					king.begin()

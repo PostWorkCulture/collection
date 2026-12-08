@@ -371,6 +371,7 @@ Agreed with Pete in the rebuild plan ([`docs/collection/plan.md`](docs/collectio
 - Publishing method for the Windows PC build: not decided (platform decided 25 Nov: Windows PC first).
 
 ## Decision log
+- 2026-12-08: the match countdown is a soft marimba (Pete: "Countdown yes but need to find a subtle one not annoying high pitch"; of four low options, wood knock, marimba, muffled bell and felt drum, he picked "B marimba"). A muted G3 on 3, 2 and 1 (count_beat) and a soft C major chord with a low C under it on GO (count_go), made by tools/sfx_synth/make_sfx.py, played 8 dB down like 1v1's tick was. Before, the tick played only on 2 and 1 (the 3 was missed) and GO was silent. 1v1's tick.mp3 stays in audio/sfx/, unused.
 - 2026-12-08: the Valley's boathouse gets a solid floor and a way out the back (Pete: "The blue roofed building is a bit of a jump inside and no clear path out the other side, clean it up so it's a sold floor (small unbreakable glass showing the water under) then a path to the right to head round the rock"). All in `level/valley_dressing.gd` (`_boathouse`).
   - **Floor:** the boat bay, the north third of the building over the river, had only floating planks to jump along. It's floored over in planks at the deck's height (0.78 m), wall to wall.
   - **Glass:** a 2 × 1.4 m pane in that floor, in a dark wooden frame, shows the river and a pile under it. It's solid and isn't one of the panes that break.
