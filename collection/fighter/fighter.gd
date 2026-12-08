@@ -162,6 +162,7 @@ var has_bat := true               # everyone carries a bat (Pete, 26 Nov: no fis
 var bat_skin := "classic"        # the bat's skin (WeaponModel.SKINS), picked at random every spawn; gold hits twice as hard
 var gun_skin := "classic"        # the gun's, from the pickup
 var empty_gun: Array = []        # [id, skin] of the gun you emptied: the open shop refills it (Pete, 5 Dec); [] = none
+var out_of_ammo_n := 0           # counts running out and each pull on an empty gun: the HUD shakes the ammo box (8 Dec)
 var swap_offer: Node = null       # a gun pickup you're standing on and could swap your gun for (interact)
 var swap_offer_t := 0.0
 ## gadgets (Pete, 26 Nov; gadgets/gadgets.gd): proximity mines and stun grenades, up to ITEMS_MAX of each (Pete, 4 Dec:
@@ -1074,6 +1075,7 @@ func keeps_empty_gun() -> bool:
 ## an empty gun's trigger: a dry click, and a reminder where to fill it
 func _dry_pull() -> void:
 	fire_t = 0.45
+	out_of_ammo_n += 1
 	Sfx.play(get_parent(), "dry", global_position, -8.0, 1.0, 8.0)
 	if game and game.has_signal("center_msg"):
 		game.center_msg.emit("OUT OF AMMO", "Refill it at the shop", 1.2)
@@ -1087,6 +1089,7 @@ func _after_shot(world: Node) -> void:
 		rumble(0.14, 0.0, 0.05)
 	if ammo <= 0:
 		empty_gun = [gun_id, gun_skin]
+		out_of_ammo_n += 1
 		if keeps_empty_gun():   # yours stays in your hands, empty, for the shop (Pete, 7 Dec)
 			Sfx.play(world, "dry", global_position, -6.0, 1.0, 8.0)
 			if game:

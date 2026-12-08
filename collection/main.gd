@@ -2758,6 +2758,11 @@ func _clear_at(p: Vector3) -> bool:
 func _wait(secs: float) -> void:
 	await get_tree().create_timer(secs).timeout
 
+## (8 Dec) after the out-of-ammo shake: the weapon corner back where it was and the pill white again
+func _ammo_box_home() -> bool:
+	await _wait(Hud.AMMO_SHAKE + 0.1)
+	return absf(hud._wpn_box.position.x - hud._ammo_shake_home) < 0.01 and hud._wpn_pill.self_modulate == Color.WHITE
+
 ## (the loading screen's first panel) a star moved to `ahead` m in front of you and `right` m to the right, on the floor
 func _star_ahead(ahead: float, right: float) -> void:
 	var s: Node3D = null
@@ -2927,6 +2932,8 @@ func _combat_checks() -> void:
 	# every gun fires its 20 and is kept, empty (7 Dec; one shot a pull ones: 2, pulled again and again)
 	var was_inv: bool = player.invulnerable
 	player.invulnerable = true   # (rockets go off close by)
+	var shakes0: int = hud.ammo_shakes
+	var emptied := 0
 	for id in Weapons.CO_GUNS:
 		var semi: bool = Weapons.stat(id).get("semi", false)
 		player.give_gun(id, 2 if semi else Weapons.AMMO)
@@ -2941,7 +2948,18 @@ func _combat_checks() -> void:
 				await _wait(0.05)
 		Input.action_release("fire")
 		_log("AUTOTEST %s: emptied in %.2f s, still holding %s (want %s)" % [id, (Time.get_ticks_msec() - t1) / 1000.0, player.current_weapon(), id])
+		if player.ammo <= 0:
+			emptied += 1
 		await _wait(0.4)
+	# (8 Dec) the ammo box shook once for each gun run dry; one more pull on the empty gun shakes it again
+	var shook: int = hud.ammo_shakes - shakes0
+	await _wait(0.6)   # (past the last gun's time between shots)
+	Input.action_press("fire")
+	await _wait(0.1)
+	Input.action_release("fire")
+	await _wait(0.1)
+	_log("AUTOTEST out of ammo shake: %d shakes for %d guns run dry, a pull on the empty gun shook it again=%s, the box back home after=%s (want equal, true, true)" % [
+		shook, emptied, hud.ammo_shakes - shakes0 > shook, await _ammo_box_home()])
 	player.invulnerable = was_inv
 	# the crossbow (Pete, 27 Nov): a bolt at a dummy 15 m off, in the body, then one in the head
 	var xd: Node = dummies[4]

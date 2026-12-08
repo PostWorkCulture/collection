@@ -113,6 +113,13 @@ var _wpn_name: Label
 var _wpn_ammo: Label
 var _wpn_of: Label
 var _mag: Control          # a tick per bullet
+var _wpn_box: Control      # the weapon corner (slots and the ammo pill): shakes when you're out of ammo (8 Dec)
+var _wpn_pill: Control
+var _ammo_shake_t := 0.0
+var _ammo_shake_home := 0.0
+var _ammo_out_seen := 0
+var ammo_shakes := 0       # how many times it shook (the checks)
+const AMMO_SHAKE := 0.5    # s
 var _mag_full := 0
 var _mag_cur := 0
 var _mag_low := false
@@ -744,6 +751,7 @@ func _build_ammo() -> void:
 	_pin(wv, Control.PRESET_BOTTOM_RIGHT, -20, -22, true, true)
 	add_child(wv)
 	_corners.append([wv, Vector2(120, 0)])
+	_wpn_box = wv
 	_gadget_lbl = _label(11, GOLD, "cap")
 	_gadget_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_float(_gadget_lbl)
@@ -759,6 +767,7 @@ func _build_ammo() -> void:
 	var pill := _pill()
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_END
 	wv.add_child(pill)
+	_wpn_pill = pill
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	pill.add_child(row)
@@ -780,6 +789,33 @@ func _build_ammo() -> void:
 	_wpn_of = _label(22, Color(1, 1, 1, 0.55), "num")
 	_wpn_of.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nr.add_child(_wpn_of)
+
+## out of ammo (Pete, 8 Dec: "Out of ammo should shake your ammo info box to remind you you are out"): when your last
+## bullet goes, and each time you pull the trigger on the empty gun, the weapon corner shakes side to side for half a
+## second, and the pill flashes red
+var _ammo_player_id := 0
+
+func _ammo_shake(dt: float) -> void:
+	var n: int = int(player.get("out_of_ammo_n"))
+	if player.get_instance_id() != _ammo_player_id:   # a new player to follow: no shake for what came before
+		_ammo_player_id = player.get_instance_id()
+		_ammo_out_seen = n
+	if n != _ammo_out_seen:
+		_ammo_out_seen = n
+		if _ammo_shake_t <= 0.0:
+			_ammo_shake_home = _wpn_box.position.x
+		_ammo_shake_t = AMMO_SHAKE
+		ammo_shakes += 1
+	if _ammo_shake_t <= 0.0:
+		return
+	_ammo_shake_t = maxf(0.0, _ammo_shake_t - dt)
+	var p := 1.0 - _ammo_shake_t / AMMO_SHAKE   # 0 → 1
+	var fade := pow(1.0 - p, 1.5)
+	_wpn_box.position.x = _ammo_shake_home + 11.0 * fade * sin(p * AMMO_SHAKE * TAU * 9.0)
+	_wpn_pill.self_modulate = Color(1.0, 1.0 - 0.55 * fade, 1.0 - 0.55 * fade)
+	if _ammo_shake_t <= 0.0:
+		_wpn_box.position.x = _ammo_shake_home
+		_wpn_pill.self_modulate = Color.WHITE
 
 ## the magazine: a gold tick per bullet left, faint ones for the spent (one tick for several in a big magazine)
 func _draw_mag() -> void:
@@ -1103,6 +1139,7 @@ func _process(dt: float) -> void:
 	if not player.alive:
 		_dirs.clear()
 	_dirc.queue_redraw()
+	_ammo_shake(dt)
 	var id: String = player.current_weapon()
 	var g := Weapons.stat(id)
 	# health: the bar eases down after a hit, a pale trail waits a moment and follows (and jumps up with healing)
