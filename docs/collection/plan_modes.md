@@ -1,6 +1,6 @@
 # Collection: plan for two new game modes
 
-**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Each answer is marked here and moved into DESIGN.md §13 as it comes. **6 Dec: phases 0 and 1 done (King of the Hill built, see Results), except the full Collection split (left for phase 2) and Hard bots guarding the next Hill spot. Questions 4–6 answered. King of the Hill has a 6-minute clock (Pete). Next: phase 2 (Hide & Seek), once Pete answers 1–3.**
+**Status:** drafted 6 Dec 2026 at Pete's request ("Hide & Seek and Crown Keeper (call it King of the Hill) sound the most fun to me. Set a plan to include both with all rules, changes extra additions for these modes."). Each answer is marked here and moved into DESIGN.md §13 as it comes. **6 Dec: phases 0 and 1 done (King of the Hill built, see Results), except the full Collection split (left for phase 2) and Hard bots guarding the next Hill spot. Questions 4–6 answered. King of the Hill has a 6-minute clock (Pete). Next: phase 2 (Hide & Seek), once Pete answers 1–3.** **8 Dec: 1–3 answered (infection; 3 rounds of 3 minutes; all extras). Phase 2 started.**
 
 **Goal:** two more ways to play on the same two maps, with the same characters, weapons, gadgets and bots. The game keeps Collection as it is. A Mode choice on the start screen picks between:
 - **Collection**
@@ -89,7 +89,7 @@ One seeker counts with their eyes shut while everyone else hides. Then the hunt 
 | Rule | Value |
 |---|---|
 | Players | 8. Each round starts with 1 seeker and 7 hiders. |
-| Rounds | 4 rounds a match. Each round's first seeker is someone who hasn't started a round as seeker yet; you're one of the first two. |
+| Rounds | 3 rounds a match (Pete, 8 Dec; was 4). Each round's first seeker is someone who hasn't started a round as seeker yet; you're one of the first two. |
 | Hide time | 30 s. The seekers stand frozen at their pen with a black screen, "Counting… 30" and the count ticking. They can't move, look or use anything. Pen: the Mansion's porch, or the Valley's Fort roof. Hiders see a big "HIDE · 0:30" and run. |
 | Seek time | 3:00, counting down. |
 | Kit | Seekers get a bat (no damage in this mode; a hit catches). Hiders get nothing in their hands and 1 stun grenade (addition). Gun crates are off. Speed boosts are out on the map for anyone; seekers also get their gadget (below). |
@@ -108,7 +108,7 @@ One seeker counts with their eyes shut while everyone else hides. Then the hunt 
 | No damage | No damage in this mode. Nobody goes down or dies (mines are trip alarms; the dragon's fire and the glass do nothing). |
 | Round end | All hiders caught: the seekers win the round. The clock runs out with anyone still hidden: those hiders win it. 6 s of the round's score card, then the next round with everyone back at fresh spots. |
 | Points | Hider: 1 point per 15 s still hidden (12 for a full round), +5 for still being hidden at the end, +2 for each taunt. Seeker: 3 per catch (to whoever lands the hit). The first seeker gets +4 if every hider is caught. |
-| Match win | Most points after 4 rounds. A tie goes to whoever was hidden longest in total. Then the podium. |
+| Match win | Most points after 3 rounds. A tie goes to whoever was hidden longest in total. Then the podium. |
 
 ### What it reuses
 - Maps and every way around them: zips, lifts, portals, trampolines, the pole, windows, skylights.
@@ -131,7 +131,7 @@ One seeker counts with their eyes shut while everyone else hides. Then the hunt 
   - `trip_alarm`
   - `count_tick`: the counting, one soft tick a second
 - **HUD:**
-  - A role plate at the top replaces the star plate: "HIDER" in white or "SEEKER" in red, with the round clock and "Round 2 / 4".
+  - A role plate at the top replaces the star plate: "HIDER" in white or "SEEKER" in red, with the round clock and "Round 2 / 3".
   - A count: "4 HIDDEN".
   - Points in the leaderboard (Players · Pts · Found · Caught).
   - Kill feed lines:
@@ -171,7 +171,7 @@ One seeker counts with their eyes shut while everyone else hides. Then the hunt 
 - **Start screen:**
   - A new row: **Mode ‹ Collection / Hide & Seek / King of the Hill ›**, next to Map. It's saved (`Settings.mode`).
   - The blurb changes with the mode:
-    - Hide & Seek: "Hide, or seek. Anyone caught joins the hunt. Most points after four rounds wins."
+    - Hide & Seek: "Hide, or seek. Anyone caught joins the hunt. Most points after three rounds wins."
     - King of the Hill: "Grab the crown and keep it. 100 seconds on your head wins."
   - DESIGN.md §8's "no mode picker" changes with this.
 - **Match code:**
@@ -191,7 +191,7 @@ One seeker counts with their eyes shut while everyone else hides. Then the hunt 
   - The loading card's line changes with the mode.
 - **The first-run tips** run once per mode: the first time you play a mode, its own four steps.
 - **The podium and results** say how the match was won:
-  - Hide & Seek: "most points after 4 rounds".
+  - Hide & Seek: "most points after 3 rounds".
   - King of the Hill: "held the crown for 100".
 - **Autotest:**
   - New `"hide_seek"` and `"king"` checks: catching, infection, round end and scoring; crown pick-up, knock-off, return, the Hill and scoring.
@@ -244,9 +244,9 @@ King of the Hill comes first: it's the smaller one, and it proves the mode split
 
 Each has Claude's suggestion first. Phases start on the suggestion unless Pete says otherwise.
 
-1. **Hide & Seek, caught hiders:** become seekers (infection, suggested), or sit out and watch?
-2. **Hide & Seek, match length:** 4 rounds of 3 minutes with 30 s to hide (suggested), or something else?
-3. **Hide & Seek, extras:** keep all of them (suggested), or drop any?
+1. **Hide & Seek, caught hiders:** become seekers (infection, suggested), or sit out and watch? **Pete, 8 Dec: "yes" (infection).**
+2. **Hide & Seek, match length:** 4 rounds of 3 minutes with 30 s to hide (suggested), or something else? **Pete, 8 Dec: "3 rounds of 3 mins".**
+3. **Hide & Seek, extras:** keep all of them (suggested), or drop any? **Pete, 8 Dec: "All extras".**
    - ball pit hiding
    - taunt for points
    - the squeak if you don't move
