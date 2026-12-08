@@ -877,7 +877,7 @@ func _physics_process(dt: float) -> void:
 					fire = false
 				# (Pete, 2 Dec) the launcher not inside its own blast, the shotgun only where its pellets still hurt (1v1's)
 				var gid: String = f.current_weapon()
-				if (gid == "rocket" and tdist < 6.0) or (gid == "shotgun" and tdist > 18.0):
+				if (gid == "rocket" and tdist < 7.5) or (gid == "shotgun" and tdist > 18.0):
 					fire = false
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
 	# face the target when fighting it, otherwise the way it's going

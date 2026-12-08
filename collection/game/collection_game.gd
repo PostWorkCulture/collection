@@ -1240,6 +1240,8 @@ func _on_died(src: Node, f: Node) -> void:
 		f.death_gun = []
 	if king:
 		king.on_died(f, src)
+	if gadgets:
+		gadgets.owner_died(f)   # (Pete, 8 Dec) your mines go 3 s after you die
 	if _fell.has(f):
 		_fell.erase(f)
 		_feed(f, "fell out of the grounds")

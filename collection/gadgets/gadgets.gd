@@ -3,10 +3,11 @@ extends Node3D
 ## these. A fighter carries at most one mine and one stun grenade, picked up from the floor.
 ## - Proximity mine (Q / D-pad left): laid on the floor 1.1 m in front of you, armed after 1 s (its light blinks fast
 ##   while arming, then once every 2 s), goes off when anyone else comes within 1.7 m (and 1.1 m up or down): 60 damage
-##   at the middle, less further out, over 3.4 m, behind cover nothing. A blast nearby sets it off too.
+##   at the middle, less further out, over 3.4 m, behind cover nothing. A blast nearby sets it off too. Your mines
+##   go 3 s after you die.
 ## - Stun grenade (G / D-pad right): held, an arc shows where it will go (throw_arc.gd, from predict()); let go and it's
 ##   thrown along your aim, tumbling, skidding and rolling a little; bursts 0.6 s after it first lands (or 1.6 s after the throw):
-##   everyone within 6.5 m who can see the burst is stunned for 1 s (a quarter speed, can't attack, aim knocked out,
+##   everyone within 8.5 m who can see the burst is stunned for 1 s (a quarter speed, can't attack, aim knocked out,
 ##   a white flash on their screen); you get 0.5 s if you're caught in your own.
 ## Explosions are fire and grey smoke, no coloured particles (studio rules).
 
@@ -17,7 +18,8 @@ const MINE_DMG := 60.0
 const MINE_R := 3.4
 const MINE_TRIGGER := 1.7
 const MINE_ARM := 1.0
-const STUN_R := 6.5
+const MINE_AFTER_DEATH := 3.0   # (Pete, 8 Dec) your mines go this long after you die
+const STUN_R := 8.5             # (Pete, 8 Dec: "increase the radius of throwables"; was the web game's 6.5)
 const STUN_T := 1.0
 const STUN_SPEED := 22.0
 const STUN_GRAV := 18.0
@@ -25,7 +27,7 @@ const STUN_FUSE := 0.6
 const STUN_MAX := 1.6
 
 var game: Node = null
-var mines: Array = []      # {f, pos, arm, t, mesh, led}
+var mines: Array = []      # {f, pos, arm, t, mesh, led, gone (s left once its layer died, or absent)}
 var stuns: Array = []      # {f, pos, vel, t, landed, rest, fuse, mesh}
 var last_burst := Vector3.INF   # (the checks) where the last stun went off
 
@@ -138,6 +140,11 @@ func _physics_process(dt: float) -> void:
 		return
 	for m in mines.duplicate():
 		m.t = float(m.t) + dt
+		if m.has("gone"):   # its layer died: it goes after MINE_AFTER_DEATH (it can still go off till then)
+			m.gone = float(m.gone) - dt
+			if float(m.gone) <= 0.0:
+				_fade_mine(m)
+				continue
 		var led: Node3D = m.led
 		if float(m.arm) > 0.0:
 			m.arm = float(m.arm) - dt
@@ -170,6 +177,22 @@ func _physics_process(dt: float) -> void:
 			s.fuse = float(s.fuse) - dt
 		if (s.landed and float(s.fuse) <= 0.0) or float(s.t) >= STUN_MAX:
 			_burst_stun(s)
+
+## f died (collection_game._on_died): the mines they laid go MINE_AFTER_DEATH later (Pete, 8 Dec: "Proximity mines
+## should disappear 3 seconds after you die"). Ones already counting down keep their time.
+func owner_died(f: Node) -> void:
+	for m in mines:
+		if m.f == f and not m.has("gone"):
+			m.gone = MINE_AFTER_DEATH
+
+## a mine taken away quietly: it sinks and shrinks into the floor, no blast
+func _fade_mine(m: Dictionary) -> void:
+	mines.erase(m)
+	var mesh: Node3D = m.mesh
+	var tw := mesh.create_tween().set_parallel(true)
+	tw.tween_property(mesh, "scale", Vector3.ONE * 0.05, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(mesh, "position", mesh.position + Vector3.DOWN * 0.05, 0.35)
+	tw.chain().tween_callback(mesh.queue_free)
 
 func _boom_mine(m: Dictionary) -> void:
 	mines.erase(m)

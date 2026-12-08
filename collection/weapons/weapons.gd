@@ -96,8 +96,9 @@ const STATS := {
 	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
 	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 13.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
 	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the
-	# blast up to 68 over 4.5 m (yourself included); 1.6 s between the two
-	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 4.5, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.12, "sound": ["rpg", 1.0], "color": "#3bb54a"},
+	# blast up to 68 over 6 m (yourself included; Pete, 8 Dec: "increase ... the blast from rockets", was 4.5 m);
+	# 1.6 s between the two
+	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 6.0, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.12, "sound": ["rpg", 1.0], "color": "#3bb54a"},
 }
 
 ## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
