@@ -144,15 +144,17 @@ func build(_lair: Vector3, layer: int) -> void:
 	hoard.light_cull_mask = layer
 	add_child(hoard)
 	hoard.position = Vector3(0.6, 1.4, -3.4)
-	# solid: shots stop on it (it takes no harm)
+	# solid: shots stop on it (it takes no harm). On this node, not on the pivot that turns its head: a solid box swung
+	# 43° each way as it blasts swallowed whoever stood beside it, and they couldn't move again (Pete, 8 Dec: "I also
+	# just got stuck in the lair and couldn't move on Valley"). The box stays still; the head sweeps past its ends.
 	_body = StaticBody3D.new()
 	_col = CollisionShape3D.new()
 	var bx := BoxShape3D.new()
 	bx.size = Vector3(1.6, 2.4, 2.8)
 	_col.shape = bx
 	_body.add_child(_col)
-	_pivot.add_child(_body)
-	_body.position = Vector3(0, 1.2, 0.1)
+	add_child(_body)
+	_body.position = _pivot.position + Vector3(0, 1.2, 0.1)
 	_smoke = StandardMaterial3D.new()
 	_smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

@@ -1636,6 +1636,30 @@ func _fort_checks() -> void:
 	await _wait(0.4)
 	r = await _dragon_blast(dragon, fort, "settle", "", Vector3.ZERO, Vector3.ZERO, 0.0)
 	_log("AUTOTEST fort beside the crack at %s: burns %d %d, you lost %.0f (want 0, 0, 0)" % [str(r[4]), r[0], r[1], r[2]])
+	# (8 Dec, Pete: "I also just got stuck in the lair and couldn't move") pressed up against its side while it blasts
+	# and sweeps its head, then off: you walk away
+	var dbody: Node3D = dragon._body
+	var dside: Vector3 = dragon.global_basis.x.normalized()
+	var freed := []
+	for sg in [1.0, -1.0]:
+		var at: Vector3 = dbody.global_position + dside * sg * 1.2
+		player.place(Vector3(at.x, -0.1, at.z), atan2(dside.x * sg, dside.z * sg))
+		player.invulnerable = true
+		await _wait(0.3)
+		await _dragon_blast(dragon, fort, "settle", "", Vector3.ZERO, Vector3.ZERO, 0.0)
+		var p0 := player.global_position
+		var inside: bool = player._squeezed()
+		var y: float = atan2(dside.x * sg, dside.z * sg)
+		var tw := 0.0
+		while tw < 0.6:
+			player.yaw = y
+			player.in_move = Vector2(0, 1)
+			await get_tree().physics_frame
+			tw += get_physics_process_delta_time()
+		player.in_move = Vector2.ZERO
+		freed.append("inside=%s, walked %.1f m" % [inside, Vector2(player.global_position.x - p0.x, player.global_position.z - p0.z).length()])
+	player.invulnerable = false
+	_log("AUTOTEST fort beside the dragon while it blasts, then walking off along the shelf: %s (want inside=false, over 1 m each side: the shelf's ends stop a longer walk)" % str(freed))
 	# and back to sleep
 	var t0 := Time.get_ticks_msec()
 	while dragon.phase != "sleep" and Time.get_ticks_msec() - t0 < 4000:
