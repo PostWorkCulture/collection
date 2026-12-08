@@ -1710,9 +1710,12 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 func _tick_props(dt: float) -> void:
 	if level == null:
 		return
+	if level.wildlife:   # birds on the roofs fly from anyone close or a shot near; butterflies and dragonflies dodge
+		level.wildlife.tick(dt, fighters)
 	if level.valley_map:   # felled trees grow back
 		level.valley_map.features.tick_trees(dt, fighters)
 		level.valley_map.features.tick_water(dt, fighters)   # splashes and wading
+		level.valley_map.features.tick_grass(fighters)       # the grass parts round whoever runs through it
 		level.valley_map.dressing.tick(dt, fighters)   # launch pads and bouncy tyres
 		level.valley_map.bridges.tick(dt, fighters)    # the rope bridges' planks give underfoot
 		if state == "fight":

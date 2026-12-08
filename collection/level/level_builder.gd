@@ -11,6 +11,7 @@ extends Node3D
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEstate := preload("res://level/mansion_estate.gd")
+const Wildlife := preload("res://level/wildlife.gd")
 const Valley := preload("res://level/valley.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
@@ -61,6 +62,7 @@ var shop_pos := Vector3.ZERO
 var edits := {}                  # mansion_edits.gd's result: {scope (the telescope's pivot), ...}
 var dressed_props := {}          # mansion_props.gd's result: {placed, grounds, missing}
 var estate := {}                 # mansion_estate.gd's result: {trees, avenue, missing}
+var wildlife: Node3D             # wildlife.gd: birds overhead (both maps); the Valley's roof birds, butterflies, dragonflies, fish
 var _removed: Node3D
 
 var _grid_tex: ImageTexture
@@ -116,6 +118,7 @@ func build() -> void:
 	edits = MansionEdits.apply(self)
 	dressed_props = MansionProps.apply(self)
 	estate = MansionEstate.apply(self)
+	_add_wildlife(null)
 	_make_loose()
 	if dressed:
 		_add_skirting()
@@ -142,6 +145,13 @@ func _build_valley() -> void:
 		spots.append([p, Vector3(-p.x, 0, -p.z).normalized(), String(s[1])])
 	shop_pos = spots[0][0]
 	_add_shop(spots)
+	_add_wildlife(valley_map)
+
+## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd)
+func _add_wildlife(vm: Node3D) -> void:
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	wildlife.build(self, vm)
 
 ## the house's insides seen from outside (1 Dec, frame rate): every piece inside the house cast a shadow into the sun's
 ## shadow map, which drew all ~2,000 of them a second time although the roof keeps the sun off them (about half the

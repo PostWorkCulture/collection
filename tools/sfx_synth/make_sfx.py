@@ -21,6 +21,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - your shot landing (8 Dec): hit_soft, a deeper, softer thud in place of 1v1's hit.mp3 (the headshot keeps its own)
 - footsteps by surface (8 Dec): step_wood1-4, step_carpet1-4, step_tile1-4, step_stone1-4, step_grass1-4
 - the match countdown (8 Dec): count_beat (3, 2, 1), count_go
+- wildlife (8 Dec): wings, birds flapping off a roof
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -869,6 +870,32 @@ def count_go():
 COUNT = (count_beat, count_go)
 
 
+def wings():
+    """birds flapping off a roof (8 Dec, wildlife.gd): a quick clatter of wingbeats, two or three birds out of step,
+    slowing as they climb away; soft, papery and low, 0.9 s"""
+    r = np.random.default_rng(94)
+    secs = 0.9
+    out = np.zeros(int(SR * secs))
+    for bird in range(3):
+        at = r.uniform(0.0, 0.07)
+        gap = r.uniform(0.055, 0.07)
+        amp = r.uniform(0.6, 1.0)
+        while at < secs - 0.12:
+            n = int(SR * r.uniform(0.045, 0.06))
+            t = np.arange(n) / SR
+            # one beat: a soft whump of air with a dry feathery rustle on it
+            whump = lowpass(r.normal(0, 1, n), r.uniform(700, 1000)) * np.maximum(0, np.sin(np.pi * t / t[-1])) ** 1.5
+            rustle = highpass(lowpass(r.normal(0, 1, n), 5200), 1600) * np.exp(-t * 55) * 0.35
+            place(out, (whump + rustle) * amp, at)
+            at += gap
+            gap *= 1.09
+            amp *= 0.9
+    return finish(out, 0.55, 0.12)
+
+
+LIFE = (wings,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -888,7 +915,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

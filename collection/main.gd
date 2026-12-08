@@ -1315,7 +1315,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 				lights.set_quality(String(Settings.shadows))
 		Settings.camera_mode = sh.get("cam", "third")
 		player.apply_camera_mode()
-		player.place(Vector3(sh.pos[0], sh.pos[1], sh.pos[2]), sh.yaw)
+		if not sh.get("stay", false):   # (8 Dec) "stay": true leaves you where the last shot left you (frames of one walk)
+			player.place(Vector3(sh.pos[0], sh.pos[1], sh.pos[2]), sh.yaw)
 		player.pitch = sh.get("pitch", 0.0)
 		if sh.has("move"):   # "move": [right, forward]: you walk that way till the picture (a picture of you wading)
 			player.autopilot = true
@@ -1478,6 +1479,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		heard[n] = int(Sfx.played.get(n, 0))
 	_log("AUTOTEST new sounds played: %s" % str(heard))
 	_surface_report()
+	await _life_check(cfg)
 	_log("AUTOTEST done")
 	if cfg.get("quit", true):
 		get_tree().quit()
@@ -2858,6 +2860,57 @@ func _clear_at(p: Vector3) -> bool:
 
 func _wait(secs: float) -> void:
 	await get_tree().create_timer(secs).timeout
+
+## (8 Dec, maps that feel alive) the wind and the wildlife on this map (level/wind.gd, level/wildlife.gd); with
+## "life": true, a walk up to a bird on a roof (the Valley), which should fly off
+func _life_check(cfg: Dictionary) -> void:
+	var wl: Node3D = level.wildlife if level else null
+	if wl == null:
+		_log("AUTOTEST life: none built")
+		return
+	var line := "flock birds %d, roof birds %d, butterflies %d, dragonflies %d, fish jumps so far %d" % [wl.flock_birds, wl.crows.size(), wl.flies.size(), wl.darts.size(), wl.fish_jumps]
+	if level.valley_map:
+		var vf: Node3D = level.valley_map.features
+		line += "; trees swaying %d of %d, grass and flower materials %d" % [vf.trees_swaying, vf.trees.size(), vf.grass_mats.size()]
+		if not vf.grass_mats.is_empty():   # the grass parts round you: you're one of the walkers it bends away from
+			var ws: PackedVector4Array = (vf.grass_mats[0] as ShaderMaterial).get_shader_parameter("walkers")
+			var me := player.global_position
+			var found := false
+			for w in ws:
+				found = found or (w.w > 0.0 and Vector3(w.x, w.y, w.z).distance_to(me) < 0.5)
+			line += ", the grass knows where you are: %s" % ("PASS" if found else "FAIL")
+	if not wl.crows.is_empty():
+		line += "; roof birds at %s" % str(wl.crows.map(func(c): return Vector3i((c.perch as Vector3).round())))
+		line += " (ridges from the look %d, from the colliders %d)" % [int(wl.perch_from.look), int(wl.perch_from.ray)]
+	if not wl.flies.is_empty():
+		var homes := {}
+		for b in wl.flies:
+			homes[Vector3i((b.home as Vector3).round())] = true
+		line += "; butterflies round %s; dragonflies round %s" % [str(homes.keys()), str(wl.darts.map(func(d): return Vector3i((d.home as Vector3).round())))]
+	if cfg.get("life", false) and not wl.crows.is_empty():
+		var c: Dictionary = wl.crows[0]
+		var was := String(c.st)
+		player.global_position = (c.perch as Vector3) + Vector3(0, 0.6, 2.0)
+		player.velocity = Vector3.ZERO
+		await _wait(0.6)
+		line += "; walked up to a roof bird: it was %s, now %s (%s)" % [was, String(c.st), "PASS" if String(c.st) != "sit" else "FAIL"]
+		await _wait(0.8)
+		line += ", wings heard %d" % int(Sfx.played.get("wings", 0))
+	# what it costs: the script's time a frame, and the draw calls with the animals shown and hidden
+	var t0 := Time.get_ticks_usec()
+	for i in 120:
+		wl._process(1.0 / 60.0)
+		wl.tick(1.0 / 60.0, game.fighters)
+	line += "; cost %.3f ms a frame" % (float(Time.get_ticks_usec() - t0) / 120.0 / 1000.0)
+	var calls := []
+	for shown in [true, false]:
+		wl.visible = shown
+		for i in 3:
+			await get_tree().process_frame
+		calls.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	wl.visible = true
+	line += ", draw calls %d with them, %d without" % [calls[0], calls[1]]
+	_log("AUTOTEST life: " + line)
 
 ## (8 Dec, footsteps by surface) what a step would sound like at known spots on this map, the Mansion's floor map by
 ## kind, and the steps everyone took on each kind this run

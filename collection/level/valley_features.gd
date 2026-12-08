@@ -22,8 +22,11 @@ extends Node3D
 ## - Window glass breaks with one hit, as the Mansion's upright glass does (studio rule), and stays broken for the match.
 ##   (4 Dec: the buildings' 15 small glass windows are gone, walled up or opened into big open windows by
 ##   valley_buildings.gd, so the export has none left to find; this stays for any glass added later.)
+## - The wind (Pete, 8 Dec, level/wind.gd): the trees, grass and flowers sway, gusts rolling across the valley, and the
+##   grass and flowers part round whoever runs through them (tick_grass). A felled tree stops swaying till it's back.
 
 const Effects := preload("res://weapons/effects.gd")
+const Wind := preload("res://level/wind.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const ValleyWater := preload("res://level/valley_water.gd")
 const ValleySpray := preload("res://level/valley_spray.gd")
@@ -68,6 +71,8 @@ var panes_found := 0
 var tufts := 0
 var flowers := 0
 var pebbles := 0
+var grass_mats: Array = []    # the grass's and flowers' swaying materials (wind.gd): the walkers go into these
+var trees_swaying := 0
 
 func build(v: Node3D, look: Node3D, special: Array) -> void:
 	valley = v
@@ -271,7 +276,7 @@ func _ground_detail() -> void:
 		xs.append(_place(x, z, 0.8 + _r() * 0.8, 0.5))
 		cols.append(Color(TUFT_COLS[_rng.randi() % 4]))
 	tufts = xs.size()
-	_multi("Grass", tuft, xs, cols)
+	_multi("Grass", _swaying(tuft, 0.42, 0.07, 0.012, 0.32), xs, cols)
 	# wild flowers: a five-petal head on a stem, in little clumps
 	xs = []
 	cols = PackedColorArray()
@@ -290,7 +295,7 @@ func _ground_detail() -> void:
 			xs.append(_place(x + (_r() - 0.5) * 0.35, z + (_r() - 0.5) * 0.35, 0.85 + _r() * 0.45, 0.25))
 			cols.append(col)
 	flowers = xs.size()
-	_multi("Flowers", _flower_mesh(), xs, cols)
+	_multi("Flowers", _swaying(_flower_mesh(), 0.33, 0.05, 0.01, 0.22), xs, cols)
 	# pebbles: along the trails, at the cliff foot, a few anywhere
 	xs = []
 	cols = PackedColorArray()
@@ -309,6 +314,17 @@ func _ground_detail() -> void:
 		cols.append(Color(PEBBLE_COLS[_rng.randi() % 3]))
 	pebbles = xs.size()
 	_multi("Pebbles", _pebble_mesh(), xs, cols)
+
+## the grass's or flowers' mesh with the wind in it (wind.gd), its materials kept for tick_grass
+func _swaying(mesh: Mesh, tall: float, amp: float, flutter: float, push: float) -> ArrayMesh:
+	var out := Wind.sway_mesh(mesh, tall, amp, flutter, push)
+	for s in out.get_surface_count():
+		grass_mats.append(out.surface_get_material(s))
+	return out
+
+## (collection_game.gd, every frame) the grass and flowers part round whoever is walking through them
+func tick_grass(fighters: Array) -> void:
+	Wind.walk(grass_mats, fighters)
 
 ## an instance on the ground at 1v1's (x, z), tilted a little, turned at random, scaled (all scaled by S)
 func _place(x: float, z: float, sc: float, tilt: float) -> Transform3D:
@@ -489,11 +505,17 @@ func _trees(look: Node3D, special: Array) -> void:
 		stump.visible = false
 		add_child(stump)
 		var h := 8.0
+		var look_mi: MeshInstance3D = null
 		if piv:
 			h = (piv.get_child(0) as Node3D).transform.basis.get_scale().y * S
+			look_mi = piv.get_child(0) as MeshInstance3D
+			if look_mi and look_mi.mesh:   # (8 Dec) it sways in the wind (unit high in its own units, as trees.gd's)
+				look_mi.material_override = Wind.tree(look_mi.get_active_material(0))
+				trees_swaying += 1
 		body.set_meta("tree", trees.size())
 		trees.append({"body": body, "cs": body.get_child(0), "piv": piv, "b0": piv.transform if piv else Transform3D(), "stump": stump,
-			"h": h, "hp": TREE_HP, "st": 0, "t": 0.0, "ax": Vector3.RIGHT, "back": 0.0, "grow": 1.0, "box": box})
+			"h": h, "hp": TREE_HP, "st": 0, "t": 0.0, "ax": Vector3.RIGHT, "back": 0.0, "grow": 1.0, "box": box,
+			"look": look_mi, "sway": look_mi.material_override if look_mi else null})
 
 func trees_found() -> int:
 	return trees.filter(func(tr): return tr.piv != null).size()
@@ -529,6 +551,8 @@ func fell(i: int, dir: Vector3, game: Node = null) -> void:
 	tr.t = 0.0
 	tr.hp = 0.0
 	trees_felled += 1
+	if tr.look:   # (lying down it would wave about: still till it stands again)
+		(tr.look as MeshInstance3D).material_override = null
 	(tr.stump as Node3D).visible = true
 	(tr.cs as CollisionShape3D).set_deferred("disabled", true)
 	var box: AABB = tr.box
@@ -607,6 +631,8 @@ func _stand(tr: Dictionary, now: bool) -> void:
 	tr.grow = 1.0 if now else 0.0
 	(tr.stump as Node3D).visible = false
 	(tr.cs as CollisionShape3D).set_deferred("disabled", false)
+	if tr.look:
+		(tr.look as MeshInstance3D).material_override = tr.sway
 	var piv: Node3D = tr.piv
 	if piv:
 		piv.visible = true

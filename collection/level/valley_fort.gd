@@ -29,6 +29,7 @@ const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const FogPocket := preload("res://level/fog_pocket.gd")
+const Wind := preload("res://level/wind.gd")
 
 const S := 1.3                      # valley.gd S
 const CAVE_LAYER := 1 << 18         # render layer 19: the cave's insides (no sun)
@@ -412,7 +413,11 @@ func _tower() -> void:
 		var a := TAU * (i + 0.3) / 3.0
 		_b(Vector3(TOWER.x + sin(a) * (TOWER_R + 0.02), 9.0, TOWER.z + cos(a) * (TOWER_R + 0.02)), Vector3(0.24, 1.2, 0.06), "slit", Vector3(0, rad_to_deg(a), 0), false)
 	_b(Vector3(TOWER.x, TOWER_TOP + 2.4, TOWER.z), Vector3(0.12, 4.2, 0.12), "wood", Vector3.ZERO, false)
-	_b(Vector3(TOWER.x + 0.95, TOWER_TOP + 3.9, TOWER.z), Vector3(1.8, 1.0, 0.04), "flag", Vector3(0, 12, 0), false)
+	# the flag ripples in the wind (Pete, 8 Dec; level/wind.gd), flying off the pole where the flat box stood
+	var flag := Wind.flag(Vector2(1.8, 1.0), (_mats.flag as StandardMaterial3D).albedo_color)
+	add_child(flag)
+	flag.position = Vector3(TOWER.x + 0.95, TOWER_TOP + 3.9, TOWER.z)
+	flag.rotation_degrees = Vector3(0, 12, 0)
 
 ## the roof's deck, its rim of rocks with gaps, and a few in the middle
 func _roof() -> void:

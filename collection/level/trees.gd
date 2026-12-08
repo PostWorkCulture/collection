@@ -7,7 +7,9 @@ extends RefCounted
 ## - "broad": any of the three
 ## - "tall": the pine, slimmed a little, for the drive's avenue and among the belt
 ## Forests are MultiMeshes (one draw per model); a few single trees can cast shadows.
+## They sway in the wind (Pete, 8 Dec; level/wind.gd), as the Valley's do.
 
+const Wind := preload("res://level/wind.gd")
 const MODELS := ["res://level/valley_trees/tree_0.res", "res://level/valley_trees/tree_1.res", "res://level/valley_trees/tree_2.res"]
 const TALL := 1               # the pine
 const TALL_SLIM := 0.72       # its width for "tall"
@@ -31,6 +33,8 @@ static func plant(parent: Node3D, kind: String, variant: int, pos: Vector3, h: f
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh(kind, variant)
 	mi.name = "Tree_" + kind
+	if mi.mesh:
+		mi.material_override = Wind.tree(mi.mesh.surface_get_material(0))
 	parent.add_child(mi)
 	var w := h * _slim(kind)
 	mi.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(turn)).scaled(Vector3(w, h, w)), pos)
@@ -65,6 +69,7 @@ static func forest(parent: Node3D, trees: Array, rng: RandomNumberGenerator, nam
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "%s_%s" % [name, String(key).replace(":", "_")]
 		mmi.multimesh = mm
+		mmi.material_override = Wind.tree(m.surface_get_material(0))
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		parent.add_child(mmi)
