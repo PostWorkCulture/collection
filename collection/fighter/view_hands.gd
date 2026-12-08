@@ -39,21 +39,22 @@ const BAT_REST := Vector3(0.30, -0.27, -0.47)   # the bat's handle at rest, in t
 ## "hold": "pistol": the pistols' own hold (Pete, 7 Dec: "the hands shouldn't be bigger than the pistols", and they
 ##      were the weakest of the hands): a slimmer hand sized to the grip, three fingers round it under the trigger
 ##      guard, the index finger out along the side to the trigger, the thumb lying forward along the other side. Its
-##      height is the hand's middle, set so the index finger is at the trigger
+##      height is the hand's middle, set so the index finger is at the trigger. (Pete, 8 Dec: "slightly smaller for
+##      pistols": each about an eighth smaller again)
 const GUNS := {
 	"mp5": {"r": [-0.092, 0.040, 14.0, 0.036, 0.018], "l": ["cup", 0.015, -0.239, 0.022, 0.023]},
 	"uzi": {"r": [-0.068, 0.030, 0.0, 0.040, 0.019], "l": ["cup", 0.014, -0.114, 0.024, 0.021]},
 	"vector": {"r": [-0.086, 0.046, 14.0, 0.035, 0.018], "l": ["grip", -0.090, -0.115, 0.0, 0.045, 0.021]},
 	"p90": {"r": [-0.066, 0.025, 0.0, 0.026, 0.025], "l": ["grip", -0.062, -0.060, 0.0, 0.022, 0.025]},
 	"ump": {"r": [-0.092, 0.036, 12.0, 0.035, 0.018], "l": ["cup", 0.000, -0.172, 0.024, 0.026]},
-	"sting": {"r": [-0.078, 0.040, 13.0, 0.034, 0.014], "l": ["grip", -0.100, -0.107, -5.0, 0.027, 0.012], "s": 0.60, "hold": "pistol"},
-	"duals": {"r": [-0.048, 0.000, 0.0, 0.016, 0.017], "s": 0.50, "hold": "pistol"},
+	"sting": {"r": [-0.074, 0.040, 13.0, 0.034, 0.014], "l": ["grip", -0.100, -0.107, -5.0, 0.027, 0.012], "s": 0.52, "hold": "pistol"},
+	"duals": {"r": [-0.045, 0.000, 0.0, 0.016, 0.017], "s": 0.44, "hold": "pistol"},
 	"crossbow": {"r": [-0.062, 0.042, 15.0, 0.028, 0.021], "l": ["cup", 0.000, -0.229, 0.030, 0.030]},
 	"shotgun": {"r": [-0.092, 0.032, 14.0, 0.036, 0.018], "l": ["cup", 0.010, -0.239, 0.029, 0.027]},
 	"rocket": {"r": [-0.046, 0.027, 0.0, 0.027, 0.017], "l": ["grip", -0.038, -0.175, 0.0, 0.027, 0.016]},
 	"aug": {"r": [-0.100, 0.050, 12.0, 0.030, 0.018], "l": ["grip", -0.072, -0.200, 0.0, 0.022, 0.021]},
-	"pistol": {"r": [-0.059, -0.010, 8.0, 0.042, 0.024], "s": 0.55, "hold": "pistol"},
-	"revolver": {"r": [-0.074, 0.006, 6.0, 0.029, 0.019], "s": 0.52, "hold": "pistol"},
+	"pistol": {"r": [-0.056, -0.010, 8.0, 0.042, 0.024], "s": 0.48, "hold": "pistol"},
+	"revolver": {"r": [-0.071, 0.006, 6.0, 0.029, 0.019], "s": 0.45, "hold": "pistol"},
 }
 
 static var _meshes := {}    # shape key -> [glove mesh, its wrist]; "cuff", "sleeve" -> mesh
