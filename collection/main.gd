@@ -1447,6 +1447,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 			"crown_take", "pistol_shot", "revolver_shot", "hit_soft", "headshot"]:   # (8 Dec) and Pete's new picks
 		heard[n] = int(Sfx.played.get(n, 0))
 	_log("AUTOTEST new sounds played: %s" % str(heard))
+	_surface_report()
 	_log("AUTOTEST done")
 	if cfg.get("quit", true):
 		get_tree().quit()
@@ -2758,6 +2759,41 @@ func _clear_at(p: Vector3) -> bool:
 
 func _wait(secs: float) -> void:
 	await get_tree().create_timer(secs).timeout
+
+## (8 Dec, footsteps by surface) what a step would sound like at known spots on this map, the Mansion's floor map by
+## kind, and the steps everyone took on each kind this run
+func _surface_report() -> void:
+	const Surfaces := preload("res://audio/surfaces.gd")
+	var spots: Array = [["front lawn", Vector3(-24, 0, -33)], ["front path", Vector3(0, 0, -40)], ["kitchen", Vector3(-32, 0, -18)], ["library", Vector3(16, 0, -18)],
+			["grand hall", Vector3(-6, 0, -6)], ["pool deck", Vector3(10, 0, -7)], ["cinema", Vector3(-10, 0, -7)],
+			["cinema 2", Vector3(-22, 0, 7)], ["master's rug", Vector3(-26.0, 5.8, -15.5)], ["master by the wall", Vector3(-38, 5.8, -25)],
+			["gym", Vector3(32, 0, 0)], ["garage", Vector3(32, 0, 18)], ["roof", Vector3(10, 11.4, -7)]]
+	if level.valley_map:
+		spots = [["meadow", Vector3(0, 0, 0)], ["barn", Vector3(-48 * 1.3, 0, 8 * 1.3)], ["hut 1", Vector3(18 * 1.3, 0, -40 * 1.3)],
+				["mill", Vector3(-40 * 1.3, 0, -38 * 1.3)], ["the Fort's roof", Vector3(11.0, 7.0, 12.0)]]   # (valley_fort.gd: its roof spans x 0.8-14.2, z 3.4-14.6 at y 6.4)
+	var found := []
+	var space := get_world_3d().direct_space_state
+	for s in spots:
+		var p: Vector3 = s[1]
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * (2.0 if not level.valley_map or p.y > 0.0 else 60.0), p + Vector3.DOWN * 40.0)
+		q.exclude = [player.get_rid()]
+		var r := space.intersect_ray(q)
+		if level.valley_map and s[0] in ["barn", "hut 1", "mill"] and not r.is_empty():   # (inside: down from under the roof)
+			var fy: float = level.valley_map.floor_at(p.x, p.z, level.valley_map.height(p.x, p.z) + 1.0)
+			q = PhysicsRayQueryParameters3D.create(Vector3(p.x, fy + 1.0, p.z), Vector3(p.x, fy - 1.0, p.z))
+			r = space.intersect_ray(q)
+		if r.is_empty():
+			found.append("%s: nothing under it" % s[0])
+			continue
+		found.append("%s %s" % [s[0], Surfaces.at(level, r.position, r.collider)])
+	var by_kind := {}
+	for f in level.step_floors:
+		by_kind[f.kind] = int(by_kind.get(f.kind, 0)) + 1
+	var steps := {}
+	for f in game.fighters:
+		for k in f.steps_by_kind:
+			steps[k] = int(steps.get(k, 0)) + int(f.steps_by_kind[k])
+	_log("AUTOTEST footsteps by surface: %s; the Mansion's floor pieces by kind %s; steps taken %s" % [", ".join(found), str(by_kind), str(steps)])
 
 ## (8 Dec) after the out-of-ammo shake: the weapon corner back where it was and the pill white again
 func _ammo_box_home() -> bool:

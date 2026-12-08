@@ -164,6 +164,7 @@ func _ground() -> void:
 					faces.append_array(PackedVector3Array([a, b, c, b, d, c]))
 			var body := StaticBody3D.new()
 			body.name = "GroundCollider"
+			body.set_meta("surface", "grass")   # (footsteps, 8 Dec: audio/surfaces.gd)
 			var cs := CollisionShape3D.new()
 			var sh := ConcavePolygonShape3D.new()
 			sh.set_faces(faces)

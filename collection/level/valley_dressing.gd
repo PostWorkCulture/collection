@@ -184,8 +184,10 @@ func _ok(q: Vector3, r: float) -> bool:
 			return false
 	return true
 
-func _solid(mi: MeshInstance3D, size: Vector3) -> void:
+## (surface: what footsteps sound like on it, audio/surfaces.gd; the walkways, posts and crates are wood, 8 Dec)
+func _solid(mi: MeshInstance3D, size: Vector3, surface := "wood") -> void:
 	var body := StaticBody3D.new()
+	body.set_meta("surface", surface)
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
 	sh.size = size
@@ -348,6 +350,7 @@ func _tyre_stack(at: Vector3) -> void:
 	rim.height = 0.06
 	_mesh(rim, _mats.rim, Vector3(0, 0.8, 0), stack)
 	var body := StaticBody3D.new()
+	body.set_meta("surface", "carpet")   # (footsteps, 8 Dec: rubber underfoot is a soft pad)
 	var cs := CollisionShape3D.new()
 	var cy := CylinderShape3D.new()
 	cy.radius = TYRE_R
@@ -591,7 +594,7 @@ func _hay(at: Vector3, turn: float, up: int) -> void:
 	cy.radial_segments = 14
 	var hb := _mesh(cy, _mats.hay, p + Vector3(0, 0.58, 0))
 	hb.rotation = Vector3(0, turn, PI * 0.5)
-	_solid(hb, Vector3(1.15, 1.3, 1.15))   # (in the bale's own frame: its length along its axis, y)
+	_solid(hb, Vector3(1.15, 1.3, 1.15), "grass")   # (in the bale's own frame: its length along its axis, y; hay underfoot rustles like grass)
 	if up == 0:
 		_claim(p + Vector3(0, 0.6, 0), Vector3(0.75, 0.6, 0.75))
 	placed.hay += 1

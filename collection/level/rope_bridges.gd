@@ -100,6 +100,7 @@ func _bodies(v: Node3D) -> void:
 				continue
 			var body := AnimatableBody3D.new()
 			body.name = "Plank"
+			body.set_meta("surface", "wood")   # (footsteps, 8 Dec)
 			body.collision_layer = old.collision_layer
 			body.collision_mask = old.collision_mask
 			var cs := CollisionShape3D.new()

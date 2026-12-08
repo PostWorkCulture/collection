@@ -19,6 +19,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   ambient loops written as .ogg: waterfall (6 s) and mill_wheel (3.93 s, half the wheel's turn)
 - the pistols (8 Dec): pistol_shot and revolver_shot, in place of 1v1's pistol.mp3 (these need scipy too)
 - your shot landing (8 Dec): hit_soft, a deeper, softer thud in place of 1v1's hit.mp3 (the headshot keeps its own)
+- footsteps by surface (8 Dec): step_wood1-4, step_carpet1-4, step_tile1-4, step_stone1-4, step_grass1-4
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -749,6 +750,89 @@ def hit_soft():
 HITS = (hit_soft,)
 
 
+# ---------------------------------------------------------------- 8 Dec: footsteps by surface (Pete: "Footsteps yes",
+# to footsteps that sound different on wood, grass or stone). Five kinds, four takes each (step_<kind>1-4), in place of
+# 1v1's five step files: a heel then the toe rolling down 40-70 ms later, the surface's own sound on each. The level
+# says which kind is underfoot (audio/surfaces.gd). Peaks at 0.85 like 1v1's steps; carpet and grass a little softer.
+
+def _step(kind, take):
+    r = np.random.default_rng(1000 + 10 * ["wood", "carpet", "tile", "stone", "grass"].index(kind) + take)
+    secs = 0.3
+    out = np.zeros(int(SR * secs))
+    toe_at = r.uniform(0.04, 0.07)
+
+    def nz(n_secs):
+        return r.normal(0, 1, int(SR * n_secs))
+
+    def env(n_secs, decay, attack=0.0015):
+        t = t_of(n_secs)
+        return np.exp(-t * decay) * np.minimum(1, t / attack)
+
+    for part, at, amp in (("heel", 0.0, 1.0), ("toe", toe_at, r.uniform(0.45, 0.6))):
+        if kind == "wood":
+            # a hollow board under a shoe: its body and two woody overtones, and a little scuff
+            f0 = r.uniform(170, 230) * (1.15 if part == "toe" else 1.0)
+            t = t_of(0.16)
+            knock = (np.sin(2 * np.pi * f0 * t) + 0.5 * np.sin(2 * np.pi * f0 * 2.37 * t) + 0.22 * np.sin(2 * np.pi * f0 * 4.1 * t)) * env(0.16, 34)
+            knock += _sos(nz(0.16), [500, 3000], "band") * env(0.16, 70) * 0.5
+            place(out, knock * amp, at)
+        elif kind == "carpet":
+            # a muffled pad: a low thump and a soft brush of pile
+            t = t_of(0.14)
+            thump = np.sin(2 * np.pi * np.cumsum(70 + 60 * np.exp(-t * 40)) / SR) * env(0.14, 30, 0.004)
+            brush = _sos(nz(0.14), [1500, 5000], "band") * env(0.14, 40, 0.01) * 0.12
+            place(out, (thump + _sos(nz(0.14), 500, "low") * env(0.14, 45, 0.003) * 0.6 + brush) * amp, at)
+        elif kind == "tile":
+            # a crisp heel click with a short bright ring off the hard floor
+            t = t_of(0.12)
+            click = _sos(nz(0.12), [1200, 4500], "band") * env(0.12, 200, 0.0008) * 0.8
+            f = r.uniform(1500, 1900)
+            ring = (np.sin(2 * np.pi * f * t) + 0.4 * np.sin(2 * np.pi * f * 1.53 * t)) * env(0.12, 70) * 0.12
+            body = np.sin(2 * np.pi * np.cumsum(120 + 140 * np.exp(-t * 60)) / SR) * env(0.12, 45) * 0.6
+            place(out, (click + ring + body) * amp, at)
+        elif kind == "stone":
+            # grit under a sole: a dull thud and a scatter of tiny crackles
+            t = t_of(0.15)
+            thud = np.sin(2 * np.pi * np.cumsum(90 + 90 * np.exp(-t * 50)) / SR) * env(0.15, 40) * 0.55
+            grit = np.zeros(len(t))
+            for _ in range(28):
+                i = int(r.uniform(0, 0.07) * SR)
+                grit[i] += r.uniform(-1, 1)
+            grit = _sos(grit, [900, 4500], "band") * 3.0 * env(0.15, 25, 0.002)
+            scuff = _sos(nz(0.15), [600, 3000], "band") * env(0.15, 55) * 0.35
+            place(out, (thud + grit + scuff) * amp, at)
+        else:   # grass
+            # blades crunching flat: a spread of tiny dry clicks, a swish, and a soft low pad
+            t = t_of(0.18)
+            crunch = np.zeros(len(t))
+            for _ in range(60):
+                i = int(abs(r.normal(0, 0.035)) * SR)
+                if i < len(t):
+                    crunch[i] += r.uniform(-1, 1)
+            crunch = _sos(crunch, [1000, 4500], "band") * 2.2 * env(0.18, 18, 0.004)
+            swish = _sos(nz(0.18), [700, 3000], "band") * env(0.18, 26, 0.012) * 0.25
+            pad = _sos(nz(0.18), 300, "low") * env(0.18, 40, 0.004) * 1.4
+            place(out, (crunch + swish + pad) * amp, at)
+    n = int(SR * 0.04)
+    out[-n:] *= np.linspace(1, 0, n)
+    peak = {"wood": 0.8, "carpet": 0.42, "tile": 0.85, "stone": 0.85, "grass": 0.75}[kind]
+    return out / np.max(np.abs(out)) * peak
+
+
+def _steps():
+    fns = []
+    for kind in ["wood", "carpet", "tile", "stone", "grass"]:
+        for take in range(1, 5):
+            def f(kind=kind, take=take):
+                return _step(kind, take)
+            f.__name__ = "step_%s%d" % (kind, take)
+            fns.append(f)
+    return tuple(fns)
+
+
+STEPS = _steps()
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -768,7 +852,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

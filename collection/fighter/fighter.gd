@@ -19,6 +19,7 @@ const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Surfaces := preload("res://audio/surfaces.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
 const ViewHands := preload("res://fighter/view_hands.gd")
@@ -245,6 +246,9 @@ var _shown_weapon := "?"
 var _look_pad := Vector2.ZERO
 var _step_dist := 0.0
 var _step_n := 0
+var step_kind := ""              # what the last step landed on (audio/surfaces.gd, 8 Dec)
+var steps_by_kind := {}          # (the checks) steps taken on each kind
+var _last_take := 0
 var _air_t := 0.0
 var _rung_dist := 0.0   # metres climbed since the last rung tap
 var _rung_n := 0
@@ -1484,7 +1488,7 @@ func _ride_move(dt: float) -> void:
 		ride_cd = clock + 0.6
 	global_position = p
 
-## footsteps (phase 5): one step every 2.6 m of running, quieter crouched or crawling, softer and lower on the lawns;
+## footsteps (phase 5): one step every 2.6 m of running, quieter crouched or crawling, each sounding of its surface (8 Dec);
 ## a thump when you land from a real fall. Bots hear every fourth running step within 10 m.
 func _footsteps(dt: float, was_grounded: bool) -> void:
 	var on := is_on_floor()
@@ -1513,14 +1517,24 @@ func _footsteps(dt: float, was_grounded: bool) -> void:
 	_step_dist = 0.0
 	_step_n += 1
 	var p := global_position
-	var h: Dictionary = game.level.house if game else {}
-	var indoors := not h.is_empty() and absf(p.x) < float(h.x) and absf(p.z) < float(h.z) and p.y < 10.5
-	var vol := -14.0 if is_player else -6.0
+	# (8 Dec, Pete: "Footsteps yes") the step sounds like what's underfoot: wood, carpet, tile, stone or grass
+	# (audio/surfaces.gd); the old lawn trick (4 dB down and pitched to 0.82 outside) is the grass's own sound now
+	var under: Object = null
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if c.get_normal().y > 0.6:
+			under = c.get_collider()
+			break
+	step_kind = Surfaces.at(game.level if game else null, p, under)
+	var vol := (-14.0 if is_player else -6.0) + float(Surfaces.VOL.get(step_kind, 0.0))
 	if crouching or downed:
 		vol -= 12.0
-	if not indoors:
-		vol -= 4.0
-	Sfx.play(get_parent(), "step%d" % (1 + randi() % 5), p, vol, (1.0 if indoors else 0.82), 6.0 if (crouching or downed) else 16.0, 0.05)
+	var take := 1 + randi() % 4
+	if take == _last_take:   # never the same take twice running
+		take = 1 + take % 4
+	_last_take = take
+	Sfx.play(get_parent(), "step_%s%d" % [step_kind, take], p, vol, 1.0, 6.0 if (crouching or downed) else 16.0, 0.05)
+	steps_by_kind[step_kind] = int(steps_by_kind.get(step_kind, 0)) + 1
 	if game and not (crouching or downed) and _step_n % 4 == 0:
 		game.make_noise(p, 10.0, self)
 
