@@ -29,6 +29,7 @@ const ValleyWater := preload("res://level/valley_water.gd")
 const ValleySpray := preload("res://level/valley_spray.gd")
 const ValleyFall := preload("res://level/valley_fall.gd")
 const MillWater := preload("res://level/mill_water.gd")
+const ValleyDressing := preload("res://level/valley_dressing.gd")
 
 const S := 1.3
 const WY := -0.38            # 1v1's water level (1v1's units, as everything below until scaled by S)
@@ -226,7 +227,7 @@ func _sd_bounds(x: float, z: float) -> float:
 
 func _trail_d(x: float, z: float) -> float:
 	var m := 1e9
-	for tr in TRAILS:
+	for tr in TRAILS + [ValleyDressing.BOAT_PATH]:   # (the boathouse's boardwalk too: no grass through its planks)
 		for k in tr.size() - 1:
 			var ax: float = tr[k][0]
 			var az: float = tr[k][1]

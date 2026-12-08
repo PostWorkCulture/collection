@@ -79,6 +79,23 @@ const CRATES := [[36.0, -36.0, 2, 0.2], [37.4, -35.2, 1, -0.3], [48.5, -33.5, 1,
 ## hay bales by the barn: [x, z, turn, stacked]
 const HAY := [[-48.5, 21.0, 0.3, 0], [-48.6, 22.5, 0.3, 0], [-48.55, 21.75, 0.3, 1], [-44.5, 4.0, 1.2, 0], [-51.0, -1.5, -0.4, 0]]
 const CRATE := 1.2
+const S := 1.3                # 1v1's units to the game's
+## the boathouse (Pete, 8 Dec: "The blue roofed building is a bit of a jump inside and no clear path out the other side,
+## clean it up so it's a solid floor (small unbreakable glass showing the water under) then a path to the right to head
+## round the rock"). Its boat bay, the north third over the river, open on the north side to the bank, had only
+## floating planks to jump along. Now it's floored over at the deck's height, with a small pane of glass over the water
+## that doesn't break; plank steps go down out of the bay's north side onto the bank and up to the door on the south
+## side (its sill stood 0.4-0.6 m over the grass); and a boardwalk runs from the north steps to the right of the rocks
+## behind the boathouse, round them to the open grass beyond (BOAT_PATH; valley_features.gd keeps the grass off it).
+const BAY := [57.85, 72.15, 12.74, 17.42]     # x from, to, z from, to (1v1's 44.5-55.5, 9.8-13.4)
+const DECK_Y := 0.78                            # the boathouse's floor (1v1's 0.6)
+const PANE := [62.0, 15.0, 2.0, 1.4]            # the glass: middle x, z, size x, z
+const DOOR := [62.9, 67.1, 25.2]                # the south door: x from, to, the wall's outside face (z)
+## the boardwalk's line, in 1v1's units as the trails are: off the north steps, west of the tree, through the gap
+## between the pale rock and the grey one, then north past the low rocks
+const BOAT_PATH := [[50.0, 8.4], [50.8, 4.6], [51.9, -0.8], [53.7, -6.5], [54.3, -10.8], [54.3, -16.2]]
+const PATH_W := 1.8
+var boathouse := {"floor": 0, "steps": 0, "walk": 0}   # (the checks)
 
 var valley: Node3D
 var warps: Array = []        # for the bots (level_builder layout.warps): {a, b, t, c}
@@ -111,6 +128,7 @@ func build(v: Node3D) -> void:
 		_hay(Vector3(h[0], 0, h[1]), float(h[2]), int(h[3]))
 	for p in POSTS:
 		_post(Vector3(p.x, 0, p.y))
+	_boathouse()
 	_trim_cost()
 
 ## (frame rate) small pieces stop drawing far off, and the smallest and the signs' words cast no shadow
@@ -392,6 +410,96 @@ func _ramp(foot2: Vector2, top2: Vector2, width: float, top_y: float) -> void:
 			_solid(post, Vector3(0.16, h, 0.16))
 	valley.top_spots.append(top + flat * 1.5)
 	placed.ramps += 1
+
+# ---------------------------------------------------------------- the boathouse
+
+func _boathouse() -> void:
+	var x0: float = BAY[0]
+	var x1: float = BAY[1]
+	var z0: float = BAY[2]
+	var z1: float = BAY[3]
+	var px0: float = float(PANE[0]) - float(PANE[2]) * 0.5
+	var px1: float = float(PANE[0]) + float(PANE[2]) * 0.5
+	var pz0: float = float(PANE[1]) - float(PANE[3]) * 0.5
+	var pz1: float = float(PANE[1]) + float(PANE[3]) * 0.5
+	# the bay's floor, round the pane: the strips either side of it and the pieces in front and behind
+	_floor_piece(x0, px0, z0, z1, _mats.planks)
+	_floor_piece(px1, x1, z0, z1, _mats.planks)
+	_floor_piece(px0, px1, z0, pz0, _mats.planks)
+	_floor_piece(px0, px1, pz1, z1, _mats.planks)
+	# the pane, flush with the boards, in a dark frame; solid, and not one of the panes that break
+	var f := 0.12
+	for e in [[px0 - f, px0, pz0 - f, pz1 + f], [px1, px1 + f, pz0 - f, pz1 + f], [px0, px1, pz0 - f, pz0], [px0, px1, pz1, pz1 + f]]:
+		_mesh(_box(Vector3(e[1] - e[0], 0.205, e[3] - e[2])), _mats.wood_dark, Vector3((e[0] + e[1]) * 0.5, DECK_Y - 0.1, (e[2] + e[3]) * 0.5))
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.72, 0.9, 1.0, 0.22)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.05
+	glass.metallic_specular = 0.9
+	var pane := _mesh(_box(Vector3(px1 - px0, 0.05, pz1 - pz0)), glass, Vector3(float(PANE[0]), DECK_Y - 0.025, float(PANE[1])))
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_solid(pane, Vector3(px1 - px0, 0.05, pz1 - pz0))
+	_claim(Vector3((x0 + x1) * 0.5, DECK_Y - 0.1, (z0 + z1) * 0.5), Vector3((x1 - x0) * 0.5, 0.1, (z1 - z0) * 0.5))
+	# down out of the bay's north side onto the bank, and up to the south door
+	_steps(61.0, 69.0, z0, -1.0)
+	_steps(float(DOOR[0]), float(DOOR[1]), float(DOOR[2]), 1.0)
+	# the boardwalk round the rocks
+	var pts: Array[Vector3] = []
+	for k in BOAT_PATH.size() - 1:
+		var a := Vector2(BOAT_PATH[k][0], BOAT_PATH[k][1]) * S
+		var b := Vector2(BOAT_PATH[k + 1][0], BOAT_PATH[k + 1][1]) * S
+		var n := maxi(1, int(ceilf(a.distance_to(b) / 1.6)))
+		for i in n:
+			var q := a.lerp(b, float(i) / float(n))
+			pts.append(Vector3(q.x, valley.height(q.x, q.y) + 0.1, q.y))
+	var e2 := Vector2(BOAT_PATH[-1][0], BOAT_PATH[-1][1]) * S
+	pts.append(Vector3(e2.x, valley.height(e2.x, e2.y) + 0.1, e2.y))
+	for i in pts.size() - 1:
+		_walk(pts[i], pts[i + 1])
+
+## a slab of the bay's floor, its top at the deck's height
+func _floor_piece(xa: float, xb: float, za: float, zb: float, mat: Material) -> void:
+	if xb - xa < 0.01 or zb - za < 0.01:
+		return
+	var size := Vector3(xb - xa, 0.2, zb - za)
+	var mi := _mesh(_box(size), mat, Vector3((xa + xb) * 0.5, DECK_Y - 0.1, (za + zb) * 0.5))
+	_solid(mi, size)
+	boathouse.floor += 1
+
+## plank steps from the floor's edge (z `edge`) out the way `dir` (-1 north, 1 south) down to the ground, x xa..xb
+func _steps(xa: float, xb: float, edge: float, dir: float) -> void:
+	var g := 1e9
+	for k in 5:   # the ground where they come down, its lowest across their width
+		g = minf(g, valley.height(lerpf(xa, xb, k / 4.0), edge + dir * 1.2))
+	g = maxf(g, valley.WATER_Y)
+	var n := maxi(1, int(ceilf((DECK_Y - g) / 0.27)))
+	var rise := (DECK_Y - g) / float(n)
+	for i in n - 1:
+		var top := DECK_Y - rise * float(i + 1)
+		var za := edge + dir * 0.45 * float(i)
+		var zb := edge + dir * 0.45 * float(i + 1)
+		var bot := g - 0.3
+		var size := Vector3(xb - xa, top - bot, absf(zb - za))
+		var mi := _mesh(_box(size), _mats.planks, Vector3((xa + xb) * 0.5, (top + bot) * 0.5, (za + zb) * 0.5))
+		_solid(mi, size)
+		_claim(Vector3((xa + xb) * 0.5, (top + bot) * 0.5, (za + zb) * 0.5), size * 0.5)
+		boathouse.steps += 1
+
+## one length of the boardwalk, a plank deck from a to b (their tops), with a dark stringer along each side
+func _walk(a: Vector3, b: Vector3) -> void:
+	var fwd := (b - a).normalized()
+	var x := Vector3.UP.cross(fwd).normalized()
+	var y := fwd.cross(x)
+	var basis := Basis(x, y, fwd)
+	var length := a.distance_to(b) + 0.12   # (a little past each joint, so the bends close up)
+	var th := 0.14
+	var deck := _mesh(_box(Vector3(PATH_W, th, length)), _mats.planks, Vector3.ZERO)
+	deck.transform = Transform3D(basis, (a + b) * 0.5 - y * (th * 0.5))
+	_solid(deck, Vector3(PATH_W, th, length))
+	for sx in [-1.0, 1.0]:
+		var st := _mesh(_box(Vector3(0.12, 0.22, length)), _mats.wood_dark, Vector3.ZERO)
+		st.transform = Transform3D(basis, (a + b) * 0.5 + x * (sx * (PATH_W * 0.5 + 0.02)) - y * 0.12)
+	boathouse.walk += 1
 
 # ---------------------------------------------------------------- signposts
 
