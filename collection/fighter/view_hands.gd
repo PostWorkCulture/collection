@@ -408,33 +408,43 @@ static func aim(hand: Node3D, view_model: Node3D, zoom: float) -> void:
 ## out at +X), "pos": the handle, "elbow"}. u: how far through a swing (0..1), under 0 when not swinging; back: how
 ## far back to rest after one (0..1; 1 at rest).
 ## The swing is right-handed, from the right across to the left (Pete, 7 Dec: "if it's in the right hand it should
-## be a swing from right to left"): a quick draw back to the right, the sweep across in front, level in the middle,
-## and the follow-through out to the left; then it drops out of sight and comes back up on the right.
+## be a swing from right to left"), with the wrist locked (Pete, 8 Dec: "wrists rotate when they should stay fixed,
+## swinging a bat should be a straighter motion"): the bat, the hand and the forearm keep the one shape they have at
+## rest and the arm carries them round: BAT_DRAW back to the right, then BAT_SWEEP across to the left about one
+## axis (BAT_AXIS: upright, leant a little left, so the sweep runs from high on the right to lower on the left)
+## while the hand goes across in front of you to the bottom left. The hand leads and the bat trails it, side-on
+## across the middle of the screen (in step, the bat pointed away from you there and read as a poke). Then the arm
+## tips down out of sight and comes back up on the right.
+const BAT_AZ := 38.5       # at rest: degrees round from straight ahead, to the right
+const BAT_EL := 28.7       # and degrees up
+const BAT_FORE := Vector3(0.36, -0.57, 0.74)   # from the hand to the elbow at rest: down, back and a little out to the right
+const BAT_DRAW := 38.0     # degrees the arm turns back to the right before a swing
+const BAT_SWEEP := 95.0    # and round to the left from rest by the end of it
+const BAT_AXIS := Vector3(-0.208, 0.978, 0.0)  # what the arm turns about (12 degrees left of upright)
 static func bat_pose(u: float, back: float) -> Dictionary:
-	var az := 38.5    # degrees round from straight ahead, to the right
-	var el := 28.7    # degrees up
-	var pos := BAT_REST
+	var turn := 0.0                  # degrees the arm has turned to the left from rest
+	var tip := 0.0                   # degrees it is tipped down (coming back)
+	var at := Vector3(32.55, 0.558, BAT_REST.y)   # the hand: degrees round to the right, how far out, how high
+	var drop := 0.0
 	if u >= 0.0:
 		var k := smoothstep(0.0, 0.16, u)                  # the draw back
-		var w := smoothstep(0.16, 0.92, u)                 # the sweep
-		az = lerpf(lerpf(38.5, 76.0, k), -74.0, w)
-		el = lerpf(lerpf(28.7, 38.0, k), 20.0, w) - 16.0 * sin(w * PI)
-		pos = BAT_REST + Vector3(0.06, 0.05, 0.04) * k * (1.0 - w) + Vector3(-0.34, 0.0, 0.0) * w + Vector3(0.0, -0.02, -0.10) * sin(w * PI)
+		var w := smoothstep(0.16, 0.80, u)                 # the hand goes across first
+		turn = lerpf(-BAT_DRAW * k, BAT_SWEEP, smoothstep(0.34, 0.96, u))   # and the arm brings the bat round after it
+		at = Vector3(lerpf(lerpf(at.x, 40.0, k), -36.0, w), at.y + 0.05 * sin(w * PI), lerpf(lerpf(at.z, -0.22, k), -0.40, w))
 	elif back < 1.0:
 		var b := smoothstep(0.0, 1.0, back)
-		az = lerpf(-74.0, 38.5, b)
-		el = lerpf(20.0, 28.7, b) - 62.0 * sin(b * PI)
-		pos = BAT_REST + Vector3(-0.34, 0.0, 0.0) * (1.0 - b) + Vector3(0.0, -0.34, 0.0) * sin(b * PI)
-	var a := deg_to_rad(az)
-	var e := deg_to_rad(el)
+		turn = lerpf(BAT_SWEEP, 0.0, b)
+		tip = 55.0 * sin(b * PI)
+		at = Vector3(lerpf(-36.0, at.x, b), at.y, lerpf(-0.40, at.z, b))
+		drop = 0.30 * sin(b * PI)
+	var a := deg_to_rad(BAT_AZ)
+	var e := deg_to_rad(BAT_EL)
 	var y := Vector3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))
-	# the forearm: down, back and a little out to the right of the hand, wherever the hand is, and never much in
-	# line with the bat (the wrist only bends so far); the hand turns on the handle to face it
-	var fore := Vector3(0.36, -0.57, 0.74)
-	if fore.dot(y) < -0.6:
-		fore = (fore - y * (fore.dot(y) + 0.6)).normalized()
-	var x := (fore - y * fore.dot(y)).normalized()
-	return {"basis": Basis(x, y, x.cross(y)), "pos": pos, "elbow": pos + fore * 0.72}
+	var x := (BAT_FORE - y * BAT_FORE.dot(y)).normalized()
+	var rot := Basis(Vector3.RIGHT, deg_to_rad(-tip)) * Basis(BAT_AXIS.normalized(), deg_to_rad(turn))
+	var h := deg_to_rad(at.x)
+	var pos := Vector3(sin(h) * at.y, at.z - drop, -cos(h) * at.y)
+	return {"basis": rot * Basis(x, y, x.cross(y)), "pos": pos, "elbow": pos + rot * BAT_FORE.normalized() * 0.72}
 
 ## a character's own hand and sleeve colours, read off its model: the colour of its texture on the right hand and
 ## on the right forearm (the middle value of each; about 15 ms, once per character). model: its character_model.gd
