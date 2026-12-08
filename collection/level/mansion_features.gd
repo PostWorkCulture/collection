@@ -95,6 +95,20 @@ void fragment() {
 const POOL_IN := Rect2(11.4, -4.6, 9.2, 9.2)
 const WATER_Y := -0.3
 var _water: Array = []
+## the diving board (Pete, 8 Dec: "make it into a white diving board in the pool instead of the lounger that hangs over
+## the edge"): the web's springboard was a blue cushioned block with a white end, 2.6 m long and 0.42 m tall, standing
+## 0.6 m out over the shallow end, so it read as a sun lounger. Now a white board on a back stand and a fulcrum, its
+## top where the old block's was (0.42 m), reaching 1.2 m out over the water; walk out to its end and it throws you in
+## (the old springboard's 13 m/s), dipping and wobbling as you go.
+const SPRING_FROM := Vector3(10.7, 0.21, -3.0)   # the old block's centre (found by where it stands)
+const BOARD_X := Vector2(9.3, 12.6)              # back end, tip
+const BOARD_Z := -3.0
+const BOARD_W := 0.6
+const BOARD_T := 0.08
+const BOARD_TOP := 0.42
+const BOARD_TIP := 11.55                         # walk past this (over the water) and it throws you
+var _board: Node3D                               # pivots at the back stand: dips and wobbles on a throw
+var _board_tw: Tween
 
 # ---- ball pit (playroom, upstairs)
 const BR := 0.17
@@ -134,6 +148,7 @@ func setup(g: Node, lv: Node) -> void:
 			_pole = i
 			level.lifts[i]["pole"] = true   # (fighter.start_ride: the pole's whizz, not a lift's whirr and ding)
 	_pole_beam()
+	_diving_board()
 	var parts: Dictionary = level.parts
 	for car in parts.get("lift_car", []):
 		var best := -1
@@ -299,17 +314,109 @@ func _portal_step(f: Node, s: Dictionary) -> void:
 
 # ---------------------------------------------------------------- pool
 
+## the diving board: the export's block and its white end hidden where they are (moved, the baked lightmap would lose
+## them), the block's collider swapped for the board's, and the board built here
+func _diving_board() -> void:
+	for i in level.built_boxes.size():
+		var b: Variant = level.built_boxes[i]
+		if b == null or MansionEdits.box_centre(b).distance_to(SPRING_FROM) > 0.3:
+			continue
+		var old: Variant = level.bodies.get(i)
+		if old:
+			(old as Node).queue_free()
+		var look: Variant = level.box_nodes.get(i)
+		if look:
+			(look as Node3D).visible = false
+	if level.dressing:   # the white end (0.3 m deep, 0.6 m tall) at the back of the old block
+		for n in level.dressing.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			var ab: AABB = mi.global_transform * mi.get_aabb()
+			if ab.size.x < 0.4 and absf(ab.size.y - 0.6) < 0.05 and Vector2(ab.get_center().x - 9.5, ab.get_center().z - BOARD_Z).length() < 0.3:
+				mi.visible = false
+	var white := Materials.kit("paint").duplicate() as StandardMaterial3D   # glossy, like a fibreglass board
+	white.roughness = 0.3
+	var tread := Materials.kit("paint").duplicate() as StandardMaterial3D   # the non-slip top: a touch greyer, matte
+	tread.albedo_color = tread.albedo_color.darkened(0.12)
+	tread.roughness = 0.95
+	var steel := Materials.kit("metal")
+	var root := StaticBody3D.new()
+	root.name = "DivingBoard"
+	level.add_child(root)
+	var blen := BOARD_X.y - BOARD_X.x
+	var y0 := BOARD_TOP - BOARD_T
+	# the back stand, bolted to the deck, and the fulcrum under the board's middle with its roller
+	var back := Vector3(9.75, y0 * 0.5, BOARD_Z)
+	var fulcrum := Vector3(11.0, (y0 - 0.05) * 0.5, BOARD_Z)
+	_board_part(root, BoxMesh.new(), Vector3(0.8, y0, 0.7), back, white, true)
+	_board_part(root, BoxMesh.new(), Vector3(0.28, y0 - 0.05, 0.56), fulcrum, white, true)
+	var roller := CylinderMesh.new()
+	roller.top_radius = 0.05
+	roller.bottom_radius = 0.05
+	roller.height = BOARD_W + 0.08
+	var rl := _board_part(root, roller, Vector3.ONE, Vector3(11.0, y0 - 0.05, BOARD_Z), steel, false)
+	rl.rotation.x = PI / 2
+	# the board: pivots at the back stand, so it can dip at the tip
+	_board = Node3D.new()
+	_board.name = "Board"
+	root.add_child(_board)
+	_board.position = Vector3(back.x, BOARD_TOP, BOARD_Z)
+	_board_part(_board, BoxMesh.new(), Vector3(blen - BOARD_W * 0.5, BOARD_T, BOARD_W), Vector3((BOARD_X.x + BOARD_X.y - BOARD_W * 0.5) * 0.5 - back.x, -BOARD_T * 0.5, 0), white, false)
+	var tip := CylinderMesh.new()   # a rounded tip
+	tip.top_radius = BOARD_W * 0.5
+	tip.bottom_radius = BOARD_W * 0.5
+	tip.height = BOARD_T
+	tip.radial_segments = 24
+	_board_part(_board, tip, Vector3.ONE, Vector3(BOARD_X.y - BOARD_W * 0.5 - back.x, -BOARD_T * 0.5, 0), white, false)
+	_board_part(_board, BoxMesh.new(), Vector3(blen - BOARD_W * 0.5 - 0.3, 0.006, BOARD_W - 0.1), Vector3((BOARD_X.x + BOARD_X.y - BOARD_W * 0.5) * 0.5 - back.x + 0.05, 0.003, 0), tread, false)
+	# its collider stays still (a dip of a few degrees isn't worth moving the floor under your feet)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(blen, BOARD_T, BOARD_W)
+	cs.shape = bs
+	cs.position = Vector3((BOARD_X.x + BOARD_X.y) * 0.5, BOARD_TOP - BOARD_T * 0.5, BOARD_Z)
+	root.add_child(cs)
+
+## one piece of the diving board: its look, and (solid) a collider the same size
+func _board_part(parent: Node3D, mesh: PrimitiveMesh, size: Vector3, at: Vector3, mat: Material, solid: bool) -> MeshInstance3D:
+	if mesh is BoxMesh:
+		(mesh as BoxMesh).size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED   # (lit live: it isn't in the house's baked lighting)
+	parent.add_child(mi)
+	mi.position = at
+	if solid:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		cs.position = at
+		parent.add_child(cs)
+	return mi
+
+## the board dips under a throw and wobbles back
+func _flex_board() -> void:
+	if _board == null:
+		return
+	if _board_tw:
+		_board_tw.kill()
+	_board_tw = create_tween()
+	_board_tw.tween_property(_board, "rotation:z", deg_to_rad(-5.0), 0.07).set_ease(Tween.EASE_OUT)
+	_board_tw.tween_property(_board, "rotation:z", 0.0, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
 func _pool_step(f: Node, s: Dictionary, dt: float) -> void:
 	var p: Vector3 = f.global_position
 	f.wading = POOL_IN.has_point(Vector2(p.x, p.z))
-	# the springboard at the shallow end: walk to the end and it bounces you up and out into the pool
-	if f.is_on_floor() and p.x > 10.9 and p.x < 12.05 and absf(p.z + 3.0) < 0.5 and absf(p.y - 0.42) < 0.15 and f.clock - float(s.dv) > 0.6:
+	# the diving board at the shallow end: walk out to its end and it throws you up and out into the pool
+	if f.is_on_floor() and p.x > BOARD_TIP and p.x < BOARD_X.y + 0.1 and absf(p.z - BOARD_Z) < 0.5 and absf(p.y - BOARD_TOP) < 0.15 and f.clock - float(s.dv) > 0.6:
 		f.velocity.y = 13.0
 		s.dv = f.clock
 		uses["springboard"] += 1
 		Sfx.play(self, "bounce1", p, -2.0, 1.0, 16.0)
+		_flex_board()
 	elif f.clock - float(s.dv) < 0.9 and not f.is_on_floor() and p.x < 17.0:
-		p.x += 5.0 * dt
+		p.x += maxf(0.0, 5.0 - f.velocity.x) * dt   # tops you up to 5 m/s out over the water, not on top of your run
 		f.global_position = p
 
 # ---------------------------------------------------------------- windows
