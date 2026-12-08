@@ -24,6 +24,7 @@ extends RefCounted
 ##   the lawns' bushes taken out (GROUNDS, below).
 ## - Gym (3 Dec): the blue and red bouncy trampolines are taken out; the launch one stays (GONE_TRAMPS).
 ## - Glass floor panels (8 Dec): the six upstairs are breakable glass, as the roof skylights (FLOOR_GLASS).
+## - Pool (8 Dec): the three sun loungers turned round, their backs against the back wall (LOUNGERS).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -123,6 +124,44 @@ const CINEMA_RISER := Vector3(-19.44, 0.45, -6.0)
 ## floor glass is tougher). Centres, as for REMOVE.
 const FLOOR_GLASS := [Vector3(0, 5.65, -18), Vector3(16, 5.65, -18), Vector3(-16, 5.65, -18),
 	Vector3(0, 5.65, 18), Vector3(16, 5.65, 18), Vector3(-32, 5.65, 18)]
+
+## the pool's three sun loungers (Pete, 8 Dec: "the sun loungers in that room should be against the wall with the
+## headboard against the wall (wrong way round atm)"): in the export they stand 0.5 m off the back wall (z 8.8) with
+## their raised backs to the pool. Each is turned round on the spot and pushed back to the wall. Centres, as for REMOVE.
+const LOUNGERS := [Vector3(10.5, 0.25, 7.3), Vector3(13.0, 0.25, 7.3), Vector3(15.5, 0.25, 7.3)]
+const LOUNGER_BACK := 0.45
+
+static func _lounger(c: Vector3) -> bool:
+	for l in LOUNGERS:
+		if c.distance_to(l) < 0.3:
+			return true
+	return false
+
+## a lounger's box pushed back to the wall; anything else unchanged
+static func move_lounger_box(b: Dictionary) -> Dictionary:
+	if b.get("p", "") != "crate" or not _lounger(box_centre(b)):
+		return b
+	var a: Array = b.b
+	var out := b.duplicate()
+	out.b = [a[0], a[1], a[2] + LOUNGER_BACK, a[3], a[4], a[5] + LOUNGER_BACK]
+	return out
+
+## each lounger's look turned round about its own middle and pushed back with its box. Returns how many (3).
+static func _turn_loungers(level: Node3D) -> int:
+	var n := 0
+	for i in level.box_nodes:
+		var b: Dictionary = level.layout.boxes[i]
+		if b.get("p", "") != "crate":
+			continue
+		var c := box_centre(b)
+		if not _lounger(c):
+			continue
+		var node: Node3D = level.box_nodes[i]
+		var turn := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+		var at := Transform3D(Basis(), c + Vector3(0, 0, LOUNGER_BACK)) * turn * Transform3D(Basis(), -c)
+		node.global_transform = at * node.global_transform
+		n += 1
+	return n
 
 ## a glass floor panel's box made glass; anything else unchanged
 static func floor_glass(b: Dictionary) -> Dictionary:
@@ -284,6 +323,7 @@ static func apply(level: Node3D) -> Dictionary:
 	out["hedges_moved"] = _move_hedges(level, meshes)
 	out["tramps_out"] = _take_out_tramps(level, meshes)
 	out["floor_glass_looks"] = _hide_floor_glass(meshes)
+	out["loungers_turned"] = _turn_loungers(level)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)

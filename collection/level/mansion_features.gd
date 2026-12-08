@@ -109,6 +109,26 @@ const BOARD_TOP := 0.42
 const BOARD_TIP := 11.55                         # walk past this (over the water) and it throws you
 var _board: Node3D                               # pivots at the back stand: dips and wobbles on a throw
 var _board_tw: Tween
+## splashes (Pete, 8 Dec: "You should also smash when you jump in the pool (like you do in valley)"): the Valley's own
+## splash and wading code (valley_spray.gd) on the pool, fed by a stand-in for the Valley's water that knows only the
+## pool's level and edges (no flow map, so no shore spray)
+const ValleySpray := preload("res://level/valley_spray.gd")
+var spray: Node3D
+var _pool_w: PoolWater
+
+class PoolWater extends Node3D:
+	var surface: Variant = null      # (the spray only checks there is one)
+	var level_y := WATER_Y
+	var clock := 0.0
+	var cells := PackedFloat32Array()   # (no flow map: no banks to throw spray up)
+	var nx := 0
+	var nz := 0
+	var cell := 1.0
+	var x0 := 0.0
+	var z0 := 0.0
+	## like valley_water.gd at(): z is the depth, more than 0 in the water
+	func at(x: float, z: float) -> Vector3:
+		return Vector3(0, 0, 0.5 if POOL_IN.has_point(Vector2(x, z)) else 0.0)
 
 # ---- ball pit (playroom, upstairs)
 const BR := 0.17
@@ -175,6 +195,13 @@ func setup(g: Node, lv: Node) -> void:
 		_water.append(mi)
 	if not _water.is_empty():
 		_add_caustics()
+		_pool_w = PoolWater.new()
+		_pool_w.name = "PoolWater"
+		_pool_w.surface = _water[0]
+		add_child(_pool_w)
+		spray = ValleySpray.new()
+		add_child(spray)
+		spray.build(null, _pool_w)
 	_build_portals()
 	_setup_disco(parts)
 	_setup_ball_pit()
@@ -212,6 +239,9 @@ func _physics_process(dt: float) -> void:
 		_tub_step(f, s)
 		_scope_step(f, s)
 	_ball_pit(dt)
+	if spray:
+		_pool_w.clock = _t
+		spray.tick(dt, game.fighters)
 	if _scope:   # the telescope spins down slowly
 		_scope.rotation.y += _scope_v * dt
 		_scope_v *= exp(-dt * 0.7)
