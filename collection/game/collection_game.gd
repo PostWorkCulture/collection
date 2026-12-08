@@ -1360,6 +1360,32 @@ func surface_of(col: Object, normal: Vector3) -> String:
 ## (AAA phase 8) every effect made once under the loading screen, just in front of the camera so each look is drawn
 ## (and its shaders built) before the match: made the first time mid-match they hitched it (the first blood spray
 ## 146 ms, a glass break 106, a muzzle flash 75). The glass shards then go to sleep out of sight for the pool.
+## (8 Dec) Godot builds a material's shader when something first uses it and throws it away when the last thing
+## using it goes, so a look that comes and goes (the X-ray, a blast's fire and smoke) was built again every time
+## (150-265 ms). Each material handed here sits on a tiny triangle far under the map for the match, never drawn,
+## keeping its shader (and the pipelines made for it) alive.
+var _keeper: Node3D
+func keep_shaders(mats: Array) -> void:
+	if _keeper == null:
+		_keeper = Node3D.new()
+		_keeper.name = "ShaderKeeper"
+		add_child(_keeper)
+		_keeper.position = Vector3(0, -900, 0)
+	var am := ArrayMesh.new()
+	for m in mats:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(0.001, 0, 0), Vector3(0, 0.001, 0)])
+		a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.UP])
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		am.surface_set_material(am.get_surface_count() - 1, m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	_keeper.add_child(mi)
+
 func warm_up() -> void:
 	var cam := get_viewport().get_camera_3d()
 	var at := Vector3(0, -50, 0)
@@ -1387,8 +1413,44 @@ func warm_up() -> void:
 		rk = bolts._rocket_mesh()
 		add_child(rk)
 		rk.global_position = at
+	# (8 Dec) every gun, in your hands and on the floor, and every skin: each gun's model was loaded and merged the
+	# first time one came out of a crate (60-240 ms mid-match), and its look drawn for the first time
+	var rack := Node3D.new()
+	add_child(rack)
+	rack.global_position = at
+	rack.scale = Vector3.ONE * 0.2
+	var n := 0
+	for id in WeaponModel.GUN_IDS + ["bat"]:
+		for view in [false, true]:
+			rack.add_child(WeaponModel.make(id, WeaponModel.SKINS[n % WeaponModel.SKINS.size()], view))
+			n += 1
+	for skin in WeaponModel.SKINS:
+		rack.add_child(WeaponModel.make("bat", skin))
+	for k in ["mine", "stun", "boost"]:
+		rack.add_child(preload("res://gadgets/gadget_model.gd").make(k))
+	rack.add_child(preload("res://gadgets/boost_fx.gd").warm_streak())   # a speed boost's streaks
+	if gadgets and gadgets.has_method("_fireball"):   # (8 Dec) a blast's fire and smoke (gadgets.gd keeps them)
+		gadgets.call("_fireball", at + fwd * 0.5, 0.6)
+	# (8 Dec) the see-through look (Godot's X-ray stencil: marked players in red, your killer in white on the death card)
+	# is its own shader: switched on for the first time mid-match it was built then (150-265 ms at a kill), and built
+	# again each time after nobody had it. Every fighter wears it under the loading screen, and a spare copy of each
+	# material keeps it built for the match (keep_shaders).
+	var xray: Array = []
+	for f in fighters:
+		var fm: Array = [f._body_mat]
+		if f.model:
+			fm.append_array(f.model._mats)
+		for m in fm:
+			var keep := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+			keep.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+			xray.append(keep)
+			(m as BaseMaterial3D).stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+	keep_shaders(xray)
 	for i in 3:
 		await get_tree().process_frame
+	for f in fighters:
+		f.refresh_mark()
+	rack.queue_free()
 	if rk:
 		rk.queue_free()
 	for i in range(shards_before, _shards.size()):

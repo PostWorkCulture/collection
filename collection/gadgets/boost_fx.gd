@@ -36,11 +36,7 @@ func setup(fighter: Node3D) -> void:
 	_mi.top_level = true     # drawn in world space, left behind as you move
 	_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	var mat := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = LOOK
-	mat.shader = sh
-	_mi.material_override = mat
+	_mi.material_override = look()
 	add_child(_mi)
 	_mi.global_transform = Transform3D.IDENTITY
 	_hum = AudioStreamPlayer3D.new()
@@ -54,6 +50,32 @@ func setup(fighter: Node3D) -> void:
 	_hum.unit_size = 3.0
 	_hum.position = Vector3.UP * 1.0
 	add_child(_hum)
+
+## (8 Dec) the streaks' material, one for everybody: each fighter's own copy of the shader was built on their first
+## boost (50-60 ms a time). collection_game.warm_up draws it once with warm_streak.
+static var _look: ShaderMaterial
+static func look() -> ShaderMaterial:
+	if _look == null:
+		_look = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = LOOK
+		_look.shader = sh
+	return _look
+
+## a scrap of streak (the same kind of mesh the trails are), for the warm-up to draw
+static func warm_streak() -> MeshInstance3D:
+	var m := ImmediateMesh.new()
+	m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v in [Vector3.ZERO, Vector3(0.2, 0, 0), Vector3(0, 0.2, 0)]:
+		m.surface_set_color(Color(TINT, 0.5))
+		m.surface_set_uv(Vector2(0.0, v.y * 5.0))
+		m.surface_add_vertex(v)
+	m.surface_end()
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = look()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 ## a boost was just taken
 func started() -> void:

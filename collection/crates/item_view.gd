@@ -13,11 +13,20 @@ const FRAMES := 4           # still: how long it renders before it freezes
 var spin := false
 var turn := 0.0             # spinning: radians a second
 var _pivot: Node3D
+var _world: Node3D
 var _n := 0
 
 ## kind: "gun", "bat", or a gadget ("mine", "stun", "boost"); id: which gun
+## (called again on the same view, it swaps what's in it: item_reveal.gd keeps one, as a new one each time cost
+## 8 MB of render targets and up to 110 ms)
 func build(kind: String, id: String, skin := "classic", px := 192, spinning := false) -> void:
-	size = Vector2i(px, px)
+	if _world:
+		remove_child(_world)
+		_world.queue_free()
+	_n = 0
+	set_process(true)
+	if size != Vector2i(px, px):
+		size = Vector2i(px, px)
 	own_world_3d = true
 	transparent_bg = true
 	msaa_3d = Viewport.MSAA_4X
@@ -25,6 +34,7 @@ func build(kind: String, id: String, skin := "classic", px := 192, spinning := f
 	spin = spinning
 	turn = 2.6 if spinning else 0.0
 	var world := Node3D.new()
+	_world = world
 	add_child(world)
 	_pivot = Node3D.new()
 	world.add_child(_pivot)

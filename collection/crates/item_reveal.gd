@@ -57,16 +57,21 @@ func setup(game: Node, p: Node) -> void:
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
 	visible = false
+	# (8 Dec) one picture kept for the match, drawn once now so its render targets exist before the first crate
+	_view = ItemView.new()
+	add_child(_view)
+	_view.call("build", "bat", "", "classic", 256, true)
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_view.set_process(false)
 	if game and game.has_signal("item_revealed"):
 		game.item_revealed.connect(_on_revealed)
 
 func _on_revealed(f: Node, kind: String, id: String, skin: String) -> void:
 	if f != player:
 		return
-	if _view:
-		_view.queue_free()
-	_view = ItemView.new()
-	add_child(_view)
+	if _view == null:
+		_view = ItemView.new()
+		add_child(_view)
 	_view.call("build", kind, id, skin, 256, true)
 	_pic.texture = _view.get_texture()
 	var nm: String = NAMES.get(kind, "")
@@ -109,6 +114,6 @@ func _process(dt: float) -> void:
 	if _t > POP + HOLD + AWAY:
 		_t = -1.0
 		visible = false
-		if _view:
-			_view.queue_free()
-			_view = null
+		if _view:   # (kept, just not drawn)
+			_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_view.set_process(false)

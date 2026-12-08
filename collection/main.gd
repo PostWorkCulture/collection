@@ -249,11 +249,10 @@ func _ready() -> void:
 	backdrop.name = "MenuBackdrop"
 	add_child(backdrop)
 	await loading.step(0.8, "Hiding the stars")
-	# (AAA phase 8) each effect's look and every sound made once now, under the loading screen: made the first time in
-	# a match they hitched it (the first blood spray 146 ms, a glass break 106, a muzzle flash 75)
+	# (AAA phase 8) every sound made once now, under the loading screen, and each effect's look at the end (warm_up,
+	# below): made the first time in a match they hitched it (the first blood spray 146 ms, a glass break 106, a
+	# muzzle flash 75)
 	Sfx.preload_all()
-	await loading.step(0.82, "Warming up")
-	await game.warm_up()
 	game.won.connect(func(f):
 		_music("matchend")
 		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6). Arms out wide, not the
@@ -275,6 +274,10 @@ func _ready() -> void:
 	await game.start(skip_menu)
 	_lawn_spawns()
 	_add_probes()
+	# (8 Dec) last, with the room probes in and the match set up: warmed before them, every look was built again in
+	# the match (the warm-up's shaders were made for a scene without them)
+	await loading.step(0.95, "Warming up")
+	await game.warm_up()
 	load_ms = Time.get_ticks_msec() - _t_start   # everything built and the nav ready
 	load_steps = loading.times
 	_keep_loaded()
@@ -4372,6 +4375,7 @@ func _bot_refill_check() -> void:
 	_log("AUTOTEST bot refill: %s from %.0f m off the shop: went=%s, back with %s %d after %.1f s, refills %d (want true, mp5 40, 1)" % [b.display_name, Vector2(from.x - cp.x, from.z - cp.z).length(), went, b.gun_id if b.gun_id != "" else "nothing", b.ammo, t, game.refills - r0])
 
 # ---------------- phase 4: a full 8-bot match ----------------
+var _probe_added: Array[String] = []   # ("hitch_probe") nodes added since the last physics frame
 func _bots_match(cfg: Dictionary) -> void:
 	var limit: float = cfg.get("match_secs", 300.0)
 	Engine.time_scale = float(cfg.get("speed", 1.0))
@@ -4438,6 +4442,48 @@ func _bots_match(cfg: Dictionary) -> void:
 	var gap_last := Time.get_ticks_usec()
 	var gap_worst := 0.0
 	var gap_hitches := 0
+	# ("hitch_probe": true, 8 Dec) what each hitch was: shaders made, nodes added (and what), render and script time
+	var probe: bool = cfg.get("hitch_probe", false)
+	var pk: Array = []
+	var pv: Array = []
+	if probe:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		pk = [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION, Performance.OBJECT_COUNT, Performance.OBJECT_NODE_COUNT, Performance.RENDER_VIDEO_MEM_USED]
+		pv = pk.map(func(k): return Performance.get_monitor(k))
+		get_tree().node_added.connect(func(n: Node) -> void: _probe_added.append(n.get_class() + ":" + (n.get_script().resource_path.get_file() if n.get_script() else String(n.name).left(16))))
+		# the see-through (X-ray) look switched on and off twice on two fighters: does it build shaders each time?
+		var xs: Array = []
+		for f in [game.fighters[1], game.fighters[1], game.fighters[2]]:
+			for on in [true, false]:
+				var c0: float = Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)
+				var u0 := Time.get_ticks_usec()
+				f.marked = not on
+				f.set_marked(on)
+				for i in 4:
+					await get_tree().process_frame
+				xs.append("%s %s: %d made, %.0f ms" % [f.display_name, "on" if on else "off", Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) - c0, (Time.get_ticks_usec() - u0) / 1000.0])
+		_log("AUTOTEST x-ray toggles: " + ", ".join(xs))
+		xs.clear()   # and a blast's fire and smoke, twice, in view
+		for i in 3:
+			var u0 := Time.get_ticks_usec()
+			var worst := 0.0
+			var cam3 := get_viewport().get_camera_3d()
+			var c0: Array = pk.map(func(k): return Performance.get_monitor(k))
+			if i == 0:
+				game.gadgets.call("_flash", cam3.global_position - cam3.global_basis.z * 6.0, Color(1.0, 0.5, 0.12), 8.0, 0.5, 1.0)
+			else:
+				game.gadgets.call("_fireball", cam3.global_position - cam3.global_basis.z * 6.0, 1.5)
+			var ul := u0
+			for k in 6:
+				await get_tree().process_frame
+				worst = maxf(worst, (Time.get_ticks_usec() - ul) / 1000.0)
+				ul = Time.get_ticks_usec()
+			var c1: Array = pk.map(func(k): return Performance.get_monitor(k))
+			xs.append("%s: worst frame %.0f ms (pipelines surface %d draw %d specialised %d)" % ["flash only" if i == 0 else "blast %d" % i, worst, c1[2] - c0[2], c1[3] - c0[3], c1[4] - c0[4]])
+			await get_tree().create_timer(3.0).timeout   # (all of it gone before the next)
+		_log("AUTOTEST blasts: " + ", ".join(xs))
+		pv = pk.map(func(k): return Performance.get_monitor(k))
+		gap_last = Time.get_ticks_usec()
 	while game.state == "fight" and game.clock - t0 < limit:
 		await get_tree().physics_frame
 		var gap_now := Time.get_ticks_usec()
@@ -4446,6 +4492,19 @@ func _bots_match(cfg: Dictionary) -> void:
 		gap_worst = maxf(gap_worst, gap)
 		if gap > 50.0:
 			gap_hitches += 1
+		if probe:
+			var now_v: Array = pk.map(func(k): return Performance.get_monitor(k))
+			if gap > 40.0:
+				var d: Array = []
+				for i in pk.size():
+					d.append(now_v[i] - pv[i])
+				var kinds := {}
+				for a in _probe_added:
+					kinds[a] = int(kinds.get(a, 0)) + 1
+				var vp := get_viewport().get_viewport_rid()
+				_log("AUTOTEST hitch %.0f ms at t=%.1f: pipelines made canvas %d mesh %d surface %d draw %d specialised %d; objects %+d, nodes %+d, video memory %+.1f MB; process %.1f ms, physics %.1f ms, nav %.1f ms, render cpu %.1f gpu %.1f ms; %d draw calls; added %s" % [gap, game.clock - t0, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] / 1048576.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(vp), RenderingServer.viewport_get_measured_render_time_gpu(vp), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), str(kinds).left(500)])
+			pv = now_v
+			_probe_added.clear()
 		if hunter:
 			var hb := _brain(hunter)
 			var now := "%s/%s/%d/%d" % [hb._shop_known, str(hb._shops_checked.keys()), hunter.stars, game.shop_i]

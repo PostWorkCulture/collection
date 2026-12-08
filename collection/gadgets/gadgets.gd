@@ -254,41 +254,91 @@ func _burst_stun(s: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the look of a blast
 
+## (8 Dec) a blast's flashes and smoke come from a few kept for the match and used again: made new for each blast,
+## their look was built again every time (50-200 ms a blast)
+const FLASHES := 6
+const SMOKES := 3
+var _flashes: Array = []    # {l: OmniLight3D, ball: MeshInstance3D, m: StandardMaterial3D, tw: Tween}
+var _flash_i := 0
+var _smokes: Array[GPUParticles3D] = []
+var _smoke_i := 0
+
 func _flash(at: Vector3, col: Color, energy: float, secs: float, size: float) -> void:
-	var l := OmniLight3D.new()
+	if _flashes.is_empty():
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		for i in FLASHES:
+			var l := OmniLight3D.new()
+			l.omni_range = 9.0
+			l.shadow_enabled = false
+			l.visible = false
+			add_child(l)
+			var ball := MeshInstance3D.new()
+			ball.mesh = sm
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			ball.material_override = m
+			ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ball.visible = false
+			add_child(ball)
+			_flashes.append({"l": l, "ball": ball, "m": m, "tw": null})
+	var fl: Dictionary = _flashes[_flash_i]   # (the oldest: with 6 kept, it's long done)
+	_flash_i = (_flash_i + 1) % FLASHES
+	if fl.tw and (fl.tw as Tween).is_valid():
+		(fl.tw as Tween).kill()
+	var l: OmniLight3D = fl.l
+	var ball: MeshInstance3D = fl.ball
+	var m: StandardMaterial3D = fl.m
 	l.light_color = col
 	l.light_energy = energy
-	l.omni_range = 9.0
-	l.shadow_enabled = false
-	add_child(l)
 	l.global_position = at
-	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	ball.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	l.visible = true
 	m.albedo_color = col
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	ball.material_override = m
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(ball)
 	ball.global_position = at
+	ball.scale = Vector3.ONE * size * 0.4
+	ball.visible = true
 	var tw := create_tween().set_parallel(true)
+	fl.tw = tw
 	tw.tween_property(l, "light_energy", 0.0, secs)
-	tw.tween_property(ball, "scale", Vector3.ONE * size * 2.0, secs).from(Vector3.ONE * size * 0.4)
+	tw.tween_property(ball, "scale", Vector3.ONE * size * 2.0, secs)
 	tw.tween_property(m, "albedo_color:a", 0.0, secs)
 	tw.chain().tween_callback(func() -> void:
-		l.queue_free()
-		ball.queue_free())
+		l.visible = false
+		ball.visible = false)
 
 func _fireball(at: Vector3, radius: float) -> void:
 	_flash(at, Color(1.0, 0.5, 0.12), 8.0, 0.5, radius * 0.75)    # the fire
 	_flash(at + Vector3.UP * 0.2, Color(1.0, 0.92, 0.7), 3.0, 0.22, radius * 0.4)   # its white-hot middle
 	# grey smoke rolling up and out
-	var p := GPUParticles3D.new()
+	if _smokes.is_empty():
+		_smoke_look()
+		for i in SMOKES:
+			var q := GPUParticles3D.new()
+			q.process_material = _smoke_pm
+			q.draw_pass_1 = _smoke_mesh
+			q.amount = 28
+			q.lifetime = 2.2
+			q.one_shot = true
+			q.explosiveness = 0.9
+			q.local_coords = false
+			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			q.emitting = false
+			add_child(q)
+			_smokes.append(q)
+	var p := _smokes[_smoke_i]
+	_smoke_i = (_smoke_i + 1) % SMOKES
+	p.global_position = at
+	p.restart()
+
+## the smoke's particle and mesh materials, made once and kept
+var _smoke_pm: ParticleProcessMaterial
+var _smoke_mesh: SphereMesh
+func _smoke_look() -> void:
+	if _smoke_pm:
+		return
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.UP
 	pm.spread = 70.0
@@ -311,7 +361,7 @@ func _fireball(at: Vector3, radius: float) -> void:
 	g.set_color(1, Color(0.38, 0.37, 0.36, 0.0))
 	grad.gradient = g
 	pm.color_ramp = grad
-	p.process_material = pm
+	_smoke_pm = pm
 	var sm := SphereMesh.new()
 	sm.radius = 0.45
 	sm.height = 0.9
@@ -322,17 +372,8 @@ func _fireball(at: Vector3, radius: float) -> void:
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mm.roughness = 1.0
 	sm.material = mm
-	p.draw_pass_1 = sm
-	p.amount = 28
-	p.lifetime = 2.2
-	p.one_shot = true
-	p.explosiveness = 0.9
-	p.local_coords = false
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.global_position = at
-	p.emitting = true
-	get_tree().create_timer(2.6).timeout.connect(p.queue_free)
+	_smoke_mesh = sm
+
 
 ## start of a match: nothing left lying about
 func clear_all() -> void:
