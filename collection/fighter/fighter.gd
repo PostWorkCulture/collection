@@ -202,7 +202,6 @@ var swap_t := 0.0
 var bloom := 0.0
 var ads := false
 var ads_k := 0.0                 # 0 = hip, 1 = fully aimed
-var dual_left := false
 var punch_left := false
 var swing_t := 0.0
 const SWING := 0.3               # a bat swing (or a punch) lasts this long on screen (Pete, 27 Nov: a more obvious swing; was 0.26)
@@ -443,8 +442,7 @@ func _refresh_weapon_models() -> void:
 func muzzle_pos() -> Vector3:
 	var model := _view_model if first_person() else _held_model
 	if model:
-		var nm := "Muzzle2" if current_weapon() == "duals" and dual_left else "Muzzle"
-		var m := model.find_child(nm, true, false)
+		var m := model.find_child("Muzzle", true, false)
 		if m:
 			return (m as Node3D).global_position
 	return eye_pos() + aim_forward() * 0.9
@@ -949,8 +947,6 @@ func current_spread() -> float:
 func _shoot(id: String, g: Dictionary) -> void:
 	ammo -= 1
 	shots += 1
-	if id == "duals":
-		dual_left = not dual_left
 	kick_t = 1.0
 	if model:
 		model.fired()
@@ -1026,7 +1022,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 	# (not the revolver: its cases stay in the cylinder)
 	if id != "revolver" and (is_player or (vcam and vcam.global_position.distance_to(mz) < 18.0)):
 		var right := bdir.cross(Vector3.UP).normalized()
-		Effects.shell(world, mz - bdir * (0.12 if id == "duals" or id in Weapons.PISTOL_IDS else 0.22) + Vector3.UP * 0.02, right)
+		Effects.shell(world, mz - bdir * (0.12 if id in Weapons.PISTOL_IDS else 0.22) + Vector3.UP * 0.02, right)
 	var snd: Array = g.sound
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
@@ -1046,8 +1042,6 @@ func _recoil(id: String, g: Dictionary) -> void:
 	var m := 0.6 if ads else 1.0
 	var climb := float(g.kick) * m
 	var side := float(r.get("side", 0.0))
-	if r.get("alt", false):
-		side *= -1.0 if dual_left else 1.0
 	var dx := (side + (randf() - 0.5) * 2.0 * float(r.get("jit", 0.0))) * m
 	pitch = clamp(pitch + climb, -1.45, 1.45)
 	yaw -= dx   # (yaw grows to the left)
@@ -1659,10 +1653,7 @@ func _update_view(dt: float) -> void:
 			var sight := _view_model.get_node_or_null("Sight") as Node3D
 			if sight:   # (only its distance grows with the zoom, so the sight line stays on the centre)
 				aimed = Vector3(-sight.position.x, -sight.position.y, -float(adsd.get("eye", SIGHT_EYE)) * zoom_k - sight.position.z) / zoom_k
-			if current_weapon() == "duals":
-				hip = Vector3(0.0, -0.2, -0.5)
-				aimed = Vector3(0.0, -0.15, -0.5)
-			elif current_weapon() == "bat":
+			if current_weapon() == "bat":
 				# at rest it leans out to the right, clear of the crosshair; drawn at 85% so the longer bat (27 Nov)
 				# doesn't fill the view. A swing goes from the right across to the left in SWING seconds (Pete, 7 Dec:
 				# it went left to right, the wrong way for the right hand), then the bat drops out of sight and comes
@@ -1729,7 +1720,7 @@ func _track_swing(dt: float) -> void:
 ## at full size (the first-person models are made small for the camera)
 ## - a gun lies along the line from the right palm to the left one (both hands are on it in every gun clip), its
 ##   grip in the right hand; aiming or firing turns it the rest of the way onto the aim
-## - dual pistols: one in each hand, along the hand, onto the aim
+## - a pistol: out in the right hand on the aim, the left hand steadying it
 ## - the bat: see _hold_bat (carried on the shoulder, ready in both hands after a swing, the swing along the fists)
 ## - running with a gun (not aiming): the low ready, muzzle forward and down
 const GUN_SCALE := 1.7
@@ -1760,22 +1751,8 @@ func _hold_in_hand() -> void:
 	if w == "bat":
 		_hold_bat(r, l, rw, lw)
 		return
-	if w == "duals":
-		# arms out but not locked: each wrist drawn 12% back towards its shoulder, so the elbows give
-		model.hik.pulls = [0.12, 0.12]
-		model.hik.weights = [1.0, 1.0]
-		_held.global_transform = Transform3D(Basis(), r)
-		for side in ["R", "L"]:
-			var p := _held_model.get_node_or_null("Pistol" + side) as Node3D
-			if not p:
-				continue
-			var is_r: bool = side == "R"
-			var d: Vector3 = aim   # both pistols on the aim, so they converge on the target
-			var pb := _aim_basis(d, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
-			p.global_transform = Transform3D(pb, (r if is_r else l) - pb * PISTOL_GRIP)
-		return
 	if w in Weapons.PISTOL_IDS:
-		# one pistol (the Pistol, the Revolver): out in the right hand on the aim, in the two-pistol stance, and the
+		# one pistol (the Pistol, the Revolver): out in the right hand on the aim, in the pistol stance, and the
 		# left hand brought across to steady it under the right
 		var pb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 		_held.global_transform = Transform3D(pb, r - pb * PISTOL_GRIP)

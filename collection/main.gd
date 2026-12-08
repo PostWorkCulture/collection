@@ -2545,7 +2545,7 @@ func _character_preview(cfg: Dictionary) -> void:
 	add_child(pc)
 	var start := Vector3(-34, 0.05, -33)   # the front lawn between the hedges and the house: every action moves east along it
 	var acts: Array = cfg.get("character_actions", ["idle", "run", "strafe_right", "strafe_left", "run_back", "diagonal",
-			"walk", "crouch_walk", "jump", "punch", "bat", "smg_run", "smg_aim", "duals", "hit", "downed", "death", "victory", "ladder"])
+			"walk", "crouch_walk", "jump", "punch", "bat", "smg_run", "smg_aim", "pistol", "hit", "downed", "death", "victory", "ladder"])
 	var nframes: int = int(cfg.get("character_frames", 10))
 	var cids: Array = cfg.get("character_ids", [p.character])
 	for cid in cids:
@@ -2596,8 +2596,8 @@ func _preview_one(p: Node, pc: Camera3D, start: Vector3, acts: Array, nframes: i
 				p.give_gun("mp5")
 				p.in_aim = true
 				mv = Vector2(0.6, 0)
-			"duals":
-				p.give_gun("duals")
+			"pistol":
+				p.give_gun("pistol")
 				mv = Vector2(0, 0.5)
 			"ladder":   # the front ladder by the porch (on the lawn side of the front wall): face it and climb
 				p.respawn_at(Vector3(-24, 0.05, -28.6), 0.0)
@@ -2879,16 +2879,16 @@ func _combat_checks() -> void:
 	await _attack_until(still, func(): return player.ammo <= 0, 3.0, 6, "p2_04_mp5_firing_first.png")
 	Input.action_release("aim")
 	_log("AUTOTEST mp5: 20 bullets, %d hits (%d head), now holding %s, target hp %d downed=%s alive=%s" % [hits[0], hits[1], player.current_weapon(), still.hp, still.downed, still.alive])
-	# dual pistols in third person, hip fire, inside the house
+	# the Pistol in third person, hip fire, inside the house
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
 	var hall: Node = dummies[3]
 	player.place(hall.global_position + Vector3(0, 0, -7), 0.0)
-	player.give_gun("duals")
+	player.give_gun("pistol")
 	await _wait(0.6)
 	hits[0] = 0
-	await _attack_until(hall, func(): return player.ammo <= 12, 3.0, 2, "p2_05_duals_third.png")
-	_log("AUTOTEST duals: 8 shots, %d hits at ~7 m on a strafing target" % hits[0])
+	await _attack_until(hall, func(): return player.ammo <= Weapons.AMMO - 8, 3.0, 2, "p2_05_pistol_third.png")
+	_log("AUTOTEST pistol: 8 shots, %d hits at ~7 m on a strafing target (third person, from the hip)" % hits[0])
 	# every gun fires its 20 and is kept, empty (7 Dec; one shot a pull ones: 2, pulled again and again)
 	var was_inv: bool = player.invulnerable
 	player.invulnerable = true   # (rockets go off close by)

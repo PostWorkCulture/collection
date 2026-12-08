@@ -11,8 +11,7 @@ extends RefCounted
 const AMMO := 40            # every gun pickup holds 40 bullets, no reload (was 20)
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
-# the guns placed as pickups. The Dual Pistols are out (Pete, 6 Dec: "remove the double pistols and just have the 2 new
-# ones in the game", the Pistol and the Revolver); their stats, model and hold stay, unused, should they come back
+# the guns placed as pickups
 const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
 const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
 
@@ -53,7 +52,6 @@ static func unit(id: String) -> String:
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"); the heavier ones a touch slower.
 const ADS := {
 	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
-	"duals": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012},
 	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
 	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
 	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true, "eye": 0.15},
@@ -70,7 +68,7 @@ const SMG_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting"]
 ## the guns that wear it: the SMGs, and the AUG in place of its own scope (Pete, 4 Dec: "Use the standard smg scope")
 const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug"]
 
-## one pistol in the right hand, the left steadying it (the Dual Pistols are their own case)
+## one pistol in the right hand, the left steadying it
 const PISTOL_IDS := ["pistol", "revolver"]
 
 ## fires when the trigger is let go (the shotgun, the bow and the launcher), not when it's pulled
@@ -89,7 +87,6 @@ const STATS := {
 	# the crossbow (1v1's current GUNS table): a silent high-velocity bolt, 2x headshot, one shot then its 1.8 s reload
 	# (Pete, 7 Dec: "Crossbow should be 2 hits to down", no one-shot headshots: head x2 -> x1.15, 95, so always two bolts)
 	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 1.15, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
-	"duals": {"name": "Dual Pistols", "dmg": 30.0, "head": 1.8, "rate": 0.16, "spread": 1.6, "ads_spread": 0.9, "fall": [10.0, 28.0], "zoom": 70.0, "kick": 0.015, "bloom": 0.18, "weight": 1.08, "sound": ["pistol", 1.08], "color": "#e9edf5"},
 	# Pete's three (4 Dec). The AUG: a rifle between the SMGs and the crossbow, slower and steadier than an SMG, hitting
 	# harder and further (5 body shots; 210 a second against the MP5's 290). The Pistol: a hand cannon, 3 body shots or
 	# a head and a body, 12 rounds. The Revolver: 2 body shots or one to the head inside 14 m, slow, 6 rounds.
@@ -106,10 +103,10 @@ const STATS := {
 ## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
 ## own way). climb = how far the aim rises (kick above); side = a steady drift sideways (+ right), jit = random
 ## sideways; punch = a jolt of the view that springs back; back / rise = the gun in your hands kicking back (m) and
-## tipping up; alt = the drift swaps side every shot (the two pistols). 65% of the climb comes back down by itself
+## tipping up. 65% of the climb comes back down by itself
 ## once you stop firing. Aiming takes 40% off. Each gun reads as itself: the MP5 climbs steadily with a slight pull
 ## right, the Uzi jumps about, the Vector barely moves but chatters, the P90 is smooth with a slight pull left, the UMP
-## is a heavy slow thump, the Sting a fast buzz, the pistols a big alternating jolt, the crossbow one hard kick.
+## is a heavy slow thump, the Sting a fast buzz, the pistols a big jolt, the crossbow one hard kick.
 const RECOIL := {
 	"mp5": {"side": 0.0012, "jit": 0.0016, "punch": 0.006, "back": 0.03, "rise": 0.05},
 	"uzi": {"side": 0.0, "jit": 0.0045, "punch": 0.009, "back": 0.035, "rise": 0.07},
@@ -117,7 +114,6 @@ const RECOIL := {
 	"p90": {"side": -0.0009, "jit": 0.0012, "punch": 0.005, "back": 0.025, "rise": 0.04},
 	"ump": {"side": 0.0, "jit": 0.002, "punch": 0.011, "back": 0.045, "rise": 0.08},
 	"sting": {"side": 0.0, "jit": 0.0022, "punch": 0.004, "back": 0.018, "rise": 0.03},
-	"duals": {"side": 0.004, "jit": 0.002, "punch": 0.016, "back": 0.05, "rise": 0.16, "alt": true},
 	"crossbow": {"side": 0.0, "jit": 0.0, "punch": 0.03, "back": 0.08, "rise": 0.2},
 	"shotgun": {"side": 0.0, "jit": 0.006, "punch": 0.045, "back": 0.1, "rise": 0.28},
 	"rocket": {"side": 0.0, "jit": 0.004, "punch": 0.05, "back": 0.14, "rise": 0.12},

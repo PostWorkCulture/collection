@@ -11,7 +11,7 @@ In your character's folder (next to this file), read EVERY image with the Read t
   the arms-wide victory).
 - E_moving_1.jpg: walk, run, fist guard, strafe (three frames from three-quarters, one from the side).
 - F_moving_2.jpg: back-pedal, crouch-walk, crawl, run with a gun (two three-quarter frames, side, behind).
-- G_in_game_weapons.jpg: in the game: bat, bat on the run, SMG aim, dual pistols, jump, ladder, downed, death,
+- G_in_game_weapons.jpg: in the game: bat, bat on the run, SMG aim, the pistol, jump, ladder, downed, death,
   punch, victory.
 Then read motion_audit.txt (this folder) and find your character's "== <id>" section: frames where a tracked
 bone's speed changes by more than 2 m/s in one frame at 60 fps (6 m/s for hands and feet).

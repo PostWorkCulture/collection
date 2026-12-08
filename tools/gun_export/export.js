@@ -5,13 +5,12 @@
 //   - markers: "Muzzle" (barrel tip), "Sight" (the rear sight, on the sight line), "Fore" (where the left hand goes)
 //   - the gun's own colour named "accent" (a skin replaces it), the crossbow's loaded bolt named "bolt_loaded"
 //   - effects that only work in the web game left out: muzzle heat glows, sprites, the fired-state duplicates
-// The Dual Pistols come out as one pistol ("duals"): the game puts one in each hand.
 (async()=>{const X=__X,T=X.THREE; const {GLTFExporter}=await import('/__export/gltf_exporter.js');
-const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',duals:'duals',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket'};
+const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket'};
 // metres per 1v1 unit: the SMGs and crossbow share one, so they keep 1v1's sizes against each other (MP5 0.59 m,
-// crossbow 0.97 m); the pistol is drawn smaller so a 1911 is about its real 0.23 m
-const SCALE={duals:0.33}, S0=0.48;
-const GRIP={duals:[0,-0.05,0]}, GRIP0=[0,-0.08,0.03];
+// crossbow 0.97 m). SCALE and GRIP: a gun that needs its own (none now)
+const SCALE={}, S0=0.48;
+const GRIP={}, GRIP0=[0,-0.08,0.03];
 const out={};
 for(const [ours,web] of Object.entries(IDS)){
   const g=X.heroModel(web,X.B.roundedBox,true); const U=g.userData;
@@ -19,7 +18,6 @@ for(const [ours,web] of Object.entries(IDS)){
   const rm=[]; g.traverse(o=>{ if(o.isSprite||o.isLine||o.isLineSegments||o.isPoints||o.isLight) rm.push(o);
     else if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material];
       if(!o.visible||o.userData.fpOnly||ms.some(m=>m.userData&&m.userData.fired)||ms.every(m=>m.transparent&&m.opacity<=0.01)) rm.push(o); } });
-  if(ours==='duals') for(const c of g.children) if(c.isGroup&&Math.abs(c.position.x)>0.3) rm.push(c);   // the second pistol
   for(const o of rm) o.parent&&o.parent.remove(o);
   // name the materials: the gun's colour is "accent"; failing that (the pistols are steel), the bright bare metal
   // (matched on hue: the finish mutes and darkens it, by different amounts on different parts)
@@ -51,8 +49,8 @@ for(const [ours,web] of Object.entries(IDS)){
   const P=(x,y,z)=>new T.Vector3(x,y,z).multiplyScalar(s).applyAxisAngle(new T.Vector3(0,1,0),Math.PI).add(inner.position);
   const mark=(n,v)=>{const o=new T.Object3D();o.name=n;o.position.copy(v);root.add(o);return [+v.x.toFixed(4),+v.y.toFixed(4),+v.z.toFixed(4)];};
   const marks={Muzzle:mark('Muzzle',P(0,U.muzY??.05,U.muzZ||1)),
-    Sight:mark('Sight',P(0,ours==='duals'?U.muzY??.06:U.sightY||.2,U.rearZ||-.1)),
-    Fore:mark('Fore',P(...((U.hands&&U.hands.l&&ours!=='duals')?U.hands.l:[0,-.1,.3])))};
+    Sight:mark('Sight',P(0,U.sightY||.2,U.rearZ||-.1)),
+    Fore:mark('Fore',P(...((U.hands&&U.hands.l)?U.hands.l:[0,-.1,.3])))};
   root.updateMatrixWorld(true);
   const bb=new T.Box3().setFromObject(root), sz=bb.getSize(new T.Vector3());
   let tris=0, meshes=0; root.traverse(o=>{ if(o.isMesh){meshes++; const gi=o.geometry; tris+=(gi.index?gi.index.count:gi.attributes.position.count)/3;} });

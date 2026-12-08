@@ -48,7 +48,6 @@ const GUNS := {
 	"p90": {"r": [-0.066, 0.025, 0.0, 0.026, 0.025], "l": ["grip", -0.062, -0.060, 0.0, 0.022, 0.025]},
 	"ump": {"r": [-0.092, 0.036, 12.0, 0.035, 0.018], "l": ["cup", 0.000, -0.172, 0.024, 0.026]},
 	"sting": {"r": [-0.074, 0.040, 13.0, 0.034, 0.014], "l": ["grip", -0.100, -0.107, -5.0, 0.027, 0.012], "s": 0.52, "hold": "pistol"},
-	"duals": {"r": [-0.045, 0.000, 0.0, 0.016, 0.017], "s": 0.44, "hold": "pistol"},
 	"crossbow": {"r": [-0.062, 0.042, 15.0, 0.028, 0.021], "l": ["cup", 0.000, -0.229, 0.030, 0.030]},
 	"shotgun": {"r": [-0.092, 0.032, 14.0, 0.036, 0.018], "l": ["cup", 0.010, -0.239, 0.029, 0.027]},
 	"rocket": {"r": [-0.046, 0.027, 0.0, 0.027, 0.017], "l": ["grip", -0.038, -0.175, 0.0, 0.027, 0.016]},
@@ -360,17 +359,6 @@ static func add(view_model: Node3D, id: String, cols: Dictionary) -> Array:
 	var size := float(d.get("s", GUN_SIZE))
 	var grip := {"a": float(r[3]), "b": float(r[4]), "s": size, "pistol": String(d.get("hold", "")) == "pistol"}
 	var at := _on_grip(float(r[0]), float(r[1]), float(r[2]))
-	if id == "duals":   # a pistol in each hand
-		for nm in ["PistolR", "PistolL"]:
-			var p := view_model.get_node_or_null(nm) as Node3D
-			if p:
-				var sh := grip.duplicate()
-				sh["left"] = nm == "PistolL"
-				var h := make(cols, Vector3(0.48 if nm == "PistolR" else -0.48, -0.64, 0.02), sh)
-				h.transform = at
-				p.add_child(h)
-				out.append(h)
-		return out
 	var rh := make(cols, ELBOW_R, grip)
 	rh.transform = at
 	view_model.add_child(rh)

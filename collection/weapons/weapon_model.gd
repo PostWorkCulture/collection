@@ -1,6 +1,6 @@
 extends RefCounted
 ## The held weapons and pickups: the bat (built here) and the guns (1v1's detailed models, see _gun below).
-## Every gun points down its local -Z and has a "Muzzle" marker at the barrel tip ("Muzzle2" for the second pistol).
+## Every gun points down its local -Z and has a "Muzzle" marker at the barrel tip.
 ## Sizes are real-world: an MP5 is about 0.59 m long.
 
 const Weapons := preload("res://weapons/weapons.gd")
@@ -200,7 +200,7 @@ static func _bat(root: Node3D, skin: String) -> void:
 ## surface per distinct material, so a gun costs a few dozen draw calls, not a hundred; built once per gun and shared.
 ## The AUG, the Pistol and the Revolver are Pete's Tripo models (4 Dec), baked down to the same set-up by
 ## tools/gun_bake/: one mesh and one set of textures each; the AUG's body is its "accent", the pistols keep their paint.
-const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "duals", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
 static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
 
 static func _mat_key(m: Material) -> String:
@@ -325,9 +325,9 @@ static func _mirrored(src: Mesh, s: int, xf: Transform3D) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
 
-## one gun under parent: the shared mesh, the skin on its accent surfaces, and its markers (muzzle_name for "Muzzle")
+## one gun under parent: the shared mesh, the skin on its accent surfaces, and its markers
 ## view: the one in your hands in first person (the shotgun's without its ghost ring, so the aimed view is one ring)
-static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "Muzzle", view := false) -> void:
+static func _add_gun(parent: Node3D, id: String, skin: String, view := false) -> void:
 	var g := _gun(id, view)
 	var mi := MeshInstance3D.new()
 	mi.name = "Gun"
@@ -350,7 +350,7 @@ static func _add_gun(parent: Node3D, id: String, skin: String, muzzle_name := "M
 		parent.add_child(om)
 		marks["Sight"] = o.sight
 	for nm in marks:
-		_muzzle(parent, marks[nm], muzzle_name if nm == "Muzzle" else nm)
+		_muzzle(parent, marks[nm], nm)
 
 ## skin: one of SKINS (the bat's or the gun's finish)
 static func make(id: String, skin := "classic", view := false) -> Node3D:
@@ -361,14 +361,7 @@ static func make(id: String, skin := "classic", view := false) -> Node3D:
 			pass
 		"bat":
 			_bat(root, skin)
-		"duals":
-			for side in [-1.0, 1.0]:
-				var p := Node3D.new()   # each pistol its own node, so a character can hold one in each hand
-				p.name = "PistolR" if side > 0.0 else "PistolL"
-				p.position = Vector3(0.11 * side, 0, 0)
-				root.add_child(p)
-				_add_gun(p, "duals", skin, "Muzzle" if side < 0 else "Muzzle2")
 		_:
 			if id in GUN_IDS:
-				_add_gun(root, id, skin, "Muzzle", view)
+				_add_gun(root, id, skin, view)
 	return root

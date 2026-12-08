@@ -12,7 +12,7 @@ extends Node3D
 ## - every change of clip eases in and out, and the legs' speed follows the body's with a little lag, so starts,
 ##   stops and turns don't snap (30 Nov; Pete: "simple, smooth movements with no glitches")
 ## - with a gun: she faces the aim and runs with the rifle 8-way set (forward, back, sideways, diagonals); the gun is
-##   raised to the shoulder when aiming or firing; dual pistols are held out in both hands
+##   raised to the shoulder when aiming or firing; a pistol is held out in the right hand, the left steadying it
 ## - every clip plays at the speed that keeps the feet with the ground
 ## - crouched, in the air (take-off, falling, a soft landing; a heavy landing after a long drop), on ladders, downed
 ##   (crawling) and dead (a fall to the ground that stays until the respawn)
@@ -388,19 +388,19 @@ func _build_tree() -> void:
 	bt.connect_node("land_kind", 1, "land_hard")
 	bt.connect_node("land", 0, "state")
 	bt.connect_node("land", 1, "land_kind")
-	# arms: boxing guard with fists up, the gun at the shoulder when aiming, two pistols held out
+	# arms: boxing guard with fists up, the gun at the shoulder when aiming, a pistol held out
 	var arms_k := AnimationNodeTransition.new()
 	arms_k.xfade_time = 0.2
 	arms_k.xfade_curve = ease_curve()
-	for n in ["guard", "aim", "duals", "relax"]:
+	for n in ["guard", "aim", "pistol", "relax"]:
 		arms_k.add_input(n)
 	bt.add_node("arms_kind", arms_k)
 	bt.add_node("guard", _anim("box_guard"))
 	bt.add_node("aim", _anim("smg_aim"))
-	bt.add_node("duals", _anim("pistol_idle"))
+	bt.add_node("pistol", _anim("pistol_idle"))
 	bt.connect_node("arms_kind", 0, "guard")
 	bt.connect_node("arms_kind", 1, "aim")
-	bt.connect_node("arms_kind", 2, "duals")
+	bt.connect_node("arms_kind", 2, "pistol")
 	bt.add_node("relax", _anim("idle"))   # mixed into the walk and the sneak: arms nearer the body, less bent
 	bt.connect_node("arms_kind", 3, "relax")
 	var arms := AnimationNodeBlend2.new()
@@ -709,8 +709,8 @@ func tick(dt: float, f) -> void:
 		if w == "fists" and fighting:
 			tree.set("parameters/arms_kind/transition_request", "guard")
 			arms_on = 1.0
-		elif w == "duals" or w in Weapons.PISTOL_IDS:
-			tree.set("parameters/arms_kind/transition_request", "duals")
+		elif w in Weapons.PISTOL_IDS:
+			tree.set("parameters/arms_kind/transition_request", "pistol")
 			arms_on = 1.0
 		elif gun and aiming:
 			tree.set("parameters/arms_kind/transition_request", "aim")
@@ -732,7 +732,7 @@ func tick(dt: float, f) -> void:
 	var drop := 0.0
 	if w == "fists" and fighting:
 		drop = 0.36      # fists at the chin, not over the eyes
-	elif w == "duals" or w in Weapons.PISTOL_IDS:
+	elif w in Weapons.PISTOL_IDS:
 		drop = 0.2       # pistols just under the eye line
 	twist.arm_drop = drop * a1
 	# walking and crouching: the arms swing close to the body (the clips' arm swing is for a narrower body)
