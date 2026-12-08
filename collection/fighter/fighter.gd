@@ -1525,6 +1525,12 @@ func _footsteps(dt: float, was_grounded: bool) -> void:
 		if c.get_normal().y > 0.6:
 			under = c.get_collider()
 			break
+	if under == null:   # held down by the floor snap, not a slide: a short look straight down
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.3, p + Vector3.DOWN * 0.4, collision_mask)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			under = hit.collider
 	step_kind = Surfaces.at(game.level if game else null, p, under)
 	var vol := (-14.0 if is_player else -6.0) + float(Surfaces.VOL.get(step_kind, 0.0))
 	if crouching or downed:
