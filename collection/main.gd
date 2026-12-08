@@ -1267,6 +1267,20 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _fort_checks()
 	if cfg.get("valley_ways", false) and level.valley_map:
 		await _low_roof_check()
+	if cfg.get("move_sweep", false):
+		cfg_sweep_off = str(cfg.get("move_sweep")) == "both"
+		cfg_sweep_edges = str(cfg.get("move_sweep")) == "edges"
+		sweep_trace = cfg.get("sweep_trace", false)
+		if cfg.has("trace_spots"):   # [[x, y, z, degrees], ...]: only these, frame by frame
+			const MoveSweep := preload("res://fighter/move_sweep.gd")
+			game.state = "fight"
+			player.autopilot = true
+			player.invulnerable = true
+			for sp in cfg.trace_spots:
+				await MoveSweep._trace(self, player, Vector3(sp[0], sp[1], sp[2]), deg_to_rad(float(sp[3])))
+			player.autopilot = false
+		else:
+			await _move_sweep()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
 	if cfg.get("guns", false):
@@ -1721,6 +1735,51 @@ func _eye_snap(file: String, eye: Vector3, look: Vector3) -> void:
 ## (6 Dec) under the footbridge over the river, 2 m above its bed (bots wedged there for whole matches, standing 2.25 m
 ## tall against the deck): you crouch and can walk out each way, and stand again in the open; getting up from a crawl
 ## under it leaves you crouched too
+## (8 Dec) runs from spots all over the map: how often a run snags on an edge, where you can't get out (fighter/move_sweep.gd)
+func _move_sweep() -> void:
+	if cfg_sweep_edges:   # runs aimed past rocks', crates' and furniture's edges, gliding off then on
+		const MoveSweep := preload("res://fighter/move_sweep.gd")
+		for on in [false, true]:
+			var r: Dictionary = await MoveSweep.edges(self, on)
+			var kinds: Array = []
+			for k in r.kinds:
+				kinds.append("%s %d/%d" % [k, r.kinds[k][1], r.kinds[k][0]])
+			var worst: Array = []
+			for w in r.worst.slice(0, 10):
+				worst.append("%.2f at (%.1f, %.1f, %.1f) %.0f° %s" % [w[0], w[1].x, w[1].y, w[1].z, w[2], w[3]])
+			_log("AUTOTEST edge runs (%s), gliding %s: %d things, %d runs past an edge, caught %d, a run went %.0f%% of a clear run on average, eased %d times; caught/runs by kind: %s (want caught near 0)" % [level.map, "on" if on else "off", r.things, r.runs, r.caught, 100.0 * r.progress / maxf(1.0, r.runs), r.glides, ", ".join(kinds)])
+			_log("AUTOTEST edge runs worst: " + "; ".join(worst))
+			if r.rock_runs > 0:
+				_log("AUTOTEST rock runs (brushing along a rock face), gliding %s: %d runs, under half a clear run %d; worst %s (want few)" % ["on" if on else "off", r.rock_runs, r.rock_caught, str(r.rock_worst.slice(0, 6).map(func(w): return "%.2f at (%.1f, %.1f, %.1f) %.0f°" % [w[0], w[1].x, w[1].y, w[1].z, w[2]]))])
+		return
+	if cfg_sweep_off:
+		await _move_sweep_pass(false)
+	await _move_sweep_pass(true)
+
+var cfg_sweep_off := false   # ("move_sweep": "both") a pass with the gliding off first, from the same spots
+var cfg_sweep_edges := false # ("move_sweep": "edges") runs aimed past things' edges in place of the sweep
+var sweep_trace := false     # ("sweep_trace": true) the worst snags again, frame by frame
+func _move_sweep_pass(glide_on: bool) -> void:
+	const MoveSweep := preload("res://fighter/move_sweep.gd")
+	var r: Dictionary = await MoveSweep.run(self, glide_on)
+	_log("AUTOTEST move sweep pass: gliding %s, eased along or round %d times" % ["on" if glide_on else "off", r.glides])
+	var worst: Array = []
+	for w in r.worst.slice(0, 12):
+		worst.append("%.2f at (%.1f, %.1f, %.1f) %.0f° on %s" % [w[0], w[1].x, w[1].y, w[1].z, w[2], w[3]])
+	var stuck: Array = []
+	for s in r.stuck_at:
+		stuck.append("(%.1f, %.1f, %.1f) %s" % [s[0].x, s[0].y, s[0].z, s[1]])
+	var corners: Array = []
+	for w in r.corner_at.slice(0, 12):
+		corners.append("%.2f at (%.1f, %.1f, %.1f) %.0f° on %s" % [w[0], w[1].x, w[1].y, w[1].z, w[2], w[3]])
+	_log("AUTOTEST move sweep (%s): %d runs, snags %d, stopped by an edge with a way round %d, left resting on an edge %d %s, stuck %d, a run went %.0f%% of a clear run on average (want snags and edges few, 0 resting, stuck 0)" % [level.map, r.runs, r.snags, r.corners, r.perched, str(r.perched_at.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z])), r.stuck, 100.0 * r.ratio_sum / maxf(1.0, r.runs)])
+	_log("AUTOTEST move sweep worst snags: " + "; ".join(worst))
+	_log("AUTOTEST move sweep edges with a way round: " + "; ".join(corners))
+	_log("AUTOTEST move sweep stuck: " + "; ".join(stuck))
+	if r.has("cave"):
+		var c: Dictionary = r.cave
+		_log("AUTOTEST move sweep the Fort's cave: %d spots, stuck %d %s, slow to leave %d %s (want 0 stuck)" % [c.spots, c.stuck.size(), str(c.stuck.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z])), c.slow.size(), str(c.slow.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z]))])
+
 const UNDER_BRIDGE := Vector3(41.9, -1.6, 18.3)   # (where they wedged; placed 0.3 m up, the body settles against the deck)
 func _low_roof_check() -> void:
 	player.autopilot = true

@@ -1236,7 +1236,7 @@ func _physics_process(dt: float) -> void:
 	if wish.length() > 1.0:
 		wish = wish.normalized()
 	wish_dir = wish
-	var grounded := is_on_floor()
+	var grounded := is_on_floor() or _perch_t > PERCH_T   # (resting in a V or on an edge counts: _perch)
 	if grounded:
 		air_jumps = 1
 		ladder_off_t = minf(ladder_off_t, 0.0)
@@ -1363,7 +1363,10 @@ func _physics_process(dt: float) -> void:
 		velocity.z = hv.z
 	else:
 		move_and_slide()
+		if glide and not downed and not on_ladder:
+			_glide(before, hv, dt, target)
 		_ease_drop(before, grounded)
+	_perch(before, dt)
 	if not downed:
 		_push_loose(pre_v)
 		if not grounded and is_on_floor() and _air_t > 0.25:   # landed on glass from a jump or a drop: through it
@@ -1988,6 +1991,216 @@ func _mantle(wish: Vector3) -> bool:
 	_step_dy = clampf(_step_dy - dy, -1.6, 0.6)
 	mantles += 1
 	return true
+
+## Gliding round things (Pete, 8 Dec: "The game feels slightly janky, I kept getting stuck on rocks/boxes when running
+## around so maybe we could implement a kind of thin, invisible barrier around the edges that pushes you along rather
+## than getting stuck"). In place of a barrier round every rock and box (thousands of them, over two maps), the body
+## does what one would: after the move, if something stopped most of it,
+## - met at a slant: you carry on along it at nearly your speed (the slide alone kept only the part of the run along
+##   it, so a rock met at 45° took off a third of your speed, and a jagged face stopped you dead);
+## - met square on, with a way past it a short step to one side (an edge, a corner, a crate, a post): you're eased
+##   that way, a little each frame, till you're round it, instead of running on the spot;
+## - a wall with no way round within GLIDE_SIDE: you stop, as before.
+## The angle is the face's as a whole (_face_normal), not the bump you touched: a rock's foot is all lumps, and one
+## met head-on while running along the rock stopped you dead or cut you to a crawl. And the move along it rides over
+## lumps up to GLIDE_LIFT high (_skim) and sets you back down, as a thin smooth skin over the rock's foot would.
+## For bots too (they snagged the same). `glide` false turns it off (the checks, to compare).
+const GLIDE_SIDE := 0.6          # how far to the side it looks for a way round
+const GLIDE_SQUARE := 0.82       # cos ~35°: met more squarely than this, it's square on
+const GLIDE_LIFT := 0.3          # lumps on a face up to this high are ridden over
+const GLIDE_TURNS := [15, 30, 45, 60]   # met square on: how far off the run it'll veer to get by (degrees)
+var glide := true
+var glides := 0                  # (the checks) frames it eased you along or round
+
+## the face in front as a whole: the rays' normals from a few heights and either side of where it touched, averaged
+## (hn when too few of them meet it)
+func _face_normal(hn: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var side := Vector3(hn.z, 0, -hn.x)
+	var sum := Vector3.ZERO
+	var hits := 0
+	for h in [0.35, 0.9, 1.5]:
+		for s in [-0.45, 0.0, 0.45]:
+			var from: Vector3 = global_position + Vector3.UP * float(h) + side * float(s)
+			var q := PhysicsRayQueryParameters3D.create(from, from - hn * (_shape.radius + 0.6))
+			q.exclude = [get_rid()]
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				continue
+			var n: Vector3 = hit.normal
+			if n.y > cos(floor_max_angle) or Vector2(n.x, n.z).length() < 0.2:
+				continue
+			sum += Vector3(n.x, 0, n.z).normalized()
+			hits += 1
+	if hits < 3 or sum.length() < 0.5:
+		return hn
+	return sum.normalized()
+
+## moves by `motion` (flat), over a lump in the way if it's no higher than GLIDE_LIFT, then back down onto what's
+## there; the view eases over the rise (_step_dy). How far it got.
+func _skim(motion: Vector3) -> float:
+	var y0 := global_position.y
+	if not test_move(global_transform, motion):
+		global_position += motion
+		return motion.length()
+	var xf := global_transform
+	var up := Vector3.UP * GLIDE_LIFT
+	if not test_move(xf, up):
+		xf.origin += up
+		if not test_move(xf, motion):
+			var was := global_position
+			global_position = xf.origin + motion
+			var down := move_and_collide(Vector3.DOWN * (GLIDE_LIFT + 0.05), false, safe_margin, true)
+			if down == null or down.get_normal().y < cos(floor_max_angle):
+				global_position = was   # (nothing to stand on over there: held up in a V between two faces)
+			else:
+				var dy := global_position.y - y0
+				if dy > 0.03:
+					_step_dy = clampf(_step_dy - dy, -1.2, 0.6)
+				return motion.length()
+	var c := move_and_collide(motion, false, safe_margin, true)
+	return motion.length() if c == null else c.get_travel().length()
+
+func _glide(before: Vector3, hv: Vector3, dt: float, target: Vector3) -> void:
+	# (the run you're asking for: after a frame against a face the speed was already cut, and measured against that a
+	# crawl along it looked like a clear run)
+	if Vector2(target.x, target.z).length() > Vector2(hv.x, hv.z).length():
+		hv = Vector3(target.x, 0, target.z)
+	var want := Vector3(hv.x, 0, hv.z) * dt
+	var wl := want.length()
+	if wl < 1.5 * dt:
+		return
+	var got := global_position - before
+	got.y = 0.0
+	if got.length() > wl * 0.85:
+		return
+	# the most square-on thing it ran into
+	var dir := want / wl
+	var hn := Vector3.ZERO
+	var into := 0.0
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		if n.y > cos(floor_max_angle):
+			continue   # a floor or a slope it can walk
+		var h := Vector3(n.x, 0, n.z)
+		if h.length() < 0.2:
+			continue   # a ceiling
+		h = h.normalized()
+		var d := -h.dot(dir)
+		if d > into:
+			into = d
+			hn = h
+	if into < 0.05:
+		return
+	var lost := wl - got.length()
+	# the face as a whole: a lump met square on, on a rock you're running along, is still a rock met at a slant
+	var hs := _face_normal(hn)
+	if -hs.dot(dir) > 0.05:
+		hn = hs
+		into = -hs.dot(dir)
+	var xf := global_transform
+	xf.origin.y += 0.04   # (off the floor's skin, so the tests below don't meet the floor)
+	if into < GLIDE_SQUARE:
+		# at a slant: along it at nearly your speed (from a hair off it: pressed to it, a move along it meets it)
+		var along := (dir - hn * dir.dot(hn)).normalized()
+		var have := got.dot(along)
+		var need := wl * (1.0 - 0.35 * into) - have
+		if need > 0.001:
+			if not test_move(global_transform, hn * 0.03):
+				global_position += hn * 0.03
+			if _skim(along * minf(need, lost)) > 0.001:
+				glides += 1
+				# and the speed kept along it (the slide had cut it to the part along the face)
+				var keep := maxf(Vector3(velocity.x, 0, velocity.z).dot(along), Vector3(hv.x, 0, hv.z).length() * (1.0 - 0.35 * into))
+				velocity.x = along.x * keep
+				velocity.z = along.z * keep
+		return
+	# square on: a way round it within GLIDE_SIDE, the nearer side first. (Tested from a hair back off the face: pressed
+	# against it, every move along it counted as running into it, so nothing was ever found and a crate's corner
+	# stopped you dead.)
+	var side := Vector3(dir.z, 0, -dir.x)
+	var first := 1.0 if side.dot(hn) >= 0.0 else -1.0   # (the side the face leans away to)
+	var back := hn * 0.06
+	if test_move(xf, back):
+		back = Vector3.ZERO   # (bumpy ground behind: tested from where it stands, and lifted below)
+	xf.origin += back
+	var lifted := xf
+	lifted.origin.y += GLIDE_LIFT - 0.04
+	var can_lift := not test_move(xf, Vector3.UP * (GLIDE_LIFT - 0.04))
+	var tries: Array = [xf, lifted] if can_lift else [xf]   # on the ground, or over the lumps at its foot
+	# first the smallest turn off the run that's clear for this frame's move and a little on (a lump at a rock's foot
+	# facing you, a V between two rocks, a crate's corner): you veer that way, losing only what the turn costs
+	var step := maxf(wl, 0.1)
+	for deg in GLIDE_TURNS:
+		for sg in [first, -first]:
+			var d2 := dir.rotated(Vector3.UP, deg_to_rad(float(deg)) * float(sg))
+			for t in tries:
+				var t1: Transform3D = t
+				if test_move(t1, d2 * step):
+					continue
+				t1.origin += d2 * step
+				if test_move(t1, d2 * 0.3):
+					continue
+				global_position += back * 0.5
+				var k := cos(deg_to_rad(float(deg)))
+				_skim(d2 * maxf(lost, wl * 0.5) * k)
+				glides += 1
+				var sp := Vector3(hv.x, 0, hv.z).length() * k
+				velocity.x = d2.x * sp
+				velocity.z = d2.z * sp
+				return
+	# then a short step to one side, if straight on is clear from there
+	for s in [0.15, 0.3, 0.45, GLIDE_SIDE]:
+		for sg in [first, -first]:
+			var off: Vector3 = side * float(s) * float(sg)
+			var way := false
+			for t in tries:
+				var t1: Transform3D = t
+				if test_move(t1, off):
+					continue
+				t1.origin += off
+				if test_move(t1, dir * 0.45):
+					continue
+				way = true
+				break
+			if not way:
+				continue
+			global_position += back * 0.5
+			_skim(side * float(sg) * minf(float(s), maxf(lost, wl * 0.6)))
+			glides += 1
+			# your speed kept (the slide had stopped it dead), so you're past the corner at a run, not from a standstill
+			velocity.x = hv.x
+			velocity.z = hv.z
+			return
+
+## Never held in a V (Pete, 8 Dec: "I also just got stuck in the lair and couldn't move on Valley"). Wedged between
+## two rocks, or resting on an edge too steep to count as floor, the body isn't "on the floor", so it couldn't jump and
+## couldn't walk out: the faces held it up and in. Resting like that (touching something, not falling) for PERCH_T
+## counts as standing, so a jump works, and after PERCH_SLIP it's eased off the way the faces lean.
+const PERCH_T := 0.1
+const PERCH_SLIP := 0.3
+var _perch_t := 0.0
+var perches := 0   # (the checks) times it was eased off a perch
+func _perch(before: Vector3, dt: float) -> void:
+	if not glide or is_on_floor() or on_ladder or ride >= 0 or velocity.y > 0.5 or before.y - global_position.y > 0.01 or get_slide_collision_count() == 0:
+		_perch_t = 0.0
+		return
+	var out := Vector3.ZERO
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		if n.y > 0.05:   # a face below or beside, leaning up: what it rests on
+			out += Vector3(n.x, 0, n.z)
+	if out == Vector3.ZERO:
+		_perch_t = 0.0
+		return
+	_perch_t += dt
+	if _perch_t > PERCH_SLIP:
+		var push := out.normalized() * 0.04 if out.length() > 0.05 else Vector3(randf() - 0.5, 0, randf() - 0.5).normalized() * 0.04
+		if not test_move(global_transform, push + Vector3.UP * 0.02):
+			global_position += push + Vector3.UP * 0.02
+		else:
+			move_and_collide(push, false, safe_margin, true)
+		perches += 1
 
 ## stepping down: walking off a kerb or a step, the floor snap drops the body in one frame; the view and the look
 ## follow over the same 0.2 s. (Not on slopes and stairs: only a drop steeper than you could walk down.)
