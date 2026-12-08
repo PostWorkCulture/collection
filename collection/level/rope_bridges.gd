@@ -11,8 +11,11 @@ extends Node3D
 ## Sounds (Pete, 7 Dec: "No sound effect from crossing the rickety wooden bridges?"): each plank stepped onto knocks
 ## hollow and creaks as it gives (plank1-3), and the ropes creak under the weight now and then while someone's on the
 ## span, more often the faster they go (rope_creak).
+## The hand ropes and hangers (Pete, 8 Dec: "make maps feel alive") sway in the wind's gusts and give with the planks
+## (RAILS and below).
 
 const Sfx := preload("res://audio/sfx.gd")
+const Wind := preload("res://level/wind.gd")
 const S := 1.3
 ## 1v1's rope bridges (tag valley-v1, ropeBridge(ax, a0, a1, c, ...)): along x or z from a0 to a1, centred on c across
 const SPANS := [["x", -8.25, 10.3, -6.0], ["z", -42.9, -24.3, -9.9]]
@@ -47,6 +50,64 @@ const KNOCK_GAP := 0.09      # at most one plank sound a span this often (two wa
 const PLANK_RANGE := 18.0
 const ROPE_RANGE := 22.0
 
+## The hand ropes (Pete, 8 Dec: "make maps feel alive", the rest of the review): they sway in the wind's gusts (wind.gd)
+## and give with the planks under whoever's on the span, and the hangers between them and the planks follow both. 1v1's
+## ropes and hangers (ropeBridge: a rope 1.05 m over the planks either side, 1.8 m out from the middle, a hanger at
+## every plank's end) are taken out of the look and drawn again here, bent in the vertex shader from the planks' dips.
+const RAILS := [[4.7, 5.1, 0.9], [5.0, 4.0, 0.8]]   # per span (1v1's units, ropeBridge y0, y1, sg): the planks' top at a0, at a1, and the sag
+const RH := 1.8 * S          # the ropes, out from the middle
+const ROPE_UP := 1.05 * S    # how far over the planks
+const ROPE_R := 0.045 * S
+const HANGER_R := 0.02 * S
+const ROPE_SEGS := 48
+const ROPE_COL := Color("#c8b48a")
+const ROPE_SWAY := 0.09      # metres the middle of a rope leans in a full gust
+const ROPE := """shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+uniform vec4 albedo : source_color = vec4(0.78, 0.71, 0.54, 1.0);
+uniform vec2 deck[24];                       // each plank: how far down (m, - is down), its lean (rad)
+uniform int n = 19;
+uniform vec3 across = vec3(0.0, 0.0, 1.0);  // the way across the span
+uniform float lever = 2.34;                  // a rope's distance out from the middle
+uniform vec3 mid = vec3(0.0);                // the span's middle (where its gusts are worked out)
+uniform vec2 wind = vec2(0.8, 0.6);
+uniform float amp = 0.09;
+vec2 deck_at(float t) {
+	float x = t * float(n) - 0.5;
+	int k0 = clamp(int(floor(x)), 0, n - 1);
+	int k1 = clamp(k0 + 1, 0, n - 1);
+	float f = x < 0.0 ? 0.0 : clamp(x - floor(x), 0.0, 1.0);
+	return mix(deck[k0], deck[k1], f);
+}
+void vertex() {
+	float t = UV.x;          // along the span, 0 to 1
+	float kind = UV2.x;      // 0 a rope, 1 a hanger's foot, 2 a hanger's top
+	float side = UV2.y;      // which rope, -1 or 1
+	vec2 dk = deck_at(t);
+	float foot = dk.x - side * lever * sin(dk.y);
+	if (kind > 0.5 && kind < 1.5) {
+		VERTEX.y += foot;
+	} else {
+		float hold = sqrt(max(sin(3.14159 * t), 0.0));   // tied at the posts
+		vec2 wd = normalize(wind);
+		vec2 xw = vec2(-wd.y, wd.x);
+		float g = 0.5 + 0.5 * sin(dot(mid.xz, wd) * 0.09 - TIME * 0.75 + sin(dot(mid.xz, xw) * 0.035) * 1.6);
+		g = g * g * (3.0 - 2.0 * g);
+		float push = dot(wd, across.xz);
+		float lean = amp * hold * ((0.3 + 0.7 * g) * push + sin(TIME * 1.3 + side * 1.7 + t * 2.0) * (0.25 + 0.35 * g));
+		VERTEX += across * lean;
+		VERTEX.y += foot * 0.8 * hold + amp * 0.2 * hold * sin(TIME * 1.7 + side + t * 3.0) * (0.3 + 0.7 * g);
+	}
+}
+void fragment() {
+	ALBEDO = albedo.rgb;
+	ROUGHNESS = 0.9;
+}
+"""
+var rope_faces := 0          # (the checks) triangles of 1v1's ropes and hangers taken out of the look
+var ropes := 0               # ropes drawn again
+var rope_fit := 0.0          # (the checks) the planks' tops against 1v1's curve: the largest gap (m)
+
 func build(v: Node3D, look: Node3D) -> void:
 	name = "RopeBridges"
 	for sp in SPANS:
@@ -54,7 +115,7 @@ func build(v: Node3D, look: Node3D) -> void:
 		var a0 := float(sp[1]) * S
 		var a1 := float(sp[2]) * S
 		var d := {"axis": ax, "a0": minf(a0, a1), "a1": maxf(a0, a1), "c": float(sp[3]) * S, "w": [], "still": true, "planks": [],
-				"knock_t": 0.0, "creak_t": randf_range(0.3, 0.8)}
+				"knock_t": 0.0, "creak_t": randf_range(0.3, 0.8), "rail": RAILS[spans.size()], "top_off": 0.0, "rope": null}
 		for b: AABB in v.boxes:
 			var ctr := b.get_center()
 			var al := ctr.x if ax == "x" else ctr.z
@@ -86,6 +147,173 @@ func build(v: Node3D, look: Node3D) -> void:
 			mi.reset_physics_interpolation()
 			pl.mi = mi
 			pl.surf = []
+	for d in spans:
+		_fit_rail(d)
+	if look:
+		_drop_ropes(v, look)
+	for d in spans:
+		_make_ropes(d)
+
+# ---------------------------------------------------------------- the hand ropes
+
+## 1v1's curve for the planks' top along the span (`t` 0 to 1), fitted to where the planks really are
+func _rail_y(d: Dictionary, t: float) -> float:
+	var r: Array = d.rail
+	return (float(r[0]) + (float(r[1]) - float(r[0])) * t - float(r[2]) * 4.0 * t * (1.0 - t)) * S + float(d.top_off)
+
+func _fit_rail(d: Dictionary) -> void:
+	if d.planks.is_empty():
+		return
+	var gaps: Array = []
+	var sum := 0.0
+	for pl in d.planks:
+		var t := (float(pl.s) - float(d.a0)) / (float(d.a1) - float(d.a0))
+		var g := (pl.box as AABB).end.y - _rail_y(d, t)
+		gaps.append(g)
+		sum += g
+	d.top_off = sum / gaps.size()
+	for g in gaps:
+		rope_fit = maxf(rope_fit, absf(float(g) - float(d.top_off)))
+
+## a point on a span: `t` along it, `across` out from its middle, `y` up
+func _at(d: Dictionary, t: float, across: float, y: float) -> Vector3:
+	var al := float(d.a0) + (float(d.a1) - float(d.a0)) * t
+	return Vector3(al, y, float(d.c) + across) if d.axis == "x" else Vector3(float(d.c) + across, y, al)
+
+## whether a point of the look is part of 1v1's ropes or hangers
+func _in_rope(p: Vector3) -> bool:
+	for d in spans:
+		var al := p.x if d.axis == "x" else p.z
+		if al < float(d.a0) - 0.15 or al > float(d.a1) + 0.15:
+			continue
+		var cr := (p.z if d.axis == "x" else p.x) - float(d.c)
+		if absf(absf(cr) - RH) > 0.12:
+			continue
+		var y := _rail_y(d, clampf((al - float(d.a0)) / (float(d.a1) - float(d.a0)), 0.0, 1.0))
+		if p.y > y - 0.06 and p.y < y + ROPE_UP + ROPE_R + 0.1:
+			return true
+	return false
+
+## takes 1v1's ropes and hangers out of the look (every triangle wholly on one)
+func _drop_ropes(v: Node3D, look: Node3D) -> void:
+	for n in look.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if nm == "valley_ground" or nm.begins_with("rock_") or not mi.mesh is ArrayMesh:
+			continue
+		var xf := _xf_to(mi, v)
+		var src := mi.mesh as ArrayMesh
+		var near := false
+		for d in spans:
+			var lo := _at(d, 0.0, -RH - 0.2, -100.0)
+			var hi := _at(d, 1.0, RH + 0.2, 100.0)
+			var box := AABB(Vector3(minf(lo.x, hi.x), -100.0, minf(lo.z, hi.z)), Vector3(absf(hi.x - lo.x), 200.0, absf(hi.z - lo.z))).grow(0.3)
+			near = near or (xf * src.get_aabb()).intersects(box)
+		if not near:
+			continue
+		var out := ArrayMesh.new()
+		var cut := false
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			var mat := src.surface_get_material(si)
+			if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+				out.surface_set_material(si, mat)
+				continue
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			var keep := PackedInt32Array()
+			var dropped := 0
+			for t in range(0, idx.size(), 3):
+				if _in_rope(xf * vs[idx[t]]) and _in_rope(xf * vs[idx[t + 1]]) and _in_rope(xf * vs[idx[t + 2]]):
+					dropped += 1
+					continue
+				keep.append_array(PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]]))
+			if dropped > 0:
+				cut = true
+				rope_faces += dropped
+				if keep.is_empty():
+					keep = PackedInt32Array([0, 0, 0])
+				arr[Mesh.ARRAY_INDEX] = keep
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(si, mat)
+		if cut:
+			mi.mesh = out
+
+## the span's two ropes and their hangers, one mesh, its own material (the planks' dips go into it as they move)
+func _make_ropes(d: Dictionary) -> void:
+	if d.planks.is_empty():
+		return
+	var n: int = d.planks.size()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e in [-1.0, 1.0]:
+		var pts: Array = []
+		for i in ROPE_SEGS + 1:
+			var t := float(i) / ROPE_SEGS
+			pts.append(_at(d, t, e * RH, _rail_y(d, t) + ROPE_UP))
+		for i in ROPE_SEGS:
+			_tube(st, pts[i], pts[i + 1], float(i) / ROPE_SEGS, float(i + 1) / ROPE_SEGS, ROPE_R, 6, Vector2(0.0, e), Vector2(0.0, e))
+		ropes += 1
+		for i in n + 1:
+			var t := float(i) / n
+			var foot := _at(d, t, e * RH, _rail_y(d, t))
+			_tube(st, foot, foot + Vector3.UP * ROPE_UP, t, t, HANGER_R, 4, Vector2(1.0, e), Vector2(2.0, e))
+	var mesh := st.commit()
+	var sh := Shader.new()
+	sh.code = ROPE
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("albedo", ROPE_COL)
+	m.set_shader_parameter("n", n)
+	m.set_shader_parameter("across", Vector3(0, 0, 1) if d.axis == "x" else Vector3(1, 0, 0))
+	m.set_shader_parameter("lever", RH)
+	m.set_shader_parameter("mid", _at(d, 0.5, 0.0, 0.0))
+	m.set_shader_parameter("wind", Wind.DIR)
+	m.set_shader_parameter("amp", ROPE_SWAY)
+	var still := PackedVector2Array()
+	still.resize(24)
+	m.set_shader_parameter("deck", still)
+	var mi := MeshInstance3D.new()
+	mi.name = "Ropes"
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	mi.custom_aabb = mesh.get_aabb().grow(1.0)
+	add_child(mi)
+	d.rope = m
+
+## a round tube from a to b (`sides` round), `ta`/`tb` how far along the span each end is (UV.x), `ka`/`kb` what each
+## end is (UV2: kind, side) for the shader
+func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ta: float, tb: float, r: float, sides: int, ka: Vector2, kb: Vector2) -> void:
+	var ax := (b - a).normalized()
+	var side := ax.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(ax).normalized()
+	for k in sides:
+		var a0 := float(k) / sides * TAU
+		var a1 := float(k + 1) / sides * TAU
+		var n0 := side * cos(a0) + up * sin(a0)
+		var n1 := side * cos(a1) + up * sin(a1)
+		for c in [[a, n0, ta, ka], [b, n1, tb, kb], [b, n0, tb, kb], [a, n0, ta, ka], [a, n1, ta, ka], [b, n1, tb, kb]]:
+			st.set_normal(c[1])
+			st.set_uv(Vector2(c[2], 0.0))
+			st.set_uv2(c[3])
+			st.add_vertex((c[0] as Vector3) + (c[1] as Vector3) * r)
+
+## the planks' dips and leans into the span's rope material
+func _deck(d: Dictionary) -> void:
+	var m: ShaderMaterial = d.rope
+	if m == null:
+		return
+	var arr := PackedVector2Array()
+	arr.resize(24)
+	var ps: Array = d.planks
+	for i in mini(ps.size(), 24):
+		arr[i] = Vector2(float(ps[i].off), float(ps[i].roll))
+	m.set_shader_parameter("deck", arr)
 
 ## each plank's collider box: the same box as an AnimatableBody3D, which carries whoever stands on it as it moves
 func _bodies(v: Node3D) -> void:
@@ -325,6 +553,7 @@ func tick(dt: float, fighters: Array) -> void:
 					(pl.mi as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
 				if pl.body:
 					(pl.body as Node3D).transform = Transform3D(Basis.IDENTITY, pl.rest)
+		_deck(d)   # (8 Dec) the hand ropes give with the planks
 
 ## the ropes creak under whoever's on the span: every 0.6-1.8 s, sooner and louder the faster they move, from beside
 ## the walker (where the hand rope takes the pull)

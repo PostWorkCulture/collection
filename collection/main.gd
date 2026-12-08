@@ -2887,6 +2887,16 @@ func _life_check(cfg: Dictionary) -> void:
 		for b in wl.flies:
 			homes[Vector3i((b.home as Vector3).round())] = true
 		line += "; butterflies round %s; dragonflies round %s" % [str(homes.keys()), str(wl.darts.map(func(d): return Vector3i((d.home as Vector3).round())))]
+	var am: Node3D = level.ambient   # (the rest of the review) clouds, leaves, dust
+	if am:
+		line += "; cloud shadows %d, falling on %d meshes; leafy trees %d (the first at %s)" % [am._clouds.size(), am.cloud_meshes, am.leaf_trees.size(),
+				str(am.leaf_trees.slice(0, 6).map(func(t): return Vector3i((t.base as Vector3).round())))]
+	var ml: Node3D = level.life
+	if ml:
+		line += "; fans %d (%d pieces turning), sounds %s" % [ml.fans.size(), ml.fan_parts, str(ml.sounds)]
+	if level.valley_map:
+		var rb: Node3D = level.valley_map.bridges
+		line += "; rope bridges: ropes %d drawn again, %d triangles of the old ones taken out, the planks %.3f m off 1v1's curve at most" % [rb.ropes, rb.rope_faces, rb.rope_fit]
 	if cfg.get("life", false) and not wl.crows.is_empty():
 		var c: Dictionary = wl.crows[0]
 		var was := String(c.st)
@@ -2902,14 +2912,33 @@ func _life_check(cfg: Dictionary) -> void:
 		wl._process(1.0 / 60.0)
 		wl.tick(1.0 / 60.0, game.fighters)
 	line += "; cost %.3f ms a frame" % (float(Time.get_ticks_usec() - t0) / 120.0 / 1000.0)
+	t0 = Time.get_ticks_usec()
+	for i in 120:
+		if am:
+			am._process(1.0 / 60.0)
+		if ml:
+			ml._process(1.0 / 60.0)
+	line += " (clouds, leaves, dust%s %.3f ms more)" % [", the house's fans and fire" if ml else "", float(Time.get_ticks_usec() - t0) / 120.0 / 1000.0]
 	var calls := []
 	for shown in [true, false]:
-		wl.visible = shown
+		for n in [wl, am, ml]:
+			if n:
+				(n as Node3D).visible = shown
 		for i in 3:
 			await get_tree().process_frame
 		calls.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
-	wl.visible = true
+	for n in [wl, am, ml]:
+		if n:
+			(n as Node3D).visible = true
 	line += ", draw calls %d with them, %d without" % [calls[0], calls[1]]
+	if am:
+		await _wait(2.0)
+		line += "; leaves dropped %d, %d falling or lying now" % [am.leaves_dropped, am.leaves.size()]
+	if ml and ml.vacuum:
+		line += "; the robot vacuum travelled %.1f m, bumped %d times, turned at %d edges, now at %s" % [ml.vacuum.travelled, ml.vacuum.bumps, ml.vacuum.cliffs,
+				str(Vector3i((ml.vacuum.global_position as Vector3).round()))]
+	if am:
+		line += "; clouds now at %s" % str(am._clouds.map(func(c): return Vector2i((c.p as Vector2).round())))
 	_log("AUTOTEST life: " + line)
 
 ## (8 Dec, footsteps by surface) what a step would sound like at known spots on this map, the Mansion's floor map by

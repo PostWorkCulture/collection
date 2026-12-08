@@ -12,6 +12,8 @@ const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEstate := preload("res://level/mansion_estate.gd")
 const Wildlife := preload("res://level/wildlife.gd")
+const Ambient := preload("res://level/ambient.gd")
+const MansionLife := preload("res://level/mansion_life.gd")
 const Valley := preload("res://level/valley.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
@@ -63,6 +65,8 @@ var edits := {}                  # mansion_edits.gd's result: {scope (the telesc
 var dressed_props := {}          # mansion_props.gd's result: {placed, grounds, missing}
 var estate := {}                 # mansion_estate.gd's result: {trees, avenue, missing}
 var wildlife: Node3D             # wildlife.gd: birds overhead (both maps); the Valley's roof birds, butterflies, dragonflies, fish
+var ambient: Node3D              # ambient.gd: cloud shadows, falling leaves, dust in the sunbeams (both maps)
+var life: Node3D                 # mansion_life.gd: the Mansion's fans, fire, tub steam, fountains, clock, robot vacuum
 var _removed: Node3D
 
 var _grid_tex: ImageTexture
@@ -147,11 +151,20 @@ func _build_valley() -> void:
 	_add_shop(spots)
 	_add_wildlife(valley_map)
 
-## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd)
+## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd); cloud shadows, falling leaves and
+## dust in the sunbeams (level/ambient.gd); on the Mansion its fans, fire, steam, fountains, clock and robot vacuum
+## (level/mansion_life.gd)
 func _add_wildlife(vm: Node3D) -> void:
 	wildlife = Wildlife.new()
 	add_child(wildlife)
 	wildlife.build(self, vm)
+	if vm == null and dressed:
+		life = MansionLife.new()
+		add_child(life)
+		life.build(self)
+	ambient = Ambient.new()   # (last: it marks what the clouds fall on, so it comes after everything outdoors is built)
+	add_child(ambient)
+	ambient.build(self, vm)
 
 ## the house's insides seen from outside (1 Dec, frame rate): every piece inside the house cast a shadow into the sun's
 ## shadow map, which drew all ~2,000 of them a second time although the roof keeps the sun off them (about half the

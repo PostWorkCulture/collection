@@ -22,6 +22,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - footsteps by surface (8 Dec): step_wood1-4, step_carpet1-4, step_tile1-4, step_stone1-4, step_grass1-4
 - the match countdown (8 Dec): count_beat (3, 2, 1), count_go
 - wildlife (8 Dec): wings, birds flapping off a roof
+- the rest of the life review (8 Dec): fire_crackle, clock_tick, vacuum_hum and fountain (loops, as .ogg), vacuum_bump
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -896,6 +897,97 @@ def wings():
 LIFE = (wings,)
 
 
+def fire_crackle():
+    """the library's fire (8 Dec, loops, 5 s): a low soft roar, a breath of hiss, and crackles and pops, some in
+    little runs"""
+    r = np.random.default_rng(95)
+    secs = 5.0
+    n = int(SR * secs)
+    m = n + SR // 2
+    roar = lowpass(lowpass(r.normal(0, 1, m), 180), 260)
+    s = lowpass(lowpass(r.normal(0, 1, m), 1.5), 1.5)
+    roar *= 1.0 + 0.25 * (s - s.mean()) / s.std()
+    hiss = highpass(lowpass(r.normal(0, 1, m), 3500), 900)
+    pops = np.zeros(m)
+    at = 0.0
+    while at < m / SR - 0.1:
+        for j in range(int(r.integers(1, 4))):   # a pop, or a little run of them
+            dn = int(SR * r.uniform(0.002, 0.008))
+            td = np.arange(dn) / SR
+            click = highpass(r.normal(0, 1, dn), 1200) * np.exp(-td * r.uniform(400, 1100))
+            place(pops, click * r.uniform(0.25, 1.0), at + j * r.uniform(0.012, 0.04))
+        at += r.exponential(0.11)
+    roar *= 0.5 / roar.std()
+    hiss *= 0.06 / hiss.std()
+    return finish(_loop(roar + hiss + pops * 0.9, n), 0.5, 0.0)
+
+
+def clock_tick():
+    """the hall's grandfather clock (8 Dec, loops, 2 s): a dry wooden tick and a slightly lower tock, a second apart"""
+    r = np.random.default_rng(96)
+    out = np.zeros(int(SR * 2.0))
+    for at, f in ((0.0, 2600.0), (1.0, 2150.0)):
+        dn = int(SR * 0.09)
+        t = np.arange(dn) / SR
+        knock = (np.sin(2 * np.pi * f * t) * np.exp(-t * 260) * 0.6 + np.sin(2 * np.pi * f * 1.53 * t) * np.exp(-t * 380) * 0.3
+                 + np.sin(2 * np.pi * f * 0.36 * t) * np.exp(-t * 120) * 0.5)
+        click = highpass(r.normal(0, 1, dn), 2500) * np.exp(-t * 900) * 0.5
+        place(out, (knock + click) * np.minimum(1.0, t / 0.0008), at + 0.01)
+    return finish(out, 0.5, 0.0)
+
+
+def vacuum_hum():
+    """the robot vacuum (8 Dec, loops, 3 s): a small motor's whine, its fan's soft rush and its brushes whirring"""
+    r = np.random.default_rng(97)
+    secs = 3.0
+    n = int(SR * secs)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    ph = np.cumsum(2 * np.pi * 205.0 * (1.0 + 0.004 * np.sin(2 * np.pi * 0.6 * t))) / SR
+    motor = np.sin(ph) * 0.35 + np.sin(2 * ph) * 0.2 + np.sin(3 * ph) * 0.08 + np.sin(5.5 * ph) * 0.04
+    fan = highpass(lowpass(r.normal(0, 1, m), 2400), 350)
+    brush = highpass(lowpass(r.normal(0, 1, m), 5000), 2500) * (0.7 + 0.3 * np.sin(2 * np.pi * 14 * t))
+    fan *= 0.35 / fan.std()
+    brush *= 0.06 / brush.std()
+    return finish(_loop(motor + fan + brush, n), 0.45, 0.0)
+
+
+def vacuum_bump():
+    """the robot vacuum bumping into something (8 Dec): a soft plastic tock"""
+    r = np.random.default_rng(98)
+    n = int(SR * 0.25)
+    t = np.arange(n) / SR
+    x = np.sin(2 * np.pi * 380 * t) * np.exp(-t * 45) * 0.7 + np.sin(2 * np.pi * 1150 * t) * np.exp(-t * 90) * 0.35
+    x += lowpass(r.normal(0, 1, n), 2500) * np.exp(-t * 220) * 0.4
+    return finish(x * np.minimum(1.0, t / 0.001), 0.6, 0.05)
+
+
+def fountain():
+    """the front fountain (8 Dec, loops, 5 s): water pouring off its bowls and pattering into its basin"""
+    r = np.random.default_rng(99)
+    secs = 5.0
+    n = int(SR * secs)
+    m = n + SR // 2
+    pour = highpass(lowpass(r.normal(0, 1, m), 1800), 250)
+    s = lowpass(lowpass(r.normal(0, 1, m), 3.0), 3.0)
+    pour *= 1.0 + 0.15 * (s - s.mean()) / s.std()
+    patter = np.zeros(m)
+    for at in r.uniform(0, m / SR - 0.03, 900):
+        dn = int(SR * r.uniform(0.006, 0.02))
+        td = np.arange(dn) / SR
+        f = r.uniform(900, 3200)
+        blip = np.sin(2 * np.pi * np.cumsum(f * (1 + 3 * td)) / SR) * np.exp(-td * r.uniform(150, 350))
+        place(patter, blip * r.uniform(0.1, 0.6), at)
+    hiss = highpass(r.normal(0, 1, m), 4000)
+    pour *= 0.3 / pour.std()
+    hiss *= 0.05 / hiss.std()
+    return finish(_loop(pour + patter * 0.5 + hiss, n), 0.5, 0.0)
+
+
+AMBIENCE = (fire_crackle, clock_tick, vacuum_hum, vacuum_bump, fountain)
+AMBIENT_LOOPS = (fire_crackle, clock_tick, vacuum_hum, fountain)   # (as .ogg, like LOOPS)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -915,7 +1007,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")
+            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS else "mp3")
