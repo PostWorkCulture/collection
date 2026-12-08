@@ -638,7 +638,7 @@ func _roof_trip() -> bool:
 ## whether it's on a refill trip (see REFILL_CHANCE): only with a dry gun waiting (f.empty_gun) and nothing in hand;
 ## weighed every 15–25 s from when it runs dry, kept up till the shop refills it or 40 s pass
 func _refill_trip() -> bool:
-	if f.empty_gun.is_empty() or f.gun_id != "" or game.king != null:   # (no shops in King of the Hill)
+	if f.empty_gun.is_empty() or f.gun_id != "":   # (King of the Hill too: its shop refills, 8 Dec)
 		_refill_left = 0.0
 		_refill_t = 0.0   # (the next time it runs dry it weighs a trip at once)
 		return false

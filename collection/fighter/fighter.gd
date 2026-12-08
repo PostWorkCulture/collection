@@ -1072,9 +1072,10 @@ func _flinch(dmg: int, src: Node) -> void:
 ## out of bullets: the empty gun waits for a refill at the open shop (Pete, 5 Dec). You keep it in your hands, empty
 ## (Pete, 7 Dec: "When you run out of ammo you should still have the weapon because you need to be able to go to the
 ## shop and refill ammo"): pulling the trigger clicks, 1 takes out the bat, the open shop fills it, and walking over a
-## gun takes that one instead. Bots, and everyone in King of the Hill (no shops), go back to the bat as before.
+## gun takes that one instead. In King of the Hill too, where a shop stands open for refills only (Pete, 8 Dec: "We are
+## still not keeping the guns after they go empty"). Bots go back to the bat as before (and now and then go to refill).
 func keeps_empty_gun() -> bool:
-	return is_player and (game == null or game.get("king") == null)
+	return is_player
 
 ## an empty gun's trigger: a dry click, and a reminder where to fill it
 func _dry_pull() -> void:

@@ -3693,11 +3693,34 @@ func _king_checks() -> void:
 	player.apply_camera_mode()
 	await _wait(0.4)
 	var stand_ok: bool = kg.on and kg.holder == null and not kg.loose and kg.crown_at.distance_to(kg.home + Vector3.UP * (kg.STAND_H + kg.FLOAT)) < 0.01 and crown.visible
-	var shops_off := true
-	for sp in level.shop_spots:
-		if (sp.look as Node3D).visible:
-			shops_off = false
-	_log("AUTOTEST king setup: stand at %v (%s), crown on it=%s, %d Hill spots %s, Hill at %d, shops hidden=%s, stars out %d" % [kg.home, level.map, stand_ok, kg.hill_spots.size(), str(kg.hill_spots.map(func(p): return "(%.0f,%.0f,%.0f)" % [p.x, p.y, p.z])), kg.hill_i, shops_off, game.stars.size()])
+	var shop_open: bool = game._pad != null and (level.shop_spots[game.shop_i].look as Node3D).visible   # (refills only, 8 Dec)
+	var hill_off_shops := true
+	for h in kg.hill_spots:
+		for sp in level.shop_spots:
+			if Vector2(h.x - sp.pos.x, h.z - sp.pos.z).length() < kg.HILL_R + 2.0 and absf(h.y - sp.pos.y) < 3.0:
+				hill_off_shops = false
+	_log("AUTOTEST king setup: stand at %v (%s), crown on it=%s, %d Hill spots %s, Hill at %d, a shop open for refills=%s, no Hill spot on a shop=%s, stars out %d" % [kg.home, level.map, stand_ok, kg.hill_spots.size(), str(kg.hill_spots.map(func(p): return "(%.0f,%.0f,%.0f)" % [p.x, p.y, p.z])), kg.hill_i, shop_open, hill_off_shops, game.stars.size()])
+	# (8 Dec, Pete: "We are still not keeping the guns after they go empty") your gun run dry stays in your hands and the
+	# open shop fills it, as in Collection
+	var was_inv: bool = player.invulnerable
+	player.invulnerable = true
+	player.place(game.cash_point + Vector3(0, 0.1, 6.0), 0.0)
+	player.give_gun("pistol", 1)
+	await _wait(0.5)
+	player.autopilot = true
+	player.in_fire = true
+	await _wait(0.15)
+	player.in_fire = false
+	await _wait(0.3)
+	var kept: bool = player.gun_id == "pistol" and player.ammo <= 0
+	var r0: int = game.refills
+	player.place(game.cash_point + Vector3(0, 0.1, 0), 0.0)
+	await _wait(0.5)
+	_log("AUTOTEST king empty gun: kept in hand=%s, refilled at the shop=%s, now %s with %d (want true, true, pistol, %d)" % [kept, game.refills > r0, player.gun_id, player.ammo, Weapons.full("pistol")])
+	player.autopilot = false
+	player.invulnerable = was_inv
+	player.place(kg.home + Vector3(6, 0.1, 0), 0.0)   # (away from the stand again)
+	await _wait(0.3)
 	var fwd := Vector3(0, 0, 1)
 	player.place(kg.home - fwd * 3.2 + Vector3(0.9, 0, 0), 0.0)
 	await _wait(0.5)
@@ -3828,7 +3851,7 @@ func _mode_switch_checks() -> void:
 	menu.mode_row.pressed.emit()
 	var ms1 := (Time.get_ticks_usec() - t0) / 1000.0
 	await _wait(0.5)
-	var to_king: bool = game.mode == "king" and game.king != null and game.stars.is_empty() and not (level.shop_spots[0].look as Node3D).visible
+	var to_king: bool = game.mode == "king" and game.king != null and game.stars.is_empty() and game._pad != null   # (its shop is open for refills, 8 Dec)
 	var to_coll: bool = game.mode == "collection" and game.king == null and game.stars.size() == game.ON_MAP and game._pad != null
 	var shown: String = "%s / %s / %s" % [menu._start_blurb.text.left(40), hud._head_score.text, hud._goal_lbl.text]
 	var parts1: float = game.mode_ms
@@ -4221,8 +4244,6 @@ func _star_checks() -> void:
 ## (6 Dec) a bot with a dry gun sent on a refill trip from about 16 m off the open shop (knowing which one is open, the
 ## gun crates away for the moment) gets there and comes back armed
 func _bot_refill_check() -> void:
-	if game.king:   # (no shops in King of the Hill)
-		return
 	var b: Node = null
 	for f in game.fighters:
 		if _brain(f) and f.alive and not f.downed:

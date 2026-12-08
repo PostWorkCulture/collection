@@ -1,6 +1,7 @@
 extends Node3D
 ## King of the Hill (Pete, 6 Dec; docs/collection/plan_modes.md §1, DESIGN §13). The match node (collection_game.gd)
-## makes one of these when the mode is "king" and hands it the fight's ticks, downs and deaths; stars and shops are off.
+## makes one of these when the mode is "king" and hands it the fight's ticks, downs and deaths; stars are off, and the
+## shop stands open for refills only (Pete, 8 Dec).
 ## - One crown, on a stand in the middle of the map (the Mansion's grand hall, the Valley's Fort roof). Run into it to
 ##   wear it: you score 1 point a second, 2 while you stand in the Hill. First to 100 wins, or the most points when the
 ##   6-minute clock runs out (Pete, 6 Dec); a tie there goes to overtime, played on till one of them is ahead.
@@ -87,10 +88,6 @@ func setup(g: Node) -> void:
 	_build_hill()
 	_build_halo()
 	visible = false
-
-## (collection_game._king_on) no shops in this mode: every kiosk hidden, its collider off
-func hide_shops() -> void:
-	ShopOutline.show_open(game.level, [], -1, [], game.level.SHOP_SIZE)
 
 ## the fight has started: the crown on its stand, the Hill out
 func begin() -> void:
@@ -421,6 +418,12 @@ func _pick_hill_spots() -> Array[Vector3]:
 		if Vector2(p.x - home.x, p.z - home.z).length() < HILL_GAP and absf(p.y - home.y) < 4.0:
 			continue
 		if NavigationServer3D.map_get_closest_point(map, p).distance_to(p) > 0.8:
+			continue
+		var by_shop := false   # (8 Dec) the shops stand open for refills in this mode too: no Hill on one
+		for sp in game.level.shop_spots:
+			if Vector2(p.x - sp.pos.x, p.z - sp.pos.z).length() < HILL_R + 2.0 and absf(p.y - sp.pos.y) < 3.0:
+				by_shop = true
+		if by_shop:
 			continue
 		var eye := p + Vector3.UP * 1.0
 		var shut := 0

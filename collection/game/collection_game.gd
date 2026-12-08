@@ -42,7 +42,7 @@ const WeaponModel := preload("res://weapons/weapon_model.gd")
 const KingMode := preload("res://game/modes/king_mode.gd")
 
 ## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), or "king" (King of
-## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, no shops). main.gd sets it
+## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, the shop for refills only). main.gd sets it
 ## before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
 var mode := "collection"
 var king: Node = null                 # game/modes/king_mode.gd in King of the Hill
@@ -194,7 +194,7 @@ func _shops_make() -> void:
 	if outlines.is_empty() or not is_instance_valid(outlines[0]):
 		outlines = ShopOutline.add_all(level, level.SHOP_SIZE)
 	_make_pad()
-	_shops_on(mode == "collection")
+	_shops_on(mode == "collection" or mode == "king")
 
 func _shops_on(on: bool) -> void:
 	if on:
@@ -264,9 +264,7 @@ func _king_make() -> void:
 
 func _king_on(on: bool) -> void:
 	king = _king_node if on else null
-	if on:
-		_king_node.hide_shops()
-	else:
+	if not on:
 		_king_node.visible = false
 
 ## another mode on the start screen, at once: the old mode's things parked, the new one's out. Only before a match.
@@ -277,7 +275,7 @@ func set_mode(m: String) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	mode = m
-	_shops_on(m == "collection")
+	_shops_on(m == "collection" or m == "king")   # (King of the Hill: refills only, 8 Dec)
 	_stars_on(m == "collection")
 	_king_on(m == "king")
 	mode_ms = (Time.get_ticks_usec() - t0) / 1000.0
@@ -345,8 +343,12 @@ func _physics_process(dt: float) -> void:
 		"fight":
 			clock += dt
 			_tick_bounds(dt)
-			if king:
+			if king:   # (the shop stands open for refills only, and moves as in Collection: Pete, 8 Dec)
 				king.tick(dt)
+				_tick_refill()
+				shop_t -= dt
+				if shop_t <= 0.0:
+					move_shop("")
 				return
 			_tick_stars(dt)
 			_tick_cash_in(dt)

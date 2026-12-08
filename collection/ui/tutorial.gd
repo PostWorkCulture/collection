@@ -223,7 +223,7 @@ func _tip(id: String) -> Array:
 		"cash":
 			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + ("round the valley" if game and game.level and game.level.map == "valley" else "on three lawn corners and the roof") + " and only lights up when you're close. Stand at it to start: a cone goes up, and 5 seconds in it wins. You can fight in the cone; step out or go down and it stops.", []]
 		"gun":
-			return ["A gun", "20 bullets and no reload. When it's empty you're back to the bat.",
+			return ["A gun", "20 bullets and no reload. When it's empty you keep it: take it to the open shop and it's filled again.",
 				[[["weapon_melee"], "Bat"], [["weapon_gun"], "Gun"], [["interact"], "Swap for another gun you're standing on"]]]
 		"mine":
 			return ["A mine", "It arms after a second and goes off when anyone else comes close.", [[["use_mine", "aim"], "Lay it"]]]
