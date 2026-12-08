@@ -592,10 +592,28 @@ func _map_text(what: String) -> String:
 	return ""
 
 ## the start screen's blurb: the map's own for Collection, the mode's for the others (plan_modes.md §3)
+const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
+const BLURB_SIZE := 22
+const BLURB_W := 720
 func _mode_blurb() -> String:
 	if game and game.get("mode") == "king":
-		return "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
+		return KING_BLURB
 	return LevelBuilder.map_text(_start_map(), "blurb")
+
+## the blurb's room: as tall as the longest of every mode's and map's (Pete, 8 Dec: "always allow for the same vertical
+## space above the options for description so screen doesn't move up and down selecting modes/maps"), so the column
+## (centred on the screen) keeps its height and the options stay put whatever is chosen
+func _blurb_room(l: Label) -> float:
+	var font: Font = l.get_theme_font("font")
+	var all := [KING_BLURB]
+	for m in ["mansion", "valley"]:
+		all.append(LevelBuilder.map_text(m, "blurb"))
+	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
+	var most := 1
+	for t in all:
+		var h := font.get_multiline_string_size(String(t), HORIZONTAL_ALIGNMENT_CENTER, BLURB_W, BLURB_SIZE).y
+		most = maxi(most, roundi(h / font.get_height(BLURB_SIZE)))
+	return ceilf(line_h * most)
 
 ## the map on the start screen: the one chosen on its Map row (built when you press Play, if it isn't the one here)
 var map_picked := ""
@@ -638,8 +656,9 @@ func show_start() -> void:
 	_start_sub = _label(col, "", 19, GREY, UI.spaced(UI.text(500), 2))
 	mid.call(_start_sub)
 	_gap(col, 12)
-	_start_blurb = _label(col, "", 22, Color(1, 1, 1, 0.78), UI.text(400), true)
-	_start_blurb.custom_minimum_size.x = 720
+	_start_blurb = _label(col, "", BLURB_SIZE, Color(1, 1, 1, 0.78), UI.text(400), true)
+	_start_blurb.custom_minimum_size = Vector2(BLURB_W, _blurb_room(_start_blurb))
+	_start_blurb.vertical_alignment = VERTICAL_ALIGNMENT_TOP   # (a shorter one leaves its spare room under it)
 	mid.call(_start_blurb)
 	refresh_start()
 	_gap(col, 56)

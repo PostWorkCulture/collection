@@ -21,6 +21,21 @@ var _black: ColorRect
 var _i := 0
 var _t := 0.0
 
+## another map picked on the Map row (Pete, 8 Dec: "When maps are changed on map it should show the correct map preview
+## in the background"). The row only chooses; the map is built when you press Play (main.gd _build_first), so the
+## world here is still the old one. Stills of the picked map, taken from its own backdrop camera (ui/map_preview/
+## <map>_<n>.jpg), fade in over this camera and play like it: a slow push in on each, dipping to black between them.
+## Picking the map that's built again fades back to the live camera.
+const PREVIEW_DIR := "res://ui/map_preview/"
+const PREVIEW_SECS := 9.0
+const PREVIEW_PUSH := 0.06    # how much closer each still gets over its time
+const PREVIEW_FADE := 0.35    # seconds to fade in or out when the Map row changes
+var preview_map := ""         # "" = the live camera
+var _pic: TextureRect
+var _stills: Array[Texture2D] = []
+var _pv_i := 0
+var _pv_t := 0.0
+
 func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 58.0
@@ -29,6 +44,14 @@ func _ready() -> void:
 	var cl := CanvasLayer.new()
 	cl.layer = 9   # over the 3D view, under the menu (10)
 	add_child(cl)
+	_pic = TextureRect.new()   # (under the black, so the cuts dip it too)
+	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pic.modulate.a = 0.0
+	_pic.visible = false
+	cl.add_child(_pic)
 	_black = ColorRect.new()
 	_black.color = Color(0, 0, 0, 1)
 	_black.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,7 +59,25 @@ func _ready() -> void:
 	cl.add_child(_black)
 	_black.visible = false
 
+## nobody in the picture (Pete, 8 Dec: "show no characters in the menu map previews"): main.gd gives the fighters; they're
+## hidden while this camera runs and shown again when it stops (Play, or character select)
+var fighters: Array = []
+var _hid: Array = []
+
+func _hide_fighters(on: bool) -> void:
+	if on:
+		for f in fighters:
+			if is_instance_valid(f) and (f as Node3D).visible:
+				(f as Node3D).visible = false
+				_hid.append(f)
+	else:
+		for f in _hid:
+			if is_instance_valid(f):
+				(f as Node3D).visible = true
+		_hid.clear()
+
 func start() -> void:
+	_hide_fighters(true)
 	running = true
 	_i = randi() % shots.size()
 	_t = 0.0
@@ -51,9 +92,36 @@ func jump(i: int, at: float) -> void:
 	_place()
 
 func stop() -> void:
+	_hide_fighters(false)
 	running = false
 	_black.visible = false
+	_pic.visible = false
 	cam.current = false
+
+## show `map`'s stills over the live camera ("" or the map that's built: the live camera again)
+func preview(map: String) -> void:
+	if map == preview_map:
+		return
+	preview_map = map
+	var tw := create_tween()
+	if map == "":
+		tw.tween_property(_pic, "modulate:a", 0.0, PREVIEW_FADE)
+		tw.tween_callback(func() -> void:
+			if preview_map == "":
+				_pic.visible = false)
+		return
+	_stills.clear()
+	for f in ResourceLoader.list_directory(PREVIEW_DIR):
+		if f.begins_with(map + "_") and f.get_extension() == "jpg":
+			_stills.append(load(PREVIEW_DIR + f) as Texture2D)
+	if _stills.is_empty():
+		preview_map = ""
+		return
+	_pv_i = randi() % _stills.size()
+	_pv_t = DIP   # (straight in, no dip from black)
+	_pic.texture = _stills[_pv_i]
+	_pic.visible = running
+	tw.tween_property(_pic, "modulate:a", 1.0, PREVIEW_FADE)
 
 func _process(dt: float) -> void:
 	if not running:
@@ -63,6 +131,19 @@ func _process(dt: float) -> void:
 		_t = 0.0
 		_i = (_i + 1) % shots.size()
 	_place()
+	if preview_map != "":
+		_pic.visible = true
+		_pv_t += dt
+		if _pv_t >= PREVIEW_SECS:
+			_pv_t = 0.0
+			_pv_i = (_pv_i + 1) % _stills.size()
+			_pic.texture = _stills[_pv_i]
+		var u := _pv_t / PREVIEW_SECS
+		_pic.pivot_offset = _pic.size * 0.5
+		_pic.scale = Vector2.ONE * (1.0 + PREVIEW_PUSH * u)
+		# the cuts between stills dip to black like the camera's; the camera's own cuts don't show through
+		var a := maxf(1.0 - _pv_t / DIP, (_pv_t - (PREVIEW_SECS - DIP)) / DIP)
+		_black.color.a = clampf(a, 0.0, 1.0) * _pic.modulate.a + _black.color.a * (1.0 - _pic.modulate.a)
 
 func _place() -> void:
 	var s: Array = shots[_i]

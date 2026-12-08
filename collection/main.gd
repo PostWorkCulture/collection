@@ -233,6 +233,7 @@ func _ready() -> void:
 		if line_up:
 			line_up.hold(INF)
 			line_up.stop()
+		backdrop.fighters = game.fighters
 		backdrop.start())
 	menu.select_drag.connect(func(at: float):
 		if line_up:
@@ -278,6 +279,7 @@ func _ready() -> void:
 	load_steps = loading.times
 	_keep_loaded()
 	if not skip_menu:
+		backdrop.fighters = game.fighters   # (nobody stands in the start screen's picture)
 		backdrop.start()
 	loading.finish()
 	if testing:
@@ -444,6 +446,8 @@ func _on_settings_changed(what: String) -> void:
 		"map":   # another map: chosen at once, built when Play is pressed (_build_first)
 			menu.map_picked = String(Settings.map)
 			menu.refresh_start()
+			# and its pictures behind the menu till it's built (Pete, 8 Dec); the built one's own camera again
+			backdrop.preview("" if menu.map_picked == String(level.map) else menu.map_picked)
 		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
 			for f in game.fighters:
 				f.refresh_mark()
@@ -1219,6 +1223,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 	await get_tree().create_timer(1.0).timeout
 	if cfg.get("menu", false):
 		await _menu_checks()
+	if cfg.get("map_stills", false):   # (needs a screen) the start screen's pictures of this map, then quit
+		await _map_stills(cfg)
+		return
 	_test_no_pause = true
 	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s; nav bake %d ms)" % [load_ms, _t_start, ", ".join(load_steps), game.nav_ms])
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
@@ -2517,6 +2524,34 @@ func _gun_shots(cfg: Dictionary) -> void:
 	Settings.camera_mode = "third"
 	p.apply_camera_mode()
 	_log("AUTOTEST gun shots: %d guns" % ids.size())
+
+## the start screen's stills of this map ("map_stills": true, with "map" for the Valley; ui/menu_backdrop.gd preview):
+## the backdrop's shots listed in "still_shots" (all of them if not given), half way through, with nobody in them and
+## no menu over them, written to ui/map_preview/<map>_<n>.jpg; then it quits
+func _map_stills(cfg: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		_log("AUTOTEST map stills: needs a screen")
+		get_tree().quit()
+		return
+	menu.visible = false
+	hud.visible = false
+	backdrop.fighters = game.fighters
+	backdrop.start()
+	backdrop.running = false   # (held on each shot, not moving on)
+	backdrop._black.visible = false
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MenuBackdrop.PREVIEW_DIR))
+	var which: Array = cfg.get("still_shots", range(backdrop.shots.size()))
+	var n := 0
+	for i in which:
+		backdrop.jump(int(i), 0.5)
+		await _wait(1.5)   # (the lighting and anti-aliasing settle)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		n += 1
+		var path := "%s%s_%d.jpg" % [MenuBackdrop.PREVIEW_DIR, String(level.map), n]
+		img.save_jpg(ProjectSettings.globalize_path(path), 0.88)
+		_log("AUTOTEST map still %s (shot %d, %dx%d)" % [path, int(i), img.get_width(), img.get_height()])
+	get_tree().quit()
 
 func _snap(file: String) -> void:
 	if DisplayServer.get_name() == "headless":   # no pictures without a screen (the checks still run)
