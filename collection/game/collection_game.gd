@@ -729,7 +729,7 @@ func _win(f: Node) -> void:
 	_set_state("won")
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
-	Sfx.play_ui(self, "crown_take" if king else "cash", -2.0)
+	Sfx.play_ui(self, "crown_take" if king else "cash", 1.5 if king else -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
 	feed_msg.emit("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)

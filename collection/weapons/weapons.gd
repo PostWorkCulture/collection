@@ -91,8 +91,8 @@ const STATS := {
 	# harder and further (5 body shots; 210 a second against the MP5's 290). The Pistol: a hand cannon, 3 body shots or
 	# a head and a body, 12 rounds. The Revolver: 2 body shots or one to the head inside 14 m, slow, 6 rounds.
 	"aug": {"name": "AUG", "dmg": 21.0, "head": 1.7, "rate": 0.1, "spread": 0.7, "ads_spread": 0.25, "fall": [24.0, 55.0], "zoom": 38.0, "kick": 0.008, "bloom": 0.09, "weight": 1.06, "sound": ["smgnova", 0.78], "color": "#d92a2a"},
-	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.1, "sound": ["pistol", 0.92], "color": "#c86bff"},
-	"revolver": {"name": "Revolver", "semi": true, "dmg": 50.0, "head": 2.0, "rate": 0.5, "spread": 1.0, "ads_spread": 0.3, "fall": [14.0, 36.0], "zoom": 62.0, "kick": 0.035, "bloom": 0.45, "weight": 1.1, "sound": ["pistol", 0.72], "color": "#f2b01e"},
+	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.1, "sound": ["pistol_shot", 1.0], "color": "#c86bff"},
+	"revolver": {"name": "Revolver", "semi": true, "dmg": 50.0, "head": 2.0, "rate": 0.5, "spread": 1.0, "ads_spread": 0.3, "fall": [14.0, 36.0], "zoom": 62.0, "kick": 0.035, "bloom": 0.45, "weight": 1.1, "sound": ["revolver_shot", 1.0], "color": "#f2b01e"},
 	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
 	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 13.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
 	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the

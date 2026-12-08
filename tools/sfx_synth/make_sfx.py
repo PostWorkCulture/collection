@@ -12,11 +12,12 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the small sounds (5 Dec): pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air,
   land_soft, ladder1, ladder2, crouch
 - the speed boost (6 Dec): pick_boost (now a punchy zap), boost_hum (a seamless 1 s loop while it runs), boost_end
-- King of the Hill (6 Dec): crown_take (a regal sting), crown_lost (a falling clink), crown_home (a soft chime),
+- King of the Hill (6 Dec): crown_take (a regal sting; 8 Dec: a short power-up, Pete's pick), crown_lost (a falling clink), crown_home (a soft chime),
   hill_tick (a gentle tick each point in the Hill)
 - the missing sounds (7 Dec): plank1-3 and rope_creak (the Valley's rope bridges), ui_move, ui_ok, ui_back (the menus),
   pole_slide and lift_ride (the Mansion's pole and lifts), zip_run (a 1 s loop) and zip_end (zip lines), and two
   ambient loops written as .ogg: waterfall (6 s) and mill_wheel (3.93 s, half the wheel's turn)
+- the pistols (8 Dec): pistol_shot and revolver_shot, in place of 1v1's pistol.mp3 (these need scipy too)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -392,20 +393,32 @@ SMALL = (star_a, star_b, star_c, star_d,pick_gun, pick_ammo, pick_item, pick_boo
 
 # ---------------------------------------------------------------- King of the Hill (6 Dec)
 
+def _square(f, secs, decay):
+    t = t_of(secs)
+    ph = 2 * np.pi * f * t
+    s = np.zeros_like(t)
+    for h in (1, 3, 5, 7, 9):
+        s += np.sin(h * ph) / h
+    return s * np.exp(-t * decay) * np.minimum(1, t / 0.003)
+
+
 def crown_take():
-    """a bright regal sting: a brass-like fanfare figure (C5 G5 C6, the last held) over a soft bell shimmer"""
-    out = np.zeros(int(SR * 1.5))
-    for k, (f, at, secs) in enumerate([(523.3, 0.0, 0.16), (784.0, 0.1, 0.16), (1046.5, 0.2, 1.1)]):
-        t = t_of(secs)
-        ph = 2 * np.pi * f * t + 0.004 * np.sin(2 * np.pi * 5.5 * t) * (t > 0.25)   # a little vibrato on the held note
-        tone = np.zeros_like(t)
-        for h, a in [(1, 1.0), (2, 0.55), (3, 0.35), (4, 0.2), (5, 0.12), (6, 0.06)]:
-            tone += a * np.sin(h * ph)
-        env = np.minimum(1, t / 0.012) * np.exp(-t * (9.0 if secs < 0.5 else 1.8))
-        place(out, tone * env * (0.7 if k < 2 else 0.9), at)
-    for k, f in enumerate([2093.0, 2637.0, 3136.0]):
-        place(out, bell(f, 1.0, 4.0) * 0.12, 0.2 + 0.04 * k)
-    return finish(lowpass(out, 7000), 0.85, 0.2)
+    """a power-up (Pete, 8 Dec, option d of four: "shorter and slightly quieter/lower pitch"): a quick rising arcade
+    run in G (G4 B4 D5 G5 B5), a bass hit and a soft chord stab, 0.75 s; the 6 Dec brass sting was 1.5 s in C"""
+    r = np.random.default_rng(81)
+    out = np.zeros(int(SR * 0.75))
+    notes = [392.0, 493.9, 587.3, 784.0, 987.8]
+    for k, f in enumerate(notes):
+        place(out, _square(f, 0.08, 20) * 0.35, 0.032 * k)
+    at = 0.032 * len(notes)
+    for f in [784.0, 987.8, 1174.7, 1568.0]:
+        place(out, _square(f, 0.55, 4.0) * 0.18, at)
+        place(out, _square(f * 1.004, 0.55, 4.0) * 0.12, at)
+    t = t_of(0.4)
+    place(out, np.sin(2 * np.pi * np.cumsum(42 + 88 * np.exp(-t * 38)) / SR) * np.exp(-t * 10) * 0.45, at)
+    t = t_of(0.02)
+    place(out, highpass(r.normal(0, 1, len(t)), 4000) * np.exp(-t * 520) * 0.2, at)
+    return finish(lowpass(out, 6000), 0.88, 0.15)
 
 
 def crown_lost():
@@ -629,6 +642,92 @@ MISSING = (plank1, plank2, plank3, rope_creak, ui_move, ui_ok, ui_back, pole_sli
 LOOPS = (waterfall, mill_wheel)   # written as .ogg: an mp3 starts with a gap, which you'd hear each time round
 
 
+# ---------------------------------------------------------------- 8 Dec: the Pistol's and Revolver's shot (Pete: "when
+# shooting the pistols", a better sound; he picked "a, punchy" of four). Both used 1v1's pistol.mp3 (the Revolver
+# slowed to 0.72). Its own random numbers; second-order filters from scipy. Each is set to a loudness, the loudest 400 ms
+# (EBU R128 momentary) measured by ffmpeg: the Pistol -17 LUFS, the Revolver -15, between the SMGs (-27) and the
+# shotgun (-13.5); 1v1's shot was -21.
+
+def _sos(x, f, kind, order=2):
+    from scipy.signal import butter, sosfilt
+    return sosfilt(butter(order, f, kind, fs=SR, output="sos"), x)
+
+
+def _max_momentary(x):
+    import re
+    path = os.path.join(OUT, "_measure.wav")
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(np.concatenate([x, np.zeros(SR // 2)]), -1, 1) * 32767).astype(np.int16).tobytes())
+    o = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True).stderr
+    os.remove(path)
+    return max(float(v) for v in re.findall(r"M:\s*(-?[\d.]+)", o))
+
+
+def _limit(x, ceiling=0.78):
+    """soft-limit the peaks (an mp3 overshoots a hard edge)"""
+    k = ceiling * 0.7
+    return np.where(np.abs(x) > k, np.sign(x) * (k + (ceiling - k) * np.tanh((np.abs(x) - k) / (ceiling - k))), x)
+
+
+def _loudness(x, target):
+    """the loudest 400 ms set to target LUFS, peaks soft-limited"""
+    x = _sos(x, 14000, "low", 4)   # the very top of a crack makes an mp3 overshoot 0 dB
+    for _ in range(3):
+        x = _limit(x * 10 ** ((target - _max_momentary(x)) / 20))
+    return x
+
+
+def _shot(r, heavy):
+    """punchy: a tight crack, a solid thump, a short room tail; the Pistol's slide clacks back, the Revolver's hammer
+    and cylinder click round after it"""
+    def nz(secs):
+        return r.normal(0, 1, int(SR * secs))
+
+    def thump(f0, f1, secs, decay):
+        t = t_of(secs)
+        ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t * 38)) / SR
+        return np.sin(ph) * np.exp(-t * decay) * np.minimum(1, t / 0.0015)
+
+    def clack(f, decay=60.0):
+        t = t_of(0.06)
+        metal = ((1, 1.0), (2.31, 0.6), (3.87, 0.35), (5.93, 0.2))
+        return bell(f, 0.06, decay, metal) + _sos(nz(0.06), 3000, "high") * np.exp(-t * 300) * 0.6
+
+    out = np.zeros(int(SR * (0.75 if heavy else 0.5)))
+    t = t_of(0.012)
+    place(out, _sos(nz(0.012), 5000, "high") * np.exp(-t * 520) * 0.9, 0.0)
+    place(out, thump(150 if heavy else 190, 42 if heavy else 55, 0.25, 15 if heavy else 22), 0.0)
+    t = t_of(0.14)
+    place(out, _sos(nz(0.14), 1900 if heavy else 2600, "low") * np.exp(-t * (24 if heavy else 34)) * np.minimum(1, t / 0.001) * 0.55, 0.0)
+    secs = 0.7 if heavy else 0.5
+    t = t_of(secs)
+    place(out, _sos(nz(secs), 1500, "low") * np.exp(-t * (6 if heavy else 9)) * np.minimum(1, t / 0.01) * 0.13, 0.008)
+    if not heavy:
+        place(out, clack(2300) * 0.16, 0.055)
+    out = np.tanh(out * 2.2) / np.tanh(2.2)
+    if heavy:
+        place(out, clack(3400, 140) * 0.10, 0.36)
+        place(out, clack(2700, 160) * 0.08, 0.405)
+    n = int(SR * 0.05)
+    out[-n:] *= np.linspace(1, 0, n) ** 2
+    return out
+
+
+def pistol_shot():
+    return _loudness(_shot(np.random.default_rng(91), False), -17.0)
+
+
+def revolver_shot():
+    return _loudness(_shot(np.random.default_rng(92), True), -15.0)
+
+
+SHOTS = (pistol_shot, revolver_shot)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -648,7 +747,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

@@ -255,7 +255,8 @@ func _take(f: Node) -> void:
 	_last_int = points(f)
 	f.set_marked(true)
 	takes += 1
-	Sfx.play(game, "crown_take", f.global_position + Vector3.UP * 1.6, -2.0, 1.0, 40.0)
+	# (8 Dec) the new crown_take is short, so it's mixed at +1.5 dB to land about 2.5 dB under the old one (Pete: "slightly quieter")
+	Sfx.play(game, "crown_take", f.global_position + Vector3.UP * 1.6, 1.5, 1.0, 40.0)
 	if f.is_player:
 		game.feed_msg.emit("You took the crown", true)
 		game.center_msg.emit("YOU HAVE THE CROWN", "Hold it · the gold Hill scores double", 2.2)
