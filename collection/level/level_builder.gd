@@ -98,6 +98,7 @@ func build() -> void:
 		if not MansionEdits.stair_step(b, layout.get("stairs", [])).is_empty():
 			stair_boxes[i] = true
 		b = MansionEdits.open_step(MansionEdits.move_scope_box(MansionEdits.move_box(b)), layout.get("stairs", []))
+		b = MansionEdits.floor_glass(b)
 		built_boxes[i] = b
 		_add_box(b, i)
 	for l in layout.ladders:

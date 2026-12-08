@@ -23,6 +23,7 @@ extends RefCounted
 ## - Grounds (1 Dec): all four sides of the house open, the boundary hedge pulled in to halve the garden's depth, and
 ##   the lawns' bushes taken out (GROUNDS, below).
 ## - Gym (3 Dec): the blue and red bouncy trampolines are taken out; the launch one stays (GONE_TRAMPS).
+## - Glass floor panels (8 Dec): the six upstairs are breakable glass, as the roof skylights (FLOOR_GLASS).
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -113,6 +114,48 @@ const TUB_SEAT := [1.15, 1.5, 0.28]     # inside, under the water
 ## front 0.3, floor: every rise within a stride (fighter STEP 0.55)
 const CINEMA_STEP := AABB(Vector3(-20.49, 0.0, -8.0), Vector3(2.1, 0.45, 0.8))
 const CINEMA_RISER := Vector3(-19.44, 0.45, -6.0)
+
+## the glass floor panels (Pete, 8 Dec: "I still can't jump and smash through the ceiling glass in Mansion on the first
+## floor (not the very top roof ones)"): the web's six 4 m glass panels in the upstairs floor, the ceilings of the rooms
+## under them. The export made their colliders plain floor (g 0) and drew all six as one see-through mesh, so they
+## never broke. Now each is a glass pane (level_builder draws it), and jumping on it or landing on it from a jump or
+## a drop breaks it and you drop to the room below, like the roof skylights. Shots don't break them (studio rule:
+## floor glass is tougher). Centres, as for REMOVE.
+const FLOOR_GLASS := [Vector3(0, 5.65, -18), Vector3(16, 5.65, -18), Vector3(-16, 5.65, -18),
+	Vector3(0, 5.65, 18), Vector3(16, 5.65, 18), Vector3(-32, 5.65, 18)]
+
+## a glass floor panel's box made glass; anything else unchanged
+static func floor_glass(b: Dictionary) -> Dictionary:
+	var c := box_centre(b)
+	for g in FLOOR_GLASS:
+		if c.distance_to(g) < 0.3:
+			var out := b.duplicate()
+			out.g = 1
+			out.p = "glass"
+			out.c = "#bfe6ff"   # (the skylights' colour)
+			return out
+	return b
+
+## the export's look of the six panels (one see-through mesh in the upstairs floor) is put away: each pane is drawn
+## by itself now, so it can break on its own. Returns how many meshes went (1).
+static func _hide_floor_glass(meshes: Array) -> int:
+	var n := 0
+	for m in meshes:
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		if absf(ab.position.y - 5.5) > 0.05 or absf(ab.end.y - 5.8) > 0.05:
+			continue
+		var clear := true
+		for s in mi.mesh.get_surface_count():
+			var mt := mi.get_active_material(s) as BaseMaterial3D
+			if mt == null or mt.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				clear = false
+		if clear:
+			mi.visible = false   # (hidden where it is: moving it would lose its place in the baked lightmap)
+			n += 1
+	return n
 
 static func box_centre(b: Dictionary) -> Vector3:
 	var a: Array = b.b
@@ -240,6 +283,7 @@ static func apply(level: Node3D) -> Dictionary:
 	out["rug_moved"] = _centre_rug(meshes)
 	out["hedges_moved"] = _move_hedges(level, meshes)
 	out["tramps_out"] = _take_out_tramps(level, meshes)
+	out["floor_glass_looks"] = _hide_floor_glass(meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)

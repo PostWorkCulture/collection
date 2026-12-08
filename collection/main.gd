@@ -3150,6 +3150,28 @@ func _combat_checks() -> void:
 		await _wait(0.3)
 		both = not is_instance_valid(pa) and not is_instance_valid(pb)
 	_log("AUTOTEST ceiling glass: %d roof panes, %d not found underfoot, seam jump broke both=%s (want 0, true)" % [panes.size(), unfound, both])
+	# the glass floor panels upstairs break too (Pete, 8 Dec): jump on one and you drop into the room below
+	var fpanes: Array = []
+	for c in level.get_children():
+		if c is StaticBody3D and c.has_meta("glass") and absf(c.global_position.y - 5.65) < 0.1 and not c.is_queued_for_deletion():
+			fpanes.append(c)
+	var fdrop := -1.0
+	var fbroke := false
+	var fshot := false
+	if not fpanes.is_empty():
+		var fp: StaticBody3D = fpanes[0]
+		game.hit_world(fpanes[1] if fpanes.size() > 1 else fp, fp.global_position, Vector3.UP, Vector3.DOWN)
+		await get_tree().physics_frame
+		fshot = fpanes.size() > 1 and not is_instance_valid(fpanes[1])
+		player.place(Vector3(fp.global_position.x + 0.7, 5.85, fp.global_position.z - 0.5), 0.0)
+		await _wait(0.5)
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+		await _wait(2.0)
+		fbroke = not is_instance_valid(fp)
+		fdrop = player.global_position.y
+	_log("AUTOTEST floor glass: %d panes, export look hidden %s, jump broke it=%s, fell to y=%.1f, a shot broke one=%s (want 6, 1, true, under 2, false)" % [fpanes.size(), str(level.edits.get("floor_glass_looks", 0)), fbroke, fdrop, fshot])
 	# out of the grounds (review, 2 Dec): a double jump off the front parapet stays in, and anyone found outside goes down
 	# back inside with their stars dropped there
 	var bd: Dictionary = level.layout.bounds
