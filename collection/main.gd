@@ -966,7 +966,12 @@ func _log(t: String) -> void:
 	if _logf == null:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://shots"))
 		FileAccess.open("res://shots/.gdignore", FileAccess.WRITE)   # keep the editor from importing test screenshots
-		_logf = FileAccess.open("res://shots/" + _log_name, FileAccess.WRITE)
+		var lp := "res://shots/" + _log_name
+		if Settings.has_meta("hour_t0") and FileAccess.file_exists(lp):   # ("hour_secs") match after match: one log
+			_logf = FileAccess.open(lp, FileAccess.READ_WRITE)
+			_logf.seek_end()
+		else:
+			_logf = FileAccess.open(lp, FileAccess.WRITE)
 	_logf.store_line(t)
 	_logf.flush()
 
@@ -1286,6 +1291,14 @@ func _run_autotest(cfg: Dictionary) -> void:
 			await _move_sweep()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
+		if _hour_on(cfg) and not _hour_up(cfg):   # the long test: Play again (a whole new build, as from the results)
+			await get_tree().create_timer(8.0).timeout   # (the podium)
+			Settings.set_meta("hour_n", int(Settings.get_meta("hour_n", 1)) + 1)
+			Settings.play_now = true
+			get_tree().reload_current_scene()
+			return
+		if _hour_on(cfg):
+			_log("AUTOTEST hour test done: %d matches in %.1f min" % [int(Settings.get_meta("hour_n", 1)), _hour_min()])
 	if cfg.get("guns", false):
 		await _gun_shots(cfg)
 	# screenshots
@@ -4376,7 +4389,24 @@ func _bot_refill_check() -> void:
 
 # ---------------- phase 4: a full 8-bot match ----------------
 var _probe_added: Array[String] = []   # ("hitch_probe") nodes added since the last physics frame
+
+## ("hour_secs", 8 Dec) the long test: bot matches back to back, each new one through Play again (the whole world
+## rebuilt, as from the results), into one log, till the time is up; every 15 s report adds memory and objects
+func _hour_on(cfg: Dictionary) -> bool:
+	return float(cfg.get("hour_secs", 0.0)) > 0.0
+
+func _hour_min() -> float:
+	return (Time.get_ticks_msec() - int(Settings.get_meta("hour_t0", Time.get_ticks_msec()))) / 60000.0
+
+func _hour_up(cfg: Dictionary) -> bool:
+	return _hour_on(cfg) and _hour_min() * 60.0 >= float(cfg.hour_secs)
+
 func _bots_match(cfg: Dictionary) -> void:
+	if _hour_on(cfg) and not Settings.has_meta("hour_t0"):
+		Settings.set_meta("hour_t0", Time.get_ticks_msec())
+		Settings.set_meta("hour_n", 1)
+	if _hour_on(cfg):
+		_log("AUTOTEST hour: match %d starts at %.1f min (load %d ms)" % [int(Settings.get_meta("hour_n", 1)), _hour_min(), load_ms])
 	var limit: float = cfg.get("match_secs", 300.0)
 	Engine.time_scale = float(cfg.get("speed", 1.0))
 	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d, %d window links" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size(), game.window_links])
@@ -4391,7 +4421,8 @@ func _bots_match(cfg: Dictionary) -> void:
 	if cfg.has("star_wait"):
 		game.star_wait = Vector2(float(cfg.star_wait[0]), float(cfg.star_wait[1]))
 		_log("AUTOTEST stars come back after %.0f-%.0f s (tuning)" % [game.star_wait.x, game.star_wait.y])
-	await _bot_refill_check()
+	if int(Settings.get_meta("hour_n", 1)) == 1:
+		await _bot_refill_check()
 	var t0: float = game.clock
 	var next_report := 15.0
 	var stuck := {}
@@ -4453,7 +4484,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		get_tree().node_added.connect(func(n: Node) -> void: _probe_added.append(n.get_class() + ":" + (n.get_script().resource_path.get_file() if n.get_script() else String(n.name).left(16))))
 		# the see-through (X-ray) look switched on and off twice on two fighters: does it build shaders each time?
 		var xs: Array = []
-		for f in [game.fighters[1], game.fighters[1], game.fighters[2]]:
+		for f in ([] if _hour_on(cfg) else [game.fighters[1], game.fighters[1], game.fighters[2]]):
 			for on in [true, false]:
 				var c0: float = Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)
 				var u0 := Time.get_ticks_usec()
@@ -4464,7 +4495,7 @@ func _bots_match(cfg: Dictionary) -> void:
 				xs.append("%s %s: %d made, %.0f ms" % [f.display_name, "on" if on else "off", Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) - c0, (Time.get_ticks_usec() - u0) / 1000.0])
 		_log("AUTOTEST x-ray toggles: " + ", ".join(xs))
 		xs.clear()   # and a blast's fire and smoke, twice, in view
-		for i in 3:
+		for i in (0 if _hour_on(cfg) else 3):
 			var u0 := Time.get_ticks_usec()
 			var worst := 0.0
 			var cam3 := get_viewport().get_camera_3d()
@@ -4484,7 +4515,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		_log("AUTOTEST blasts: " + ", ".join(xs))
 		pv = pk.map(func(k): return Performance.get_monitor(k))
 		gap_last = Time.get_ticks_usec()
-	while game.state == "fight" and game.clock - t0 < limit:
+	while game.state == "fight" and game.clock - t0 < limit and not _hour_up(cfg):
 		await get_tree().physics_frame
 		var gap_now := Time.get_ticks_usec()
 		var gap := (gap_now - gap_last) / 1000.0
@@ -4553,6 +4584,8 @@ func _bots_match(cfg: Dictionary) -> void:
 				last_pos[f] = f.global_position
 				parts.append("%s %d%s %dk/%dd %s y%.0f" % [f.display_name, game.score_of(f), "pt" if game.king else "★", f.kills, f.deaths, b.state if b else "-", f.global_position.y])
 			_log("AUTOTEST t=%ds %d fps (worst frame %.0f ms, %d over 50 ms, %d bodies moving) stars out %d | %s" % [int(t), Engine.get_frames_per_second(), gap_worst, gap_hitches, PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS), _active_stars().size(), " | ".join(parts)])
+			if _hour_on(cfg):
+				_log("AUTOTEST   hour %.1f min, match %d: memory %.0f MB, video %.0f MB, objects %d, nodes %d, orphan nodes %d, resources %d" % [_hour_min(), int(Settings.get_meta("hour_n", 1)), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)])
 			gap_worst = 0.0
 			gap_hitches = 0
 		if shot_i < shots.size() and t >= float(shots[shot_i].get("at", 0.0)):
