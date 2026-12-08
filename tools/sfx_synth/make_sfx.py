@@ -18,6 +18,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   pole_slide and lift_ride (the Mansion's pole and lifts), zip_run (a 1 s loop) and zip_end (zip lines), and two
   ambient loops written as .ogg: waterfall (6 s) and mill_wheel (3.93 s, half the wheel's turn)
 - the pistols (8 Dec): pistol_shot and revolver_shot, in place of 1v1's pistol.mp3 (these need scipy too)
+- your shot landing (8 Dec): hit_soft, a deeper, softer thud in place of 1v1's hit.mp3 (the headshot keeps its own)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -728,6 +729,26 @@ def revolver_shot():
 SHOTS = (pistol_shot, revolver_shot)
 
 
+def hit_soft():
+    """your shot landing (Pete, 8 Dec: "as long as it's subtle and a deeper sound"): a soft padded thud, like a fist
+    into a cushion, with a muffled tick on top so it still reads at speed; 0.12 s, in place of 1v1's bright hit.mp3"""
+    r = np.random.default_rng(93)
+    secs = 0.12
+    t = t_of(secs)
+    f = 85 + 95 * np.exp(-t * 45)   # 180 Hz falling to 85
+    thud = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 38) * np.minimum(1, t / 0.002)
+    pad = _sos(r.normal(0, 1, len(t)), 700, "low") * np.exp(-t * 60) * 0.5
+    tick = _sos(r.normal(0, 1, len(t)), [900, 2200], "band") * np.exp(-t * 260) * 0.35
+    x = thud + pad + tick
+    x = np.tanh(x * 1.6) / np.tanh(1.6)
+    n = int(SR * 0.02)
+    x[-n:] *= np.linspace(1, 0, n)
+    return x / np.max(np.abs(x)) * 0.8
+
+
+HITS = (hit_soft,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -747,7 +768,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS else "mp3")

@@ -1300,7 +1300,7 @@ func _tab_sound(p: Node) -> void:
 	for vol in [["Master", "vol_master", ""], ["Weapons", "vol_weapons", "shots, swings and hits"], ["Effects", "vol_sfx", "footsteps, glass, water, the Mansion"],
 			["Music", "vol_music", ""], ["Voice", "vol_voice", ""]]:
 		_slide(p, String(vol[0]) + " volume", String(vol[2]), String(vol[1]), 0, 10, 1, func(v): return "%d%%" % (int(v) * 10), "audio")
-	_onoff(p, "Hit sound", "a tick when you land a hit (a sharper one for a headshot)", "hit_sound")
+	_onoff(p, "Hit sound", "a soft thud when you land a hit (a sharp ding for a headshot)", "hit_sound")
 	_onoff(p, "Mute in the background", "quiet while you're in another window", "mute_unfocused")
 	_onoff(p, "Subtitles", "there's no speech, so they name the sounds you'd otherwise only hear (gunfire, a star humming, glass, mines, the gong) and which way they are", "subtitles")
 

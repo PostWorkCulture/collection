@@ -42,7 +42,7 @@ var vol_weapons := 8
 var vol_sfx := 8
 var vol_music := 6
 var vol_voice := 8
-var hit_sound := true        # the tick when you land a hit
+var hit_sound := true        # the thud when you land a hit
 var mute_unfocused := true   # quiet while the game is in the background
 var subtitles := false       # sound captions: what you hear and which way (ui/captions.gd)
 # ---- mouse and controller

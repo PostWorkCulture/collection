@@ -1443,7 +1443,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 	Settings.camera_mode = "third"
 	_smooth_report()
 	var heard := {}   # (7 Dec) the sounds added for Pete's "sound effects missing", and how often each played
-	for n in ["plank1", "plank2", "plank3", "rope_creak", "ui_move", "ui_ok", "ui_back", "pole_slide", "lift_ride", "zip_end"]:
+	for n in ["plank1", "plank2", "plank3", "rope_creak", "ui_move", "ui_ok", "ui_back", "pole_slide", "lift_ride", "zip_end",
+			"crown_take", "pistol_shot", "revolver_shot", "hit_soft", "headshot"]:   # (8 Dec) and Pete's new picks
 		heard[n] = int(Sfx.played.get(n, 0))
 	_log("AUTOTEST new sounds played: %s" % str(heard))
 	_log("AUTOTEST done")

@@ -949,7 +949,11 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 	_hit_head = head
 	_hit_down = finished or target.downed or not target.alive
 	if Settings.hit_sound:
-		Sfx.play_ui(self, "headshot" if head else "hit", -6.0, 1.0 if head else 1.05)
+		# (8 Dec, Pete: "subtle and a deeper sound") a body hit is a soft low thud now; the headshot keeps its ding
+		if head:
+			Sfx.play_ui(self, "headshot", -6.0, 1.0)
+		else:
+			Sfx.play_ui(self, "hit_soft", -8.0, randf_range(0.95, 1.05))
 	if not Settings.dmg_numbers:
 		return
 	# a floating damage number over them
