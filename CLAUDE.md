@@ -88,7 +88,7 @@ Update DESIGN.md → "Build status" when a part moves forward.
 - Large binaries (models, audio, textures over ~50 MB): ask before adding; use Git LFS if needed.
 
 ## Live editor bridge (godot-ai) **(Pete, 4 Dec 2026)**
-godot-ai v4.4.2 (`collection/addons/godot_ai/`, MIT, github.com/hi-godot/godot-ai) connects Claude Code to the open Godot
+godot-ai v4.5.3 (`collection/addons/godot_ai/`, MIT, github.com/hi-godot/godot-ai) connects Claude Code to the open Godot
 editor and the game running from it. Its tools show up as `mcp__godot-ai__*` once the editor is open with the project.
 - **Use it to play, watch and check:** drive the running game (keys, mouse, pad, frame-timed `input_sequence`), read and
   evaluate state in it (`game_manage`, `editor_manage` `game_eval`), screenshot the game or editor (`editor_screenshot`),

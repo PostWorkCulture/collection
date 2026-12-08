@@ -2,7 +2,7 @@
   "mcpServers": {
     "godot-ai": {
       "command": "uvx",
-      "args": ["--from", "godot-ai==4.4.2", "godot-ai", "attach", "--port", "8000", "--ws-port", "9500", "--disable-telemetry"],
+      "args": ["--from", "godot-ai==4.5.3", "godot-ai", "attach", "--port", "8000", "--ws-port", "9500", "--disable-telemetry"],
       "env": { "GODOT_AI_DISABLE_TELEMETRY": "true" }
     }
   }

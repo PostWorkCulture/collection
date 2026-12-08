@@ -27,7 +27,7 @@ Keep the version here the same as .mcp.json's.
 """
 import sys, json, os, base64, subprocess, time
 
-CMD = ["uvx", "--from", "godot-ai==4.4.2", "godot-ai", "attach", "--port", "8000", "--ws-port", "9500", "--disable-telemetry"]
+CMD = ["uvx", "--from", "godot-ai==4.5.3", "godot-ai", "attach", "--port", "8000", "--ws-port", "9500", "--disable-telemetry"]
 proc = subprocess.Popen(CMD, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                         env=dict(os.environ, GODOT_AI_DISABLE_TELEMETRY="true"))
 n = 0
