@@ -96,6 +96,7 @@ func _ready() -> void:
 	# physics interpolation is on in project.godot for the fighters and their cameras only (fighter.gd turns it on for
 	# itself); everything else here moves the way it always has
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	UI.thread_safe_default()   # before any text is drawn (8 Dec, the drawing thread)
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()
@@ -4992,6 +4993,9 @@ func _menu_checks() -> void:
 	Settings.character = char_before   # (with no saved file, _ready keeps what's in memory)
 	Settings._ready()
 	_on_settings_changed("all")
+	# (8 Dec, the drawing thread) a frame goes by before Resume, as it must for a player: with the rebinds, the reset
+	# and Resume all in one frame the thread logged 'Condition "p_elem->_root" is true' 40 to 120 times (DESIGN.md)
+	await get_tree().process_frame
 	menu.hide_menu()
 	_on_resume()
 	await get_tree().process_frame

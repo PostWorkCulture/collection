@@ -113,7 +113,7 @@ editor and the game running from it. Its tools show up as `mcp__godot-ai__*` onc
   Use the dock's Update button only with Pete's OK.
 
 ## Before committing
-- Run the checks: set `collection/autotest.json` to `"enabled": true` (with `"combat"`, `"stars"` and `"mansion"` true), run it (Godot MCP `run_project`, or headless: `godot --headless --path collection`), read the results in `collection/shots/autotest.txt` and any script errors in the console (`get_debug_output`), then set it back to `false`. Headless runs skip the screenshots.
+- Run the checks: set `collection/autotest.json` to `"enabled": true` (with `"combat"`, `"stars"` and `"mansion"` true), run it (Godot MCP `run_project`, or headless: `godot --headless --render-thread safe --path collection`; the flag matters since 8 Dec, when drawing got its own thread: Godot's headless stand-in renderer isn't built for one and logs about 60 "material is null" / "uninitialized RID" errors that aren't the game's), read the results in `collection/shots/autotest.txt` and any script errors in the console (`get_debug_output`), then set it back to `false`. Headless runs skip the screenshots.
 - If the Mansion's layout, furniture or lamps changed, re-bake its lighting first (`.\tools\lightmap\bake.ps1`, editor closed) and commit `collection/level/lightmap/` with it.
 - Commit message: `<area>: <what changed>` e.g. `stars: add spawn spacing`, `bots: add room exploring`, `docs: update DESIGN.md`.
 - Studio rules (DESIGN.md §10) apply to every change: no confetti/coloured particles, red spray + mist for hits, a fun, cartoony look made to a premium standard (not photoreal), white ladders.

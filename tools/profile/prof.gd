@@ -2,7 +2,8 @@ extends SceneTree
 ## prof.gd: where a frame goes in a bot match (8 Dec; see README.md). Started from the command line, no editor:
 ## godot --path <checkout>\collection -s <checkout>\tools\profile\prof.gd --windowed --resolution 1920x1080 -- --secs=90 --map=mansion
 ## Options after the "--": --map=mansion|valley, --secs=N, --hz=N (physics steps a second for this run), --ab,
-## --nodraw (with Godot's own "--render-thread separate" before the "--": frames counted without the drawing stamps).
+## --nodraw (frames counted without the drawing stamps; set by itself when drawing has its own thread, which it has
+## since 8 Dec: put Godot's own "--render-thread safe" before the "--" to time drawing on the main thread).
 ## It plays Collection on Normal in a window with v-sync off, whatever the saved settings say (nothing is saved).
 ## You play as a bot too (as the bot-match check does). Each rendered frame is split by time stamps:
 ##   physics steps (120 a second): the bots' thinking, the fighters' own step (both called from here so they can be
@@ -222,7 +223,7 @@ func _go() -> void:
 		vps.append(v)
 	for v in vps:
 		RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
-	nodraw = OS.get_cmdline_user_args().has("--nodraw")
+	nodraw = OS.get_cmdline_user_args().has("--nodraw") or not RenderingServer.is_on_render_thread()
 	if not nodraw:
 		RenderingServer.frame_pre_draw.connect(_pre_draw)
 		RenderingServer.frame_post_draw.connect(_post_draw)

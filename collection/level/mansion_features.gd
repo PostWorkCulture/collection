@@ -137,6 +137,9 @@ const ROOM := Rect2(-39.6 + BR, -8.6 + BR, 15.2 - 2.0 * BR, 17.2 - 2.0 * BR)
 const BALL_COLS := ["#e8463a", "#f4c22b", "#2f7fe0", "#3bb54a", "#ff8fab", "#a05ad6"]
 var _home: PackedVector3Array = []
 var _pos: PackedVector3Array = []
+var _prev: PackedVector3Array = []   # where each ball was a tick ago: a moving ball is drawn between the two
+var _shown: PackedByteArray = []     # 1: the ball moved this tick
+var _moving := 0
 var _vel: PackedVector3Array = []
 var _awake: PackedByteArray = []
 var _cd: PackedFloat32Array = []
@@ -248,6 +251,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_animate(dt)
+	_pit_draw()
 
 # ---------------------------------------------------------------- pole
 ## the pole's top stopped in mid air in the playroom's skylight well, 0.4 m under the glass (visual review 3 Dec): a
@@ -499,6 +503,8 @@ func _setup_ball_pit() -> void:
 	_vel.resize(n)
 	_awake.resize(n)
 	_cd.resize(n)
+	_prev.resize(n)
+	_shown.resize(n)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -520,7 +526,10 @@ func _setup_ball_pit() -> void:
 	_balls.multimesh = mm
 	_balls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_balls.custom_aabb = AABB(Vector3(-40, UF - 1, -9), Vector3(16, 7, 18))
-	_balls.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (5 Dec) the balls move at the tick: drawn between
+	# (5 Dec) the balls move at the tick and are drawn between ticks. (8 Dec) _pit_draw does that by hand: Godot's own
+	# smoothing of a MultiMesh writes to the graphics card from the main thread, which fails once drawing has a thread
+	# of its own ("buffer_update can only be called from the render thread", twice a frame)
+	_balls.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_balls)
 	_pit_home()
 
@@ -530,8 +539,10 @@ func _pit_home() -> void:
 		_vel[i] = Vector3.ZERO
 		_awake[i] = 0
 		_cd[i] = 0.0
+		_prev[i] = _pos[i]
+		_shown[i] = 0
 		_balls.multimesh.set_instance_transform(i, Transform3D(Basis(), _pos[i]))
-		_balls.multimesh.reset_instance_physics_interpolation(i)
+	_moving = 0
 
 func _ball_pit(dt: float) -> void:
 	if _balls == null:
@@ -582,10 +593,17 @@ func _ball_pit(dt: float) -> void:
 			_pit_snd = _t + 0.25
 			Sfx.play(self, "bounce1", p, linear_to_db(minf(0.8, 0.25 + hits * 0.03 + land * 0.3)), 1.6 + randf() * 0.4, 14.0)
 	var mm := _balls.multimesh
+	_moving = 0
 	for i in _pos.size():
 		if _awake[i] == 0:
+			if _shown[i] == 1:   # it came to rest last tick: drawn where it stopped
+				_shown[i] = 0
+				mm.set_instance_transform(i, Transform3D(Basis(), _pos[i]))
 			continue
 		var b := _pos[i]
+		_prev[i] = b
+		_shown[i] = 1
+		_moving += 1
 		var v := _vel[i]
 		v.y -= 24.0 * dt
 		b += v * dt
@@ -623,7 +641,16 @@ func _ball_pit(dt: float) -> void:
 				_awake[i] = 0
 		_pos[i] = b
 		_vel[i] = v
-		mm.set_instance_transform(i, Transform3D(Basis(), b))
+
+## every frame: each ball that moved this tick is drawn between where it was and where it is
+func _pit_draw() -> void:
+	if _balls == null or _moving == 0:
+		return
+	var k := Engine.get_physics_interpolation_fraction()
+	var mm := _balls.multimesh
+	for i in _pos.size():
+		if _shown[i] == 1:
+			mm.set_instance_transform(i, Transform3D(Basis(), _prev[i].lerp(_pos[i], k)))
 
 # ---------------------------------------------------------------- ballroom
 

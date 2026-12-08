@@ -15,8 +15,10 @@ Lines starting `PROF` are the result. After the `--`:
 - `--hz=60`: physics steps a second for this run only (the game's is 120).
 - `--ab`: every 2 s one thing is switched off in turn (animation, the characters, the HUD, the bots' thinking,
   shadows) and the frame rate with each off is printed.
-- `--nodraw`: use with Godot's own `--render-thread separate` (before the `--`); the drawing stamps come from another
-  thread there, so only the frame rate and the physics side are reported.
+- Drawing has had its own thread since 8 Dec (`project.godot`, `thread_model=2`), where the drawing stamps mean
+  nothing, so a plain run reports the frame rate and the physics side only (`--nodraw` forces that). To time
+  drawing as well, put Godot's own `--render-thread safe` before the `--`: that run draws on the main thread, as
+  the game did before.
 
 It always plays Collection on Normal in a window with v-sync off, whatever the saved settings say; nothing is saved.
 

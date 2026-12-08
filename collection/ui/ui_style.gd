@@ -48,8 +48,23 @@ static func _file(path: String) -> Font:
 		var ff := FontFile.new()
 		ff.load_dynamic_font(path)
 		f = ff
+	_thread_safe(f)
 	_cache[path] = f
 	return f
+
+## (8 Dec) Drawing has a thread of its own (project.godot, thread_model). Godot hands that thread the very picture it
+## is still writing new letters into, and the thread reads it half written ("p_image.is_null() || p_image->is_empty()",
+## a letter missing for a frame). A font with mipmaps hands over a copy each time instead, so every font here has them.
+static func _thread_safe(f: Font) -> void:
+	if f is FontFile:
+		(f as FontFile).generate_mipmaps = true
+
+## the same for Godot's own font, which any text without one of ours falls back to; main.gd calls this first
+static func thread_safe_default() -> void:
+	_thread_safe(ThemeDB.fallback_font)
+	var th := ThemeDB.get_default_theme()
+	if th:
+		_thread_safe(th.default_font)
 
 ## Inter at a weight: 400 regular, 500 medium, 600 semibold, 700 bold
 static func text(weight := 400) -> Font:
