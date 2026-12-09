@@ -14,6 +14,7 @@ extends Node3D
 const ValleyFeatures := preload("res://level/valley_features.gd")
 const Horizon := preload("res://level/horizon.gd")
 const ValleyDressing := preload("res://level/valley_dressing.gd")
+const Decor := preload("res://level/valley_decor.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Buildings := preload("res://level/valley_buildings.gd")
@@ -64,6 +65,7 @@ var _look_root: Node3D
 var special: Array = []          # 1v1's tree trunks and window panes: {p ("tree" / "glass"), box, body}
 var features: Node3D             # valley_features.gd
 var dressing: Node3D             # valley_dressing.gd: launch pads, tyres, the ramp, signposts, crates and hay
+var decor: Node3D                # valley_decor.gd: the three huts' shelves, pictures and hanging things
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
 var fort: Node3D                 # valley_fort.gd: the Fort in the pond, its roof and its cave (and dragon)
@@ -121,6 +123,9 @@ func build(lv: Node3D) -> void:
 	dressing = ValleyDressing.new()   # (before the star spots, so none lands in a crate)
 	add_child(dressing)
 	dressing.build(self)
+	decor = Decor.new()   # (9 Dec) the three huts' own characters, on their walls and under new roof beams
+	add_child(decor)
+	decor.build(self)
 	fort.bot_ways(dressing)
 	_barn_pad()
 	_buildings()
@@ -711,6 +716,7 @@ func routes(map: RID) -> PackedStringArray:
 			covered += 1
 	out.append("spots on the navigation mesh: %d of %d (ground %d, inside %d, rock tops %d); rock meshes colliding %d" % [covered, all.size(), ground_spots.size(), inside_spots.size(), top_spots.size(), rock_meshes])
 	out.append("dressing: %s; bot short cuts %d" % [str(dressing.placed), dressing.warps.size()])
+	out.append("hut decor: %d huts, %d pieces in %d draws; nothing that stands out from a wall comes lower than %.2f m over the floor (want %.2f or more)" % [decor.huts, decor.pieces, decor.draws, decor.lowest, decor.LOW])
 	out.append("rope bridges: %d planks that give underfoot, %d faces lifted out of the look" % [bridges.planks, bridges.faces])
 	var mid := ["the middle", Vector3(0, height(0, 0) + 0.5, 0)]
 	for b in blocks:

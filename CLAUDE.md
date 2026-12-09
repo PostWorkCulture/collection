@@ -61,6 +61,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            valley_water.gd + valley_water.gdshader (its flowing river, lake and plunge pool, from valley/valley_flow.bin, the flow map made by tools/valley_water/make_flow.py),
                            valley_spray.gd (splashes when you jump in or wade, spray up the banks as the crests arrive), valley_fall.gd + valley_fall.gdshader (the waterfall: its falling sheets, crashing white water, mist),
                            valley_dressing.gd (its launch pads, bouncy tyres, wooden walkways, signposts, crates and hay),
+                           valley_decor.gd (its three huts' own characters: shelves, pictures and hanging things on the walls and roof beams, nothing on the floor),
                            rope_bridges.gd (its two rope bridges' planks dip underfoot, their ropes sway and give),
                            valley_buildings.gd (its buildings' big open windows, the walls and things taken out),
                            valley_fort.gd (the Fort in its pond: the roof, the dark cave, its goodies and its dragon),

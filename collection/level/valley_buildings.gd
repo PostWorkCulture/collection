@@ -40,6 +40,7 @@ const ITEMS := [
 	[-41.7, 0.0, -39.85, -41.0, 0.6, -39.35], [-41.7, 0.0, -39.15, -41.0, 0.6, -38.65], [-41.7, 0.6, -39.5, -41.0, 1.1, -39.0],
 	[-42.7, 0.0, -36.95, -41.1, 0.7, -35.35],
 	[45.7, 0.6, 17.6, 47.3, 1.6, 18.8], [45.95, 1.6, 17.65, 47.05, 2.4, 18.75], [52.0, 0.6, 15.6, 54.0, 1.5, 16.4], [47.0, 0.6, 13.9, 48.2, 1.45, 14.5],
+	[45.3, 1.3, -22.95, 52.2, 3.0, -22.25],   # (9 Dec) the rail fence that ran in through hut 3's west wall and half way across its floor
 ]
 ## (9 Dec, Pete: "any other graphical/visual imperfections we can fix") the huts' and the mill's stone chimneys (1v1's
 ## units, min and max) went 0.4 down past the eaves, so the bottom of each hung in the room under the ceiling, a grey
