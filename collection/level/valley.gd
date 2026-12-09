@@ -17,6 +17,7 @@ const ValleyDressing := preload("res://level/valley_dressing.gd")
 const RopeBridges := preload("res://level/rope_bridges.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Buildings := preload("res://level/valley_buildings.gd")
+const MillChute := preload("res://level/mill_chute.gd")
 const Fort := preload("res://level/valley_fort.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
@@ -81,6 +82,7 @@ const ARMOUR_AT := [Vector3(13.75, 9.4, -10.75), Vector3(48.75, 8.1, 39.25)]
 const OLD_KIOSK := AABB(Vector3(23.2, -0.6, -2.3), Vector3(1.7, 5.2, 2.6))
 var kiosk_hidden := 0            # (the checks) pieces of it taken out
 var buildings: Node3D            # valley_buildings.gd: big windows, empty rooms
+var mill_chute: Node3D           # mill_chute.gd: the mill's chute in line with its wheel
 var kit_faces := 0               # (the checks) faces of 1v1's zip kit cut out of the look
 var load_ms := ""                # (the checks) what the buildings and the kit cost at load
 
@@ -101,6 +103,9 @@ func build(lv: Node3D) -> void:
 	buildings = Buildings.new()
 	add_child(buildings)
 	buildings.build(self, _look_root)
+	mill_chute = MillChute.new()   # (9 Dec) the mill's chute straight down onto its wheel
+	add_child(mill_chute)
+	mill_chute.build(_look_root)
 	var t1 := Time.get_ticks_msec()
 	_zip_kit()
 	load_ms = "buildings %d ms, zip kit %d ms" % [t1 - t0, Time.get_ticks_msec() - t1]
@@ -325,6 +330,8 @@ func _colliders() -> void:
 			continue   # 1v1's zip posts (9 m tall so nobody stands on one): gone with the kit (_zip_kit)
 		if Buildings.drops(box):
 			continue   # a window filled in or made bigger, or something taken out of a building (valley_buildings.gd)
+		if MillChute.drops(box):
+			continue   # the mill's old feed trough (mill_chute.gd)
 		if Fort.drops(box):
 			island_boxes += 1
 			continue   # 1v1's pond island: the Fort stands there

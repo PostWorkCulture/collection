@@ -15,8 +15,8 @@ extends Node3D
 const SHADER := preload("res://level/mill_water.gdshader")
 const Sfx := preload("res://audio/sfx.gd")
 const S := 1.3
-const P1 := Vector3(-35.0, 5.36, -44.35)    # 1v1's chute: its high end on the lintel...
-const P2 := Vector3(-33.65, 3.45, -40.85)   # ...and its lip over the wheel
+const P1 := Vector3(-33.6, 5.36, -44.6)     # the chute (lined up with the wheel by mill_chute.gd, 9 Dec): its high end at the dam...
+const P2 := Vector3(-33.6, 3.45, -40.85)    # ...and its lip over the wheel
 const AXLE := Vector3(-33.6, 1.12, -40.2)   # the wheel's axle (it turns about x)
 const SPIN := 0.8                           # the wheel's turn (rad/s); positive: its top moves +z, away from the chute
 const CHUTE_W := 0.98                       # the water's width in the chute (between its sides)
