@@ -1032,31 +1032,42 @@ func _poly_height(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells:
 ## (Pete, 9 Dec: "Add a reset position option in pause menu that moves you to a safe spot in case you get stuck
 ## somewhere again") the pause menu's Reset position: you go to the nearest of the floor spots a standing body is known
 ## to fit on (the stars' and weapons' spots: _find_spots) at least a metre off, the same floor counted first (height
-## counts three times over), with nothing in the way there now. Only while you're up and not riding; your stars stay.
+## counts three times over), with nothing in the way there now. Your stars stay.
+## (Pete, 9 Dec: "You should be able to reset position whether it thinks you can move or not") it no longer refuses
+## while you're down (you're moved, still down), riding a lift or the pole (you're taken off; main.gd lets go of a zip
+## first) or once the match is won, and it looks through every spot, not the nearest 40, then the spawn points. The one
+## time it does nothing is while you're out waiting to come back: that puts you on a spawn point anyway.
 ## Returns whether it moved you.
 var resets := 0   # (the checks)
 func reset_position(f: Node) -> bool:
-	if not f.alive or f.downed or f.zip_ride or f.ride >= 0 or state == "won":
+	if not f.alive:
 		return false
+	f.ride = -1
 	var at: Vector3 = f.global_position
 	var all: Array[Vector3] = []
 	all.append_array(cand_in)
 	all.append_array(cand_out)
 	all.append_array(cand_roof)
 	all.sort_custom(func(a: Vector3, b: Vector3) -> bool: return _reset_cost(a, at) < _reset_cost(b, at))
+	for s in level.spawns:   # (last: only if nowhere else has room)
+		all.append(Vector3(float(s.x), float(s.y), float(s.z)))
 	var keep: Vector3 = f.global_position
-	for p in all.slice(0, 40):
+	var to := Vector3.INF
+	for p in all:
 		if Vector2(p.x - at.x, p.z - at.z).length() < 1.0 and absf(p.y - at.y) < 1.0:
 			continue
+		if to == Vector3.INF:
+			to = p   # (should nowhere have room, the nearest all the same)
 		f.global_position = p + Vector3.UP * 0.05
-		if f._squeezed():
-			continue
-		f.global_position = keep
-		f.place(p + Vector3.UP * 0.05, f.yaw)
-		resets += 1
-		return true
+		if not f._squeezed():
+			to = p
+			break
 	f.global_position = keep
-	return false
+	if to == Vector3.INF:
+		return false
+	f.place(to + Vector3.UP * 0.05, f.yaw)
+	resets += 1
+	return true
 
 static func _reset_cost(p: Vector3, at: Vector3) -> float:
 	return Vector2(p.x - at.x, p.z - at.z).length() + absf(p.y - at.y) * 3.0

@@ -483,6 +483,14 @@ func _let_go(line: Dictionary, at_top: bool) -> void:
 	if at_top:   # off at the top: a little forward onto the roof (in through the parapet gap for a roof zip)
 		f.velocity = line.exit
 
+## (9 Dec, the pause menu's Reset position) whoever this is lets go of their zip where they are, with no hop
+func drop(f: Node) -> void:
+	for line in lines:
+		if line.rider == f:
+			_let_go(line, false)
+	f.zip_ride = false
+	f.zip_handle = Vector3.INF
+
 ## a jump while riding: off with a hop, keeping some of the ride's speed (a lift up a wall: up, and out from the wall)
 func _jump_off(line: Dictionary, f: Node) -> void:
 	var v: Vector3

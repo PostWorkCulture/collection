@@ -433,10 +433,12 @@ func _unpause() -> void:
 func _on_reset_position() -> void:
 	await _on_resume()
 	if game and player:
+		if ziplines and player.alive:
+			ziplines.drop(player)   # (Pete, 9 Dec: it works whatever you're doing; off a zip first)
 		if game.reset_position(player):
 			game.center_msg.emit("POSITION RESET", "", 1.2)
-		else:
-			game.center_msg.emit("CAN'T RESET NOW", "Not while you're down or riding", 1.6)
+		else:   # (only while you're out, waiting to come back)
+			game.center_msg.emit("YOU'RE OUT", "You come back at a new spot", 1.6)
 
 func _on_quit_to_menu() -> void:
 	await _unpause()
@@ -1930,12 +1932,38 @@ func _reset_check() -> void:
 		menu.reset_position.emit()
 		await _wait(0.3)
 		tries.append("from (%.1f, %.1f, %.1f): moved=%s %.1f m, room=%s" % [p0.x, p0.y, p0.z, game.resets > r0, player.global_position.distance_to(p0), not player._squeezed()])
-	player.zip_ride = true
-	var r1: int = game.resets
-	menu.reset_position.emit()
+	# (Pete, 9 Dec: it works whatever you're doing) riding a zip: off it, moved, and not pulled back to it
+	var zip := "no zips here"
+	if not ziplines.lines.is_empty():
+		var line: Dictionary = ziplines.lines[0]
+		ziplines._grab(line, player)
+		await _wait(0.3)
+		var r1: int = game.resets
+		menu.reset_position.emit()
+		await _wait(0.3)
+		var p1 := player.global_position
+		await _wait(0.4)
+		zip = "moved=%s, off it=%s, drifted %.1f m after" % [game.resets > r1, line.rider == null and not player.zip_ride, player.global_position.distance_to(p1)]
+	var lift := "no lifts here"
+	if not player.lifts.is_empty():
+		player.start_ride(0, 1)
+		await _wait(0.1)
+		var r2: int = game.resets
+		menu.reset_position.emit()
+		await _wait(0.3)
+		lift = "moved=%s, off it=%s" % [game.resets > r2, player.ride < 0]
+	# down, the match won, and out waiting to come back (the one time it does nothing): asked of the game directly
+	player.downed = true
+	var down: bool = game.reset_position(player)
+	player.downed = false
+	game.state = "won"
+	var won: bool = game.reset_position(player)
+	game.state = "fight"
+	player.alive = false
+	var out: bool = game.reset_position(player)
+	player.alive = true
 	await _wait(0.2)
-	player.zip_ride = false
-	_log("AUTOTEST reset position: %s; riding a zip: moved=%s; paused after=%s (want moved, a few m, room true; false; false)" % ["; ".join(tries), game.resets > r1, get_tree().paused])
+	_log("AUTOTEST reset position: %s; on a zip: %s; on a lift: %s; down: moved=%s; match won: moved=%s; out: moved=%s; room after=%s, paused after=%s (want moved, a few m, room true; moved, off it, under 0.5 m; moved, off it; true; true; false; true, false)" % ["; ".join(tries), zip, lift, down, won, out, not player._squeezed(), get_tree().paused])
 	game.state = was
 
 func cand_spot_in() -> Vector3:
