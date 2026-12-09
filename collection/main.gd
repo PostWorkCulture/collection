@@ -1950,6 +1950,8 @@ func _lair_corners() -> void:
 
 const UNDER_BRIDGE := Vector3(41.9, -1.6, 18.3)   # (where they wedged; placed 0.3 m up, the body settles against the deck)
 func _low_roof_check() -> void:
+	const MoveSweep := preload("res://fighter/move_sweep.gd")
+	MoveSweep._keep_playing(self)   # (a bot may have won by now; then nobody moves)
 	player.autopilot = true
 	var c0: int = player.low_roof_crouches
 	var moved: Array[String] = []

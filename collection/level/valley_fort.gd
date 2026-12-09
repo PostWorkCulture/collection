@@ -63,7 +63,8 @@ const GOODIES_CHANCE := 0.6
 const STAR_CHANCE := 0.5
 const CAVE_GUNS := ["rocket", "shotgun", "crossbow"]
 const CAVE_SMOKE := 0.035           # the cave's smoke at rest (fog_pocket.gd density, per metre)
-const BLAST_SMOKE := 0.045          # more of it while the dragon fires, then thinning over about 8 s
+const PILLARS := [Vector2(6.6, 6.4), Vector2(10.6, 11.8)]   # the cave's two pillars (x, z)
+const BLAST_SMOKE := 0.045         # more of it while the dragon fires, then thinning over about 8 s
 
 var valley: Node3D
 var dragon: Node3D
@@ -515,8 +516,17 @@ func _cave() -> void:
 	# lumps along the foot of the walls and the corners, so it reads as a cave, not a room
 	for i in 6:
 		var x := lerpf(ix0 + 3.0, ix1 - 0.8, i / 5.0)
-		_lump(Vector3(x, FLOOR_Y + 0.5, iz0 + 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true, true)
-		_lump(Vector3(x, FLOOR_Y + 0.5, iz1 - 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true, true)
+		for z in [iz0 + 0.5, iz1 - 0.5]:
+			var sz := Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0)
+			# (9 Dec) one against a pillar leaves a crevice on its top, narrower than a body, between the pillar and the
+			# wall, where a body wedged (seen under Jolt): its solid there runs up to the ceiling, so there's no top
+			var by_pillar := false
+			for pp in PILLARS:
+				if Vector2(x - pp.x, z - pp.y).length() < sz.x * 0.5 + 1.2:
+					by_pillar = true
+			_lump(Vector3(x, FLOOR_Y + 0.5, z), sz, "cave", not by_pillar, true, true)
+			if by_pillar:
+				_solid(Vector3(x, (FLOOR_Y + CEIL_Y) * 0.5, z), Vector3(sz.x * 0.85, CEIL_Y - FLOOR_Y, sz.z * 0.85))
 	for z in [iz0 + 1.6, iz1 - 1.0]:
 		_lump(Vector3(ix1 - 0.6, FLOOR_Y + 0.6, z), Vector3(1.0, 1.6, 1.4), "cave", true, true, true)
 	# the dragon's shelf at the back (west), with its hoard
@@ -537,7 +547,7 @@ func _cave() -> void:
 	dais.radial_segments = 10
 	_put(dais, Vector3(DAIS.x, FLOOR_Y + 0.2, DAIS.z), "cave_floor", Vector3.ZERO, true, true, Vector3.ZERO)
 	# two pillars to hide behind
-	for p in [Vector2(6.6, 6.4), Vector2(10.6, 11.8)]:
+	for p in PILLARS:
 		pillars.append(p)
 		var pm := CylinderMesh.new()
 		pm.top_radius = 0.75

@@ -148,7 +148,21 @@ static func _way_round(player: CharacterBody3D, yaw: float) -> bool:
 
 ## a run from p facing yaw for secs: how far it went (flat), whether it brushed something at a glancing angle, whether
 ## the last thing it ran into was square on, and what that was
+## (9 Dec) a bot can cash in 10 stars during a long check set, and after a win nobody moves: every run after it read as
+## trapped (seen as 144 "trapped" in the Fort cave under Jolt, where the bots' match ran differently). Take the
+## winner's stars back and carry on fighting.
+static func _keep_playing(m: Node) -> void:
+	if m.game.state != "won":
+		return
+	if m.game.winner != null and "stars" in m.game.winner:
+		m.game.winner.stars = 0
+	m.game.winner = null
+	m.game.cash_t.clear()
+	m.game._cash_seen.clear()
+	m.game.state = "fight"
+
 static func _run(m: Node, player: CharacterBody3D, p: Vector3, yaw: float, secs: float, jump := false) -> Dictionary:
+	_keep_playing(m)
 	player.place(p, yaw)
 	player.velocity = Vector3.ZERO
 	await m.get_tree().physics_frame
@@ -455,7 +469,8 @@ static func lair_corners(m: Node) -> Dictionary:
 						for i in player.get_slide_collision_count():
 							var c := player.get_slide_collision(i)
 							hits["%s n%s" % [(c.get_collider() as Node).name if c.get_collider() is Node else "?", str(c.get_normal().snapped(Vector3.ONE * 0.01))]] = true
-					landed += " | zip_ride=%s ride=%s ladder=%s crouch=%s autopilot=%s" % [player.zip_ride, player.ride, player.on_ladder, player.crouching, player.autopilot]
+					landed += " | zip_ride=%s ride=%s ladder=%s crouch=%s downed=%s alive=%s autopilot=%s" % [player.zip_ride, player.ride, player.on_ladder, player.crouching, player.downed, player.alive, player.autopilot]
+					landed += " | state %s, physics on %s, weapon %s, ads %s, daze %.2f, in_move %s, wish %s, hp %.0f, process_mode %d" % [m.game.state, player.is_physics_processing(), player.current_weapon(), player.ads, player.daze_t, str(player.in_move), str(player.wish_dir), player.hp, player.process_mode]
 					var kc := KinematicCollision3D.new()
 					var down_hit := player.test_move(player.global_transform, Vector3.DOWN * 0.5, kc)
 					landed += " | engine %s; test down: %s %s n%s at %s travel %s; vel now %s" % [ProjectSettings.get_setting("physics/3d/physics_engine"), down_hit, (kc.get_collider() as Node).name if down_hit and kc.get_collider() is Node else "", str(kc.get_normal().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(kc.get_position().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(kc.get_travel().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(player.velocity.snapped(Vector3.ONE * 0.01))]
