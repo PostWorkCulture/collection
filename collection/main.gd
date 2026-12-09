@@ -1007,7 +1007,7 @@ func _sound_checks() -> void:
 	heard.clear()
 	game.add_stars(player, -2)
 	game._take_star(player, game.stars.filter(func(s): return s.active)[0])
-	var ninth := heard.has("bing") and not heard.has("star_last")
+	var ninth := heard.has("star_b") and not heard.has("star_last")   # (the pluck since 6 Dec; it was "bing")
 	# depositing, then stepping off half way
 	game.add_stars(player, game.STARS - player.stars)
 	var face: Vector3 = level.shop_spots[game.shop_i].face
