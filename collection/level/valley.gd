@@ -262,6 +262,7 @@ func _look() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_ground_look(mi)
 		elif nm.begins_with("rock_"):   # (Pete, 1 Dec: nobody sinks into a rock) collide with the rock's own faces
+			rocks_out += _rock_cut(mi, look.global_transform.affine_inverse() * mi.global_transform)
 			mi.create_trimesh_collision()
 			rock_meshes += 1
 		for si in mi.get_surface_override_material_count():
@@ -276,6 +277,108 @@ func _look() -> void:
 					mi.set_surface_override_material(si, RockLook.make(m))   # (4 Dec) the rock look: rock.gdshader
 				elif m:
 					_to_palette(m)
+
+## Whole rocks taken out of the map, look and collider (1v1's units). The rock meshes are many rocks in one mesh each,
+## so a rock is found as a lump: faces joined at their corners. Every lump wholly inside one of these boxes goes, and
+## so does each of 1v1's collider boxes wholly inside one (_colliders).
+const ROCKS_OUT := [
+	[45.3, -3.0, -38.3, 50.7, 4.0, -33.4],   # (the rock is 45.77..50.23, 0.4..3.3, -37.73..-33.47; the barrels just south of it stay) (Pete, 9 Dec) the boulder that came through the music hut's east wall, onto its floor and across half its door
+]
+var rocks_out := 0               # (the checks) rock faces taken out
+var rock_boxes := 0              # (the checks) and their collider boxes left out
+
+func _rock_box(r: Array) -> AABB:
+	return AABB(Vector3(r[0], r[1], r[2]), Vector3(r[3], r[4], r[5]) - Vector3(r[0], r[1], r[2]))
+
+## a 1v1 collider box (metres) that belonged to a rock taken out
+func _rock_gone(box: AABB) -> bool:
+	for r: Array in ROCKS_OUT:
+		var b := _rock_box(r)
+		if AABB(b.position * S, b.size * S).encloses(box):
+			return true
+	return false
+
+func _lump(parent: Dictionary, k: Vector3i) -> Vector3i:
+	while parent[k] != k:
+		parent[k] = parent[parent[k]]
+		k = parent[k]
+	return k
+
+## xf: from the mesh to the look's root (1v1's units). Returns how many faces went.
+func _rock_cut(mi: MeshInstance3D, xf: Transform3D) -> int:
+	if not mi.mesh is ArrayMesh:
+		return 0
+	var ab := xf * mi.get_aabb()
+	var any := false
+	for r: Array in ROCKS_OUT:
+		any = any or ab.intersects(_rock_box(r))
+	if not any:
+		return 0
+	var src := mi.mesh as ArrayMesh
+	var out := ArrayMesh.new()
+	var mats: Array = []
+	var gone := 0
+	for si in src.get_surface_count():
+		mats.append(mi.get_surface_override_material(si))
+		var arr := src.surface_get_arrays(si)
+		var prim := src.surface_get_primitive_type(si)
+		if prim == Mesh.PRIMITIVE_TRIANGLES:
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for r: Array in ROCKS_OUT:
+				var box := _rock_box(r)
+				var inside := PackedByteArray()
+				inside.resize(vs.size())
+				var hit := false
+				for i in vs.size():
+					if box.has_point(xf * vs[i]):
+						inside[i] = 1
+						hit = true
+				if not hit:
+					continue
+				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+				var parent := {}   # a corner's place -> its lump (corners at one place are one corner)
+				var open := {}     # places in the box that a face reaching out of the box uses too
+				for t in range(0, idx.size(), 3):
+					var whole := inside[idx[t]] == 1 and inside[idx[t + 1]] == 1 and inside[idx[t + 2]] == 1
+					var first := Vector3i.ZERO
+					for k in 3:
+						if inside[idx[t + k]] == 0:
+							continue
+						var key := Vector3i((vs[idx[t + k]] * 1000.0).round())
+						if not whole:
+							open[key] = true
+							continue
+						if not parent.has(key):
+							parent[key] = key
+						if k == 0:
+							first = key
+						else:
+							parent[_lump(parent, key)] = _lump(parent, first)
+				var stays := {}    # lumps that run on out of the box
+				for key: Vector3i in open:
+					if parent.has(key):
+						stays[_lump(parent, key)] = true
+				var keep := PackedInt32Array()
+				for t in range(0, idx.size(), 3):
+					if inside[idx[t]] == 1 and inside[idx[t + 1]] == 1 and inside[idx[t + 2]] == 1 \
+							and not stays.has(_lump(parent, Vector3i((vs[idx[t]] * 1000.0).round()))):
+						gone += 1
+						continue
+					keep.append(idx[t])
+					keep.append(idx[t + 1])
+					keep.append(idx[t + 2])
+				arr[Mesh.ARRAY_INDEX] = keep
+			if arr[Mesh.ARRAY_INDEX] != null and (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+				mats.pop_back()
+				continue
+		out.add_surface_from_arrays(prim, arr)
+		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+	if gone > 0:
+		mi.mesh = out
+		for si in mats.size():
+			if mats[si] and si < out.get_surface_count():
+				mi.set_surface_override_material(si, mats[si])
+	return gone
 
 ## the ground: its grass, path and sand colours are per point (1v1 tints its grass drawing with them), and its own
 ## shader (valley_ground.gdshader) draws the paths' edges crisp and gives the paths the shared gravel drawing
@@ -369,6 +472,9 @@ func _colliders() -> void:
 			continue   # 1v1's pond island: the Fort stands there
 		if _lift_slab(a) != AABB():
 			continue   # the stone slab at a lift's foot: gone with the kit
+		if _rock_gone(box):
+			rock_boxes += 1
+			continue   # a rock taken out (ROCKS_OUT)
 		boxes.append(box)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
@@ -723,6 +829,7 @@ func routes(map: RID) -> PackedStringArray:
 	out.append("spots on the navigation mesh: %d of %d (ground %d, inside %d, rock tops %d); rock meshes colliding %d" % [covered, all.size(), ground_spots.size(), inside_spots.size(), top_spots.size(), rock_meshes])
 	out.append("dressing: %s; bot short cuts %d" % [str(dressing.placed), dressing.warps.size()])
 	out.append("hut decor: %d huts, %d pieces in %d draws; nothing that stands out from a wall comes lower than %.2f m over the floor (want %.2f or more)" % [decor.huts, decor.pieces, decor.draws, decor.lowest, decor.LOW])
+	out.append("rocks taken out: %d faces, %d of 1v1's boxes (the boulder in the music hut's east door)" % [rocks_out, rock_boxes])
 	out.append("rope bridges: %d planks that give underfoot, %d faces lifted out of the look" % [bridges.planks, bridges.faces])
 	var mid := ["the middle", Vector3(0, height(0, 0) + 0.5, 0)]
 	for b in blocks:
