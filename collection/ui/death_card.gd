@@ -126,13 +126,19 @@ func setup(p: Node, g: Node) -> void:
 	player.respawned.connect(_end)
 
 func _on_died(src: Node) -> void:
-	killer = src if src != null and is_instance_valid(src) and src != player and "display_name" in src else null
+	killer = src if src != null and is_instance_valid(src) and src != player and src.has_method("current_weapon") else null
 	_t = 0.0
 	_respawn = maxf(0.5, float(player.respawn_t))
 	_cam_on = false
 	on = true
 	visible = true
-	if killer:
+	if killer == null and src != null and is_instance_valid(src) and src != player and "display_name" in src:
+		# not a player: the Fort cave's dragon (its name, no stars, health or kill cam)
+		_eyebrow.text = "ELIMINATED BY"
+		_eyebrow.add_theme_color_override("font_color", UI.col("them"))
+		_name.text = String(src.display_name).to_upper()
+		_weapon.text = ""
+	elif killer:
 		_eyebrow.text = "ELIMINATED BY"
 		_eyebrow.add_theme_color_override("font_color", UI.col("them"))
 		_name.text = String(killer.display_name).to_upper()

@@ -7,7 +7,7 @@ extends Node3D
 ##   (dragon_snore) with a puff of grey smoke from its nose each time. You can sneak in past it for the goodies.
 ## - Every WAKE_EVERY seconds or so (at random, whoever is about) it wakes all of a sudden: a roar (dragon_roar), it rears
 ##   up with its mouth glowing (WAKE_T: the time to get behind a pillar or out), then blasts fire (dragon_fire) for
-##   FIRE_T, sweeping its head from one side of the cave to the other and back, so the flames reach everywhere in there
+##   FIRE_T, sweeping its head from one side of the cave to the other and back twice, so the flames reach everywhere in there
 ##   but behind the pillars and the dais. The blast also roars out of the crack: a jet of flame JET_LEN out over the step
 ##   and the pond in front of it (the two boulders either side are cover). Then it settles and sleeps again.
 ## - It can't be hurt: the fire is the cave's price. A burn counts as the dragon's ("The dragon eliminated you").
@@ -21,13 +21,18 @@ const MODEL := preload("res://props/valley/red_dragon.glb")
 const SIZE := 3.4             # the model is 1 unit long and wide: 3.4 m, about 3.3 m to the top of its horns
 const FORWARD := 0.45         # the model stands this far in front of the shelf's middle (its tail clears the wall)
 const MOUTH := Vector3(-0.26, 0.66, 0.40)   # its mouth in the model's own units (+Z is its front)
-const WAKE_EVERY := Vector2(22.0, 45.0)     # seconds asleep before it wakes again (at random in this range)
+## (Pete, 9 Dec: "Increase frequency & length the dragon flames everyone in there") it wakes about twice as often, blasts
+## for 6 s (was 3.4: two sweeps, was one) and turns its head further, so the flames reach every corner of the cave but
+## behind the pillars and the dais (was 22-45 s apart and a 43 degree turn, which left the walls either side of it safe)
+const WAKE_EVERY := Vector2(10.0, 20.0)     # seconds asleep before it wakes again (at random in this range)
 const WAKE_T := 1.2
-const FIRE_T := 3.4
+const FIRE_T := 6.0
+const SWEEP_T := 3.0          # one sweep, one side to the other and back
 const SETTLE_T := 1.8
 const REACH := 10.0
 const CONE := 0.36            # the flame's half angle (radians, about 21°)
-const SWEEP := 0.75           # how far it turns its head either way blasting (radians, about 43°)
+const SWEEP := 1.15           # how far it turns its head either way blasting (radians, about 66°)
+const ROAR_EVERY := 2.4       # the fire's roar again this often while it blasts (the sound is 2.7 s)
 const FIRE_PITCH := 0.2       # the flame aims this far down (radians)
 const DPS := 45.0
 const TICK := 0.2             # the fire hurts in steps this long
@@ -82,6 +87,7 @@ var _mouth_light: OmniLight3D
 var _jet: Node3D
 var _jet_light: OmniLight3D
 var _jet_sound := false
+var _roar_at := 0.0           # when the fire's roar plays again in this blast
 var _fire_mats: Array = []
 var _jet_mats: Array = []
 var _body: StaticBody3D
@@ -271,11 +277,17 @@ func tick(dt: float, _inside: Array, fighters: Array, _game: Node) -> void:
 				fires += 1
 				_dmg_t = 0.0
 				_jet_sound = false
+				_roar_at = ROAR_EVERY
 				Sfx.play(get_parent(), "dragon_fire", _mouth.global_position, 3.0, 1.0, 50.0)
 		"fire":
 			if not _jet_sound and _t > JET_DELAY and _jet:
 				_jet_sound = true
 				Sfx.play(get_parent(), "dragon_fire", _jet.global_position + _jet.global_basis * Vector3(0, 0, -2.0), 1.0, 0.9, 40.0)
+			if _t >= _roar_at and _t < FIRE_T - 1.0:   # (the blast outlasts one roar)
+				_roar_at += ROAR_EVERY
+				Sfx.play(get_parent(), "dragon_fire", _mouth.global_position, 3.0, 0.97, 50.0)
+				if _jet:
+					Sfx.play(get_parent(), "dragon_fire", _jet.global_position + _jet.global_basis * Vector3(0, 0, -2.0), 1.0, 0.88, 40.0)
 			_dmg_t -= dt
 			if _dmg_t <= 0.0 and _t > 0.15:
 				_dmg_t = TICK
@@ -378,7 +390,7 @@ func _pose(dt: float) -> void:
 			shake = 0.012 * clampf(_t / WAKE_T, 0.0, 1.0)
 		"fire":
 			want_pitch = -0.03
-			yaw = SWEEP * sin(clampf(_t / FIRE_T, 0.0, 1.0) * TAU)
+			yaw = SWEEP * sin(clampf(_t / FIRE_T, 0.0, 1.0) * TAU * FIRE_T / SWEEP_T)
 			shake = 0.006
 	_pitch = lerpf(_pitch, want_pitch, k)
 	_pivot.rotation = Vector3(_pitch + sin(_clock * 37.0) * shake, yaw, sin(_clock * 29.0) * shake)

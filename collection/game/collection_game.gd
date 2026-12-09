@@ -1263,7 +1263,7 @@ func _on_died(src: Node, f: Node) -> void:
 ## current gun when you get a kill. Nothing if you just have a bat"): bots too, the gun you carry (an empty one
 ## waiting for the shop counts), up to the usual two-load cap
 func kill_ammo(src: Node) -> int:
-	if not is_instance_valid(src) or not src.alive or String(src.gun_id) == "":
+	if not is_instance_valid(src) or not src.has_method("give_ammo") or not src.alive or String(src.gun_id) == "":   # (the dragon's burns kill too)
 		return 0
 	var id := String(src.gun_id)
 	var took: int = src.give_ammo(ceili(Weapons.full(id) / 2.0))
