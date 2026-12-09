@@ -1290,6 +1290,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _lair_corners()
 	if cfg.get("reset", false):
 		await _reset_check()
+	if cfg.get("star_burst", false):
+		cfg_star_yaw = float(cfg.get("star_yaw", 0.0))
+		await _star_burst_check()
 	if cfg.get("move_sweep", false):
 		cfg_sweep_off = str(cfg.get("move_sweep")) == "both"
 		cfg_sweep_edges = str(cfg.get("move_sweep")) == "edges"
@@ -1812,6 +1815,49 @@ func _move_sweep_pass(glide_on: bool) -> void:
 	if r.has("cave"):
 		var c: Dictionary = r.cave
 		_log("AUTOTEST move sweep the Fort's cave: %d spots, stuck %d %s, slow to leave %d %s (want 0 stuck)" % [c.spots, c.stuck.size(), str(c.stuck.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z])), c.slow.size(), str(c.slow.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z]))])
+
+## (9 Dec, "star_burst": true) a star taken breaks into tiny sparkly stars: one taken 2.6 m in front of you, frames of
+## it, and the burst gone again after
+func _star_burst_check() -> void:
+	const StarBurst := preload("res://stars/star_burst.gd")
+	var was: String = game.state
+	game.state = "fight"
+	player.invulnerable = true
+	var s: Node3D = null
+	for st in game.stars:
+		if st.active:
+			s = st
+			break
+	if s == null:
+		_log("AUTOTEST star burst: no map star out")
+		return
+	var at: Vector3 = s.global_position
+	var yaw := float(cfg_star_yaw)
+	player.place(at - Vector3(sin(yaw), 0, cos(yaw)) * 2.6, yaw)
+	await _wait(0.4)
+	var d: Vector3 = at - player.global_position   # (face it from wherever the body settled)
+	player.yaw = atan2(d.x, d.z)
+	player.pitch = atan2(at.y + 1.05 - (player.global_position.y + 1.9), Vector2(d.x, d.z).length())
+	await _wait(0.3)
+	var b0: int = StarBurst.made
+	game._take_star(player, s)
+	var nodes := 0
+	for t in [0.04, 0.12, 0.2, 0.3, 0.42, 0.6, 0.85]:
+		await _wait(0.04 if t == 0.04 else 0.08 if t < 0.25 else 0.12 if t < 0.5 else 0.2)
+		nodes = maxi(nodes, _bursts(StarBurst))
+		await _snap("star_burst_%03d.png" % int(t * 100))
+	await _wait(1.2)
+	var left := _bursts(StarBurst)
+	_log("AUTOTEST star burst: bursts made %d, on show %d, left after 2 s %d (want 1, 1, 0)" % [StarBurst.made - b0, nodes, left])
+	game.state = was
+var cfg_star_yaw := 0.0
+
+func _bursts(script: Script) -> int:
+	var n := 0
+	for c in game.get_children():
+		if c.get_script() == script:
+			n += 1
+	return n
 
 ## (9 Dec, "reset": true) pause → Reset position: from a few spots (wedged against a wall, out in the open, riding a
 ## zip), the menu's signal as the button sends it; where you end up, and whether there's room for you there

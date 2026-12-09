@@ -2,7 +2,7 @@ extends Node3D
 ## A gold star (DESIGN §3): a chunky 5-point star about 0.85 m across, 0.07 m deep with bevelled edges, gold metal
 ## (#ffc83a, metalness 0.85, roughness 0.22, emissive #a8700a at 0.55). Floats 1.05 m up, spins 1.6 rad/s, bobs
 ## ±0.08 m. Nothing under it: no glow disc (Pete, 24 Nov: minimal and clean). It hums quietly in 3D so you can find
-## one by ear (approved improvement). No particle bursts when taken (studio rule).
+## one by ear (approved improvement). Taken, it breaks into tiny sparkly stars (star_burst.gd; Pete, 9 Dec).
 ## A `dropped` star is one a player lost: it lies where they fell for 5 s and is never replaced.
 ## A `bonus` star is the second of a pair beside a map star in a hard spot (collection_game.gd _maybe_pair): it stays
 ## until someone takes it and is never replaced.

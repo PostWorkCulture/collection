@@ -31,6 +31,7 @@ signal noise(pos: Vector3, radius: float, src: Node)   # gunshots and punches; b
 const Weapons := preload("res://weapons/weapons.gd")
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const StarBurst := preload("res://stars/star_burst.gd")
 const WINDOW_IN_COST := 16.0     # a bot's path in through a ground-floor window costs this many metres extra (out: 8)
 const Pickup := preload("res://pickups/pickup.gd")
 const Star := preload("res://stars/star.gd")
@@ -484,6 +485,7 @@ func _take_star(f: Node, s: Node) -> void:
 		_star_from[s] = at
 		_star_wait[s] = randf_range(star_wait.x, star_wait.y)
 	add_stars(f, 1)
+	StarBurst.spawn(self, at + Vector3.UP * 1.05, f.stars >= STARS)   # it breaks into tiny sparkly stars (Pete, 9 Dec)
 	if f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
 		Sfx.play(self, "star_last", at, 0.0, 1.0, 20.0)
 	else:
