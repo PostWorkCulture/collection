@@ -73,9 +73,23 @@ var _grid_tex: ImageTexture
 var _mats := {}
 var skirting := 0     # skirting boards placed
 
+## (9 Dec) what each part of the build took, in ms (the checks' load line)
+var build_parts: PackedStringArray = []
+var _part_t := 0
+
+## (9 Dec) after each big part of the build, a new frame: built in one go, the Valley held the game in one frame for
+## 5.8-8.2 s and the Mansion for 4.7 s, and Windows marks a window "not responding" when it hasn't answered for 5 s
+## (Quit to menu, timed 9 Dec). main.gd pauses the tree while the map builds, so nothing in it moves half built.
+func breathe(what: String) -> void:
+	build_parts.append("%s %d" % [what, Time.get_ticks_msec() - _part_t])
+	await get_tree().process_frame
+	_part_t = Time.get_ticks_msec()
+
+## the map, built over a few frames (await it)
 func build() -> void:
+	_part_t = Time.get_ticks_msec()
 	if map == "valley":
-		_build_valley()
+		await _build_valley()
 		return
 	var f := FileAccess.open("res://level/mansion_layout.json", FileAccess.READ)
 	layout = JSON.parse_string(f.get_as_text())
@@ -88,6 +102,7 @@ func build() -> void:
 	_grid_tex = _make_grid()
 	_load_dressing()
 	_build_ground()
+	await breathe("layout, look, ground")
 	_removed = Node3D.new()   # what Pete had taken out (mansion_edits.gd): its look parked here, hidden
 	_removed.name = "Removed"
 	_removed.visible = false
@@ -119,15 +134,20 @@ func build() -> void:
 		var body: Variant = bodies.get(int(w.pane))
 		windows.append({"body": body, "ax": bool(w.ax), "at": float(w.at), "a": float(w.a), "b": float(w.b), "s0": float(w.s0), "s1": float(w.s1)})
 	_add_shop()
+	await breathe("boxes, ladders, stairs, windows, shop")
 	edits = MansionEdits.apply(self)
 	dressed_props = MansionProps.apply(self)
+	await breathe("edits, props")
 	estate = MansionEstate.apply(self)
+	await breathe("estate")
 	_add_wildlife(null)
+	await breathe("life")
 	_make_loose()
 	if dressed:
 		_add_skirting()
 		_add_occluders()
 	_collect_interior()
+	await breathe("loose, skirting, occluders, interior")
 
 ## the Valley (level/valley.gd): its ground, water and pieces, the 12 spawns, the zips up the rocks (roof_zips) and
 ## four shops (the Mansion's kiosk) facing the middle of the valley
@@ -139,7 +159,7 @@ func _build_valley() -> void:
 	add_child(_removed)
 	valley_map = Valley.new()
 	add_child(valley_map)
-	valley_map.build(self)
+	await valley_map.build(self)
 	layout = {"bounds": {"x0": -Valley.HX, "x1": Valley.HX, "z0": -Valley.HZ, "z1": Valley.HZ}, "spawns": valley_map.spawns,
 			"ladders": [], "warps": valley_map.dressing.warps, "stairs": [], "windows": [], "boxes": []}   # (warps: its launch pads)
 	spawns = valley_map.spawns
@@ -150,6 +170,7 @@ func _build_valley() -> void:
 	shop_pos = spots[0][0]
 	_add_shop(spots)
 	_add_wildlife(valley_map)
+	await breathe("shops, life")
 
 ## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd); cloud shadows, falling leaves and
 ## dust in the sunbeams (level/ambient.gd); on the Mansion its fans, fire, steam, fountains, clock and robot vacuum

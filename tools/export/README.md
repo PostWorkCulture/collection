@@ -38,3 +38,11 @@ $env:APPDATA = "C:\some\empty\folder"; & ".\build\windows\imok Collection.exe"
 Its log is then in that folder's `Godot\app_userdata\imok Collection\logs\godot.log`. A checks file runs in the
 build too (`& ".\build\windows\imok Collection.exe" -- --autotest=C:\full\path\checks.json`); it writes its log and
 pictures to a `shots\` folder next to the .exe, so delete that before zipping by hand (`windows.ps1` starts clean).
+
+## If the build loads slowly
+About 11 s to playable is normal on the "bakes" laptop; the game run from the editor is about 12 s. If the build takes
+40 s or more every launch (Quit to menu a minute), Godot's pipeline cache has probably gone stale: it stops being used
+and is never written again (9 Dec 2026, DESIGN.md Known issues "The Windows build"). Delete
+`%APPDATA%\Godot\app_userdata\imok Collection\vulkan\pipelines.forward_plus.*.cache` (not the `.editor.cache`, the
+editor's own); the next launch is slow while it makes a new one, and the ones after are quick. To time it, the checks'
+`"quit_menu": true` logs the load and a Quit to menu (`autotest.json` in CLAUDE.md).

@@ -94,13 +94,16 @@ func build(lv: Node3D) -> void:
 	layout = JSON.parse_string(FileAccess.open(LAYOUT, FileAccess.READ).get_as_text())
 	_g = layout.grid
 	_look()
+	await lv.breathe("layout, look")   # (level_builder.gd breathe: a new frame between the big parts, 9 Dec)
 	_ground()
 	_colliders()
+	await lv.breathe("ground, colliders")
 	_zips()
 	_edge_wall()
 	bridges = RopeBridges.new()
 	add_child(bridges)
 	bridges.build(self, _look_root)
+	await lv.breathe("zips, wall, bridges")
 	var t0 := Time.get_ticks_msec()
 	buildings = Buildings.new()
 	add_child(buildings)
@@ -111,6 +114,7 @@ func build(lv: Node3D) -> void:
 	var t1 := Time.get_ticks_msec()
 	_zip_kit()
 	load_ms = "buildings %d ms, zip kit %d ms" % [t1 - t0, Time.get_ticks_msec() - t1]
+	await lv.breathe("buildings, chute, zip kit")
 	for s in layout.spawns:
 		var p := Vector3(float(s.x) * S, float(s.y) * S, float(s.z) * S)
 		spawns.append({"x": p.x, "y": maxf(p.y, height(p.x, p.z)), "z": p.z, "yaw": float(s.get("yaw", atan2(-p.x, -p.z)))})
@@ -127,12 +131,14 @@ func build(lv: Node3D) -> void:
 	add_child(decor)
 	decor.build(self)
 	fort.bot_ways(dressing)
+	await lv.breathe("fort, dressing, decor")
 	_barn_pad()
 	_buildings()
 	_find_spots()
 	features = ValleyFeatures.new()
 	add_child(features)
 	features.build(self, _look_root, special)
+	await lv.breathe("pad, buildings, star spots, features")
 
 # ---------------------------------------------------------------- the ground
 

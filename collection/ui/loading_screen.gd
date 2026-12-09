@@ -323,11 +323,16 @@ func _drawn() -> void:
 	else:
 		await RenderingServer.frame_post_draw
 
-## how far along (0-1) and what's happening; waits a frame so it's drawn before the next step blocks
+## how far along (0-1) and what's happening; waits a frame so it's drawn before the next step blocks.
+## (9 Dec) A whole new frame first: with drawing on its own thread, the drawn signal can come from a frame already
+## queued, so steps ran on back to back without the game ever starting a new frame. Windows then had no answer from
+## the window for 5 s and more (Quit to menu, timed 9 Dec), and marks it "not responding" from 5 s; and this screen's
+## stars and panels, moved in _process, stood still.
 func step(p: float, what: String) -> void:
 	times.append("%s %d ms" % [what, Time.get_ticks_msec()])
 	_p = maxf(_p, p)
 	_status.text = what.to_upper()
+	await get_tree().process_frame
 	await _drawn()
 
 ## the load is done: the stars finish rolling, and the screen stays until it's been up MIN_SHOW seconds or a key is

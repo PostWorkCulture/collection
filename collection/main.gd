@@ -101,7 +101,8 @@ func _ready() -> void:
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()
 	loading.mode = _mode_choice()
-	loading.hold = not bool(_autotest().get("enabled", false)) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
+	var quit_timed := Settings.has_meta("quit_t0")   # (the checks' Quit to menu, "quit_menu": loads as a player's does)
+	loading.hold = (not bool(_autotest().get("enabled", false)) or quit_timed) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
 	loading.quick = Settings.quick_load
 	Settings.quick_load = false
 	add_child(loading)
@@ -115,7 +116,9 @@ func _ready() -> void:
 	level.map = _map_choice()
 	await loading.step(0.06, "Building the valley" if level.map == "valley" else "Building the house")
 	add_child(level)
-	level.build()
+	get_tree().paused = true   # (9 Dec) the map builds over a few frames (level_builder.gd breathe): nothing in it moves half built
+	await level.build()
+	await _unpause()
 	await loading.step(0.55, "Lighting the rooms")
 	if level.dressed and level.layout.has("rooms"):
 		_add_lightmap()
@@ -264,7 +267,7 @@ func _ready() -> void:
 			f.model.emote("cel_victory", CharacterModel.DANCES.pick_random())
 		hud.show_results = false
 		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
-	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != ""
+	var skip_menu: bool = ((testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != "") and not quit_timed
 	Settings.play_now = false
 	if not skip_menu:   # character select's line-up, built now so PLAY opens it at once
 		await loading.step(0.86, "Lining up the cast")
@@ -297,6 +300,9 @@ func _ready() -> void:
 				menu.show_select()
 		if Settings.has_meta("map_play_t0"):   # (the checks' Play with another map: built, now say how it went)
 			_map_play_result()
+			return
+		if quit_timed:
+			_quit_menu_result()
 			return
 		_run_autotest(auto)
 	elif skip_menu:
@@ -1263,9 +1269,13 @@ func _run_autotest(cfg: Dictionary) -> void:
 		return
 	_test_no_pause = true
 	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s; nav bake %d ms)" % [load_ms, _t_start, ", ".join(load_steps), game.nav_ms])
+	_log("AUTOTEST load, the map's build in parts (ms): %s" % ", ".join(level.build_parts))
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
+	if cfg.get("quit_menu", false):   # (ends the run: the result comes from the reloaded scene)
+		await _quit_menu_check(cfg)
+		return
 	if cfg.get("tutorial", false):   # first, while the match is fresh
 		await _tutorial_checks()
 	if cfg.get("sounds", false):   # (early, while every dummy is still standing)
@@ -4333,6 +4343,58 @@ func _map_play_result() -> void:
 		Settings.mode = was[0]
 		Settings.map = was[1]
 		Settings.save()
+	_log("AUTOTEST done")
+	get_tree().quit()
+
+## (9 Dec) every frame over 250 ms while Quit to menu reloads the scene; kept on the tree's root, so it outlives the
+## old scene and the new one reads it ("quit_menu")
+class QuitProbe extends Node:
+	var last := 0
+	var gaps: Array = []   # [ms, when it ended]
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		last = Time.get_ticks_msec()
+	func _process(_dt: float) -> void:
+		var now := Time.get_ticks_msec()
+		if now - last > 250:
+			gaps.append([now - last, now])
+		last = now
+
+## ("quit_menu", 9 Dec: Pete, "Yes, look into it", after Quit to menu took about 50 s in the Windows build) Quit to
+## menu from a match with the bots in, timed by the new scene (_quit_menu_result), which loads as a player's does: the
+## rules panels held and character select's line-up built
+func _quit_menu_check(cfg: Dictionary) -> void:
+	await _wait(float(cfg.get("quit_after", 20.0)))
+	_log("AUTOTEST quit to menu: from a match at %.0f s; %d nodes, %d objects, %d MB, video %d MB" % [float(game.clock), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	var probe := QuitProbe.new()
+	probe.name = "QuitProbe"
+	get_tree().root.add_child(probe)
+	Settings.set_meta("quit_t0", Time.get_ticks_msec())
+	_on_quit_to_menu()   # (this scene leaves the tree at once: nothing more here)
+
+func _quit_menu_result() -> void:
+	_log_name = _log_name.get_basename() + "_quit.txt"
+	var t0: int = int(Settings.get_meta("quit_t0"))
+	Settings.remove_meta("quit_t0")
+	var built := Time.get_ticks_msec()
+	while is_instance_valid(loading):   # the rules panels, held as a player sees them
+		await get_tree().process_frame
+	var back := Time.get_ticks_msec()
+	var steps := PackedStringArray()
+	for s in load_steps:
+		var p := String(s).rsplit(" ", true, 2)
+		steps.append("%s %.1f s" % [p[0], (int(p[1]) - t0) / 1000.0])
+	_log("AUTOTEST quit to menu: the new scene started %.1f s after Quit (the old one freed), built by %.1f s, the start screen back at %.1f s" % [(_t_start - t0) / 1000.0, (built - t0) / 1000.0, (back - t0) / 1000.0])
+	_log("AUTOTEST quit to menu, each step from Quit: %s" % ", ".join(steps))
+	_log("AUTOTEST quit to menu, the map's build in parts (ms): %s" % ", ".join(level.build_parts))
+	var probe: Node = get_tree().root.get_node_or_null("QuitProbe")
+	if probe:
+		var long := PackedStringArray()
+		for g in probe.gaps:
+			long.append("%.1f s ending at %.1f s" % [g[0] / 1000.0, (int(g[1]) - t0) / 1000.0])
+		_log("AUTOTEST quit to menu, frames over 250 ms: %s" % (", ".join(long) if long.size() else "none"))
+		probe.queue_free()
+	_log("AUTOTEST quit to menu: now %d nodes, %d objects, %d MB, video %d MB" % [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	_log("AUTOTEST done")
 	get_tree().quit()
 

@@ -9,16 +9,23 @@ extends SceneTree
 const LevelBuilder := preload("res://level/level_builder.gd")
 const OUT := "res://shop/kiosk.scn"
 
+var _started := false
 var _done := false
 
 func _process(_dt: float) -> bool:
-	if _done:
-		return true
-	_done = true
+	if not _started:
+		_started = true
+		_run()
+	return _done
+
+## (the build takes a few frames since 9 Dec, so this runs as a coroutine and _process quits once it's done)
+func _run() -> void:
 	var lb: Node3D = LevelBuilder.new()
 	lb.map = "mansion"
 	root.add_child(lb)
-	lb.build()
+	paused = true   # (nothing in the half-built house moves, as in the game)
+	await lb.build()
+	paused = false
 	var shop: Node3D = lb.shop_spots[0].look
 	var inv := shop.global_transform.affine_inverse()
 	var out := Node3D.new()
@@ -36,7 +43,7 @@ func _process(_dt: float) -> bool:
 	ps.pack(out)
 	var err := ResourceSaver.save(ps, OUT, ResourceSaver.FLAG_COMPRESS)
 	print("KIOSK %s: %d parts from %s, err=%d" % [OUT, n, shop.name, err])
-	return true
+	_done = true
 
 func _own(n: Node, owner_node: Node) -> void:
 	n.owner = owner_node

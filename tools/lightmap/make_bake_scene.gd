@@ -19,7 +19,9 @@ func _initialize() -> void:
 	var level: Node3D = LevelBuilder.new()
 	level.name = "Level"
 	root.add_child(level)
-	level.build()
+	paused = true   # (the build takes a few frames since 9 Dec: nothing in it moves meanwhile, as in the game)
+	await level.build()
+	paused = false
 	# what the bake doesn't need: colliders (and the loose things and glass they carry), the shops, the telescope,
 	# and what Pete had taken out
 	for c in level.get_children():
