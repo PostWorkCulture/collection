@@ -41,6 +41,13 @@ const ITEMS := [
 	[-42.7, 0.0, -36.95, -41.1, 0.7, -35.35],
 	[45.7, 0.6, 17.6, 47.3, 1.6, 18.8], [45.95, 1.6, 17.65, 47.05, 2.4, 18.75], [52.0, 0.6, 15.6, 54.0, 1.5, 16.4], [47.0, 0.6, 13.9, 48.2, 1.45, 14.5],
 ]
+## (9 Dec, Pete: "any other graphical/visual imperfections we can fix") the huts' and the mill's stone chimneys (1v1's
+## units, min and max) went 0.4 down past the eaves, so the bottom of each hung in the room under the ceiling, a grey
+## block in mid air. Each is cut out of the look and built again from the roof up: its foot follows the roof's slope.
+const CHIMNEYS := [
+	[21.75, 4.4, -43.65, 22.65, 7.7, -42.75], [45.75, 4.4, -41.65, 46.65, 7.7, -40.75],
+	[55.25, 4.4, -28.65, 56.15, 7.7, -27.75], [-42.65, 2.8, -40.4, -41.75, 6.1, -39.5],
+]
 const FRAME := 0.12
 const LIP := 0.03           # how far the frame reaches into the opening, past the wall's edge (× 1.3 = 4 cm)
 
@@ -49,6 +56,8 @@ var faces := 0          # (the checks) faces cut out of the look
 var windows := 0        # big windows built
 var walled := 0         # walls rebuilt without a window
 var taken := 0          # things taken out
+var rehung := 0         # walls given their building's other wall's boards
+var chimneys := 0       # chimneys built again from the roof up
 var _frame_mat: StandardMaterial3D
 
 ## a wall's slab (1v1's units), grown a little across so the old frames and glass go with it
@@ -81,11 +90,26 @@ func build(v: Node3D, look: Node3D) -> void:
 	var cuts: Array[AABB] = []
 	for w in WALLS:
 		cuts.append(_slab(w, 0.3))
+	for a in CHIMNEYS:   # (straight after the walls: _cut finds these a material too)
+		cuts.append(_item(a))
 	for a in ITEMS:
 		cuts.append(_item(a))
+	var roofs: Array = []   # each chimney's roof, read before anything is cut: [height at its middle, the slope's normal]
+	for a in CHIMNEYS:
+		roofs.append(_roof_at(look, _item(a)))
 	var wall_mats := _cut(look, cuts)
+	for i in CHIMNEYS.size():
+		_chimney(CHIMNEYS[i], roofs[i], wall_mats.get(WALLS.size() + i, null))
 	for i in WALLS.size():
-		_wall(WALLS[i], wall_mats.get(i, null))
+		var m: Material = wall_mats.get(i, null)
+		# (9 Dec) a wall whose cut faces were mostly its plain dark trim (the second hut's south wall came out flat dark
+		# grey inside and out) takes the boards of the building's other rebuilt wall: WALLS lists them in pairs
+		if not (m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture != null):
+			var other: Material = wall_mats.get(i ^ 1, null)
+			if other is BaseMaterial3D and (other as BaseMaterial3D).albedo_texture != null:
+				m = other
+				rehung += 1
+		_wall(WALLS[i], m)
 	taken = ITEMS.size()
 
 ## cuts every face that lies wholly in one of `cuts` (1v1's units) out of the look; returns, for each wall (its place in
@@ -132,7 +156,7 @@ func _cut(look: Node3D, cuts: Array[AABB]) -> Dictionary:
 					keep.append_array(PackedInt32Array([idx[t], idx[t + 1], idx[t + 2]]))
 					continue
 				dropped += 1
-				if which < WALLS.size() and mat and not _is_frame_or_glass(mat):
+				if which < WALLS.size() + CHIMNEYS.size() and mat and not _is_frame_or_glass(mat):
 					var vt: Dictionary = votes.get(which, {})
 					vt[mat] = int(vt.get(mat, 0)) + 1
 					votes[which] = vt
@@ -154,6 +178,103 @@ func _cut(look: Node3D, cuts: Array[AABB]) -> Dictionary:
 				top = int(votes[wi][m])
 				best[wi] = m
 	return best
+
+## the roof over the middle of `box` (1v1's units): its top surface's height there and that slope's normal, from the
+## look's own faces (the sloping ones that pass over the middle; the highest is the roof's top). [NAN, UP] if none.
+func _roof_at(look: Node3D, box: AABB) -> Array:
+	var c := box.get_center()
+	var best := NAN
+	var nrm := Vector3.UP
+	for n in look.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name)
+		if nm == "valley_ground" or nm.begins_with("rock_") or not mi.mesh is ArrayMesh or not mi.visible:
+			continue
+		var xf := _xf_to(mi, look)
+		var src := mi.mesh as ArrayMesh
+		var ab := xf * src.get_aabb()
+		if c.x < ab.position.x or c.x > ab.end.x or c.z < ab.position.z or c.z > ab.end.z:
+			continue
+		for si in src.get_surface_count():
+			if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var arr := src.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			for t in range(0, idx.size(), 3):
+				var p0 := xf * vs[idx[t]]
+				var p1 := xf * vs[idx[t + 1]]
+				var p2 := xf * vs[idx[t + 2]]
+				var fn := (p1 - p0).cross(p2 - p0)
+				if fn.length() < 1e-6:
+					continue
+				fn = fn.normalized()
+				if absf(fn.y) < 0.5 or absf(fn.y) > 0.98:   # a slope: not a wall, not a floor
+					continue
+				if box.has_point(p0) and box.has_point(p1) and box.has_point(p2):
+					continue   # (the chimney's own)
+				# over the middle?
+				var d0 := Vector2(p1.x - p0.x, p1.z - p0.z)
+				var d1 := Vector2(p2.x - p0.x, p2.z - p0.z)
+				var q := Vector2(c.x - p0.x, c.z - p0.z)
+				var den := d0.x * d1.y - d1.x * d0.y
+				if absf(den) < 1e-9:
+					continue
+				var u := (q.x * d1.y - d1.x * q.y) / den
+				var w := (d0.x * q.y - q.x * d0.y) / den
+				if u < 0.0 or w < 0.0 or u + w > 1.0:
+					continue
+				var y := p0.y + (p1.y - p0.y) * u + (p2.y - p0.y) * w
+				if y < box.position.y - 0.5 or y > box.end.y:
+					continue
+				if is_nan(best) or y > best:
+					best = y
+					nrm = fn if fn.y > 0.0 else -fn
+	return [best, nrm]
+
+## a chimney again, from the roof up: a stone stack whose foot is cut to the roof's slope, 6 cm into it
+func _chimney(a: Array, roof: Array, src: Material) -> void:
+	var y_mid: float = roof[0]
+	var n: Vector3 = roof[1]
+	if is_nan(y_mid):
+		return
+	var mat: Material = _frame_mat
+	if src is BaseMaterial3D:
+		var m := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * 0.5
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED   # (drawn whichever way a face was wound)
+		mat = m
+	var x0 := float(a[0])
+	var x1 := float(a[3])
+	var z0 := float(a[2])
+	var z1 := float(a[5])
+	var top := float(a[4])
+	var c := Vector3((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot := func(x: float, z: float) -> Vector3:   # on the roof's plane, a little in
+		return Vector3(x, y_mid - (n.x * (x - c.x) + n.z * (z - c.z)) / n.y - 0.06, z) * S
+	var ring: Array[Vector2] = [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]
+	for k in 4:
+		var p: Vector2 = ring[k]
+		var q: Vector2 = ring[(k + 1) % 4]
+		var b0: Vector3 = foot.call(p.x, p.y)
+		var b1: Vector3 = foot.call(q.x, q.y)
+		var t0 := Vector3(p.x, top, p.y) * S
+		var t1 := Vector3(q.x, top, q.y) * S
+		for v: Vector3 in [b0, t0, t1, b0, t1, b1]:
+			st.add_vertex(v)
+	for v: Vector3 in [Vector3(x0, top, z0), Vector3(x0, top, z1), Vector3(x1, top, z1), Vector3(x0, top, z0), Vector3(x1, top, z1), Vector3(x1, top, z0)]:
+		st.add_vertex(v * S)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mi)
+	chimneys += 1
 
 func _is_frame_or_glass(m: Material) -> bool:
 	var bm := m as BaseMaterial3D

@@ -101,7 +101,7 @@ var valley: Node3D
 var warps: Array = []        # for the bots (level_builder layout.warps): {a, b, t, c}
 var pads: Array = []         # {p, land, top (Vector3), mat, k}
 var tyres: Array = []        # {p (top middle), stack (Node3D), k}
-var placed := {"pads": 0, "tyres": 0, "ramps": 0, "posts": 0, "crates": 0, "hay": 0, "moved": 0, "skipped": 0}
+var placed := {"pads": 0, "tyres": 0, "ramps": 0, "heads": 0, "closed": 0, "posts": 0, "crates": 0, "hay": 0, "moved": 0, "skipped": 0}
 var launches := 0
 var free_launches := 0       # (of those) thrown the way they ran, not onto the pad's rock
 var roof_throws := 0         # bots thrown from a tyre onto its roof
@@ -394,12 +394,29 @@ func _ramp(foot2: Vector2, top2: Vector2, width: float, top_y: float) -> void:
 	var y := fwd.cross(x)
 	var basis := Basis(x, y, fwd)
 	var th := 0.16
-	var deck := _mesh(_box(Vector3(width, th, length)), _mats.planks, Vector3.ZERO)
-	deck.transform = Transform3D(basis, (foot + top) * 0.5 - y * (th * 0.5))
-	_solid(deck, Vector3(width, th, length))
-	for sx in [-1.0, 1.0]:   # the stringers along each side
-		var st := _mesh(_box(Vector3(0.14, 0.3, length)), _mats.wood_dark, Vector3.ZERO)
-		st.transform = Transform3D(basis, (foot + top) * 0.5 + x * (sx * (width * 0.5 + 0.02)) - y * 0.2)
+	# (9 Dec, Pete: "wooden platforms that have glitched edges when they lay on rocks/grass") the foot ran down to the
+	# ground at its middle and stopped: on ground that tilts across it, one corner of its sawn end hung in the air. It
+	# now runs on down into the ground till the whole end is under, so the planks simply go into the grass.
+	var sink := 0.3
+	while sink < 2.6:
+		var e := foot - fwd * sink
+		var under := true
+		for sx: float in [-1.0, 0.0, 1.0]:
+			var q := e + x * (sx * (width * 0.5 + 0.1))
+			if e.y > valley.height(q.x, q.z) - 0.06:
+				under = false
+		if under:
+			break
+		sink += 0.1
+	var low := foot - fwd * sink
+	var run := length + sink
+	var deck := _mesh(_box(Vector3(width, th, run)), _mats.planks, Vector3.ZERO)
+	deck.transform = Transform3D(basis, (low + top) * 0.5 - y * (th * 0.5))
+	_solid(deck, Vector3(width, th, run))
+	for sx: float in [-1.0, 1.0]:   # the stringers along each side
+		var st := _mesh(_box(Vector3(0.14, 0.3, run)), _mats.wood_dark, Vector3.ZERO)
+		st.transform = Transform3D(basis, (low + top) * 0.5 + x * (sx * (width * 0.5 + 0.02)) - y * 0.2)
+	_ramp_head(top, flat, x, width)
 	var steps := int(length / 2.6)
 	for k in range(1, steps + 1):   # posts down to the ground
 		var c := foot.lerp(top, float(k) / float(steps + 1))
@@ -407,12 +424,106 @@ func _ramp(foot2: Vector2, top2: Vector2, width: float, top_y: float) -> void:
 		var h := c.y - g - 0.2
 		if h < 0.4:
 			continue
-		for sx in [-1.0, 1.0]:
+		for sx: float in [-1.0, 1.0]:
 			var q: Vector3 = c + x * (sx * (width * 0.5 - 0.1))
 			var post := _mesh(_box(Vector3(0.16, h, 0.16)), _mats.wood_dark, Vector3(q.x, g + h * 0.5, q.z))
 			_solid(post, Vector3(0.16, h, 0.16))
 	valley.top_spots.append(top + flat * 1.5)
 	placed.ramps += 1
+
+## (9 Dec) the walkway's head. It stopped in the air 0.1-0.45 m over the rock, its sawn end, the ends of its stringers
+## and the gap under it all showing. Now a landing board carries on from the head, tipping gently down till it goes
+## into the rock: the shortest that reaches the rock (at its lowest across the board) at no more than 20° with the rock
+## not coming up through it on the way. Where no board fits (the rock falls away), a dark board closes the end instead.
+func _ramp_head(top: Vector3, flat: Vector3, x: Vector3, width: float) -> void:
+	var r := width + 3.4
+	var faces := _rock_faces(AABB(top - Vector3(r, 3.0, r), Vector3(r * 2.0, 6.0, r * 2.0)))
+	var prof: Array = []   # [how far on, the rock's highest across the board there, its lowest]
+	for k in range(1, 17):
+		var s := k * 0.2
+		var hi := -1e9
+		var lo := 1e9
+		for sx: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+			var q := top + flat * s + x * (sx * width)
+			var ry := _rock_y(faces, q.x, q.z, top.y + 1.5)
+			hi = maxf(hi, ry)
+			lo = minf(lo, ry)
+		prof.append([s, hi, lo])
+	var th := 0.16
+	for e in prof:
+		var s: float = e[0]
+		var end_y: float = float(e[2]) - 0.05
+		if s < 0.6 or end_y > top.y - 0.03 or (top.y - end_y) / s > 0.364:
+			continue
+		var pokes := false
+		for p in prof:
+			if float(p[0]) <= s - 0.4 and lerpf(top.y, end_y, float(p[0]) / s) < float(p[1]) - 0.02:
+				pokes = true
+				break
+		if pokes:
+			continue
+		var tip := top + flat * s
+		tip.y = end_y
+		var fwd := (tip - top).normalized()
+		tip += fwd * 0.35   # (its end well into the rock)
+		var up := fwd.cross(x).normalized()
+		if up.y < 0.0:
+			up = -up
+		var basis := Basis(up.cross(fwd).normalized(), up, fwd)
+		var run := top.distance_to(tip)
+		var deck := _mesh(_box(Vector3(width, th, run)), _mats.planks, Vector3.ZERO)
+		deck.transform = Transform3D(basis, (top + tip) * 0.5 - up * (th * 0.5))
+		_solid(deck, Vector3(width, th, run))
+		for sx: float in [-1.0, 1.0]:
+			var st := _mesh(_box(Vector3(0.14, 0.3, run)), _mats.wood_dark, Vector3.ZERO)
+			st.transform = Transform3D(basis, (top + tip) * 0.5 + basis.x * (sx * (width * 0.5 + 0.02)) - up * 0.2)
+		placed.heads += 1
+		return
+	# no board fits: close the end
+	var board := _mesh(_box(Vector3(width + 0.32, 0.9, 0.08)), _mats.wood_dark, Vector3.ZERO)
+	board.transform = Transform3D(Basis(x, Vector3.UP, flat), top + flat * 0.03 - Vector3.UP * 0.5)
+	placed.closed += 1
+
+## the faces of the rocks that reach into `box`, in the valley's own space (three points a face)
+func _rock_faces(box: AABB) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var look: Node3D = valley._look_root
+	if look == null:
+		return out
+	if _rock_cache.is_empty():
+		for n in look.find_children("rock_*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if mi.mesh == null or not mi.visible:
+				continue
+			var xf: Transform3D = look.transform * (valley.buildings._xf_to(mi, look) as Transform3D)
+			var f := mi.mesh.get_faces()
+			for i in f.size():
+				f[i] = xf * f[i]
+			_rock_cache.append([xf * mi.mesh.get_aabb(), f])
+	for r in _rock_cache:
+		if not (r[0] as AABB).intersects(box):
+			continue
+		var f: PackedVector3Array = r[1]
+		for t in range(0, f.size(), 3):
+			var lo := Vector3(minf(f[t].x, minf(f[t + 1].x, f[t + 2].x)), 0, minf(f[t].z, minf(f[t + 1].z, f[t + 2].z)))
+			var hi := Vector3(maxf(f[t].x, maxf(f[t + 1].x, f[t + 2].x)), 0, maxf(f[t].z, maxf(f[t + 1].z, f[t + 2].z)))
+			if hi.x < box.position.x or lo.x > box.end.x or hi.z < box.position.z or lo.z > box.end.z:
+				continue
+			out.append(f[t])
+			out.append(f[t + 1])
+			out.append(f[t + 2])
+	return out
+var _rock_cache: Array = []
+
+## the top of what's under x, z, looking down from `from`: the rock (of `faces`), or the ground if that's higher
+func _rock_y(faces: PackedVector3Array, x: float, z: float, from: float) -> float:
+	var best: float = valley.height_over(x, z)
+	var o := Vector3(x, from, z)
+	for t in range(0, faces.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(o, Vector3.DOWN, faces[t], faces[t + 1], faces[t + 2])
+		if hit != null and (hit as Vector3).y > best:
+			best = (hit as Vector3).y
+	return best
 
 # ---------------------------------------------------------------- the boathouse
 
@@ -447,18 +558,10 @@ func _boathouse() -> void:
 	_steps(61.0, 69.0, z0, -1.0)
 	_steps(float(DOOR[0]), float(DOOR[1]), float(DOOR[2]), 1.0)
 	# the boardwalk round the rocks
-	var pts: Array[Vector3] = []
-	for k in BOAT_PATH.size() - 1:
-		var a := Vector2(BOAT_PATH[k][0], BOAT_PATH[k][1]) * S
-		var b := Vector2(BOAT_PATH[k + 1][0], BOAT_PATH[k + 1][1]) * S
-		var n := maxi(1, int(ceilf(a.distance_to(b) / 1.6)))
-		for i in n:
-			var q := a.lerp(b, float(i) / float(n))
-			pts.append(Vector3(q.x, valley.height(q.x, q.y) + 0.1, q.y))
-	var e2 := Vector2(BOAT_PATH[-1][0], BOAT_PATH[-1][1]) * S
-	pts.append(Vector3(e2.x, valley.height(e2.x, e2.y) + 0.1, e2.y))
-	for i in pts.size() - 1:
-		_walk(pts[i], pts[i + 1])
+	var line: Array[Vector2] = []
+	for q in BOAT_PATH:
+		line.append(Vector2(q[0], q[1]) * S)
+	_boardwalk(line)
 
 ## a slab of the bay's floor, its top at the deck's height
 func _floor_piece(xa: float, xb: float, za: float, zb: float, mat: Material) -> void:
@@ -488,21 +591,120 @@ func _steps(xa: float, xb: float, edge: float, dir: float) -> void:
 		_claim(Vector3((xa + xb) * 0.5, (top + bot) * 0.5, (za + zb) * 0.5), size * 0.5)
 		boathouse.steps += 1
 
-## one length of the boardwalk, a plank deck from a to b (their tops), with a dark stringer along each side
-func _walk(a: Vector3, b: Vector3) -> void:
-	var fwd := (b - a).normalized()
-	var x := Vector3.UP.cross(fwd).normalized()
-	var y := fwd.cross(x)
-	var basis := Basis(x, y, fwd)
-	var length := a.distance_to(b) + 0.12   # (a little past each joint, so the bends close up)
-	var th := 0.14
-	var deck := _mesh(_box(Vector3(PATH_W, th, length)), _mats.planks, Vector3.ZERO)
-	deck.transform = Transform3D(basis, (a + b) * 0.5 - y * (th * 0.5))
-	_solid(deck, Vector3(PATH_W, th, length))
-	for sx in [-1.0, 1.0]:
-		var st := _mesh(_box(Vector3(0.12, 0.22, length)), _mats.wood_dark, Vector3.ZERO)
-		st.transform = Transform3D(basis, (a + b) * 0.5 + x * (sx * (PATH_W * 0.5 + 0.02)) - y * 0.12)
-	boathouse.walk += 1
+## the boardwalk along `line` (x, z), planks with a dark board down each side.
+## (9 Dec, Pete: "wooden platforms that have glitched edges when they lay on rocks/grass") it was straight boxes 1.6 m
+## long, each laid from the ground's height at one end to its height at the other: the grass came up through the planks
+## wherever the ground rose between or tilted across, the boxes overlapped in a wedge at every bend, and the far end hung
+## over a dip. Now it is one strip that follows the ground: a point every half metre, tilting across as the ground does, each edge
+## 5 cm over the ground under it and lifted where the ground humps up between (eased along its length, only ever upwards), the bends shared
+## between the lengths either side, and the side boards and both ends going down into the ground, so nothing shows under.
+func _boardwalk(line: Array[Vector2]) -> void:
+	var pts: Array[Vector2] = []
+	for k in line.size() - 1:
+		var steps := maxi(1, int(ceilf(line[k].distance_to(line[k + 1]) / 0.5)))
+		for i in steps:
+			pts.append(line[k].lerp(line[k + 1], float(i) / float(steps)))
+	pts.append(line[-1])
+	var n := pts.size()
+	var half := PATH_W * 0.5
+	var edge := 0.07                 # the dark board's top, each side
+	var side: Array[Vector2] = []
+	var top_l := PackedFloat32Array()   # the strip's top at its two outer edges: it tilts across with the ground
+	var top_r := PackedFloat32Array()
+	for i in n:
+		var t := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
+		var s := Vector2(-t.y, t.x)
+		side.append(s)
+		var g: Array[float] = []        # the ground across it, left to right
+		for a: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			var h := -1e9
+			for b: float in [-0.25, 0.0, 0.25]:
+				var q := pts[i] + s * (a * (half + edge)) + t * b
+				h = maxf(h, valley.height_over(q.x, q.y))
+			g.append(h)
+		var lift := 0.0                 # (ground humped up under the middle: both edges rise till it's covered)
+		for k in 5:
+			lift = maxf(lift, g[k] - lerpf(g[0], g[4], k * 0.25))
+		top_l.append(g[0] + lift + 0.05)
+		top_r.append(g[4] + lift + 0.05)
+	for _k in 3:
+		var el := top_l.duplicate()
+		var er := top_r.duplicate()
+		for i in range(1, n - 1):
+			el[i] = maxf(top_l[i], (top_l[i - 1] + top_l[i] * 2.0 + top_l[i + 1]) * 0.25)
+			er[i] = maxf(top_r[i], (top_r[i - 1] + top_r[i] * 2.0 + top_r[i + 1]) * 0.25)
+		top_l = el
+		top_r = er
+	var inner := half / (half + edge)
+	# a point on the strip's top: station i, `a` across it (-1 its left edge, 1 its right)
+	var on := func(i: int, a: float) -> Vector3:
+		var q := pts[i] + side[i] * (a * (half + edge))
+		return Vector3(q.x, lerpf(top_l[i], top_r[i], (a + 1.0) * 0.5), q.y)
+	var deck := SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dark := SurfaceTool.new()
+	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var solid: Array[Vector3] = []
+	var along := 0.0
+	var quad := func(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, uv: Array, walk: bool) -> void:
+		var vs: Array[Vector3] = [a, b, c, a, c, d]
+		var us: Array = [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]] if not uv.is_empty() else []
+		for k in 6:
+			if not us.is_empty():
+				st.set_uv(us[k])
+			st.add_vertex(vs[k])
+		if walk:
+			solid.append_array(vs)
+	# where a side board's foot goes: under the ground there, and at least 0.2 m of board
+	var foot := func(p: Vector3) -> Vector3:
+		return Vector3(p.x, minf(valley.height(p.x, p.z) - 0.15, p.y - 0.2), p.z)
+	for i in n - 1:
+		var step := pts[i].distance_to(pts[i + 1])
+		var v0 := along * 0.5
+		var v1 := (along + step) * 0.5
+		quad.call(deck, on.call(i, -inner), on.call(i, inner), on.call(i + 1, inner), on.call(i + 1, -inner),
+				[Vector2(0, v0), Vector2(1, v0), Vector2(1, v1), Vector2(0, v1)], true)
+		for sx: float in [-1.0, 1.0]:
+			var b0: Vector3 = on.call(i, sx)
+			var b1: Vector3 = on.call(i + 1, sx)
+			quad.call(dark, on.call(i, sx * inner), b0, b1, on.call(i + 1, sx * inner), [], true)
+			# (solid too: you step up onto the strip from the side, never slide in under its planks)
+			quad.call(dark, b0, foot.call(b0), foot.call(b1), b1, [], true)
+		along += step
+	for i: int in [0, n - 1]:   # a board across each end
+		var l: Vector3 = on.call(i, -1.0)
+		var r: Vector3 = on.call(i, 1.0)
+		quad.call(dark, l, r, foot.call(r), foot.call(l), [], true)
+	var planks := StandardMaterial3D.new()   # the planks' drawing laid along the strip: a board every half metre, across it
+	planks.albedo_texture = (_mats.planks as StandardMaterial3D).albedo_texture
+	planks.roughness = 0.85
+	planks.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	planks.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var boards := (_mats.wood_dark as StandardMaterial3D).duplicate() as StandardMaterial3D
+	boards.cull_mode = BaseMaterial3D.CULL_DISABLED
+	deck.index()
+	deck.generate_normals()
+	deck.set_material(planks)
+	dark.index()
+	dark.generate_normals()
+	dark.set_material(boards)
+	var mesh := deck.commit()
+	dark.commit(mesh)
+	var mi := MeshInstance3D.new()
+	mi.name = "Boardwalk"
+	mi.mesh = mesh
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(mi)
+	var body := StaticBody3D.new()
+	body.set_meta("surface", "wood")
+	var cs := CollisionShape3D.new()
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(PackedVector3Array(solid))
+	sh.backface_collision = true
+	cs.shape = sh
+	body.add_child(cs)
+	mi.add_child(body)
+	boathouse.walk = n - 1
 
 # ---------------------------------------------------------------- signposts
 

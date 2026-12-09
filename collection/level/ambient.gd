@@ -38,7 +38,7 @@ const VALLEY_ROOMS := [[18, -40, 10, 8], [42, -38, 10, 8], [51.5, -25, 10, 8], [
 const S := 1.3
 
 const DUST := """shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, world_vertex_coords, shadows_disabled;
+render_mode blend_add, depth_draw_never, cull_disabled, world_vertex_coords;
 uniform float box = 8.0;
 uniform float size = 0.011;
 uniform float glow = 1.6;

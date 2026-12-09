@@ -147,6 +147,27 @@ func height(x: float, z: float) -> float:
 	var d: float = h[(j + 1) * nx + i + 1]
 	return (a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v) * S
 
+## the ground's height here at most: the highest of the bilinear height and of either way a grid square splits into
+## two triangles (the look and the collider needn't split alike). For laying a thing on the ground with nothing of the
+## ground poking up through it (valley_dressing.gd's boardwalk and the feet of its walkways, 9 Dec).
+func height_over(x: float, z: float) -> float:
+	var fx := clampf((x / S - float(_g.x0)) / float(_g.step), 0.0, float(_g.nx) - 1.001)
+	var fz := clampf((z / S - float(_g.z0)) / float(_g.step), 0.0, float(_g.nz) - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var u := fx - i
+	var v := fz - j
+	var h: Array = _g.h
+	var nx: int = int(_g.nx)
+	var a: float = h[j * nx + i]
+	var b: float = h[j * nx + i + 1]
+	var c: float = h[(j + 1) * nx + i]
+	var d: float = h[(j + 1) * nx + i + 1]
+	var bil := a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v
+	var t1 := (a + (b - a) * u + (c - a) * v) if u + v <= 1.0 else (d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v))
+	var t2 := (a + (b - a) * u + (d - b) * v) if u >= v else (a + (c - a) * v + (d - c) * u)
+	return maxf(bil, maxf(t1, t2)) * S
+
 ## the ground's collider, from the same grid the look was made from, in chunks
 func _ground() -> void:
 	var nx: int = int(_g.nx)
