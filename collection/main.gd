@@ -3334,10 +3334,11 @@ func _combat_checks() -> void:
 	var emptied := 0
 	for id in Weapons.CO_GUNS:
 		var semi: bool = Weapons.stat(id).get("semi", false)
-		player.give_gun(id, 2 if semi else Weapons.AMMO)
+		# (the slow ones get what they fire in about 4 s: the Pistol 15, the Revolver 8)
+		player.give_gun(id, 2 if semi else mini(Weapons.AMMO, int(4.0 / float(Weapons.stat(id).rate))))
 		var t1 := Time.get_ticks_msec()
 		Input.action_press("fire")
-		while player.ammo > 0 and Time.get_ticks_msec() - t1 < 6000:
+		while player.ammo > 0 and Time.get_ticks_msec() - t1 < 8000:
 			await get_tree().physics_frame
 			if semi:   # one shot a pull: let go and pull again (for a few frames, so a slow frame still sees it)
 				Input.action_release("fire")
