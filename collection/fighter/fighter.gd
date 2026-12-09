@@ -39,7 +39,8 @@ const BOOST_FOV := 7.0          # degrees wider while boosted and running
 const BOOST_KICK_FOV := 12.0    # and this much more for a moment as you take it
 const BoostFx := preload("res://gadgets/boost_fx.gd")
 const GOLD_BAT := 2.0            # the gold bat hits twice as hard (Pete, 26 Nov)
-const AUTO_ADS_HOLD := 0.35
+const AUTO_ADS_HOLD := 0.15      # (Pete, 9 Dec: 0.35 s was sluggish coming down after shooting; just enough between taps)
+const ADS_OUT := 0.6             # coming down takes this much of the gun's aim time
 const RUN := 8.6               # Pete, 4 Dec: "Reduce the speed by 25% for all characters and bots" (11.5 x 0.75); 3 Dec: "increase speed" (was 10.5); 1 Dec: 8.5 was "very slow" (24 Nov: the web's 11.25 x 1.125 = 12.7 m/s was far too fast)
 const FISTS_MUL := 1.3   # with the bat (Pete, 7 Dec: "a small speed boost running with bats compared to weapons"; was 1.2)
 const CROUCH_MUL := 0.5
@@ -198,6 +199,7 @@ var zip_handle := Vector3.INF     # where the handle is, for the hands
 var _fire_was := false            # fire was held last tick (single-shot weapons need a fresh pull)
 var _fire_ads_t := 0.0            # firing aims for you (Pete, 26 Nov): you stay aimed this long after letting go
 var _draw_id := ""                # the bow or launcher being held ready (fires on letting go)
+var _draw_cancel := false         # right click called the drawn shot off: fire stays down without aiming till let go
 var slot := "melee"              # "melee" (fists or bat) or "gun"
 var fire_t := 0.0
 var swap_t := 0.0
@@ -492,7 +494,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_pad_used = true
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# aiming down sights slows the look to 65% of your sensitivity, times Settings → Aim sensitivity (less again
-		# through the crossbow's and the launcher's optics, weapons.gd ADS look)
+		# with the crossbow's 2x and through the launcher's optic, weapons.gd ADS look)
 		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k))
 		yaw -= e.relative.x * s
 		pitch = clamp(pitch - e.relative.y * s * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
@@ -502,7 +504,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		apply_camera_mode()
 	if e.is_action_pressed("crouch") and not downed and not Settings.crouch_hold:
 		_set_crouch(not crouching)
-	if e.is_action_pressed("aim") and (has_mine or has_stun) and not downed:
+	if e.is_action_pressed("aim") and in_fire and _draw_id != "" and _draw_id == current_weapon():
+		# the crossbow, launcher or shotgun drawn: right click calls the shot off and lowers it (Pete, 9 Dec: "like
+		# snipers"); letting go of fire then shoots nothing, and holding aim doesn't raise it again till you let go
+		_draw_id = ""
+		_draw_cancel = true
+		_fire_ads_t = 0.0
+		_aim_eaten = true
+	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed:
 		if item_next() == "stun":
 			throw_aim = true   # (4 Dec) held: the arc shows; let go to throw (_read_player_input)
 		else:
@@ -562,12 +571,11 @@ func _read_player_input(dt: float) -> void:
 func _ads_look() -> float:
 	return float(Weapons.ads(current_weapon()).look)
 
-## aimed through the crossbow's lens or the launcher's optic in first person: the gun gives way to it (the HUD draws it)
+## aimed through the launcher's optic in first person: the gun gives way to it (the HUD draws it)
 func scoped() -> bool:
 	if not is_player or not alive or downed or not first_person() or ads_k < 0.9:
 		return false
-	var sight := String(Weapons.ads(current_weapon()).sight)
-	return slot == "gun" and (sight == "scope" or sight == "rpg")
+	return slot == "gun" and String(Weapons.ads(current_weapon()).sight) == "rpg"
 
 ## the look stick after its deadzone (0.12, measured round the middle) and a curve (power 1.6)
 static func pad_look(raw: Vector2) -> Vector2:
@@ -1200,7 +1208,9 @@ func _physics_process(dt: float) -> void:
 	var id := current_weapon()
 	var melee := Weapons.is_melee(id)
 	# firing a gun aims down the sights by itself (Pete, 26 Nov), and stays aimed a moment after you let go
-	if in_fire and not melee:
+	if not in_fire:
+		_draw_cancel = false
+	if in_fire and not melee and not _draw_cancel:
 		_fire_ads_t = AUTO_ADS_HOLD
 	_fire_ads_t -= dt
 	ads = (in_aim or _fire_ads_t > 0.0) and not melee and not downed and daze_t <= 0.0
@@ -1208,7 +1218,8 @@ func _physics_process(dt: float) -> void:
 	boost_kick = maxf(0.0, boost_kick - dt * 2.0)
 	daze_t = maxf(0.0, daze_t - dt)
 	flash_a = maxf(0.0, flash_a - dt * 1.2)
-	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / float(Weapons.ads(id).time))
+	# (it comes down faster than it goes up: Pete, 9 Dec, "close after shooting is finished, the latter is sluggish")
+	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / (float(Weapons.ads(id).time) * (1.0 if ads else ADS_OUT)))
 	var semi: bool = Weapons.stat(id).get("semi", false) and is_player and not autopilot
 	if is_player and not autopilot and not melee and Weapons.on_release(id):
 		# the crossbow and the launcher (Pete, 2 Dec), and the shotgun (Pete, 6 Dec): holding fire raises it and aims, letting go shoots. Let go while
@@ -1220,6 +1231,8 @@ func _physics_process(dt: float) -> void:
 			_attack()
 			id = current_weapon()
 			melee = Weapons.is_melee(id)
+		if _fire_was and not in_fire:   # the shot's gone: the gun comes straight down (Pete, 9 Dec), unless you're holding aim
+			_fire_ads_t = 0.0
 		if not in_fire:
 			_draw_id = ""
 	elif in_fire and fire_t <= 0.0 and can_attack() and not (semi and _fire_was):   # (the shotgun: one pump per pull)
@@ -1624,6 +1637,8 @@ func _update_view(dt: float) -> void:
 	var adsd := Weapons.ads(current_weapon())
 	if is_player:
 		var zoom := float(g.get("zoom", Settings.fov))
+		if adsd.has("zoom_x"):   # a magnification (the crossbow's 2x), whatever the field of view setting
+			zoom = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / float(adsd.zoom_x)))
 		if not fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees
 			zoom = maxf(zoom, minf(45.0, Settings.fov))
 		cam.fov = lerpf(Settings.fov, zoom, ae) if not Weapons.is_melee(current_weapon()) else Settings.fov

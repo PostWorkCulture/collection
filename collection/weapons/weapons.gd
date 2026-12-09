@@ -43,20 +43,23 @@ static func unit(id: String) -> String:
 ## and crossbow/rocket launcher"). time = seconds to aim (eased in and out); move = walking speed while aimed, against
 ## ADS_SPEED; look = look speed while aimed, against the usual 65%; sight = what's on the screen once aimed in first
 ## person: "optic" the SMGs' mini reflex sight (weapons/optic.gd), "dot" a small red dot on the pistols' iron
-## sights, "ring" the shotgun's pellet ring, "scope" the crossbow's lens, "rpg" the launcher's optic (the gun gives way
-## to the lens); raise = how far the gun swings up onto the eye; eye = how far in front of the eye its rear sight
+## sights, "ring" the shotgun's pellet ring, "rpg" the launcher's optic (the gun gives way to the lens); reticle =
+## what the HUD draws in the optic's window ("dot" unless given; the crossbow's a red ring, Pete, 9 Dec: "a simple
+## similar scope to smgs with 2x zoom and a circle instead of a dot"); zoom_x = a magnification in place of the gun's
+## zoom field of view, so it holds at any field of view setting; raise = how far the gun swings up onto the eye; eye = how far in front of the eye its rear sight
 ## sits once aimed (fighter.gd SIGHT_EYE unless given: the pistols and the shotgun are held out further, so they're
 ## small on the screen and the view round the sights is clear; Pete, 6 Dec: "clean ads for the other weapons").
 ## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher; 6 Dec: "Shotguns and
 ## crossbow and rocket should be hold then release to shoot", so the shotgun too).
-## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"); the heavier ones a touch slower.
+## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"; 9 Dec: "ultra quick", a touch
+## quicker again); the heavier ones a touch slower. Coming down takes 60% of it (fighter.gd ADS_OUT).
 const ADS := {
-	"smg": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
-	"pistol": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
-	"revolver": {"time": 0.06, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
-	"shotgun": {"time": 0.07, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true, "eye": 0.15},
-	"crossbow": {"time": 0.09, "move": 0.85, "look": 0.62, "sight": "scope", "raise": 0.025, "release": true},
-	"rocket": {"time": 0.11, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
+	"smg": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
+	"pistol": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
+	"revolver": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
+	"shotgun": {"time": 0.06, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true, "eye": 0.15},
+	"crossbow": {"time": 0.06, "move": 0.85, "look": 0.7, "sight": "optic", "reticle": "ring", "zoom_x": 2.0, "raise": 0.015, "release": true},
+	"rocket": {"time": 0.09, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
 }
 
 static func ads(id: String) -> Dictionary:
@@ -65,8 +68,9 @@ static func ads(id: String) -> Dictionary:
 ## the guns that wear the mini reflex sight (Pete, 3 Dec: "a simple ADS scope for SMGs"; weapons/optic.gd)
 const SMG_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting"]
 
-## the guns that wear it: the SMGs, and the AUG in place of its own scope (Pete, 4 Dec: "Use the standard smg scope")
-const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug"]
+## the guns that wear it: the SMGs, the AUG in place of its own scope (Pete, 4 Dec: "Use the standard smg scope") and
+## the crossbow in place of its dark lens (Pete, 9 Dec)
+const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug", "crossbow"]
 
 ## one pistol in the right hand, the left steadying it
 const PISTOL_IDS := ["pistol", "revolver"]

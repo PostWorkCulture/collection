@@ -1416,7 +1416,11 @@ func _draw_cross() -> void:
 	elif sight == "dot":
 		_red_dot(c, 3.0)
 	elif sight == "optic":
-		_draw_reflex_dot(c, clampf((player.ads_k - 0.8) / 0.2, 0.0, 1.0))
+		var rk := clampf((player.ads_k - 0.8) / 0.2, 0.0, 1.0)
+		if String(Weapons.ads(id).get("reticle", "dot")) == "ring":
+			_draw_reflex_ring(c, rk)
+		else:
+			_draw_reflex_dot(c, rk)
 	if _hit_t > 0.0 and Settings.hit_marker:
 		Crosshair.draw_hit(_cross, c, Settings, _hit_t / 0.22, _hit_head, _hit_down)
 
@@ -1449,6 +1453,15 @@ func _draw_reflex_dot(c: Vector2, k: float) -> void:
 	_cross.draw_circle(c, 3.4 * s, Color(RED_DOT, 0.35 * k))
 	_cross.draw_circle(c, 2.4 * s, Color(RED_DOT, k))
 
+## the crossbow's (Pete, 9 Dec: "a circle instead of a dot"): a thin red ring on the aim in the same reflex sight, the
+## bolt landing in its middle, with the dot's soft glow round it
+func _draw_reflex_ring(c: Vector2, k: float) -> void:
+	if k <= 0.0:
+		return
+	var s := _cross.size.y / 1080.0 * 1.5
+	_cross.draw_arc(c, 6.0 * s, 0.0, TAU, 48, Color(RED_DOT, 0.16 * k), 4.2 * s, true)
+	_cross.draw_arc(c, 6.0 * s, 0.0, TAU, 48, Color(RED_DOT, k), 1.5 * s, true)
+
 ## the shotgun's: one thin ring the size of its pellet spread (it tightens as you aim and settle) and the dot, so you
 ## see where the 9 pellets will land
 func _draw_pellet_ring(c: Vector2, r: float) -> void:
@@ -1456,9 +1469,9 @@ func _draw_pellet_ring(c: Vector2, r: float) -> void:
 	_cross.draw_arc(c, r, 0.0, TAU, 72, Color(1, 1, 1, 0.9), 1.6, true)
 	_red_dot(c, 2.2)
 
-## the crossbow's lens and the launcher's optic: the screen goes dark outside a round lens that closes in as it comes
-## up (k 0..1). Kept plain (Pete, 6 Dec: "clean ads"): the crossbow's four fine hairs stopping short of the red dot;
-## the launcher's the dot and one chevron under it for the rocket's drop, turning red with a ring when someone's under it
+## the launcher's optic: the screen goes dark outside a round lens that closes in as it comes up (k 0..1). Kept plain
+## (Pete, 6 Dec: "clean ads"): the dot and one chevron under it for the rocket's drop, turning red with a ring when
+## someone's under it (the crossbow had a lens like it with four fine hairs till 9 Dec, now the SMGs' reflex sight)
 func _draw_optic(c: Vector2, kind: String, k: float) -> void:
 	var sz := _optic.size
 	var r := minf(sz.x, sz.y) * 0.38 * lerpf(1.35, 1.0, k * k * (3.0 - 2.0 * k))
@@ -1467,12 +1480,6 @@ func _draw_optic(c: Vector2, kind: String, k: float) -> void:
 	_optic.draw_arc(c, r + w * 0.5, 0.0, TAU, 128, Color(LENS_DARK, k), w)   # outside the lens
 	_optic.draw_arc(c, r - 5.0 * u, 0.0, TAU, 128, Color(0, 0, 0, 0.3 * k), 10.0 * u, true)   # the lens edge shading in
 	_optic.draw_arc(c, r, 0.0, TAU, 128, Color(0.16, 0.17, 0.2, k), 3.0 * u, true)   # and its rim
-	if kind == "scope":
-		var ink := Color(0.03, 0.035, 0.045, 0.9 * k)
-		for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			_optic.draw_line(c + d * r, c + d * r * 0.085, ink, 2.0 * u, true)
-		_red_dot(c, 2.6 * u, _optic)
-		return
 	var on := _on_target
 	var ink2 := Color(RED_DOT, k) if on else Color(0.03, 0.035, 0.045, 0.9 * k)
 	var chev := PackedVector2Array([c + Vector2(-0.06, 0.1) * r, c + Vector2(0, 0.06) * r, c + Vector2(0.06, 0.1) * r])

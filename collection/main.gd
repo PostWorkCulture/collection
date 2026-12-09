@@ -3404,7 +3404,26 @@ func _combat_checks() -> void:
 	var held_k: float = player.ads_k
 	Input.action_release("fire")
 	await _wait(0.1)
-	_log("AUTOTEST release: crossbow held 0.6 s fired %d (aimed %.2f), let go fired %d" % [held_shots, held_k, a1 - player.ammo - held_shots])
+	_log("AUTOTEST release: crossbow held 0.6 s fired %d (aimed %.2f), let go fired %d, aimed 0.1 s after %.2f (want 0)" % [held_shots, held_k, a1 - player.ammo - held_shots, player.ads_k])
+	# right click while it's drawn calls the shot off (Pete, 9 Dec: "like snipers"): it comes down and letting go fires nothing
+	await _wait(1.9)
+	var a2: int = player.ammo
+	Input.action_press("fire")
+	await _wait(0.3)
+	var aim_ev := InputEventAction.new()
+	aim_ev.action = "aim"
+	aim_ev.pressed = true
+	Input.parse_input_event(aim_ev)
+	Input.action_press("aim")
+	await _wait(0.2)
+	var cancel_k: float = player.ads_k
+	Input.action_release("fire")
+	await _wait(0.1)
+	Input.action_release("aim")
+	var aim_up := InputEventAction.new()
+	aim_up.action = "aim"
+	Input.parse_input_event(aim_up)
+	_log("AUTOTEST cancel: right click while drawn, aimed %.2f (want 0), let go fired %d (want 0)" % [cancel_k, a2 - player.ammo])
 	# the shotgun (Pete, 2 Dec: 1v1's SPAS-12): one pull at the dummy 6 m off; 9 pellets land as one hit
 	var reset_xd := func(p: Vector3) -> void:
 		xd.respawn_at(p, PI * 0.5)
