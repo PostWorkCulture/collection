@@ -1276,6 +1276,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _fort_checks()
 	if cfg.get("valley_ways", false) and level.valley_map:
 		await _low_roof_check()
+	if cfg.get("lair_corners", false) and level.valley_map and level.valley_map.fort:
+		await _lair_corners()
 	if cfg.get("move_sweep", false):
 		cfg_sweep_off = str(cfg.get("move_sweep")) == "both"
 		cfg_sweep_edges = str(cfg.get("move_sweep")) == "edges"
@@ -1798,6 +1800,13 @@ func _move_sweep_pass(glide_on: bool) -> void:
 	if r.has("cave"):
 		var c: Dictionary = r.cave
 		_log("AUTOTEST move sweep the Fort's cave: %d spots, stuck %d %s, slow to leave %d %s (want 0 stuck)" % [c.spots, c.stuck.size(), str(c.stuck.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z])), c.slow.size(), str(c.slow.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z]))])
+
+## (9 Dec, "lair_corners": true, the Valley) runs pushed into the corners round the Fort cave's crack, and out again
+func _lair_corners() -> void:
+	const MoveSweep := preload("res://fighter/move_sweep.gd")
+	var r: Dictionary = await MoveSweep.lair_corners(self)
+	var fmt := func(p: Vector3) -> String: return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z]
+	_log("AUTOTEST lair corners: %d spots, %d runs into the corners round the crack, trapped %d %s, slow to leave %d %s (want 0 trapped)%s" % [r.spots, r.runs, r.trapped.size(), str(r.trapped.map(fmt)), r.slow.size(), str(r.slow.map(fmt)), str(r.get("what", ""))])
 
 const UNDER_BRIDGE := Vector3(41.9, -1.6, 18.3)   # (where they wedged; placed 0.3 m up, the body settles against the deck)
 func _low_roof_check() -> void:

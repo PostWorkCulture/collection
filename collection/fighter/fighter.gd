@@ -1367,6 +1367,7 @@ func _physics_process(dt: float) -> void:
 			_glide(before, hv, dt, target)
 		_ease_drop(before, grounded)
 	_perch(before, dt)
+	_unhang(before)
 	if not downed:
 		_push_loose(pre_v)
 		if not grounded and is_on_floor() and _air_t > 0.25:   # landed on glass from a jump or a drop: through it
@@ -2201,6 +2202,28 @@ func _perch(before: Vector3, dt: float) -> void:
 		else:
 			move_and_collide(push, false, safe_margin, true)
 		perches += 1
+
+## Never hung in the air (Pete, 9 Dec: "I got stuck inside dragons lair again in the corner by the door"). Jumping
+## from a rock by the Fort cave's crack put your head right against the cave's ceiling in the corner, and Godot's
+## physics then held the body there: every move down came back as a hit on the ceiling above (and, let down off that,
+## on the wall beside), with no travel, so you hung in the air for good, falling at 100 m/s and not moving. Falling
+## but not moving, touching things with nothing under you (no face leaning up: resting on one is _perch's): you're
+## let down by hand, 3 cm a frame, wherever there's room.
+var unhangs := 0   # (the checks)
+func _unhang(before: Vector3) -> void:
+	if is_on_floor() or velocity.y >= 0.0 or on_ladder or ride >= 0 or zip_ride or get_slide_collision_count() == 0:
+		return
+	if before.y - global_position.y > 0.005:
+		return
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y > 0.05:
+			return
+	var was := global_position
+	global_position = was + Vector3.DOWN * 0.03
+	if _squeezed():
+		global_position = was
+		return
+	unhangs += 1
 
 ## stepping down: walking off a kerb or a step, the floor snap drops the body in one frame; the view and the look
 ## follow over the same 0.2 s. (Not on slopes and stairs: only a drop steeper than you could walk down.)

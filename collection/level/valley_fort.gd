@@ -77,6 +77,7 @@ var pillars: Array[Vector2] = []    # the cave's two pillars (x, z): cover from 
 var goodies: Array = []             # the pickups and the star in the cave now
 var cut_faces := 0                  # (the checks) faces of the old island cut out of the look
 var dropped := 0                    # (the checks) its collider boxes dropped
+var squared := 0                    # (the checks) the cave's wall rocks made solid as plain upright boxes
 var _roll_t := 0.0
 var _started := false
 var _rng := RandomNumberGenerator.new()
@@ -268,13 +269,31 @@ func _put(m: Mesh, at: Vector3, mat: String, rot: Vector3, solid: bool, cave: bo
 		valley.boxes.append(mi.transform * mi.get_aabb())
 	return mi
 
-## a lump of rock: a box and two smaller ones through it at odd angles
-func _lump(at: Vector3, size: Vector3, mat := "rock", solid := true, cave := false) -> void:
-	_b(at, size, mat, Vector3(_rng.randf_range(-6, 6), _rng.randf() * 360.0, _rng.randf_range(-6, 6)), solid, cave)
+## a lump of rock: a box and two smaller ones through it at odd angles. `square`: its solid part is a plain upright box
+## (a little inside the drawn rock) instead of the turned one (Pete, 9 Dec: "I got stuck inside dragons lair again in
+## the corner by the door": a turned box against a wall makes a sharp V that a body wedges into; the cave's rocks along
+## its walls are square now)
+func _lump(at: Vector3, size: Vector3, mat := "rock", solid := true, cave := false, square := false) -> void:
+	_b(at, size, mat, Vector3(_rng.randf_range(-6, 6), _rng.randf() * 360.0, _rng.randf_range(-6, 6)), solid and not square, cave)
+	if solid and square:
+		_solid(at, size * Vector3(0.85, 1.0, 0.85))
 	for k in 2:
 		var s := size * Vector3(_rng.randf_range(0.55, 0.8), _rng.randf_range(0.6, 0.9), _rng.randf_range(0.55, 0.8))
 		var off := Vector3(_rng.randf_range(-0.3, 0.3) * size.x, _rng.randf_range(0.0, 0.3) * size.y, _rng.randf_range(-0.3, 0.3) * size.z)
 		_b(at + off, s, mat, Vector3(_rng.randf_range(-12, 12), _rng.randf() * 360.0, _rng.randf_range(-12, 12)), false, cave)
+
+## a solid box that isn't drawn (upright, known to the valley's collider list)
+func _solid(at: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	body.add_child(cs)
+	add_child(body)
+	body.position = at
+	valley.boxes.append(AABB(at - size * 0.5, size))
+	squared += 1
 
 ## the keep's four walls up to the roof, the crack in the east wall, a stone band, arrow slits, and the rock it stands on
 func _keep() -> void:
@@ -496,10 +515,10 @@ func _cave() -> void:
 	# lumps along the foot of the walls and the corners, so it reads as a cave, not a room
 	for i in 6:
 		var x := lerpf(ix0 + 3.0, ix1 - 0.8, i / 5.0)
-		_lump(Vector3(x, FLOOR_Y + 0.5, iz0 + 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true)
-		_lump(Vector3(x, FLOOR_Y + 0.5, iz1 - 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true)
+		_lump(Vector3(x, FLOOR_Y + 0.5, iz0 + 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true, true)
+		_lump(Vector3(x, FLOOR_Y + 0.5, iz1 - 0.5), Vector3(_rng.randf_range(1.2, 1.8), _rng.randf_range(1.0, 2.2), 1.0), "cave", true, true, true)
 	for z in [iz0 + 1.6, iz1 - 1.0]:
-		_lump(Vector3(ix1 - 0.6, FLOOR_Y + 0.6, z), Vector3(1.0, 1.6, 1.4), "cave", true, true)
+		_lump(Vector3(ix1 - 0.6, FLOOR_Y + 0.6, z), Vector3(1.0, 1.6, 1.4), "cave", true, true, true)
 	# the dragon's shelf at the back (west), with its hoard
 	_lump(Vector3(LAIR.x, (FLOOR_Y + LAIR.y) * 0.5 - 0.3, LAIR.z), Vector3(3.0, LAIR.y - FLOOR_Y + 0.6, 6.2), "cave_floor", true, true)
 	for k in 9:

@@ -398,6 +398,100 @@ static func _kind(body: Node) -> String:
 		k = k.trim_suffix(" col")
 	return k if k != "" and k != "MeshInstance3D" and k != "StaticBody3D" else "built box"
 
+## (9 Dec, Pete: "I got stuck inside dragons lair again in the corner by the door") runs pushed into the corners round
+## the crack: from a 1 m grid of spots inside it and in the crack, 8 ways for 1 s each (half of them jumping), and from
+## wherever a run ends, 8 ways out; an end you can't leave is trapped. The dragon is asleep for it.
+static func lair_corners(m: Node) -> Dictionary:
+	var player: CharacterBody3D = m.player
+	var fort: Node = m.level.valley_map.fort
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var was_state: String = m.game.state
+	m.game.state = "fight"
+	player.invulnerable = true
+	player.autopilot = true
+	var out := {"spots": 0, "runs": 0, "trapped": [], "slow": []}
+	var ix1: float = fort.X1 - fort.WALL
+	var x: float = ix1 - 2.6
+	while x < fort.X1 + 0.6:
+		var z: float = fort.DOOR_Z.x - 3.2
+		while z < fort.DOOR_Z.y + 3.3:
+			var q := PhysicsRayQueryParameters3D.create(Vector3(x, fort.CEIL_Y - 0.5, z), Vector3(x, fort.FLOOR_Y - 1.0, z))
+			q.exclude = [player.get_rid()]
+			var hit := space.intersect_ray(q)
+			z += 1.0
+			if hit.is_empty() or hit.normal.y < 0.7 or hit.position.y > fort.FLOOR_Y + 1.5:
+				continue
+			var p: Vector3 = hit.position + Vector3.UP * 0.05
+			if _no_room(player, p):
+				continue
+			out.spots += 1
+			for k in 8:
+				await _run(m, player, p, TAU * k / 8.0 + 0.2, 1.0, k % 2 == 1)
+				out.runs += 1
+				player.in_move = Vector2.ZERO   # (let it land first: a run can end mid-jump)
+				player.in_jump = false
+				var tl := 0.0
+				while tl < 1.5 and not player.is_on_floor():
+					await m.get_tree().physics_frame
+					tl += m.get_physics_process_delta_time()
+				var e: Vector3 = player.global_position
+				var landed := "floor=%s vel=%s waited %.2f" % [player.is_on_floor(), str(player.velocity.snapped(Vector3.ONE * 0.01)), tl]
+				var best := 0.0
+				var what := ""
+				for j in 8:
+					var r2: Dictionary = await _run(m, player, e, TAU * j / 8.0, 0.5, j % 2 == 1)
+					best = maxf(best, r2.d)
+					what = str(r2.get("what", ""))
+					if best > 1.2:
+						break
+				if best < 0.7:
+					out.trapped.append(e)
+					player.place(e, 0.0)
+					var pc0: int = player.perches
+					var y0 := player.global_position.y
+					var hits := {}
+					for f in 20:
+						await m.get_tree().physics_frame
+						for i in player.get_slide_collision_count():
+							var c := player.get_slide_collision(i)
+							hits["%s n%s" % [(c.get_collider() as Node).name if c.get_collider() is Node else "?", str(c.get_normal().snapped(Vector3.ONE * 0.01))]] = true
+					landed += " | zip_ride=%s ride=%s ladder=%s crouch=%s autopilot=%s" % [player.zip_ride, player.ride, player.on_ladder, player.crouching, player.autopilot]
+					var kc := KinematicCollision3D.new()
+					var down_hit := player.test_move(player.global_transform, Vector3.DOWN * 0.5, kc)
+					landed += " | engine %s; test down: %s %s n%s at %s travel %s; vel now %s" % [ProjectSettings.get_setting("physics/3d/physics_engine"), down_hit, (kc.get_collider() as Node).name if down_hit and kc.get_collider() is Node else "", str(kc.get_normal().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(kc.get_position().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(kc.get_travel().snapped(Vector3.ONE * 0.01)) if down_hit else "", str(player.velocity.snapped(Vector3.ONE * 0.01))]
+					landed += " | still: dy %.2f perches +%d floor=%s ceil=%s wall=%s squeezed=%s hits %s" % [player.global_position.y - y0, player.perches - pc0, player.is_on_floor(), player.is_on_ceiling(), player.is_on_wall(), player._squeezed(), str(hits.keys())]
+					out.what = str(out.get("what", "")) + " [%s from (%.1f, %.1f, %.1f) at %.0f deg: %s; touching %s]" % [str(e.snapped(Vector3.ONE * 0.1)), p.x, p.y, p.z, rad_to_deg(TAU * k / 8.0 + 0.2), what + " " + landed, _touching(player, e)]
+				elif best < 1.2:
+					out.slow.append(e)
+		x += 1.0
+	player.in_move = Vector2.ZERO
+	player.in_jump = false
+	player.autopilot = false
+	m.game.state = was_state
+	return out
+
+## what a body standing at p touches (within 8 cm of its skin): each collider's middle, its box's size and turn
+static func _touching(player: CharacterBody3D, p: Vector3) -> String:
+	var cap := CapsuleShape3D.new()
+	cap.radius = player.RADIUS + 0.08
+	cap.height = player.HEIGHT + 0.16
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.transform = Transform3D(Basis(), p + Vector3.UP * player.HEIGHT * 0.5)
+	q.exclude = [player.get_rid()]
+	var bits: Array[String] = []
+	for h in player.get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var col: Object = h.collider
+		var cs := (col as Node).get_child(0) as CollisionShape3D if col is Node and (col as Node).get_child_count() > 0 else null
+		var sz := "?"
+		if cs and cs.shape is BoxShape3D:
+			sz = str((cs.shape as BoxShape3D).size.snapped(Vector3.ONE * 0.01))
+		elif cs and cs.shape:
+			sz = cs.shape.get_class()
+		var n3 := col as Node3D
+		bits.append("%s at %s size %s turn %s" % [(col as Node).get_parent().name if col is Node else "?", str(n3.global_position.snapped(Vector3.ONE * 0.01)) if n3 else "?", sz, str(n3.global_rotation_degrees.snapped(Vector3.ONE)) if n3 else "?"])
+	return ", ".join(bits)
+
 ## the Fort's cave, the lair: a 0.6 m grid over its floor and the dragon's shelf; from each spot that has room, 8 ways
 ## walking and jumping; a spot you can't leave at all is stuck
 static func _cave(m: Node, player: CharacterBody3D, fort: Node) -> Dictionary:
