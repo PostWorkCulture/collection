@@ -39,6 +39,9 @@ func _ready() -> void:
 	active = false
 
 ## the bone's frame in the world, without the model's scale
+static func _jolt() -> bool:
+	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).begins_with("Jolt")
+
 func _bone_world(sk: Skeleton3D, b: int) -> Transform3D:
 	var w := sk.global_transform * sk.get_bone_global_pose(b)
 	return Transform3D(w.basis.orthonormalized(), w.origin)
@@ -159,8 +162,9 @@ func start(push: Vector3, carry := Vector3.ZERO, fwd := Vector3.FORWARD) -> void
 		jt.exclude_nodes_from_collision = true
 		jt.set_param(ConeTwistJoint3D.PARAM_SWING_SPAN, deg_to_rad(float(p[4])))
 		jt.set_param(ConeTwistJoint3D.PARAM_TWIST_SPAN, deg_to_rad(float(p[5])))
-		jt.set_param(ConeTwistJoint3D.PARAM_SOFTNESS, 0.9)
-		jt.set_param(ConeTwistJoint3D.PARAM_RELAXATION, 1.0)
+		if not _jolt():   # (9 Dec) Jolt has no cone softness and warns on every joint of every death (204 in a match)
+			jt.set_param(ConeTwistJoint3D.PARAM_SOFTNESS, 0.9)
+			jt.set_param(ConeTwistJoint3D.PARAM_RELAXATION, 1.0)
 		jt.node_a = jt.get_path_to(bodies[par])
 		jt.node_b = jt.get_path_to(child)
 	on = true
