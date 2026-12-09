@@ -417,12 +417,21 @@ func _end_podium() -> void:
 	player.cam.current = true
 
 func _on_resume() -> void:
-	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await _unpause()
+
+## (9 Dec) Godot's physics can't be unpaused half way through one of its steps (from a deferred call, a physics-frame
+## timer or `_physics_process`): the bodies it queued before the pause are still queued, the step queues them again and
+## it logs 'Condition "p_elem->_root" is true' once for every awake body. A click or a key never lands there, but
+## code can, so that case waits for the frame proper. DESIGN.md, Known issues, "Drawing on its own thread" (3).
+func _unpause() -> void:
+	if Engine.is_in_physics_frame():
+		await get_tree().process_frame
+	get_tree().paused = false
 
 ## (9 Dec) pause → Reset position: back in the game on the nearest open floor (collection_game.gd reset_position)
 func _on_reset_position() -> void:
-	_on_resume()
+	await _on_resume()
 	if game and player:
 		if game.reset_position(player):
 			game.center_msg.emit("POSITION RESET", "", 1.2)
@@ -430,7 +439,7 @@ func _on_reset_position() -> void:
 			game.center_msg.emit("CAN'T RESET NOW", "Not while you're down or riding", 1.6)
 
 func _on_quit_to_menu() -> void:
-	get_tree().paused = false
+	await _unpause()
 	get_tree().reload_current_scene()
 
 func _on_settings_changed(what: String) -> void:
@@ -5181,13 +5190,14 @@ func _menu_checks() -> void:
 	Settings.character = char_before   # (with no saved file, _ready keeps what's in memory)
 	Settings._ready()
 	_on_settings_changed("all")
-	# (8 Dec, the drawing thread) a frame goes by before Resume, as it must for a player: with the rebinds, the reset
-	# and Resume all in one frame the thread logged 'Condition "p_elem->_root" is true' 40 to 120 times (DESIGN.md)
-	await get_tree().process_frame
+	# (9 Dec) with drawing on its own thread this runs on from the picture above inside a physics step, where Godot's
+	# physics can't be unpaused: _unpause waits for the frame proper (it logged 'p_elem->_root' 40 to 120 times before)
+	var mid_step := Engine.is_in_physics_frame()
 	menu.hide_menu()
-	_on_resume()
+	await _on_resume()
+	var resumed := not get_tree().paused
 	await get_tree().process_frame
-	_log("AUTOTEST resume: paused=%s" % get_tree().paused)
+	_log("AUTOTEST resume: paused=%s (asked for inside a physics step=%s, unpaused once it was asked=%s)" % [get_tree().paused, mid_step, resumed])
 	# the crosshair (Pete, 27 Nov): red over an enemy in reach, and a different style from the settings
 	if not dummies.is_empty():
 		var dx: Node = dummies[0]
