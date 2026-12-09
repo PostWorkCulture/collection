@@ -5,7 +5,7 @@ extends Node3D
 ## rebuilds 5 s after it breaks, so most people who ride get to smash it.
 ## Four fast vertical zips up to the roof (Pete, 29 Nov) in place of the ladders that went up there: the two at the
 ## front, the one at the back and the terrace's. Stand under the handle at the foot of the wall and jump to grab it
-## (no floor ring or sign since 30 Nov): it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
+## (no sign since 30 Nov; a faint ring on the ground since 9 Dec, _marker): it pulls you straight up the wall at the same 11 m/s (about a second from the lawn) and drops you through
 ## the gap in the parapet onto the roof. They only go up; the way down is jumping off (there's no fall damage).
 ## The rider is moved here (fighter.gd's zip_ride skips its own movement); the handle slides back down afterwards.
 ## (the Valley) jump off any time (Pete, 4 Dec: "You should also be able to jump off them anytime"): a jump while
@@ -112,7 +112,7 @@ func setup(g: Node, lv: Node3D) -> void:
 		add_child(top)
 		top.global_position = b + Vector3(0, 0.1, -0.3)
 		_rod(b + Vector3(0, -0.15, -0.3), Vector3(b.x, 11.35, b.z - 0.3), 0.05, dark)
-		# (no ring on the floor and no sign: Pete, 30 Nov)
+		# (no sign: Pete, 30 Nov; the faint ring on the floor is _marker's, 9 Dec)
 		# the handle: a trolley on the cable with a bar to hold
 		var h := Node3D.new()
 		add_child(h)
@@ -145,6 +145,52 @@ func setup(g: Node, lv: Node3D) -> void:
 	if level != null and "cross_zips" in level:
 		for c in level.cross_zips:
 			_add_cross(c)
+	for line in lines:
+		_marker(line)
+
+## (Pete, 9 Dec: "At the bottom of zips add a subtle circle marker to show thats where you stand to activate") a thin
+## soft white ring on the ground round where you grab (its radius is the grab's), laid on as a decal so it follows the
+## ground and the rock, the level's surfaces only (not whoever stands in it). The yellow floor rings of 26-30 Nov were
+## solid and bright; this is a faint line.
+const MARK_COLOUR := Color(1.0, 0.97, 0.88, 0.6)
+static var _ring_tex: ImageTexture
+static var _ring_glow: ImageTexture   # (the glow's own: dark where the ring isn't, or the whole square lights up)
+var markers := 0   # (the checks)
+
+func _marker(line: Dictionary) -> void:
+	if _ring_tex == null:
+		var n := 256
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var glow := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		var half := n * 0.5
+		for y in n:
+			for x in n:
+				var r := Vector2(x + 0.5 - half, y + 0.5 - half).length() / half   # 0 at the middle, 1 at the edge
+				var ring := smoothstep(0.86, 0.9, r) * (1.0 - smoothstep(0.95, 0.99, r))
+				var fill := 0.07 * (1.0 - smoothstep(0.86, 0.9, r))
+				img.set_pixel(x, y, Color(1, 1, 1, maxf(ring, fill)))
+				glow.set_pixel(x, y, Color(ring, ring, ring, ring))
+		img.generate_mipmaps()
+		glow.generate_mipmaps()
+		_ring_tex = ImageTexture.create_from_image(img)
+		_ring_glow = ImageTexture.create_from_image(glow)
+	var r: float = float(line.pad_r)
+	var d := Decal.new()
+	d.texture_albedo = _ring_tex
+	d.texture_emission = _ring_glow
+	d.emission_energy = 0.35
+	d.modulate = MARK_COLOUR
+	d.size = Vector3(r * 2.0 / 0.97, 1.0, r * 2.0 / 0.97)   # (the ring's outer edge at the grab's radius)
+	d.upper_fade = 0.3
+	d.lower_fade = 0.3
+	d.cull_mask = 1   # the level only, not people
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 40.0
+	d.distance_fade_length = 15.0
+	add_child(d)
+	d.global_position = (line.pad as Vector3) + Vector3.UP * 0.1
+	line.marker = d
+	markers += 1
 
 ## a vertical zip where a roof ladder was (Pete, 29 Nov): a steel davit on the roof beside the parapet gap holds a
 ## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the handle
@@ -188,7 +234,7 @@ func _add_roof_zip(z: Dictionary) -> void:
 		_rod(Vector3(post.x, roof_y, post.z), Vector3(post.x, top.y + 0.15, post.z), 0.07, _dark)
 		_rod(Vector3(post.x, top.y + 0.1, post.z), top + Vector3.UP * 0.1, 0.045, _dark)
 		_box(top + Vector3.UP * 0.02, Vector3(0.22, 0.3, 0.22), _dark)
-	# (no ring on the floor and no sign: Pete, 30 Nov)
+	# (no sign: Pete, 30 Nov; the faint ring on the ground is _marker's, 9 Dec)
 	line.handle = _handle(0.3, _brass if z.has("over") else _yellow)
 	lines.append(line)
 	_place_handle(line)
