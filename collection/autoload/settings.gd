@@ -72,6 +72,7 @@ var map := "mansion"         # which map: "mansion" or "valley" (Pete, 1 Dec: th
 var mode := "collection"     # which game mode: "collection" or "king" (King of the Hill; Pete, 6 Dec)
 var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
+var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets both)
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
 var quick_load := false      # the start screen's Map choice: the next load doesn't wait to show the rules (not saved)
@@ -97,7 +98,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "character", "character"], ["game", "tips", "tips"],
+	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "character", "character"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"],
 ]
 var _defaults := {}
 

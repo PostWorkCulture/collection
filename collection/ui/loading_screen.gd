@@ -16,6 +16,7 @@ const PAPER := Color("#f4f1ea")
 const INK := Color(0.07, 0.07, 0.07)
 
 var map := "mansion"        # set by main.gd before it's added: which panels and captions
+var mode := "collection"    # and the mode: King of the Hill has its own four panels and crowns on the track (plan_modes.md phase 5)
 var hold := true            # false for the checks: no waiting after the load
 var quick := false          # a map switch from the start screen (Pete, 3 Dec): no panels (the rules were shown at launch), a quick fade
 var _root: Control
@@ -74,6 +75,12 @@ func _ready() -> void:
 		[map + "_2", "Hang on to them", "Go down and you drop 2. Get eliminated and you lose them all: 5 drop for others.", "DROP 'EM!", false, 1.2, 12.0],
 		[map + "_3", "Cash in", "Hold 10 in the open shop's cone for 5 seconds. With 8 or more, you're marked.", "10! CASH IN", true, -0.8, 0.0],
 		["podium", "Win", "The first to cash in takes the top step.", "", false, 1.8, 8.0]]
+	if mode == "king":
+		panels = [
+			[map + "_king_1", "Grab the crown", "It waits on its stand " + ("on the Fort's roof" if valley else "in the grand hall") + ". Run into it to wear it.", "MINE!", true, -1.6, 0.0],
+			[map + "_king_2", "Hold it", "1 point a second while you wear it, 2 in the gold Hill. Everyone sees you, through walls too.", "DOUBLE!", true, 1.2, 12.0],
+			[map + "_king_3", "Knock it off", "Put the king down and the crown flies off. Grab it before it goes home.", "GOT IT!", false, -0.8, 0.0],
+			["podium", "Wear it for 100", "First to 100 points wins, or the most when the 6 minutes run out.", "", false, 1.8, 8.0]]
 	for i in panels.size():
 		if not quick:
 			strip.add_child(_panel(i + 1, panels[i]))
@@ -99,7 +106,7 @@ func _ready() -> void:
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tv.add_child(r)
 	_gap(tv, 12)
-	_label(tv, "8 PLAYERS · " + ("THE VALLEY" if valley else "THE MANSION"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
+	_label(tv, ("KING OF THE HILL · " if mode == "king" else "") + "8 PLAYERS · " + ("THE VALLEY" if valley else "THE MANSION"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -265,7 +272,7 @@ func _draw_track() -> void:
 		var c := Vector2(i * (sz + gap) + sz * 0.5, _track.size.y - sz * 0.5)
 		var t: float = _on[i]
 		var k := 1.0 + 0.4 * maxf(0.0, 1.0 - t / 0.25) if t >= 0.0 else 1.0
-		var pts := _star_points(c, sz * 0.5 * k)
+		var pts := _crown_points(c, sz * 0.5 * k) if mode == "king" else _star_points(c, sz * 0.5 * k)
 		if t >= 0.0:
 			var flash := clampf(1.0 - t / 0.3, 0.0, 1.0)
 			_track.draw_colored_polygon(pts, UI.GOLD.lerp(Color(1, 1, 1), flash))
@@ -278,9 +285,16 @@ func _draw_track() -> void:
 			outline.append(pts[0])
 			_track.draw_polyline(outline, Color(1, 1, 1, 0.35), 2.0, true)
 		if i == 7 or i == 9:
-			var word := "MARKED" if i == 7 else "CASH IN"
+			var word := ("MARKED" if i == 7 else "CASH IN") if mode != "king" else ("HEARTBEAT" if i == 7 else "100")
 			var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			_track.draw_string(font, Vector2(c.x - w * 0.5, 10), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UI.col("danger") if i == 7 else UI.GOLD)
+
+## (King of the Hill) a crown: a band with three points, the middle one tallest
+func _crown_points(c: Vector2, r: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for p in [Vector2(-0.85, 0.62), Vector2(-0.95, -0.5), Vector2(-0.45, -0.02), Vector2(0, -0.78), Vector2(0.45, -0.02), Vector2(0.95, -0.5), Vector2(0.85, 0.62)]:
+		pts.append(c + p * r)
+	return pts
 
 func _star_points(c: Vector2, r: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()

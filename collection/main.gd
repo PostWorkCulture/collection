@@ -100,6 +100,7 @@ func _ready() -> void:
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()
+	loading.mode = _mode_choice()
 	loading.hold = not bool(_autotest().get("enabled", false)) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
 	loading.quick = Settings.quick_load
 	Settings.quick_load = false
@@ -165,7 +166,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false) or auto.get("dummies", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -208,7 +209,7 @@ func _ready() -> void:
 	add_child(heartbeat)
 	heartbeat.setup(player, game)
 	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
-	if game.mode == "collection" and ((Settings.tips and not testing) or (testing and auto.get("tutorial", false))):   # (each mode's own tips: plan_modes.md phase 5)
+	if (_tips_on(game.mode) and not testing) or (testing and auto.get("tutorial", false)):   # (each mode its own: plan_modes.md phase 5)
 		tutorial = Tutorial.new()
 		tutorial.name = "Tutorial"
 		add_child(tutorial)
@@ -474,14 +475,18 @@ func _switch_mode(m: String) -> void:
 	game.set_mode(m)
 	hud.refresh_mode()
 	menu.refresh_start()
-	if tutorial and m != "collection":   # (Collection's tips; each mode's own: plan_modes.md phase 5)
+	if tutorial:   # (each mode's own tips: plan_modes.md phase 5)
 		tutorial.queue_free()
 		tutorial = null
-	elif tutorial == null and m == "collection" and Settings.tips and not bool(_autotest().get("enabled", false)):
+	if _tips_on(m) and not bool(_autotest().get("enabled", false)):
 		tutorial = Tutorial.new()
 		tutorial.name = "Tutorial"
 		add_child(tutorial)
 		tutorial.setup(player, game)
+
+## whether a mode's first-run tips are still to show (each mode has its own, once: plan_modes.md phase 5)
+func _tips_on(m: String) -> bool:
+	return Settings.tips_king if m == "king" else Settings.tips
 
 ## Play on the start screen with another map chosen on its Map row: that map is built now (the loading screen without
 ## the rules, 3-4.5 s with its files already read in the background) and character select opens on it. True when
@@ -1396,6 +1401,42 @@ func _run_autotest(cfg: Dictionary) -> void:
 			src.queue_free()
 			for d in game.drops:
 				d.life = 60.0
+		# King of the Hill's panels (plan_modes.md phase 5): "king_crown": [back, side] stands you that far out from the
+		# crown's stand, facing it; "king_wear": you wear the crown, stood at "hill_back" m out from the Hill's middle
+		# facing in (it reads in third person); "king_knock": [ahead, right] puts a bot wearing it there, facing you, and
+		# knocks it down (the crown flies off; give a short "wait")
+		if game.king and sh.has("king_crown"):
+			var kh: Vector3 = game.king.home
+			var to_c := Vector3(float(sh.king_crown[1]), 0, float(sh.king_crown[0]))
+			var sp: Vector3 = kh + to_c
+			player.place(sp, atan2(kh.x - sp.x, kh.z - sp.z))
+		if game.king and sh.get("king_wear", false):
+			if sh.has("hill"):   # which of the Hill's spots
+				game.king._move_hill(int(sh.hill) % game.king.hill_spots.size(), false)
+			var hp: Vector3 = game.king.hill_pos()
+			var back := float(sh.get("hill_back", 0.0))
+			var a := float(sh.get("yaw", 0.0))
+			var sp: Vector3 = hp - Vector3(sin(a), 0, cos(a)) * back
+			player.place(sp, a)
+			game.king._take(player)
+		if game.king and sh.has("king_knock"):
+			var bot: Node = null
+			for f in game.fighters:   # (not one playing your character: first person hides that model)
+				if f != player and f.alive and not f.downed and String(f.display_name).to_lower().replace(" ", "") != String(Settings.character):
+					bot = f
+					break
+			if bot:
+				await get_tree().process_frame   # (where the camera looks now)
+				var cb: Basis = get_viewport().get_camera_3d().global_basis
+				var fw := Vector3(-cb.z.x, 0, -cb.z.z).normalized()
+				var bp: Vector3 = player.global_position + fw * float(sh.king_knock[0]) + Vector3(cb.x.x, 0, cb.x.z).normalized() * float(sh.king_knock[1])
+				bot.place(bp, atan2(player.global_position.x - bp.x, player.global_position.z - bp.z))
+				game.king._take(bot)
+				await _wait(0.3)
+				bot.shield_t = 0.0
+				bot.invulnerable = false
+				bot.take_damage(bot.hp + 5.0, player)
+				_log("AUTOTEST king knock shot: %s at %s (you at %s), down=%s, crown at %s" % [bot.display_name, bot.global_position, player.global_position, bot.downed, game.king.crown_at])
 		# the wait, timing the worst frame on arriving (AAA phase 8: the first sight of a place can hitch)
 		var arrive_worst := 0.0
 		var wt0 := Time.get_ticks_usec()
@@ -3768,6 +3809,50 @@ func _active_stars() -> Array:
 
 ## the first-run tutorial (AAA phase 6): each step shows and goes once you've done it, a tip for something that just
 ## happened comes in between and the step carries on after it, and when the four steps are done it turns itself off
+## (the tutorial check, in King of the Hill) after Move and Your bat: Grab the crown, Hold it, then losing it and
+## someone else being king
+func _king_tutorial_checks(t: Node, tips_before: bool) -> void:
+	var kg: Node = game.king
+	var king_tips_before: bool = Settings.tips_king
+	if t.current == "move":   # (a short walk: Move times out, and Your bat is skipped, as you've swung)
+		t._cur_t = 99.0
+		await _wait(1.6)
+	_log("AUTOTEST king tutorial crown: after a swing, on=%s" % t.current)
+	await _snap("p6_42_king_tutorial_crown.png")
+	kg._take(player)
+	await _wait(1.6)
+	_log("AUTOTEST king tutorial hill: wearing it, on=%s" % t.current)
+	await _snap("p6_43_king_tutorial_hill.png")
+	player.place(kg.hill_pos() + Vector3.UP * 0.05, 0.0)
+	await _wait(4.2)
+	_log("AUTOTEST king tutorial finished: steps done=%d of %d, King tips now %s, Collection's still %s (want 4, 4, false, %s)" % [t.core_i, t.CORE.size(), Settings.tips_king, Settings.tips, tips_before])
+	var other: Node = null
+	for f in game.fighters:
+		if f != player and f.alive:
+			other = f
+			break
+	kg._knock(player, other, "")
+	await _wait(1.0)
+	var lost: String = t.current
+	t._cur_t = 99.0
+	await _wait(1.2)
+	if other:
+		kg._take(other)
+	await _wait(1.4)
+	_log("AUTOTEST king tutorial events: on losing it %s, then someone else king: %s, \"%s\" (want lost, king_other)" % [lost, t.current, t._title.text])
+	await _snap("p6_45_king_tutorial_other.png")
+	_log("AUTOTEST tutorial order: %s" % str(t.shown))
+	if other:
+		kg._knock(other, null, "")
+	player.gun_id = ""
+	player.select_slot("melee")
+	player.invulnerable = false
+	player.place(Vector3(-8, 0.05, -32), 0.0)
+	Settings.tips = tips_before
+	Settings.tips_king = king_tips_before
+	Settings.save()
+	t.queue_free()
+
 func _tutorial_checks() -> void:
 	if tutorial == null:
 		_log("AUTOTEST tutorial: not made")
@@ -3806,6 +3891,9 @@ func _tutorial_checks() -> void:
 	Input.action_release("fire")
 	player.force_input = false
 	await _wait(1.6)
+	if game.king:   # King of the Hill's own steps (plan_modes.md phase 5)
+		await _king_tutorial_checks(t, tips_before)
+		return
 	_log("AUTOTEST tutorial stars: after a swing, on=%s" % t.current)
 	await _snap("p6_42_tutorial_stars.png")
 	player.give_gun("ump")   # a gun mid-step: its tip first
@@ -4871,6 +4959,7 @@ func _menu_checks() -> void:
 	# the loading screen, put up again for a picture (it's gone by the time the checks start)
 	var ls := LoadingScreen.new()
 	ls.map = level.map
+	ls.mode = game.mode
 	add_child(ls)
 	await ls.shown()
 	await ls.step(0.55, "Lighting the rooms")

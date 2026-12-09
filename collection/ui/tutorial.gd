@@ -5,9 +5,13 @@ extends CanvasLayer
 ## grenade, going down, coming back after dying, someone marked, you marked, ten stars) get a tip of their own as they
 ## happen, and the step carries on after it. Once the four steps are done, or the match is won, Settings.tips goes off and
 ## is saved, so it's the first match only; Settings → Gameplay → Tutorial tips turns it back on for the next match.
+## King of the Hill has its own (plan_modes.md phase 5), in your first match of it (Settings.tips_king): Move, Your
+## bat, Grab the crown (wear it once), Hold it (stand in the gold Hill wearing it); its own tips for someone else
+## being king and losing the crown, and the gun, mine, stun, down and back-in tips as in Collection.
 
 const UI := preload("res://ui/ui_style.gd")
-const CORE := ["move", "bat", "stars", "cash"]
+const CORE_COLLECTION := ["move", "bat", "stars", "cash"]
+const CORE_KING := ["move", "bat", "crown", "hill"]
 const SHOW_FOR := 8.0     # seconds an event tip stays up
 const GAP := 0.7          # between one card going and the next coming in
 ## controller names for the keys (the controls screen's list)
@@ -16,7 +20,12 @@ const PAD := {"fire": "RT", "aim": "LT", "jump": "A", "crouch": "B", "interact":
 
 var player: Node
 var game: Node
+var king: Node              # King of the Hill's rules (game.king), or null in Collection
+var CORE: Array = CORE_COLLECTION
 var core_i := 0             # the step you're on (CORE)
+var _crowned := false       # (King of the Hill) worn the crown
+var _hill_t := 0.0          # seconds in the Hill wearing it
+var _was_king := false
 var current := ""           # the tip on the card now ("" = none)
 var shown: Array[String] = []   # every tip shown so far, in order (for the checks)
 var _queue: Array[String] = []  # event tips waiting
@@ -83,13 +92,16 @@ func _ready() -> void:
 func setup(p: Node, g: Node) -> void:
 	player = p
 	game = g
+	king = game.get("king")
+	if king:
+		CORE = CORE_KING
 	player.went_down.connect(func(_src): _event("down"))
 	player.died.connect(func(_src): _died = true)
 	player.respawned.connect(func():
 		if _died:
 			_event("respawn"))
 	game.leader_marked.connect(func(f: Node):
-		if f != player:
+		if f != player and king == null:   # (the king is marked too: that has its own tip)
 			_marked_name = String(f.display_name)
 			_event("marked_other"))
 	game.won.connect(func(_f): _finish())
@@ -121,10 +133,22 @@ func _process(dt: float) -> void:
 		_event("mine")
 	if player.has_stun:
 		_event("stun")
-	if int(player.stars) >= 8:
-		_event("marked_you")
-	if int(player.stars) >= int(game.STARS):
-		_event("ten")
+	if king:
+		if king.holder == player:
+			_crowned = true
+			if king.in_hill(player):
+				_hill_t += dt
+		elif _was_king:
+			_event("lost")
+		_was_king = king.holder == player
+		if king.holder != null and king.holder != player and not _seen.has("king_other"):
+			_marked_name = String(king.holder.display_name)
+			_event("king_other")
+	else:
+		if int(player.stars) >= 8:
+			_event("marked_you")
+		if int(player.stars) >= int(game.STARS):
+			_event("ten")
 	# hidden while you're out (the "who got you" card) and outside the fight
 	var up: bool = game.state == "fight" and player.alive
 	_box.visible = up and current != ""
@@ -156,6 +180,8 @@ func _done(id: String, ahead := false) -> bool:
 		"move": return (_moved >= 6.0 and _jumped) or (not ahead and _cur_t > 30.0)
 		"bat": return _swung or (not ahead and _cur_t > 30.0)
 		"stars": return int(player.stars) > 0
+		"crown": return _crowned
+		"hill": return _hill_t >= 3.0 or (not ahead and _cur_t > 25.0)
 		"cash": return _seen.has("ten") if ahead else _cur_t > 11.0
 		"down": return not player.downed and _cur_t > 2.0 or _cur_t > SHOW_FOR
 		"ten": return float(game.cash_progress(player)) > 0.0 or _cur_t > 12.0
@@ -206,12 +232,31 @@ func _finish() -> void:
 	if _finished:
 		return
 	_finished = true
-	Settings.tips = false
+	if king:
+		Settings.tips_king = false
+	else:
+		Settings.tips = false
 	Settings.save()
 
 ## title, text, and rows of [actions, what they do]
 func _tip(id: String) -> Array:
+	var valley: bool = game != null and game.level != null and game.level.map == "valley"
 	match id:
+		"move" when king != null:
+			return ["Move", "The crown waits on its stand " + ("on the Fort's roof, in the pond" if valley else "in the grand hall, in the middle of the house") + ". Get there first.",
+				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
+		"crown":
+			return ["Grab the crown", "Run into it to wear it. While it's loose, a gold marker on screen shows where it is.", []]
+		"hill":
+			return ["Hold it", "You score 1 point a second wearing it, 2 in the gold Hill: get in the ring. The Hill moves every minute. Everyone sees you through walls, so keep moving: 20 seconds in one place outside the Hill and it slips off.", []]
+		"king_other":
+			return ["%s is king" % _marked_name, "They show through walls and on your minimap. Put them down and the crown flies off their head: grab it.", []]
+		"lost":
+			return ["Crown lost", "It flew off where you went down. Anyone can grab it; you can after a second. Left lying 10 seconds, it goes back to its stand.", []]
+		"down" when king != null:
+			return ["You're down", "Crawl to cover: you're back up in 5 seconds unless someone finishes you. A king who goes down loses the crown.", []]
+		"respawn" when king != null:
+			return ["Back in", "Your points are kept: only the crown is lost. Find the gold marker and take it back.", []]
 		"move":
 			return ["Move", ("Head out across the valley: the stars are in the buildings, out in the open and up on the rocks." if game and game.level and game.level.map == "valley" else "Get into the house: the stars are inside and up on the roof."),
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
