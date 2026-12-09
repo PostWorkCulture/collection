@@ -4809,7 +4809,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	_log("AUTOTEST window trips by kind and what for: %s" % str(wk))
 	if game.king:
 		var kg: Node = game.king
-		_log("AUTOTEST king match: crown taken %d, knocked or lost %d, went home %d, slipped off %d, the Hill moved %d (%d spots), bots set off after a king %d, king now %s" % [kg.takes, kg.drops, kg.homes, kg.slips, kg.hill_moves, kg.hill_spots.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).king_hunts if _brain(f) else 0), 0), kg.holder.display_name if kg.holder else "nobody"])
+		_log("AUTOTEST king match: crown taken %d, knocked or lost %d, went home %d, slipped off %d, the Hill moved %d (%d spots), bots set off after a king %d, king now %s; Hard guards: went to the next Hill %d times, the Hill came to them %d of %d moves" % [kg.takes, kg.drops, kg.homes, kg.slips, kg.hill_moves, kg.hill_spots.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).king_hunts if _brain(f) else 0), 0), kg.holder.display_name if kg.holder else "nobody", game.fighters.reduce(func(a, f): return a + (_brain(f).hill_guards if _brain(f) else 0), 0), kg.guarded_moves, kg.hill_moves])
 	for f in game.standings():
 		if game.king:
 			_log("AUTOTEST   %s: %d points (longest reign %.0f s, knocked off %d), %d kills, %d deaths" % [f.display_name, game.score_of(f), float(game.king.reign_best.get(f, 0.0)), int(game.king.knocks.get(f, 0)), f.kills, f.deaths])

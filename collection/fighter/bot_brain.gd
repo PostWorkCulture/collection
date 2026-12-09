@@ -452,12 +452,16 @@ func _think() -> void:
 ## - its own crown: to the Hill (a spot inside the ring, moved about now and then), fighting anyone who comes close,
 ##   backing off to heal under its usual caution
 ## - the crown loose or on its stand: the nearest few (as below) go for it, fighting only what's in its face
-## - someone else is king: the nearest few (Easy 3, Normal 5, Hard all) go after them; the king is marked, so known
+## - someone else is king: the nearest few (Easy 3, Normal 5, Hard all) go after them; the king is marked, so known.
+##   On Hard, in the 25 s before the Hill moves, the two nearest its next spot go and wait round it instead (plan §1)
 ##   wherever they are, but only shot at in sight
 const HILL_WANDER := 2.6
 var _hill_spot := Vector3.INF
 var _hill_spot_t := 0.0
 var king_hunts := 0                # (the checks) times it set off after a king
+var hill_guards := 0               # (the checks) times it went to wait at the Hill's next spot (Hard)
+var _guard_hill := Vector3.INF
+var _guard_hill_t := 0.0
 func _king_goal(tdist: float, fight_r: float) -> bool:
 	var k: Node = game.king
 	if not k.on:
@@ -480,6 +484,22 @@ func _king_goal(tdist: float, fight_r: float) -> bool:
 			var near := NavigationServer3D.map_get_closest_point(f.get_world_3d().navigation_map, want)
 			_hill_spot = near if near.distance_to(want) < 1.0 else h
 		_set_state("hill", _hill_spot)
+		return true
+	if k.guarding(f):   # (Hard) waiting at the Hill's next spot for whoever will be king when it moves
+		if target and visible_foes.has(target) and tdist < fight_r and not target.downed:
+			_set_state("fight", target.global_position)
+			return true
+		var nx: Vector3 = k.next_hill_pos()
+		_guard_hill_t -= THINK
+		if _guard_hill == Vector3.INF or _guard_hill.distance_to(nx) > k.HILL_R * 1.5 or _guard_hill_t <= 0.0:
+			_guard_hill_t = randf_range(3.0, 6.0)
+			var a := randf() * TAU
+			var want := nx + Vector3(cos(a), 0, sin(a)) * randf_range(1.5, k.HILL_R + 1.0)   # round its edge, not in the middle
+			var near := NavigationServer3D.map_get_closest_point(f.get_world_3d().navigation_map, want)
+			_guard_hill = near if near.distance_to(want) < 1.0 else nx
+		if state != "guard hill":
+			hill_guards += 1
+		_set_state("guard hill", _guard_hill)
 		return true
 	if k.holder == null:
 		if k.crown_at == Vector3.INF or not k.chasing(f):   # (only the nearest few go for it)

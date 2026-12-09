@@ -35,6 +35,8 @@ const GRAVITY := 14.0
 const HEART_AT := 80
 const ALARM_AT := 90
 const CHASE := {"easy": 3, "normal": 5, "hard": 7}   # bots after the king at once (plan §1)
+const GUARDS := 2             # (Hard) bots that go and wait at the Hill's next spot
+const GUARD_T := 25.0         # from this long before the Hill moves
 
 var game: Node
 var holder: Node = null
@@ -46,7 +48,9 @@ var reign_best := {}          # fighter -> longest reign, seconds
 var knocks := {}              # fighter -> crowns knocked off others
 var hill_spots: Array[Vector3] = []
 var hill_i := -1
+var hill_next := -1           # where it goes next (picked as it moves)
 var hill_t := HILL_MOVE
+var guarded_moves := 0        # (the checks) Hill moves with a Hard guard already there
 var on := false               # the fight has started: the crown and the Hill are out
 var overtime := false         # the clock ran out on a tie at the top
 var on_time := false          # (how_won) the match was won when the clock ran out, not at 100
@@ -68,6 +72,7 @@ var _still_t := 0.0
 var _alarmed := {}
 var _last_int := 0
 var _chasers: Array = []
+var _guards: Array = []
 var _chase_t := 0.0
 var _t := 0.0
 var _stand: Node3D
@@ -96,6 +101,23 @@ func begin() -> void:
 	crown_at = _stand_top()
 	if not hill_spots.is_empty():
 		_move_hill(randi() % hill_spots.size(), false)
+		_pick_next()
+
+## where the Hill goes next is picked when it moves, a spot other than the one it's on, so Hard bots can be waiting
+## there (plan §1; nothing shows it)
+func _pick_next() -> void:
+	var others: Array = []
+	for i in hill_spots.size():
+		if i != hill_i:
+			others.append(i)
+	hill_next = others.pick_random() if not others.is_empty() else -1
+
+func next_hill_pos() -> Vector3:
+	return hill_spots[hill_next] if hill_next >= 0 else Vector3.INF
+
+## (bot_brain.gd) whether this bot is one of those waiting at the Hill's next spot for the king (Hard only)
+func guarding(f: Node) -> bool:
+	return _guards.has(f)
 
 func points(f: Node) -> int:
 	return int(floorf(float(pts.get(f, 0.0))))
@@ -155,11 +177,8 @@ func tick(dt: float) -> void:
 			_try_grab()
 	hill_t -= dt
 	if hill_t <= 0.0 and hill_spots.size() > 1:
-		var others: Array = []
-		for i in hill_spots.size():
-			if i != hill_i:
-				others.append(i)
-		_move_hill(others.pick_random(), true)
+		_move_hill(hill_next, true)
+		_pick_next()
 	_chase_t -= dt
 	if _chase_t <= 0.0:
 		_chase_t = 1.0
@@ -347,6 +366,11 @@ func _move_hill(i: int, say: bool) -> void:
 	hill_i = i
 	hill_t = HILL_MOVE
 	var p := hill_spots[i]
+	if say and not _guards.is_empty():   # (the checks) the Hill came to where Hard bots were waiting
+		for g in _guards:
+			if is_instance_valid(g) and g.alive and Vector2(g.global_position.x - p.x, g.global_position.z - p.z).length() < HILL_R * 2.0:
+				guarded_moves += 1
+				break
 	_hill.global_position = p
 	# a column of light outdoors; indoors only as high as the ceiling
 	var space := get_world_3d().direct_space_state
@@ -365,13 +389,26 @@ func _pick_chasers() -> void:
 	# the same few go after a loose crown (or the one on its stand) as after a king: the nearest, not the whole house,
 	# so whoever grabs it isn't standing in a crowd of everyone (the first bot matches: reigns of 3 s, 124 hand-overs in 400 s)
 	_chasers.clear()
-	var kp: Vector3 = holder.global_position if holder != null else crown_at
-	if kp == Vector3.INF:
-		return
 	var bots: Array = []
 	for f in game.fighters:
 		if f != holder and f.alive and (not f.is_player or f.get("autopilot")):
 			bots.append(f)
+	# Hard (plan §1: "they guard the Hill's next spot"): in the last GUARD_T before the Hill moves, the two nearest its
+	# next spot go and wait for the king there, and stay picked till it moves (a guard that goes down or picks up the
+	# crown is replaced); the rest chase
+	if String(Settings.bots) == "hard" and hill_next >= 0 and hill_t < GUARD_T:
+		_guards = _guards.filter(func(g): return bots.has(g))
+		if _guards.size() < GUARDS:
+			var nx: Vector3 = hill_spots[hill_next]
+			var by_next := bots.filter(func(b): return not _guards.has(b))
+			by_next.sort_custom(func(a, b): return a.global_position.distance_to(nx) < b.global_position.distance_to(nx))
+			_guards.append_array(by_next.slice(0, GUARDS - _guards.size()))
+		bots = bots.filter(func(b): return not _guards.has(b))
+	else:
+		_guards.clear()
+	var kp: Vector3 = holder.global_position if holder != null else crown_at
+	if kp == Vector3.INF:
+		return
 	bots.sort_custom(func(a, b): return a.global_position.distance_to(kp) < b.global_position.distance_to(kp))
 	_chasers = bots.slice(0, int(CHASE.get(String(Settings.bots), 5)))
 
