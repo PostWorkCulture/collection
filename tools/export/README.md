@@ -1,0 +1,40 @@
+# tools/export: the Windows build
+
+`windows.ps1` exports the game with the "Windows Desktop" preset in `collection/export_presets.cfg` and zips it:
+
+```powershell
+.\tools\export\windows.ps1
+```
+
+- **Output:** `build\windows\imok Collection.exe` and `imok Collection.pck`, plus
+  `build\imok-collection-windows-<commit>.zip` with both in an `imok Collection` folder. The .exe and the .pck must
+  stay side by side. `build\` is gitignored.
+- **What goes in:** every resource the game uses, plus `level/valley/valley_flow.bin`, the Valley's flow map, which
+  is read as a plain file. **What stays out:** the godot-ai and lightmap_bake add-ons, `tests/`, `autotest*.json`,
+  `shots/`, the two character review scenes and the lightmap's bake scene.
+- **Shaders baked at export** (the preset's `shader_baker/enabled`): a player's first launch then takes about 30 s to
+  playable instead of about 106 s (measured 9 Dec, empty user folder). Godot only bakes in a windowed export, and a
+  windowed export of the project would start the godot-ai plugin, which could join another session's editor bridge.
+  So the script copies `collection\` to `build\export_project\` (about 1 GB, kept between runs so later copies are
+  quick) and takes the plugin and its `_mcp_game_helper` autoload out of the copy's `project.godot`, then exports
+  from the copy. A Godot window shows for about a minute; leave it be. The log is `build\export_windows.log`; the
+  script warns if the baker didn't run.
+- **Export templates:** Godot's own, `Godot_v4.7.2-stable_export_templates.tpz` from
+  https://github.com/godotengine/godot/releases/tag/4.7.2-stable (1.2 GB; check it against that release's
+  `SHA512-SUMS.txt`). Only the four `windows_*_x86_64*.exe` files and `version.txt` are needed, in
+  `%APPDATA%\Godot\export_templates\4.7.2.stable\`. Installed on the "bakes" PC on 9 Dec 2026. Moving to another
+  Godot version needs that version's templates.
+- A whole run takes about 100 s: the copy, the export (about 60 s) and the zip.
+
+## Testing a build like a new player's PC
+The build keeps its settings, logs and shader cache in `%APPDATA%\Godot\app_userdata\imok Collection\`, the same
+folder as the game run from the editor. To start it as on a fresh PC, point `APPDATA` at an empty folder for that one
+run:
+
+```powershell
+$env:APPDATA = "C:\some\empty\folder"; & ".\build\windows\imok Collection.exe"
+```
+
+Its log is then in that folder's `Godot\app_userdata\imok Collection\logs\godot.log`. A checks file runs in the
+build too (`& ".\build\windows\imok Collection.exe" -- --autotest=C:\full\path\checks.json`); it writes its log and
+pictures to a `shots\` folder next to the .exe, so delete that before zipping by hand (`windows.ps1` starts clean).
