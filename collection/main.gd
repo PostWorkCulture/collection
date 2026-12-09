@@ -222,6 +222,7 @@ func _ready() -> void:
 	menu.build_first = _build_first
 	menu.resume.connect(_on_resume)
 	menu.quit_to_menu.connect(_on_quit_to_menu)
+	menu.reset_position.connect(_on_reset_position)
 	menu.settings_changed.connect(_on_settings_changed)
 	menu.select_shown.connect(func(i: int):
 		backdrop.stop()
@@ -417,6 +418,15 @@ func _end_podium() -> void:
 func _on_resume() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## (9 Dec) pause → Reset position: back in the game on the nearest open floor (collection_game.gd reset_position)
+func _on_reset_position() -> void:
+	_on_resume()
+	if game and player:
+		if game.reset_position(player):
+			game.center_msg.emit("POSITION RESET", "", 1.2)
+		else:
+			game.center_msg.emit("CAN'T RESET NOW", "Not while you're down or riding", 1.6)
 
 func _on_quit_to_menu() -> void:
 	get_tree().paused = false
@@ -1278,6 +1288,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _low_roof_check()
 	if cfg.get("lair_corners", false) and level.valley_map and level.valley_map.fort:
 		await _lair_corners()
+	if cfg.get("reset", false):
+		await _reset_check()
 	if cfg.get("move_sweep", false):
 		cfg_sweep_off = str(cfg.get("move_sweep")) == "both"
 		cfg_sweep_edges = str(cfg.get("move_sweep")) == "edges"
@@ -1800,6 +1812,38 @@ func _move_sweep_pass(glide_on: bool) -> void:
 	if r.has("cave"):
 		var c: Dictionary = r.cave
 		_log("AUTOTEST move sweep the Fort's cave: %d spots, stuck %d %s, slow to leave %d %s (want 0 stuck)" % [c.spots, c.stuck.size(), str(c.stuck.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z])), c.slow.size(), str(c.slow.map(func(p): return "(%.1f,%.1f,%.1f)" % [p.x, p.y, p.z]))])
+
+## (9 Dec, "reset": true) pause → Reset position: from a few spots (wedged against a wall, out in the open, riding a
+## zip), the menu's signal as the button sends it; where you end up, and whether there's room for you there
+func _reset_check() -> void:
+	var was: String = game.state
+	game.state = "fight"
+	player.invulnerable = true
+	var tries: Array[String] = []
+	var froms: Array[Vector3] = [player.global_position]
+	if level.valley_map and level.valley_map.fort:
+		var fort: Node = level.valley_map.fort
+		froms.append(Vector3(fort.X1 - fort.WALL - 0.3, fort.FLOOR_Y + 0.05, fort.DOOR_Z.x - 0.3))   # the cave's corner by the crack
+	elif cand_spot_in() != Vector3.INF:
+		froms.append(cand_spot_in())
+	for p in froms:
+		player.place(p, 0.0)
+		await _wait(0.3)
+		var p0 := player.global_position
+		var r0: int = game.resets
+		menu.reset_position.emit()
+		await _wait(0.3)
+		tries.append("from (%.1f, %.1f, %.1f): moved=%s %.1f m, room=%s" % [p0.x, p0.y, p0.z, game.resets > r0, player.global_position.distance_to(p0), not player._squeezed()])
+	player.zip_ride = true
+	var r1: int = game.resets
+	menu.reset_position.emit()
+	await _wait(0.2)
+	player.zip_ride = false
+	_log("AUTOTEST reset position: %s; riding a zip: moved=%s; paused after=%s (want moved, a few m, room true; false; false)" % ["; ".join(tries), game.resets > r1, get_tree().paused])
+	game.state = was
+
+func cand_spot_in() -> Vector3:
+	return game.cand_in[game.cand_in.size() / 2] if not game.cand_in.is_empty() else Vector3.INF
 
 ## (9 Dec, "lair_corners": true, the Valley) runs pushed into the corners round the Fort cave's crack, and out again
 func _lair_corners() -> void:

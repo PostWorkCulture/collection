@@ -6,7 +6,7 @@ extends CanvasLayer
 ## - Start: over a slow camera through the Mansion (ui/menu_backdrop.gd, run by main.gd): the title and blurb, PLAY,
 ##   map, bot difficulty, Settings, Controls, Quit, in one big column in the middle (Pete, 3 Dec).
 ## - Pause (Esc / Start, and again to resume): the match blurred behind; what's going on (time, your stars, the bots),
-##   Resume, Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
+##   Resume, Reset position (9 Dec: out of wherever you're stuck), Settings, Controls, Quit to menu; on the right the standings and what you're carrying.
 ## - Settings: tabs down the left (Graphics, Display, Sound, Mouse & controller, Crosshair & hits, Gameplay), Controls
 ##   and Reset all settings under them, the options on the right, Back / Resume at the bottom.
 ## - Controls: every action with its key or mouse button in groups; click one and press the new key (Esc cancels); a
@@ -18,6 +18,7 @@ extends CanvasLayer
 signal play
 signal resume
 signal quit_to_menu
+signal reset_position         # (9 Dec) pause → Reset position: out of wherever you're stuck
 signal settings_changed(what: String)
 signal select_shown(i: int)   # character select opened on cast[i] (main.gd shows the line-up)
 signal select_pick(i: int)    # moved to cast[i]
@@ -1076,6 +1077,7 @@ func show_pause() -> void:
 	_first = null
 	var r := _item(items, "Resume", func(): hide_menu(); resume.emit(), 60)
 	_gap(items, 6)
+	_item(items, "Reset position", func(): hide_menu(); reset_position.emit())
 	_item(items, "Settings", func(): show_settings("pause"))
 	_item(items, "Controls", func(): show_keys("pause"))
 	_item(items, "Quit to menu", func(): hide_menu(); quit_to_menu.emit())

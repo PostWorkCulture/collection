@@ -1027,6 +1027,38 @@ func _poly_height(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells:
 			break
 	return best
 
+## (Pete, 9 Dec: "Add a reset position option in pause menu that moves you to a safe spot in case you get stuck
+## somewhere again") the pause menu's Reset position: you go to the nearest of the floor spots a standing body is known
+## to fit on (the stars' and weapons' spots: _find_spots) at least a metre off, the same floor counted first (height
+## counts three times over), with nothing in the way there now. Only while you're up and not riding; your stars stay.
+## Returns whether it moved you.
+var resets := 0   # (the checks)
+func reset_position(f: Node) -> bool:
+	if not f.alive or f.downed or f.zip_ride or f.ride >= 0 or state == "won":
+		return false
+	var at: Vector3 = f.global_position
+	var all: Array[Vector3] = []
+	all.append_array(cand_in)
+	all.append_array(cand_out)
+	all.append_array(cand_roof)
+	all.sort_custom(func(a: Vector3, b: Vector3) -> bool: return _reset_cost(a, at) < _reset_cost(b, at))
+	var keep: Vector3 = f.global_position
+	for p in all.slice(0, 40):
+		if Vector2(p.x - at.x, p.z - at.z).length() < 1.0 and absf(p.y - at.y) < 1.0:
+			continue
+		f.global_position = p + Vector3.UP * 0.05
+		if f._squeezed():
+			continue
+		f.global_position = keep
+		f.place(p + Vector3.UP * 0.05, f.yaw)
+		resets += 1
+		return true
+	f.global_position = keep
+	return false
+
+static func _reset_cost(p: Vector3, at: Vector3) -> float:
+	return Vector2(p.x - at.x, p.z - at.z).length() + absf(p.y - at.y) * 3.0
+
 ## the nearest walkable point at about this height, stepping out along `out` up to 3 m to find one
 func _nav_floor(map: RID, p: Vector3, out: Vector3) -> Vector3:
 	for k in 7:
