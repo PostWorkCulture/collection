@@ -275,8 +275,7 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 			mesh.reparent(foe as Node3D, true)
 			mesh.global_position = at - dir * 0.12
 			mesh.reset_physics_interpolation()
-			get_tree().create_timer(STICK).timeout.connect(func() -> void:
-				if is_instance_valid(mesh): mesh.queue_free())
+			_free_later(mesh)
 		else:
 			mesh.queue_free()
 		return
@@ -286,8 +285,15 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 		mesh.queue_free()   # (not in glass or a smashable prop: those break or take the hit)
 		return
 	mesh.global_position = at - dir * 0.12   # stuck in the wall or floor
+	_free_later(mesh)
+
+## a stuck bolt goes after STICK s. Held by a weak reference: the timer outlives the match, and a bolt freed with it
+## (Quit to menu, Play again) was an error in the log when the timer went off ("Lambda capture at index 0 was freed")
+func _free_later(mesh: Node) -> void:
+	var w: WeakRef = weakref(mesh)
 	get_tree().create_timer(STICK).timeout.connect(func() -> void:
-		if is_instance_valid(mesh): mesh.queue_free())
+		var m: Node = w.get_ref() as Node
+		if m: m.queue_free())
 
 ## start of a match: nothing in the air
 func clear_all() -> void:
