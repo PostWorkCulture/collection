@@ -65,8 +65,10 @@ void fragment() {
 
 ## someone aiming at you (Pete, 3 Dec: "The yellow highlight when someone aims at you should only display at the top of
 ## the screen if they're in front, right, left and bottom if they are aiming at you from behind and only last as long as
-## their aim is on or around/near your body"): a soft yellow glow on the one screen edge facing them, only while their
-## gun points within AIM_NEAR of your body and they can see you
+## their aim is on or around/near your body"): a soft glow on the one screen edge facing them, only while their
+## gun points within AIM_NEAR of your body and they can see you. Red (Pete, 10 Dec: "change the screen alert ... to red
+## so that it stands out against the yellow 10 stars warning"; yellow until then): the palette's danger colour, so the
+## colour-blind settings change it too
 const AIM_SHADER := """
 shader_type canvas_item;
 uniform vec4 tint : source_color;
@@ -82,7 +84,7 @@ void fragment() {
 """
 const AIM_NEAR := 0.9        # m: an aim line this close to your body counts
 const AIM_RANGE := 60.0
-const AIM_COL := Color(1.0, 0.82, 0.22, 0.5)
+const AIM_ALPHA := 0.55
 var _aim_mat: ShaderMaterial
 var _aim_sides := Vector4.ZERO
 var aim_seen := Vector4.ZERO   # the sides being aimed from this frame (the checks)
@@ -208,7 +210,7 @@ func _ready() -> void:
 	var ash := Shader.new()
 	ash.code = AIM_SHADER
 	_aim_mat.shader = ash
-	_aim_mat.set_shader_parameter("tint", AIM_COL)
+	_aim_mat.set_shader_parameter("tint", Color(UI.col("danger"), AIM_ALPHA))
 	var aim_rect := ColorRect.new()
 	aim_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	aim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1020,6 +1022,7 @@ func _tick_aim(dt: float) -> void:
 	var k := clampf(dt * 14.0, 0.0, 1.0)
 	_aim_sides = _aim_sides.lerp(aim_seen, k)
 	_aim_mat.set_shader_parameter("sides", _aim_sides)
+	_aim_mat.set_shader_parameter("tint", Color(UI.col("danger"), AIM_ALPHA))   # (the colour-blind setting can change mid-match)
 
 func _aimed_from() -> Vector4:
 	var out := Vector4.ZERO
