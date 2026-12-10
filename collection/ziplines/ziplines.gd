@@ -401,8 +401,11 @@ func _physics_process(dt: float) -> void:
 			f.global_position = hook + (line.off as Vector3) - Vector3.UP * HANG + swing
 			f.zip_handle = hook
 			# through the skylight
-			var pane: StaticBody3D = line.pane
-			if line.pane_at != null and pane and is_instance_valid(pane) and not pane.is_queued_for_deletion() and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
+			# (10 Dec) checked before it goes in a typed variable: a pane already broken (a shot, a jump) is a freed
+			# object, and putting one in a typed variable is a script error that stopped the ride every frame
+			var pv: Variant = line.pane
+			var pane: StaticBody3D = pv if is_instance_valid(pv) else null
+			if line.pane_at != null and pane and not pane.is_queued_for_deletion() and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
 				game.break_glass(pane, line.pane_at)
 				line.pane = null
 			if float(line.t) >= 1.0 and not line.roof:
