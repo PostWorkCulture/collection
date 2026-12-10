@@ -58,6 +58,11 @@ const GUNS := {
 	"revolver": {"r": [-0.071, 0.006, 6.0, 0.029, 0.019], "s": 0.45, "hold": "pistol"},
 }
 
+## no hands on the SMGs and the rifles while aimed (Pete, 10 Dec: "I don't really think we need to show hands on
+## ARs/SMGs at all, it doesn't really add anything ... I meant we don't need to show hands when ADSing"): they go as the
+## gun comes up to the eye and come back as it goes down (fighter.gd _update_view). The other guns keep theirs aimed.
+const AIMED_NO_HANDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug", "akm", "m4"]
+
 static var _meshes := {}    # shape key -> [glove mesh, its wrist]; "cuff", "sleeve" -> mesh
 static var _colours := {}   # character id -> {"skin": Color, "sleeve": Color}
 

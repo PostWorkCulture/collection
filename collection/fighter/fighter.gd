@@ -1728,9 +1728,13 @@ func _update_view(dt: float) -> void:
 				var tip := _kick_rise * kick_t * lerpf(1.0, 0.1, optic_k)
 				_view_model.rotation = HIP_TURN * (1.0 - ae) + Vector3(tip + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.6 * sway_k + arc * 3.0)
 			_view_model.position = (hip.lerp(aimed, ae) + vm_off) * zoom_k
+			# (the SMGs and rifles: no hands once aimed, Pete, 10 Dec)
+			var hands_on: bool = ae < 0.5 or not ViewHands.AIMED_NO_HANDS.has(current_weapon())
 			for h in _hands:   # each sleeve, from the wrist back to your elbow
 				if is_instance_valid(h):
-					ViewHands.aim(h as Node3D, _view_model, zoom_k)
+					(h as Node3D).visible = hands_on
+					if hands_on:
+						ViewHands.aim(h as Node3D, _view_model, zoom_k)
 	if model:
 		model.tick(dt, self)
 		_hold_in_hand()
