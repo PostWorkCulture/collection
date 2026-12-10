@@ -251,6 +251,9 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
 	add_child(music)
+	music.finished.connect(func() -> void:   # (a menu song ran out: on to another)
+		if music_kind == "menu":
+			_music("menu"))
 	backdrop = MenuBackdrop.new()
 	if level.site:
 		backdrop.shots = level.site.backdrop_shots()
@@ -394,6 +397,7 @@ func _on_play() -> void:
 	_use_character(dev_character() if dev_character() != "" else String(Settings.character))
 	player.cam.current = true
 	hud.visible = true
+	music_kind = ""
 	music.stop()
 	game.begin_countdown()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -555,14 +559,34 @@ func _build_first() -> bool:
 	get_tree().reload_current_scene.call_deferred()
 	return true
 
-## the web game's menu and match-end music on the Music bus, looping
+## the music, on the Music bus: "menu" is one of the menu's four songs, "matchend" the web game's match-end music,
+## looping
+## The menu's songs (Pete, 10 Dec: "Let's alternate between 5, 6, 7 and 8", of ten from Pixabay; DESIGN.md §8): each time
+## the menu opens it plays one that isn't the one heard last (kept between runs, Settings.menu_song), and when a song
+## ends another follows. A map switch from the start screen builds the menu again: that keeps the song it had.
+const MENU_SONGS := ["menu1", "menu2", "menu3", "menu4"]
+var music_kind := ""   # "menu", "matchend" or "" (none)
+var music_song := ""   # the file playing (the checks)
+
 func _music(which: String) -> void:
-	var path := "res://audio/music/%s.mp3" % which
+	var file := which
+	if which == "menu":
+		var last := int(Settings.menu_song)
+		var n := last
+		if not (Settings.open_select and last >= 1 and last <= MENU_SONGS.size()):
+			var left: Array = range(1, MENU_SONGS.size() + 1).filter(func(i: int) -> bool: return i != last)
+			n = int(left[randi() % left.size()])
+			Settings.menu_song = n
+			Settings.save_one("menu_song")
+		file = MENU_SONGS[n - 1]
+	var path := "res://audio/music/%s.mp3" % file
 	var s: AudioStream = load(path) if ResourceLoader.exists(path) else (AudioStreamMP3.load_from_file(path) if FileAccess.file_exists(path) else null)
 	if s == null:
 		return
 	if s is AudioStreamMP3:
-		(s as AudioStreamMP3).loop = true
+		(s as AudioStreamMP3).loop = which != "menu"
+	music_kind = which
+	music_song = file
 	music.stream = s
 	music.play()
 

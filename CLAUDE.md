@@ -48,7 +48,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/dragon/        dragon.gd: the Valley fort cave's dragon (Pete's Tripo model, props/valley/red_dragon.glb), its fire and the jet out of the crack
 /collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
-/collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
+/collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files; the menu's four songs, music/menu1-4.mp3, are Pixabay's (DESIGN.md §8); plus the cues made by
                            /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore, star_a-d, star_ding, the pick_* pickups, jump, jump_air, land_soft, ladder1-2, crouch, boost_hum, boost_end, plank1-3, rope_creak, ui_move, ui_ok, ui_back, pole_slide, lift_ride, zip_run, zip_end, pistol_shot, revolver_shot, hit_soft, the footsteps step_wood/carpet/tile/stone/grass 1-4, the countdown's count_beat and count_go, the birds' wings, vacuum_bump, pad_boing (the jump pads), crate_open (a pickup's crate bursting), and the .ogg loops waterfall, mill_wheel, fire_crackle, clock_tick, vacuum_hum and fountain); surfaces.gd (which footstep kind is underfoot); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
                            heartbeat from 8 stars, music/heartbeat.mp3)
 /collection/level/         maps.gd (every map in order, its words and look; any map but the Mansion is built by its own builder,

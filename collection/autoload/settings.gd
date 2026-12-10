@@ -73,6 +73,7 @@ var mode := "collection"     # which game mode: "collection", "hide" (Hide & See
 var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
 var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets both)
+var menu_song := 0           # the menu song heard last (1-4, main.gd MENU_SONGS; 0: none yet): the next menu plays another
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
 var map_next := ""           # the win screen's Play again / Next map: the map the next load builds, whatever else says (not saved)
@@ -99,7 +100,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "character", "character"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"],
+	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "character", "character"], ["game", "menu_song", "menu_song"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"],
 ]
 var _defaults := {}
 
@@ -152,6 +153,16 @@ func save() -> void:
 	var c := ConfigFile.new()
 	for s in SAVED:
 		c.set_value(s[0], s[1], get(s[2]))
+	c.save(PATH)
+
+## save one setting and leave the rest of the file as it was (the menu's song: nothing you set, so nothing else you
+## were part-way through changing is written with it)
+func save_one(prop: String) -> void:
+	var c := ConfigFile.new()
+	c.load(PATH)
+	for s in SAVED:
+		if s[2] == prop:
+			c.set_value(s[0], s[1], get(prop))
 	c.save(PATH)
 
 ## every setting back to how it came, keys included (then saved)
