@@ -4636,18 +4636,29 @@ func _mode_switch_checks() -> void:
 	Settings.map = level.map
 	menu.show_start()
 	await _wait(0.3)
+	# (Hide & Seek sits between Collection and King of the Hill on the row since 10 Dec: press on till it's the other)
 	var t0 := Time.get_ticks_usec()
-	menu.mode_row.pressed.emit()
-	var ms1 := (Time.get_ticks_usec() - t0) / 1000.0
-	await _wait(0.5)
+	var ms1 := 0.0
+	for k in 3:
+		t0 = Time.get_ticks_usec()
+		menu.mode_row.pressed.emit()
+		ms1 = (Time.get_ticks_usec() - t0) / 1000.0
+		await _wait(0.5)
+		if game.mode == other:
+			break
 	var to_king: bool = game.mode == "king" and game.king != null and game.stars.is_empty() and game._pad != null   # (its shop is open for refills, 8 Dec)
 	var to_coll: bool = game.mode == "collection" and game.king == null and game.stars.size() == game.ON_MAP and game._pad != null
 	var shown: String = "%s / %s / %s" % [menu._start_blurb.text.left(40), hud._head_score.text, hud._goal_lbl.text]
 	var parts1: float = game.mode_ms
 	await _snap("p5_01_start_mode_%s.png" % other)
-	t0 = Time.get_ticks_usec()
-	menu.mode_row.pressed.emit()
-	var ms2 := (Time.get_ticks_usec() - t0) / 1000.0
+	var ms2 := 0.0
+	for k in 3:   # (round the row and back to where it started)
+		t0 = Time.get_ticks_usec()
+		menu.mode_row.pressed.emit()
+		ms2 = (Time.get_ticks_usec() - t0) / 1000.0
+		await _wait(0.2)
+		if game.mode == m0:
+			break
 	await _wait(0.5)
 	var back: bool = game.mode == m0 and (game.king != null) == (m0 == "king") and game.stars.size() == (game.ON_MAP if m0 == "collection" else 0)
 	_log("AUTOTEST mode switch: %s -> %s in %.1f ms (the game's part %.1f ms, no reload=%s), set up=%s, shows \"%s\"; back to %s in %.1f ms (the game's part %.1f ms), set up=%s (want under 100 ms, true, true, true)" % [m0, other, ms1, parts1, level == level_was and is_instance_valid(level_was), to_king if other == "king" else to_coll, shown, m0, ms2, game.mode_ms, back])
