@@ -18,13 +18,15 @@ const Sfx := preload("res://audio/sfx.gd")
 
 const SPEED := 11.0
 const HANG := 2.15            # from the handle down to the rider's feet
-const PAD_R := 1.0
+## (Pete, 10 Dec: "make the activation space a bit bigger") every zip's grab area half as wide again: the hall's
+## lines 1.0 → 1.5 m, the roof zips 0.7 → 1.0, the Valley's 1.2 → 1.8; the floor rings follow (_marker)
+const PAD_R := 1.5
 const GLASS_BACK := 5.0       # (Pete, 26 Nov)
 ## the roof zips: the rider hangs this far out from the middle of the old ladder (0.72 m clear of the wall face, so
 ## the body doesn't touch the bricks); the cable runs a little nearer the wall, just in front of the rider's chest
 const ROOF_OUT := 0.6
 const ROOF_CABLE := 0.25
-const ROOF_PAD_R := 0.7
+const ROOF_PAD_R := 1.0
 const ROOF_OVER := 0.5        # the rider's feet end this far above the roof, then step in through the gap
 const STEP_OVER := 0.3        # seconds for that step, onto the roof 1 m in from the old ladder's middle
 const WALK_IN := 1.0          # m/s towards the wall (or pushing that way) on a roof zip's pad takes you up, no jump (Pete, 4 Dec)
@@ -33,7 +35,7 @@ const WALK_IN := 1.0          # m/s towards the wall (or pushing that way) on a 
 ## after a ride no zip takes you by standing for 3 s (1v1's, so the far pad doesn't send you straight back)
 const STAND_WAIT := 0.5
 const STAND_CD := 3.0
-const VALLEY_PAD_R := 1.2     # under the handle (no pad since 4 Dec; 1v1's was 2.8 m square, x 1.3, and this 1.8)
+const VALLEY_PAD_R := 1.8     # under the handle (no pad since 4 Dec; 1v1's was 2.8 m square, x 1.3; 1.2 until 10 Dec)
 const JUMP_OFF_UP := 9.0      # a jump off: this much up (a hop of about 1.1 m; the press is used up, so no jump on top)
 const JUMP_OFF_KEEP := 0.6    # and this share of the ride's speed along it (out from the wall on a lift)
 const REGRAB := 0.6           # seconds after letting go before a jump grabs a handle again

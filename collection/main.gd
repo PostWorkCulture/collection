@@ -2127,6 +2127,8 @@ func _valley_ways_checks(cfg: Dictionary) -> void:
 		var bland: Vector3 = bp.land
 		var bc: Vector3 = bp.global_position
 		var bdir := Vector3(bland.x - bc.x, 0, bland.z - bc.z).normalized()
+		if ziplines:   # (10 Dec: the last ramp's rock top is now in a zip's bigger grab area, which takes you on)
+			ziplines.drop(player)
 		player.place(bc - bdir * 2.0 + Vector3(0, 0.1, 0), atan2(bdir.x, bdir.z))
 		await _wait(0.3)
 		var f0: int = bp.fires
