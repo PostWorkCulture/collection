@@ -1,6 +1,6 @@
 # Plan: Lighthouse Cove, the third map
 
-**Status (10 Dec 2026): drafted, waiting for Pete's answers (section 1).** Pete picked it from four pitches (Snowpeak Lodge, Lighthouse Cove, Starlight Funfair, Sunstone Canyon), after seeing three concept pictures of each. Nothing is built. Numbers here are Claude's first values, not Pete's; each answer moves into DESIGN.md (a new §9c) as it comes.
+**Status (10 Dec 2026): phase 0 done; phase 1 (the map interface) next.** Pete picked it from four pitches (Snowpeak Lodge, Lighthouse Cove, Starlight Funfair, Sunstone Canyon), after seeing three concept pictures of each, then took every recommendation in section 1 ("Yes, all six"); the agreed rules are DESIGN.md §9c. Nothing is built. Other numbers here are Claude's first values, not Pete's.
 
 Concept pictures (mood only, more painterly than the game will be; the layout below is the plan, not the pictures): [overview](../screenshots/lighthouse_cove/concept_overview.jpg), [harbour](../screenshots/lighthouse_cove/concept_harbour.jpg), [sea cave](../screenshots/lighthouse_cove/concept_sea_cave.jpg). All twelve pitch pictures are in Pete's Figma file "Collection - map concepts".
 
@@ -14,6 +14,8 @@ A fishing village wrapped round a horseshoe bay at golden hour. Pastel cottages 
 - Windows people use are the Mansion's size (4.4 m wide, 3.3 m tall, 0.45 m sill), as on the Valley.
 
 ## 1. Decisions for Pete (before anything is built)
+**Answered 10 Dec: Pete took the recommendation on all six ("Yes, all six"): the full tide, no swimming, the beam a look only, built in code, 150 × 130 m, golden hour all match.**
+
 1. **The tide.** Recommendation: a 1.4 m rise and fall on a 4-minute cycle (90 s low, 30 s rising, 90 s high, 30 s falling), announced by a foghorn and a short HUD line ("The tide's going out"). Water stays waist deep at most where you can walk at high tide, so nobody needs to swim. The sea caves and the wreck's hold close at high tide by filling to the roof of their low entrances, with a slow push back out (no drowning). Or keep it simpler: (b) high and low only change twice a match, or (c) no tide.
 2. **Swimming.** The game has none (you wade, and only the Mansion pool slows you). Recommendation: no swimming; open sea beyond the harbour mouth is out of bounds behind a reef and buoys, as the Valley's dark cliffs are. Swimming is a big new system (bots, guns in water, animation) and would go in the Parking lot.
 3. **The lighthouse beam.** Recommendation: a look only, sweeping the bay as the sun gets low. The alternative: anyone it crosses glints for a second (a soft counter to the gallery sniper).
@@ -81,7 +83,7 @@ There is no map interface yet: map-specific code checks `level.map == "valley"` 
 - **Bots:** navmesh baked per tide level; links for every ladder, zip, pad, the funicular and the slipway; a whole-match bot run per mode on the Cove (time in each area, nobody stuck, the tide's moves).
 
 ## 7. Phases (each ends with preview images for Pete before pushing)
-0. **Decisions** (section 1). DESIGN.md gets a §9c with the agreed rules.
+0. **Decisions** (section 1). DESIGN.md gets a §9c with the agreed rules. **Done 10 Dec.**
 1. **The map interface.** The Mansion and the Valley on it, the autotests and a bot match on each unchanged.
 2. **Grey box.** The ground, cliffs, flat water at a fixed level, buildings as plain blocks with their doors, windows and roofs, every way up, spawns, spots, shops and the crown's stand. Playable in Collection and King of the Hill with bots. Measured: walk times between areas, sight lines from each perch, bots' time in each area, frame rate at the spots.
 3. **The tide.** The moving water, the slowing and push-back, the caves and the wreck opening and closing, the two navmeshes, the foghorn and HUD line.
