@@ -118,13 +118,13 @@ static func no_ring(id: String, gun_mesh: ArrayMesh, sight: Vector3) -> ArrayMes
 ## triangle within 3.5 cm of the rear sight that stands on the top of the gun and reaches above it goes
 ## (and the front sight: the same more than 15 cm ahead of the rear sight; not on the P90, whose own sight housing is
 ## part of its body)
-static func _no_rear_sight(gun_mesh: ArrayMesh, sight: Vector3, gun_top: float, front := true) -> ArrayMesh:
+static func _no_rear_sight(gun_mesh: ArrayMesh, sight: Vector3, gun_top: float, front := true, reach := 0.035) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	var cut := func(p0: Vector3, p1: Vector3, p2: Vector3) -> bool:
 		var m := (p0 + p1 + p2) / 3.0
 		if absf(m.x) > 0.04 or maxf(p0.y, maxf(p1.y, p2.y)) <= gun_top + 0.006 or minf(p0.y, minf(p1.y, p2.y)) < gun_top - 0.004:
 			return false
-		return absf(m.z - sight.z) < 0.035 or (front and m.z < sight.z - 0.15)
+		return absf(m.z - sight.z) < reach or (front and m.z < sight.z - 0.15)
 	for si in gun_mesh.get_surface_count():
 		var a := gun_mesh.surface_get_arrays(si)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -146,6 +146,9 @@ static func _no_rear_sight(gun_mesh: ArrayMesh, sight: Vector3, gun_top: float, 
 ## how much higher than the others a gun wears it, so less of the gun stands under the window (the AUG most: its
 ## long stock runs back under your eye at nearly the height of its sight line)
 const RAISE := {"p90": 0.006, "uzi": 0.006, "sting": 0.006, "vector": 0.011, "ump": 0.004, "aug": 0.025}
+## how far either side of the rear sight its parts are taken off, if not 3.5 cm: the M4's own sight housing runs 6 cm
+## ahead of its rear sight, and its ring showed inside the window with a second dot (10 Dec)
+const SIGHT_REACH := {"m4": 0.065}
 
 ## (key: what to remember it under, when a gun has more than one mesh: weapon_model.gd's first-person ones)
 static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3, key := "") -> Dictionary:
@@ -165,7 +168,8 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3, key := "") 
 	# a mount from the gun's top (just ahead of the rear sight) up to the optic's base (a riser on the MP5, whose sights
 	# stand tall, a clamp on the others)
 	# (the AUG: straight under it; ahead of its receiver the barrel block stands higher)
-	var gun_top := _top(gun_mesh, sight.z - (0.0 if id == "aug" else 0.06), 0.02, 0.02)
+	# (the M4: past its own sight housing, which ends 4.5 cm ahead of its rear sight, onto the rail)
+	var gun_top := _top(gun_mesh, sight.z - (0.0 if id == "aug" else 0.11 if id == "m4" else 0.06), 0.02, 0.02)
 	var rise := base.y - gun_top
 	var mz := oz + 0.004 - BASE_LEN * 0.5   # under the middle of the body
 	if rise > 0.002:
@@ -186,5 +190,5 @@ static func for_gun(id: String, gun_mesh: ArrayMesh, sight: Vector3, key := "") 
 		st.set_material(_mat(kind))
 		st.commit(mesh)
 	_meshes[key] = {"mesh": mesh, "sight": Vector3(sight.x, y, oz + float(o.eye)),
-		"gun": _no_rear_sight(gun_mesh, sight, gun_top, not (id in ["p90", "aug"]))}   # (the AUG has no iron sights)
+		"gun": _no_rear_sight(gun_mesh, sight, gun_top, not (id in ["p90", "aug"]), float(SIGHT_REACH.get(id, 0.035)))}   # (the AUG has no iron sights)
 	return _meshes[key]

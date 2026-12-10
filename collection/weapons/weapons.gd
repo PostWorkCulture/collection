@@ -13,7 +13,7 @@ const AMMO := 80            # every gun pickup holds 80 bullets, no reload (was 
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
 # the guns placed as pickups
-const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
+const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4"]
 const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
 
 ## a gun for a pickup, SMGs weighted SMG_WEIGHT
@@ -71,7 +71,7 @@ const SMG_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting"]
 
 ## the guns that wear it: the SMGs, the AUG in place of its own scope (Pete, 4 Dec: "Use the standard smg scope") and
 ## the crossbow in place of its dark lens (Pete, 9 Dec)
-const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug", "crossbow"]
+const OPTIC_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "aug", "crossbow", "akm", "m4"]
 
 ## one pistol in the right hand, the left steadying it
 const PISTOL_IDS := ["pistol", "revolver"]
@@ -99,6 +99,12 @@ const STATS := {
 	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.1, "sound": ["pistol_shot", 1.0], "color": "#c86bff"},
 	# (hold to fire like the SMGs and the Pistol, Pete, 9 Dec: "pistols should fire same as smgs"; one shot a pull before)
 	"revolver": {"name": "Revolver", "dmg": 50.0, "head": 2.0, "rate": 0.5, "spread": 1.0, "ads_spread": 0.3, "fall": [14.0, 36.0], "zoom": 62.0, "kick": 0.035, "bloom": 0.45, "weight": 1.1, "sound": ["revolver_shot", 1.0], "color": "#f2b01e"},
+	# 1v1's two rifles (Pete, 10 Dec: "add M4 and AKM into the mix"): damage, rate, aimed spread, range and zoom from
+	# collection-v1, the hip spread 1v1's current one (as for the SMGs). The AKM hits hardest and keeps it furthest
+	# (4 body shots, 214 a second), kicking hardest; the M4 fires a touch faster with lighter hits (4 body shots, 215 a
+	# second), steadier. Both wear the SMGs' mini reflex sight, as the AUG does.
+	"akm": {"name": "AKM", "dmg": 30.0, "head": 1.8, "rate": 0.14, "spread": 1.1, "ads_spread": 0.25, "fall": [55.0, 130.0], "zoom": 34.0, "kick": 0.014, "bloom": 0.1, "weight": 1.07, "sound": ["akm", 1.0], "color": "#f08a24"},
+	"m4": {"name": "M4", "dmg": 28.0, "head": 1.8, "rate": 0.13, "spread": 1.05, "ads_spread": 0.2, "fall": [45.0, 110.0], "zoom": 33.0, "kick": 0.009, "bloom": 0.08, "weight": 1.06, "sound": ["m4", 1.0], "color": "#ffc23d"},
 	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
 	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 13.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
 	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the
@@ -127,6 +133,8 @@ const RECOIL := {
 	"aug": {"side": 0.0006, "jit": 0.0012, "punch": 0.008, "back": 0.035, "rise": 0.05},
 	"pistol": {"side": 0.0, "jit": 0.003, "punch": 0.02, "back": 0.06, "rise": 0.2},
 	"revolver": {"side": 0.0, "jit": 0.003, "punch": 0.03, "back": 0.07, "rise": 0.3},
+	"akm": {"side": 0.0008, "jit": 0.002, "punch": 0.012, "back": 0.045, "rise": 0.08},
+	"m4": {"side": 0.0005, "jit": 0.0014, "punch": 0.008, "back": 0.035, "rise": 0.05},
 }
 
 static func recoil(id: String) -> Dictionary:

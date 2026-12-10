@@ -6,10 +6,11 @@
 //   - the gun's own colour named "accent" (a skin replaces it), the crossbow's loaded bolt named "bolt_loaded"
 //   - effects that only work in the web game left out: muzzle heat glows, sprites, the fired-state duplicates
 (async()=>{const X=__X,T=X.THREE; const {GLTFExporter}=await import('/__export/gltf_exporter.js');
-const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket'};
+const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket',akm:'ar',m4:'gar'};
 // metres per 1v1 unit: the SMGs and crossbow share one, so they keep 1v1's sizes against each other (MP5 0.59 m,
-// crossbow 0.97 m). SCALE and GRIP: a gun that needs its own (none now)
-const SCALE={}, S0=0.48;
+// crossbow 0.97 m). SCALE and GRIP: a gun that needs its own (the rifles, 10 Dec: at S0 they were 1.25 and 1.17 m,
+// now 0.80 and 0.78)
+const SCALE={akm:0.308,m4:0.32}, S0=0.48;
 const GRIP={}, GRIP0=[0,-0.08,0.03];
 const out={};
 for(const [ours,web] of Object.entries(IDS)){

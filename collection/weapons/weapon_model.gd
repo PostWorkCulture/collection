@@ -200,7 +200,8 @@ static func _bat(root: Node3D, skin: String) -> void:
 ## surface per distinct material, so a gun costs a few dozen draw calls, not a hundred; built once per gun and shared.
 ## The AUG, the Pistol and the Revolver are Pete's Tripo models (4 Dec), baked down to the same set-up by
 ## tools/gun_bake/: one mesh and one set of textures each; the AUG's body is its "accent", the pistols keep their paint.
-const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver"]
+## The AKM and the M4 are 1v1's ("ar" and "gar" there; Pete, 10 Dec), exported the same way, at rifle size (0.80, 0.78 m).
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4"]
 static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
 
 static func _mat_key(m: Material) -> String:
