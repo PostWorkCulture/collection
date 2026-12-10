@@ -30,6 +30,8 @@ func text(what: String) -> String:
 
 ## (the start screen, for the map chosen, built or not)
 static func map_text(map: String, what: String) -> String:
+	if map == "random" and what == "blurb":   # (the start screen's Map row on Random, Pete, 10 Dec)
+		return "A bat, then whatever you find. Find 10 of the gold stars hidden round the map, then get to the open shop and cash them in: first to cash in wins. The map's drawn when you press Play."
 	var v := map == "valley"
 	match what:
 		"name": return MAP_NAMES.get(map, "The Mansion")

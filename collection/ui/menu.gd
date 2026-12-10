@@ -609,7 +609,7 @@ func _mode_blurb() -> String:
 func _blurb_room(l: Label) -> float:
 	var font: Font = l.get_theme_font("font")
 	var all := [KING_BLURB]
-	for m in ["mansion", "valley"]:
+	for m in ["mansion", "valley", "random"]:
 		all.append(LevelBuilder.map_text(m, "blurb"))
 	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
 	var most := 1
@@ -628,7 +628,8 @@ func _start_map() -> String:
 ## (main.gd) the start screen's words again, after the Mode or Map row changed
 func refresh_start() -> void:
 	if _start_sub and is_instance_valid(_start_sub):
-		_start_sub.text = "8 PLAYERS · " + LevelBuilder.map_text(_start_map(), "name").to_upper()
+		var m := _start_map()
+		_start_sub.text = "8 PLAYERS · " + ("RANDOM MAP" if m == "random" else LevelBuilder.map_text(m, "name").to_upper())
 	if _start_blurb and is_instance_valid(_start_blurb):
 		_start_blurb.text = _mode_blurb()
 
@@ -680,7 +681,9 @@ func show_start() -> void:
 	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
 	# once; Map is chosen at once and built when you press Play (main.gd)
 	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["king", "King of the Hill"]], "mode", "mode", 46)
-	map_row = _choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"]], "map", "map", 46)   # (Pete, 1 Dec: the Valley as a second map)
+	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
+	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first)
+	map_row = _choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"], ["random", "Random"]], "map", "map", 46)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)

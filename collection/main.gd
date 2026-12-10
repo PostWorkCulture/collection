@@ -425,7 +425,7 @@ func next_map() -> String:
 ## The map picked is kept as the start screen's, as if chosen there (not by the checks: they share Pete's settings file)
 func _play_again(map := "") -> void:
 	Settings.map_next = map if map != "" else String(level.map)
-	if map != "" and not bool(_autotest().get("enabled", false)):
+	if map != "" and not bool(_autotest().get("enabled", false)) and String(Settings.map) != "random":   # (Random stays chosen)
 		Settings.map = map
 		Settings.save()
 	Settings.play_now = true
@@ -499,7 +499,7 @@ func _on_settings_changed(what: String) -> void:
 			menu.map_picked = String(Settings.map)
 			menu.refresh_start()
 			# and its pictures behind the menu till it's built (Pete, 8 Dec); the built one's own camera again
-			backdrop.preview("" if menu.map_picked == String(level.map) else menu.map_picked)
+			backdrop.preview("" if menu.map_picked == String(level.map) or menu.map_picked == "random" else menu.map_picked)
 		"colours":   # marked players' see-through colour (the HUD reads the palette each frame)
 			for f in game.fighters:
 				f.refresh_mark()
@@ -529,6 +529,16 @@ func _tips_on(m: String) -> bool:
 ## the rules, 3-4.5 s with its files already read in the background) and character select opens on it. True when
 ## it's building.
 func _build_first() -> bool:
+	if menu.map_picked == "random":   # (Pete, 10 Dec) Random: one of the maps drawn now; the one built here plays at once
+		var pick := random_map()
+		if pick == level.map:
+			return false
+		Settings.map_next = pick
+		Settings.save()
+		Settings.quick_load = true
+		Settings.open_select = true
+		get_tree().reload_current_scene.call_deferred()
+		return true
 	if menu.map_picked == "" or menu.map_picked == level.map:
 		return false
 	Settings.save()
@@ -636,7 +646,13 @@ func _map_choice() -> String:
 	var auto := _autotest()
 	if auto.get("enabled", false):
 		return String(auto.get("map", "mansion"))
+	if String(Settings.map) == "random":   # (Random saved: the game opens on one of the maps, drawn now)
+		return random_map()
 	return String(Settings.map) if LevelBuilder.MAP_NAMES.has(String(Settings.map)) else "mansion"
+
+## the start screen's Random map (Pete, 10 Dec): any of the maps, each as likely
+static func random_map() -> String:
+	return String(LevelBuilder.MAP_NAMES.keys().pick_random())
 
 ## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
 ## else the start screen's choice (DESIGN §13)
@@ -4409,8 +4425,22 @@ func _mode_switch_checks() -> void:
 	await _wait(0.3)
 	var picked_ok: bool = menu.map_picked == omap and menu._start_sub.text.contains(LevelBuilder.map_text(omap, "name").to_upper()) and level == level_was
 	await _snap("p5_01_start_map_%s.png" % omap)
-	menu.map_row.pressed.emit()
-	await _wait(0.1)
+	# round the row: the maps, then Random last (Pete, 10 Dec), then back to the one built
+	var seen: Array = [menu.map_picked]
+	for k in 3:
+		menu.map_row.pressed.emit()
+		await _wait(0.1)
+		seen.append(menu.map_picked)
+		if menu.map_picked == "random":
+			seen.append(menu._start_sub.text.contains("RANDOM MAP"))
+			await _snap("p5_01_start_map_random.png")
+		if menu.map_picked == level.map:
+			break
+	var draws := {}
+	for k in 200:
+		var d := random_map()
+		draws[d] = draws.get(d, 0) + 1
+	_log("AUTOTEST map row: %s; Random draws in 200 %s (want the maps then random, true, then %s; both maps drawn)" % [str(seen), str(draws), level.map])
 	_log("AUTOTEST map pick: %s chosen in %.0f ms, the start screen shows it and nothing was rebuilt=%s; back to %s, nothing to build at Play=%s (want under 100 ms, true, true)" % [omap, ms3, picked_ok, level.map, not (menu.map_picked != "" and menu.map_picked != level.map)])
 	Settings.mode = mode_was
 	Settings.map = map_was
