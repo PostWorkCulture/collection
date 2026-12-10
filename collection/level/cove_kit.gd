@@ -197,8 +197,9 @@ func ramp(a: Vector3, b: Vector3, width: float, thick: float, finish: String, so
 	var basis := Basis(side, up, along)
 	box((a + b) * 0.5 - up * thick * 0.5, Vector3(width, thick, d.length() + 0.1), finish, basis, solid)
 
-## a flight of steps out of doors: solid from its slope down to base_y (nobody gets under it), a to b as ramp()
-func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF) -> void:
+## a flight of steps out of doors: solid from its slope down to base_y (nobody gets under it), a to b as ramp(); its
+## collider is the smooth slope, its look the steps (steps false: a smooth slope to look at too, the slipway)
+func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF, steps := true) -> void:
 	if base_y == INF:
 		base_y = minf(a.y, b.y) - 0.6
 	var run := Vector3(b.x - a.x, 0, b.z - a.z)
@@ -211,6 +212,67 @@ func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF) 
 	for p in top + bot:
 		mid += p / 8.0
 	var st := _tool(finish)
+	if steps and absf(b.y - a.y) > 0.3:
+		_steps(st, a, b, side, base_y)
+	else:
+		_wedge(st, top, bot, mid)
+	var cs := CollisionShape3D.new()
+	var cv := ConvexPolygonShape3D.new()
+	cv.points = PackedVector3Array(top + bot)
+	cs.shape = cv
+	body(finish).add_child(cs)
+	pieces += 1
+	var ab := AABB(top[0], Vector3.ZERO)
+	for p in top + bot:
+		ab = ab.expand(p)
+	aabbs.append(ab)
+	stairs.append(top)
+
+## (the review, 10 Dec: the flights were drawn as smooth slopes) the steps drawn: a tread every ~22 cm of rise, its
+## riser and its sides down to base_y; each tread level with the slope at its middle, so feet on the collider's slope
+## are never more than half a step off it
+func _steps(st: SurfaceTool, a: Vector3, b: Vector3, side: Vector3, base_y: float) -> void:
+	var n := maxi(2, roundi(absf(b.y - a.y) / 0.22))
+	var fwd := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var sn := side.normalized()
+	var y_prev := base_y
+	for i in n:
+		var p0 := Vector3(lerpf(a.x, b.x, float(i) / n), 0, lerpf(a.z, b.z, float(i) / n))
+		var p1 := Vector3(lerpf(a.x, b.x, float(i + 1) / n), 0, lerpf(a.z, b.z, float(i + 1) / n))
+		var y := lerpf(a.y, b.y, (i + 0.5) / n)
+		var l0 := p0 - side
+		var r0 := p0 + side
+		var l1 := p1 - side
+		var r1 := p1 + side
+		var u := Vector3.UP
+		_face(st, [l0 + u * y, r0 + u * y, r1 + u * y, l1 + u * y], Vector3.UP)
+		_face(st, [l0 + u * base_y, l0 + u * y, l1 + u * y, l1 + u * base_y], -sn)
+		_face(st, [r0 + u * base_y, r0 + u * y, r1 + u * y, r1 + u * base_y], sn)
+		# the riser at this tread's near edge (the flight's foot below the first), facing down the flight
+		var lo := minf(y_prev, y)
+		var hi := maxf(y_prev, y)
+		_face(st, [l0 + u * lo, r0 + u * lo, r0 + u * hi, l0 + u * hi], -fwd if (y >= y_prev or i == 0) else fwd)
+		y_prev = y
+		if i == n - 1:
+			_face(st, [l1 + u * base_y, r1 + u * base_y, r1 + u * y, l1 + u * y], fwd)
+
+## one flat four-cornered face drawn facing n (clockwise seen from the front, as _quad)
+func _face(st: SurfaceTool, q: Array, n: Vector3) -> void:
+	var v0: Vector3 = q[0]
+	var v1: Vector3 = q[1]
+	var v2: Vector3 = q[2]
+	var v3: Vector3 = q[3]
+	var tri := [v0, v2, v1, v0, v3, v2]
+	if (v2 - v0).cross(v1 - v0).dot(n) > 0.0:
+		tri = [v0, v1, v2, v0, v2, v3]
+	for p in tri:
+		st.set_normal(n)
+		st.set_uv(Vector2((p as Vector3).x + (p as Vector3).z, (p as Vector3).y) if absf(n.y) < 0.5 else Vector2((p as Vector3).x, (p as Vector3).z))
+		st.add_vertex(p)
+	tris += 2
+
+## the flight as one smooth wedge (a slipway)
+func _wedge(st: SurfaceTool, top: Array[Vector3], bot: Array[Vector3], mid: Vector3) -> void:
 	for q in [[top[0], top[1], top[2], top[3]], [bot[3], bot[2], bot[1], bot[0]], [top[0], bot[0], bot[1], top[1]],
 			[top[1], bot[1], bot[2], top[2]], [top[2], bot[2], bot[3], top[3]], [top[3], bot[3], bot[0], top[0]]]:
 		var v0: Vector3 = q[0]
@@ -229,17 +291,6 @@ func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF) 
 			st.set_uv(Vector2((p as Vector3).x + (p as Vector3).z, (p as Vector3).y) if absf(n.y) < 0.5 else Vector2((p as Vector3).x, (p as Vector3).z))
 			st.add_vertex(p)
 		tris += 2
-	var cs := CollisionShape3D.new()
-	var cv := ConvexPolygonShape3D.new()
-	cv.points = PackedVector3Array(top + bot)
-	cs.shape = cv
-	body(finish).add_child(cs)
-	pieces += 1
-	var ab := AABB(top[0], Vector3.ZERO)
-	for p in top + bot:
-		ab = ab.expand(p)
-	aabbs.append(ab)
-	stairs.append(top)
 
 ## a flat convex piece of surface (3 or 4 points, in order round it) facing out_n: drawn, and solid unless told not
 ## (the caves' roofs, ceilings and the lintels over their mouths)

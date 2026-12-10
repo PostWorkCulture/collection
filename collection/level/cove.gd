@@ -186,8 +186,10 @@ func _raw(x: float, z: float) -> float:
 	# east: the headland, from the cove under it up to the top, the lighthouse's shelf on its point
 	if x > 36.0:
 		var e: float
-		if x < 45.0:
-			e = lerpf(-5.0, 6.0, clampf((x - 41.0) / 4.0, 0.0, 1.0))   # its face out of the water
+		# its face out of the water, wandering up to 2 m in so it isn't ruled (straight where the jetty lands on it)
+		var fw := ((1.0 + sin(z * 0.23 + 0.5)) * 0.6 + (1.0 + sin(z * 0.11 + 2.0)) * 0.4) * clampf((absf(z - 20.0) - 6.0) / 4.0, 0.0, 1.0)
+		if x < 45.0 + fw:
+			e = lerpf(-5.0, 6.0, clampf((x - 41.0 - fw) / 4.0, 0.0, 1.0))
 		elif x < 54.0:
 			e = 6.0                                                       # the lower rock
 		else:
@@ -217,7 +219,18 @@ func _raw(x: float, z: float) -> float:
 	var wm := clampf((1.0 - wd) / 0.35, 0.0, 1.0)
 	if wm > 0.0:
 		h = maxf(h, lerpf(-0.25, 0.3, wm * wm * (3.0 - 2.0 * wm)))
-	return h
+	# (the review, 10 Dec) the land's outer edge: past the playable ground the hills round over and fall into the sea in
+	# a wandering horseshoe open to the south, short of the grid's edge (they ran on to it and stopped there, a square
+	# block of land standing in the sea)
+	return lerpf(h, -7.0, _shore(x, z))
+
+## 0 inside the land's outer edge, rising to 1 where it has fallen into the sea (_raw); the playable ground is all 0
+static func _shore(x: float, z: float) -> float:
+	var a := atan2(z, x)
+	var wob := 1.0 + 0.035 * sin(a * 3.0 + 1.0) + 0.02 * sin(a * 7.0 + 0.4) + 0.012 * sin(a * 13.0)
+	var s := pow(pow(absf(x) / 106.0, 6.0) + pow(maxf(0.0, -z) / 98.0, 6.0), 1.0 / 6.0) / wob
+	var t := clampf((s - 0.84) / 0.16, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
 
 ## the caves, the smugglers' tunnel, the cellar and the cliff lift's slot:
 ## [x0, z0, x1, z1, floor far, floor near, axis, ceiling (above the floor; INF: open), kind]
@@ -755,7 +768,7 @@ func _harbour() -> void:
 	# the lifeboat station on the quay's south end, its big doors onto the slipway down into the basin
 	_house("the lifeboat station", -31.0, 38.0, 10.0, 8.0, {"finish": "red", "roof": "flat", "top": false,
 			"doors": [["e", 0.0, 0, 4.2, 3.6], ["w", 0.0], ["n", 0.3]], "windows": [["n", -0.2], ["s", 0.0]]}, H1)
-	kit.stair(Vector3(QX + 0.1, H1, 38.0), Vector3(QX + 13.0, -2.6, 38.0), 4.0, "wood", -3.2)   # the slipway
+	kit.stair(Vector3(QX + 0.1, H1, 38.0), Vector3(QX + 13.0, -2.6, 38.0), 4.0, "wood", -3.2, false)   # the slipway
 	exits.append([Vector3(QX + 7.4, -0.8, 38.0), Vector3(QX + 0.3, H1, 38.0), true])
 	places["the slipway"] = Vector3(QX + 1.0, H1, 38.0)
 	# the harbour green and its bandstand (King of the Hill's stand, Hide & Seek's pen)
@@ -1114,7 +1127,7 @@ func _lighthouse() -> void:
 		var d := (p1 - p0).normalized()
 		var a := Vector3(c.x + p0.x + d.x * band * 0.5, c.y + rise * k, c.z + p0.y + d.y * band * 0.5)
 		var b := Vector3(c.x + p1.x - d.x * band * 0.5, c.y + rise * (k + 1), c.z + p1.y - d.y * band * 0.5)
-		kit.ramp(a, b, band, 0.35, "stone")
+		kit.stair(a, b, band, "stone", a.y - 0.35)
 		var mid := (p0 + p1) * 0.5
 		var out := Vector3(mid.x, 0, mid.y).normalized() * (band * 0.5 - 0.11)
 		kit.ramp(a + out + Vector3.UP * 0.55, b + out + Vector3.UP * 0.55, 0.22, 0.75, "white")
