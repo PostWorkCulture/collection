@@ -1134,7 +1134,7 @@ func _carry_checks() -> void:
 	var lying := func() -> Array: return game.pickups.filter(func(p): return p.temporary and p.active and p.id == "mp5").map(func(p): return p.ammo)
 	var before: Array = lying.call()
 	await _wait(0.2)
-	var mag: int = Weapons.full("mp5")   # (40 since 5 Dec)
+	var mag: int = Weapons.full("mp5")   # (80 since 10 Dec)
 	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var first := "%s %d %s" % [player.gun_id, player.ammo, player.gun_skin]
@@ -1144,7 +1144,7 @@ func _carry_checks() -> void:
 	game.drop_gun(player.global_position, "mp5", mag, "lava")
 	await _wait(0.3)
 	var after: Array = lying.call()
-	_log("AUTOTEST same gun ammo: 6 + %d -> %s; + %d more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 46 gold, 80, and one more lying: 40, the one you couldn't take any of; the second went with its spare 6, 7 Dec)" % [mag, first, mag, second, player.ammo_cap("mp5"), str(before), str(after)])
+	_log("AUTOTEST same gun ammo: 6 + %d -> %s; + %d more -> %s (cap %d); lying mp5s before %s, after %s (want mp5 86 gold, 160, and one more lying: 80, the one you couldn't take any of; the second went with its spare 6, 7 Dec)" % [mag, first, mag, second, player.ammo_cap("mp5"), str(before), str(after)])
 	# (7 Dec) the same gun dropped by someone eliminated isn't offered: walking over it takes its bullets and it goes
 	for p in game.pickups.filter(func(p): return p.temporary):
 		p._remove()
@@ -1187,7 +1187,7 @@ func _carry_checks() -> void:
 	await _wait(0.3)
 	await _snap("refill.png")
 	game.center_msg.disconnect(on_msg)
-	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want uzi, [uzi, toxic]; uzi 40 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
+	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want uzi, [uzi, toxic]; uzi 80 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
