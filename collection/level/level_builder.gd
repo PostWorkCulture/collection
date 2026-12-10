@@ -14,15 +14,16 @@ const MansionEstate := preload("res://level/mansion_estate.gd")
 const Wildlife := preload("res://level/wildlife.gd")
 const Ambient := preload("res://level/ambient.gd")
 const MansionLife := preload("res://level/mansion_life.gd")
-const Valley := preload("res://level/valley.gd")
+const Maps := preload("res://level/maps.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
 
-## which map (set before build()): "mansion", or "valley" (level/valley.gd, Pete 1 Dec: a second map). The Valley
-## has no house: house, windows, lifts and the layout's boxes stay empty, and valley_map holds its pieces.
+## which map (set before build()): one of level/maps.gd's. The Mansion is built here from its layout; any other map
+## by its own builder, `site` (level/maps.gd lists what the game asks of one). A site's map has no house: house,
+## windows, lifts and the layout's boxes stay empty. valley_map is the site when it's the Valley (its own checks).
 var map := "mansion"
+var site: Node3D = null
 var valley_map: Node3D = null
-const MAP_NAMES := {"mansion": "The Mansion", "valley": "The Valley"}
 
 ## the map's own words for the menus and the HUD
 func text(what: String) -> String:
@@ -30,17 +31,7 @@ func text(what: String) -> String:
 
 ## (the start screen, for the map chosen, built or not)
 static func map_text(map: String, what: String) -> String:
-	if map == "random" and what == "blurb":   # (the start screen's Map row on Random, Pete, 10 Dec)
-		return "A bat, then whatever you find. Find 10 of the gold stars hidden round the map, then get to the open shop and cash them in: first to cash in wins. The map's drawn when you press Play."
-	var v := map == "valley"
-	match what:
-		"name": return MAP_NAMES.get(map, "The Mansion")
-		"stars": return "10 are hidden round the valley: in the cabins, the barn and the mill, out in the open and on the rocks you zip up" if v else "10 are hidden around the house and on the roof"
-		"shop": return "Hold 10 and stand at the open shop; one of four round the valley, you only see which up close, and it moves every minute" if v else "Hold 10 and stand at the open shop; three lawn corners or the roof, you only see which up close, and it moves every minute"
-		"shop_hint": return "Find the open shop and cash in" if v else "Find the open shop (a lawn corner or the roof) and cash in"
-		"blurb": return "A bat, then whatever you find. Find 10 of the gold stars hidden round the valley, then get to the open shop and cash them in: first to cash in wins." if v else "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins."
-		"goal": return "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins" if v else "Start with a bat · find 10 hidden stars · cash them in at the shop outside · first to cash in wins"
-	return ""
+	return Maps.text(map, what)
 
 var layout: Dictionary = {}
 var ladders: Array[AABB] = []
@@ -90,8 +81,8 @@ func breathe(what: String) -> void:
 ## the map, built over a few frames (await it)
 func build() -> void:
 	_part_t = Time.get_ticks_msec()
-	if map == "valley":
-		await _build_valley()
+	if Maps.site_script(map) != null:
+		await _build_site()
 		return
 	var f := FileAccess.open("res://level/mansion_layout.json", FileAccess.READ)
 	layout = JSON.parse_string(f.get_as_text())
@@ -151,27 +142,29 @@ func build() -> void:
 	_collect_interior()
 	await breathe("loose, skirting, occluders, interior")
 
-## the Valley (level/valley.gd): its ground, water and pieces, the 12 spawns, the zips up the rocks (roof_zips) and
-## four shops (the Mansion's kiosk) facing the middle of the valley
-func _build_valley() -> void:
+## a map with its own builder (level/maps.gd), the Valley's level/valley.gd: its ground, water and pieces, its spawns,
+## and its shops (the Mansion's kiosk) facing the middle of the map
+func _build_site() -> void:
 	_grid_tex = _make_grid()
 	_removed = Node3D.new()
 	_removed.name = "Removed"
 	_removed.visible = false
 	add_child(_removed)
-	valley_map = Valley.new()
-	add_child(valley_map)
-	await valley_map.build(self)
-	layout = {"bounds": {"x0": -Valley.HX, "x1": Valley.HX, "z0": -Valley.HZ, "z1": Valley.HZ}, "spawns": valley_map.spawns,
-			"ladders": [], "warps": valley_map.dressing.warps, "stairs": [], "windows": [], "boxes": []}   # (warps: its launch pads)
-	spawns = valley_map.spawns
+	site = Maps.site_script(map).new()
+	if map == "valley":
+		valley_map = site
+	add_child(site)
+	await site.build(self)
+	layout = {"bounds": site.bounds(), "spawns": site.spawns,
+			"ladders": [], "warps": site.warps(), "stairs": [], "windows": [], "boxes": []}   # (warps: the Valley's launch pads)
+	spawns = site.spawns
 	var spots: Array = []
-	for s in valley_map.shops:
+	for s in site.shops:
 		var p: Vector3 = s[0]
 		spots.append([p, Vector3(-p.x, 0, -p.z).normalized(), String(s[1])])
 	shop_pos = spots[0][0]
 	_add_shop(spots)
-	_add_wildlife(valley_map)
+	_add_wildlife(valley_map)   # (the Valley's roof birds, butterflies, dragonflies and fish are its own; the birds overhead fly on every map)
 	await breathe("shops, life")
 
 ## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd); cloud shadows, falling leaves and

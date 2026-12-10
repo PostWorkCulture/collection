@@ -115,7 +115,7 @@ func _ready() -> void:
 	level.name = "Level"
 	level.map = _map_choice()
 	Settings.map_next = ""
-	await loading.step(0.06, "Building the valley" if level.map == "valley" else "Building the house")
+	await loading.step(0.06, level.text("building"))
 	add_child(level)
 	get_tree().paused = true   # (9 Dec) the map builds over a few frames (level_builder.gd breathe): nothing in it moves half built
 	await level.build()
@@ -160,8 +160,9 @@ func _ready() -> void:
 	player.game = game
 	add_child(player)
 	game.add_fighter(player)
-	# first spawn of the game: out on the front lawn, facing the house (as in Collection); on the Valley, the first spawn
-	if level.map == "valley":
+	# first spawn of the game: out on the front lawn, facing the house (as in Collection); on a map with its own builder
+	# (the Valley), its first spawn
+	if level.site:
 		var s0: Dictionary = level.spawns[0]
 		player.place(Vector3(float(s0.x), float(s0.y) + 0.05, float(s0.z)), float(s0.yaw))
 	else:
@@ -251,8 +252,8 @@ func _ready() -> void:
 	music.bus = "Music"
 	add_child(music)
 	backdrop = MenuBackdrop.new()
-	if level.valley_map:
-		backdrop.shots = level.valley_map.backdrop_shots()
+	if level.site:
+		backdrop.shots = level.site.backdrop_shots()
 	backdrop.name = "MenuBackdrop"
 	add_child(backdrop)
 	await loading.step(0.8, "Hiding the stars")
@@ -347,15 +348,21 @@ static func _res_files(dirs: Array) -> PackedStringArray:
 				out.append(d + f)
 	return out
 
-## the other map's look, lightmap and props, one file at a time on a loading thread, while the start screen is up
+## the other map's look, lightmap and props, one file at a time on a loading thread, while the start screen is up (the
+## next one round level/maps.gd's list, Next map's: with two maps, the other one)
 func _read_other_map() -> void:
-	var to_valley: bool = level.map != "valley"
-	var dirs: Array = ["res://level/valley/"] if to_valley else ["res://level/", "res://props/"]
+	var other := next_map()
+	var info: Dictionary = LevelBuilder.Maps.INFO[other]
+	var skip: Array = []   # every other map's own folder, where the next map's folders hold it (the Mansion's res://level/)
+	for m in LevelBuilder.Maps.ORDER:
+		var od := String(LevelBuilder.Maps.INFO[m].own_dir)
+		if m != other and od != "":
+			skip.append(od)
 	# textures before the models: a model asked for first, with its textures not yet read, never finished on the thread
-	var files := _res_files(dirs)
+	var files := _res_files(info.files)
 	var order: Array = Array(files).filter(func(f: String): return f.get_extension() != "glb") + Array(files).filter(func(f: String): return f.get_extension() == "glb")
 	for p in order:
-		if not to_valley and p.begins_with("res://level/valley/"):
+		if skip.any(func(d: String) -> bool: return p.begins_with(d)):
 			continue
 		if Settings.kept.has(p) or ResourceLoader.has_cached(p):
 			continue
@@ -402,7 +409,7 @@ func _show_podium(winner: Node) -> void:
 			rows.append(f)
 	win_screen = WinScreen.new()
 	win_screen.map_name = level.text("name")
-	win_screen.next_map_name = String(LevelBuilder.MAP_NAMES[next_map()])
+	win_screen.next_map_name = LevelBuilder.map_text(next_map(), "name")
 	win_screen.game = game
 	add_child(win_screen)
 	win_screen.again.connect(_play_again)
@@ -415,10 +422,9 @@ func _show_podium(winner: Node) -> void:
 		add_child(podium)
 		podium.show_for(rows.slice(0, 3)), stats, float(game.clock))
 
-## the map after this one, round the maps in order (the Mansion, the Valley, the Mansion again)
+## the map after this one, round the maps in order (level/maps.gd: the Mansion, the Valley, the Mansion again)
 func next_map() -> String:
-	var maps: Array = LevelBuilder.MAP_NAMES.keys()
-	return String(maps[(maps.find(String(level.map)) + 1) % maps.size()])
+	return LevelBuilder.Maps.next(String(level.map))
 
 ## from the win screen, straight into the next match's countdown: Play again on this map, or Next map on the one after
 ## (Pete, 10 Dec: "Add a next map option after the game is finished, under Rematch"); the same mode, bots and character.
@@ -578,7 +584,7 @@ func _add_bots() -> void:
 	cast.shuffle()
 	for i in 7:
 		var f := _new_fighter(cast[i][0], Color(cast[i][1]))
-		if level.map == "valley":
+		if level.site:
 			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
 			f.place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
 		else:
@@ -650,11 +656,11 @@ func _map_choice() -> String:
 		return String(auto.get("map", "mansion"))
 	if String(Settings.map) == "random":   # (Random saved: the game opens on one of the maps, drawn now)
 		return random_map()
-	return String(Settings.map) if LevelBuilder.MAP_NAMES.has(String(Settings.map)) else "mansion"
+	return String(Settings.map) if LevelBuilder.Maps.has(String(Settings.map)) else "mansion"
 
 ## the start screen's Random map (Pete, 10 Dec): any of the maps, each as likely
 static func random_map() -> String:
-	return String(LevelBuilder.MAP_NAMES.keys().pick_random())
+	return String(LevelBuilder.Maps.ORDER.pick_random())
 
 ## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
 ## else the start screen's choice (DESIGN §13)
@@ -669,9 +675,9 @@ func _mode_choice() -> String:
 	return String(Settings.mode) if MODES.has(String(Settings.mode)) else "collection"
 
 ## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
-## at its spawns all round the valley, facing the middle (1v1's)
+## at its spawns all round the valley, facing the middle (1v1's): any map with its own builder, at its spawns
 func _lawn_spawns() -> void:
-	if level.map == "valley":
+	if level.site:
 		for i in bots.size():
 			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
 			bots[i].place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
@@ -766,7 +772,6 @@ func _inputs() -> void:
 ## the SHOP sign, gentle colour grading. No vignette: the design stays minimal and clean.
 const EXPOSURE_MIN := 70.0    # ISO-style: 100 is the fixed exposure the house was lit for
 const EXPOSURE_MAX := 200.0
-const VALLEY_BOUNCE := 0.4    # the Valley's real-time bounce light (the Mansion's is 1.2, when it isn't baked)
 
 func _environment() -> void:
 	var we := WorldEnvironment.new()
@@ -853,10 +858,12 @@ func _apply_quality() -> void:
 	# The Mansion is lit by its bake, which keeps shadows deep; the Valley has none, and the real-time bounce at full
 	# strength over an open valley under a blue sky filled every shadow to a milky grey (its darkest 2% sat at 30-40%
 	# brightness, the Mansion's at 5-25%). Less bounce and a touch more contrast and colour give it the house's depth.
-	var valley: bool = (String(level.map) if level else _map_choice()) == "valley"
-	_env.sdfgi_energy = VALLEY_BOUNCE if valley else 1.2
-	_env.adjustment_contrast = 1.1 if valley else 1.05
-	_env.adjustment_saturation = 1.08 if valley else 1.04
+	# Each map's numbers are in level/maps.gd ("look"): the Valley's bounce 0.4, contrast 1.1, colour 1.08; the Mansion's
+	# 1.2 (when it isn't baked), 1.05, 1.04.
+	var lk: Dictionary = LevelBuilder.Maps.look(String(level.map) if level else _map_choice())
+	_env.sdfgi_energy = float(lk.bounce)
+	_env.adjustment_contrast = float(lk.contrast)
+	_env.adjustment_saturation = float(lk.saturation)
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, SMAA, MSAA 2× / 4×, TAA or FSR 2. FSR 2 is AMD's temporal
 ## upscaler: it smooths edges itself (at 100% it's anti-aliasing only), so it takes over from TAA and MSAA and from FSR 1
@@ -4663,7 +4670,7 @@ func _mode_switch_checks() -> void:
 	await _wait(0.5)
 	var back: bool = game.mode == m0 and (game.king != null) == (m0 == "king") and game.stars.size() == (game.ON_MAP if m0 == "collection" else 0)
 	_log("AUTOTEST mode switch: %s -> %s in %.1f ms (the game's part %.1f ms, no reload=%s), set up=%s, shows \"%s\"; back to %s in %.1f ms (the game's part %.1f ms), set up=%s (want under 100 ms, true, true, true)" % [m0, other, ms1, parts1, level == level_was and is_instance_valid(level_was), to_king if other == "king" else to_coll, shown, m0, ms2, game.mode_ms, back])
-	var omap: String = "valley" if level.map == "mansion" else "mansion"
+	var omap: String = next_map()
 	t0 = Time.get_ticks_usec()
 	menu.map_row.pressed.emit()
 	var ms3 := (Time.get_ticks_usec() - t0) / 1000.0

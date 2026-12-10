@@ -612,7 +612,7 @@ func _mode_blurb() -> String:
 func _blurb_room(l: Label) -> float:
 	var font: Font = l.get_theme_font("font")
 	var all := [KING_BLURB]
-	for m in ["mansion", "valley", "random"]:
+	for m in LevelBuilder.Maps.ORDER + ["random"]:
 		all.append(LevelBuilder.map_text(m, "blurb"))
 	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
 	var most := 1
@@ -685,8 +685,8 @@ func show_start() -> void:
 	# once; Map is chosen at once and built when you press Play (main.gd)
 	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"]], "mode", "mode", 46)
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
-	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first)
-	map_row = _choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"], ["random", "Random"]], "map", "map", 46)
+	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
+	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
 	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)

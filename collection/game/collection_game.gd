@@ -487,7 +487,7 @@ func _maybe_pair(p: Vector3, force := false) -> bool:
 func hard_spot(p: Vector3) -> bool:
 	if cand_roof.has(p):
 		return true
-	if level.valley_map and p.y - float(level.valley_map.height(p.x, p.z)) > 2.5:
+	if level.site and p.y - float(level.site.height(p.x, p.z)) > 2.5:
 		return true
 	var space := get_world_3d().direct_space_state
 	var eye := p + Vector3.UP * 1.0
@@ -890,9 +890,10 @@ func _bake_nav() -> void:
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
 	nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -1.0, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 14.0, float(bd.z1) - float(bd.z0)))
-	if level.valley_map:   # (the Valley) its playable ground, from the river beds to the tops of the rocks
-		nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), -2.5, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), 22.0, float(bd.z1) - float(bd.z0)))
-		nm.agent_max_slope = 58.0   # (fighter.gd VALLEY_SLOPE: the rocks' steeper faces are walked there)
+	if level.site:   # (a map with its own builder) its playable ground: on the Valley from the river beds to the tops of the rocks
+		var ny: Vector2 = level.site.nav_y()
+		nm.filter_baking_aabb = AABB(Vector3(float(bd.x0), ny.x, float(bd.z0)), Vector3(float(bd.x1) - float(bd.x0), ny.y, float(bd.z1) - float(bd.z0)))
+		nm.agent_max_slope = float(level.site.slope)   # (as steep as you walk there: the Valley's rocks)
 	var t_nav := Time.get_ticks_msec()
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, level)
@@ -928,8 +929,8 @@ func _bake_nav() -> void:
 		link.end_position = top
 		ladder_links += 1
 	# (the Valley map) the zips up the outcrops: from the foot of the face to the top, 1 m in (where the zip sets you down)
-	if level.valley_map:
-		for z in level.valley_map.zips:
+	if level.site:
+		for z in level.site.zips:
 			var zb: AABB = z.box
 			var zn: Vector3 = z.n
 			var zc := zb.get_center()
@@ -970,7 +971,7 @@ func _bake_nav() -> void:
 		wl.start_position = a
 		wl.end_position = b
 		warp_links += 1
-	if level.valley_map:
+	if level.site and level.site.climb_help:
 		var t_l := Time.get_ticks_msec()
 		_ledge_links(nm)
 		ledge_ms = Time.get_ticks_msec() - t_l
@@ -1178,11 +1179,11 @@ func make_noise(pos: Vector3, radius: float, src: Node) -> void:
 
 ## a grid of downward rays over the grounds: every floor a standing body fits on becomes a spot
 func _find_spots() -> void:
-	if level.valley_map:
-		# (the Valley) stars: anywhere on open ground or inside the buildings (each building spot counted three times,
-		# so they turn up indoors more often than the floor space alone would give), and on the zip rocks' tops as the
-		# Mansion's roof share; weapons: the same, with the open ground as the "lawn" share
-		var vm: Node3D = level.valley_map
+	if level.site:
+		# (a map with its own builder: the Valley) stars: anywhere on open ground or inside the buildings (each building
+		# spot counted three times, so they turn up indoors more often than the floor space alone would give), and on the
+		# tops (the Valley's zip rocks) as the Mansion's roof share; weapons: the same, with the open ground as the "lawn" share
+		var vm: Node3D = level.site
 		cand_in.assign(vm.ground_spots)
 		for k in 3:
 			cand_in.append_array(vm.inside_spots)
@@ -1481,8 +1482,7 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		damage_prop(int(col.get_meta("prop")), dmg, pos, dir)
 		Effects.impact_on(self, pos, normal, surface_of(col, normal))
 		return
-	if col is StaticBody3D and col.has_meta("tree") and level and level.valley_map:   # (the Valley) a trunk: it falls at 320
-		level.valley_map.features.hit_tree(col, dmg, dir, self)
+	if level and level.site and level.site.hit(col, dmg, dir, self):   # (the Valley) a tree trunk: it falls at 320
 		Effects.impact_on(self, pos, normal, "wood")
 		bullet_hole(col, pos, normal, "wood")
 		return
@@ -1516,12 +1516,10 @@ func surface_of(col: Object, normal: Vector3) -> String:
 			return "wood"
 		if n is RigidBody3D:
 			return "wood"
-		if level and level.valley_map:
-			if n.name.begins_with("GroundCollider"):
-				return "dirt"
-			if n.get_parent() and String(n.get_parent().name).begins_with("rock_"):
-				return "stone"
-			return "wood" if normal.y < 0.7 else "stone"   # (the Valley's huts, barn and fences are timber)
+		if level and level.site:
+			var ss: String = level.site.surface(n, normal)
+			if ss != "":
+				return ss
 	return "plaster" if absf(normal.y) < 0.7 else "stone"
 
 # ---------------------------------------------------------------- warm-up
@@ -1883,14 +1881,8 @@ func _tick_props(dt: float) -> void:
 		return
 	if level.wildlife:   # birds on the roofs fly from anyone close or a shot near; butterflies and dragonflies dodge
 		level.wildlife.tick(dt, fighters)
-	if level.valley_map:   # felled trees grow back
-		level.valley_map.features.tick_trees(dt, fighters)
-		level.valley_map.features.tick_water(dt, fighters)   # splashes and wading
-		level.valley_map.features.tick_grass(fighters)       # the grass parts round whoever runs through it
-		level.valley_map.dressing.tick(dt, fighters)   # launch pads and bouncy tyres
-		level.valley_map.bridges.tick(dt, fighters)    # the rope bridges' planks give underfoot
-		if state == "fight":
-			level.valley_map.fort.tick(dt, fighters, self)   # the Fort's cave: its goodies or its dragon
+	if level.site:   # the map's own moving parts (the Valley: trees, water, grass, pads, bridges, the Fort)
+		level.site.tick(dt, fighters, self)
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0
@@ -1961,8 +1953,8 @@ func reset_props() -> void:
 				(pr.node as Node3D).scale = pr.sc0
 		pr.erase("grow")
 	level.reset_loose()
-	if level.valley_map:
-		level.valley_map.features.reset_trees()
+	if level.site:
+		level.site.reset_match()
 
 # ---------------------------------------------------------------- leaderboard
 

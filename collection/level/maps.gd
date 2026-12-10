@@ -1,0 +1,98 @@
+extends RefCounted
+## The maps (Lighthouse Cove plan, phase 1, 10 Dec): every map the game knows, in the start screen's order (and Next
+## map's), with its name, its words for the menus, loading screen, tips and HUD, its look and the files to read ahead.
+## A new map is one more entry here, plus its builder ("site"): a Node3D script that LevelBuilder makes, adds and awaits
+## `build(level)` on, and then sets as `level.site`. The game asks a site for:
+##   spawns [{x, y, z, yaw}], shops [[Vector3, name]], ground_spots / inside_spots / top_spots (Array[Vector3]: where
+##   stars and weapons go; top_spots are the roofs' and rock tops' share), zips (vertical zips: {box, n, over}),
+##   bounds() {x0, x1, z0, z1}, warps() (one-way bot links: {a, b, t, c}), height(x, z), floor_at(x, z, below),
+##   nav_y() Vector2(lowest, height) for the bots' navmesh, slope (degrees you walk up), climb_help (pull-up onto
+##   ledges, and the bots' ledge links), minimap_image(px_per_m), backdrop_shots(), crown_home(space) (King of the
+##   Hill's stand), pen_at() ([spot, yaw]: Hide & Seek's pen), tick(dt, fighters, game), reset_match(), hit(col, dmg, dir, game) -> bool (a shot hit something of
+##   its own, like a tree), blast(at, radius, game), surface(node, normal) -> String ("" for the game's own guess), and
+##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none).
+## The Mansion has no site: it's built by LevelBuilder itself from its layout (level.site stays null).
+
+const ORDER := ["mansion", "valley"]
+
+const INFO := {
+	"mansion": {
+		"name": "The Mansion",
+		"site": "",
+		"building": "Building the house",
+		"label": "THE MANSION",
+		"stars": "10 are hidden around the house and on the roof",
+		"shop": "Hold 10 and stand at the open shop; three lawn corners or the roof, you only see which up close, and it moves every minute",
+		"shop_hint": "Find the open shop (a lawn corner or the roof) and cash in",
+		"blurb": "A bat, then whatever you find. Find 10 of the gold stars hidden in the house, then get outside to the open shop and cash them in: first to cash in wins.",
+		"goal": "Start with a bat · find 10 hidden stars · cash them in at the shop outside · first to cash in wins",
+		"stars_where": "around the house",
+		"crown_where": "in the grand hall",
+		"crown_where_long": "in the grand hall, in the middle of the house",
+		"pen_where": "on the porch",
+		"tip_move": "Get into the house: the stars are inside and up on the roof.",
+		"shops_where": "on three lawn corners and the roof",
+		"shops_where_short": "shops (three lawn corners and the roof)",
+		"look": {"bounce": 1.2, "contrast": 1.05, "saturation": 1.04},
+		"files": ["res://level/", "res://props/"],
+		"own_dir": "",
+	},
+	"valley": {
+		"name": "The Valley",
+		"site": "res://level/valley.gd",
+		"building": "Building the valley",
+		"label": "THE VALLEY",
+		"stars": "10 are hidden round the valley: in the cabins, the barn and the mill, out in the open and on the rocks you zip up",
+		"shop": "Hold 10 and stand at the open shop; one of four round the valley, you only see which up close, and it moves every minute",
+		"shop_hint": "Find the open shop and cash in",
+		"blurb": "A bat, then whatever you find. Find 10 of the gold stars hidden round the valley, then get to the open shop and cash them in: first to cash in wins.",
+		"goal": "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins",
+		"stars_where": "round the valley",
+		"crown_where": "on the Fort's roof",
+		"crown_where_long": "on the Fort's roof, in the pond",
+		"pen_where": "on the Fort's roof",
+		"tip_move": "Head out across the valley: the stars are in the buildings, out in the open and up on the rocks.",
+		"shops_where": "round the valley",
+		"shops_where_short": "round the valley",
+		# (Pete, 4 Dec: "Valley looks washed out") less real-time bounce and a touch more contrast and colour (main.gd)
+		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08},
+		"files": ["res://level/valley/"],
+		"own_dir": "res://level/valley/",
+	},
+}
+
+## the start screen's Random (Pete, 10 Dec: "Add a random option to map selection in the menu, it should be last after
+## the 2 maps"): not a map, one of ORDER drawn when Play is pressed (main.gd random_map); only its name and blurb
+const RANDOM := {"name": "Random", "blurb": "A bat, then whatever you find. Find 10 of the gold stars hidden round the map, then get to the open shop and cash them in: first to cash in wins. The map's drawn when you press Play."}
+
+static func has(map: String) -> bool:
+	return INFO.has(map)
+
+## the map's own words (the names above), or "" for one it doesn't have
+static func text(map: String, what: String) -> String:
+	if map == "random":
+		return String(RANDOM.get(what, ""))
+	return String((INFO.get(map, INFO.mansion) as Dictionary).get(what, ""))
+
+static func name_of(map: String) -> String:
+	return text(map, "name")
+
+## the map after this one, round the list (Next map)
+static func next(map: String) -> String:
+	return ORDER[(ORDER.find(map) + 1) % ORDER.size()]
+
+## its builder's script, or null for the Mansion (built by LevelBuilder itself)
+static func site_script(map: String) -> Script:
+	var p := text(map, "site")
+	return load(p) as Script if p != "" else null
+
+static func look(map: String) -> Dictionary:
+	return (INFO.get(map, INFO.mansion) as Dictionary).look
+
+## [name, title] pairs for the start screen's Map row: every map, then Random last
+static func choices() -> Array:
+	var out: Array = []
+	for m in ORDER:
+		out.append([m, name_of(m)])
+	out.append(["random", String(RANDOM.name)])
+	return out

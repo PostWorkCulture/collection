@@ -814,6 +814,69 @@ func minimap_image(px_per_m: int) -> Image:
 	img.resize(int(HX * 2.0) * px_per_m, int(HZ * 2.0) * px_per_m, Image.INTERPOLATE_BILINEAR)
 	return img
 
+# ---------------------------------------------------------------- what the game asks a map's builder (level/maps.gd)
+
+var slope := 58.0            # (fighter.gd VALLEY_SLOPE) the rocks' steeper faces are walked up here
+var climb_help := true       # jumping at a ledge just out of reach pulls you up (fighter._mantle), and bots get ledge links
+
+func bounds() -> Dictionary:
+	return {"x0": -HX, "x1": HX, "z0": -HZ, "z1": HZ}
+
+## one-way bot links: the launch pads (valley_dressing.gd)
+func warps() -> Array:
+	return dressing.warps
+
+## the bots' navmesh, lowest y and height: from the river beds to the tops of the rocks
+func nav_y() -> Vector2:
+	return Vector2(-2.5, 22.0)
+
+## King of the Hill's stand: the Fort's roof (game/modes/king_mode.gd)
+func crown_home(space: PhysicsDirectSpaceState3D) -> Vector3:
+	var c := Vector3((Fort.X0 + Fort.X1) * 0.5, Fort.ROOF_Y, (Fort.Z0 + Fort.Z1) * 0.5 - 1.2)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 3.0, 1))
+	return hit.position if not hit.is_empty() else c
+
+## Hide & Seek's pen, where the seekers count: [the spot (under it, the floor is found), yaw]: the Fort's roof
+func pen_at() -> Array:
+	return [Vector3((Fort.X0 + Fort.X1) * 0.5, Fort.ROOF_Y, (Fort.Z0 + Fort.Z1) * 0.5), 0.0]
+
+## every frame of a match (collection_game.gd _tick_props)
+func tick(dt: float, fighters: Array, game: Node) -> void:
+	features.tick_trees(dt, fighters)   # felled trees grow back
+	features.tick_water(dt, fighters)   # splashes and wading
+	features.tick_grass(fighters)       # the grass parts round whoever runs through it
+	dressing.tick(dt, fighters)         # launch pads and bouncy tyres
+	bridges.tick(dt, fighters)          # the rope bridges' planks give underfoot
+	if game.state == "fight":
+		fort.tick(dt, fighters, game)   # the Fort's cave: its goodies or its dragon
+
+## the countdown: everything back as it was
+func reset_match() -> void:
+	features.reset_trees()
+
+## a shot hit col: a tree trunk falls at 320 (true: handled here)
+func hit(col: Object, dmg: float, dir: Vector3, game: Node) -> bool:
+	if col is StaticBody3D and col.has_meta("tree"):
+		features.hit_tree(col, dmg, dir, game)
+		return true
+	return false
+
+## a mine went off: trees close by fall away from it
+func blast(at: Vector3, radius: float, game: Node) -> void:
+	features.blast(at, radius, game)
+
+## what a shot hit is made of, for its puff and its hole ("" for the game's own guess)
+func surface(n: Node, normal: Vector3) -> String:
+	if n.name.begins_with("GroundCollider"):
+		return "dirt"
+	if n.get_parent() and String(n.get_parent().name).begins_with("rock_"):
+		return "stone"
+	return "wood" if normal.y < 0.7 else "stone"   # (the huts, barn and fences are timber)
+
+## where a bot runs from the Fort cave's dragon while it's awake, else Vector3.INF
+func escape_for(f: Node) -> Vector3:
+	return fort.escape_for(f) if fort else Vector3.INF
+
 # ---------------------------------------------------------------- pace
 
 func routes(map: RID) -> PackedStringArray:

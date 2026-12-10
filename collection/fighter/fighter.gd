@@ -1504,9 +1504,10 @@ func _physics_process(dt: float) -> void:
 	var before := global_position
 	var pre_v := velocity
 	if _climb_help < 0:
-		_climb_help = 1 if game and game.get("level") and game.level.get("valley_map") else 0
-		if _climb_help == 1:
-			floor_max_angle = deg_to_rad(VALLEY_SLOPE)
+		var st: Node = game.level.get("site") if game and game.get("level") else null   # (level/maps.gd: a map's own builder)
+		_climb_help = 1 if st and st.climb_help else 0
+		if st:
+			floor_max_angle = deg_to_rad(float(st.slope))   # (the Valley: VALLEY_SLOPE, its rocks' steeper faces)
 	# (the Valley) jumping at a ledge just out of reach: pulled up onto it
 	if _climb_help == 1 and not grounded and not downed and not lying and not on_ladder and velocity.y < 8.0 and wish.length() > 0.3 and _mantle(wish):
 		velocity.y = 0.0

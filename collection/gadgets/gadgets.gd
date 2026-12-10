@@ -219,8 +219,8 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = nul
 			var fin: bool = o.take_damage(amount, by, false, gun)
 			if gun != "" and by and o != by:
 				by.dealt_hit.emit(o, roundi(amount), false, fin)
-		if game.level and game.level.valley_map:   # (the Valley) trees close by fall away from it
-			game.level.valley_map.features.blast(at, radius, game)
+		if game.level and game.level.site:   # (the Valley) trees close by fall away from it
+			game.level.site.blast(at, radius, game)
 		if game.level:   # loose things in reach are thrown about
 			for l in game.level.loose:
 				var rb: RigidBody3D = l.body

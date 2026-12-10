@@ -56,8 +56,8 @@ func _ready() -> void:
 	_z0 = float(bd.get("z0", -45))
 	_w = float(bd.get("x1", 60)) - _x0
 	_d = float(bd.get("z1", 45)) - _z0
-	if level.get("valley_map"):   # (the Valley) one picture for every height: water and the pieces
-		var t := ImageTexture.create_from_image(level.valley_map.minimap_image(PX_PER_M))
+	if level.get("site"):   # (a map with its own builder: the Valley) one picture for every height: water and the pieces
+		var t := ImageTexture.create_from_image(level.site.minimap_image(PX_PER_M))
 		_maps = [t, t, t]
 	else:
 		_maps = [_plan(0.0, 0.8, 2.2, true), _plan(5.5, 6.6, 7.8, false), _plan(10.9, 11.6, 12.8, false)]
@@ -148,7 +148,7 @@ func _process(dt: float) -> void:
 	var f: Vector3 = player.forward()
 	_mat.set_shader_parameter("right_v", Vector2(r.x, r.z))
 	_mat.set_shader_parameter("fwd_v", Vector2(f.x, f.z))
-	_label.text = "THE VALLEY" if level.get("valley_map") else ["GROUND", "1ST FLOOR", "ROOF"][fl]
+	_label.text = String(level.text("label")) if level.get("site") else ["GROUND", "1ST FLOOR", "ROOF"][fl]
 	queue_redraw()
 
 func _draw() -> void:

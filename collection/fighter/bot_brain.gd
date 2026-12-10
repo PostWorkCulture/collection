@@ -179,8 +179,8 @@ func _ready() -> void:
 	agent.path_max_distance = 3.0
 	agent.radius = 0.45
 	agent.height = 2.0
-	if game and game.level and game.level.valley_map:
-		agent.path_search_max_polygons = 0   # (the Valley map) no cap: the open valley has far more than the 4096 searched by default
+	if game and game.level and game.level.site:
+		agent.path_search_max_polygons = 0   # (a map with its own builder) no cap: the open valley has far more than the 4096 searched by default
 	f.add_child.call_deferred(agent)
 	_side = 1.0 if randf() < 0.5 else -1.0
 	_think_t = randf() * THINK
@@ -544,8 +544,6 @@ func _king_goal(tdist: float, fight_r: float) -> bool:
 	_chase_foe = kg
 	return true
 
-## (the Valley) where to run from the Fort cave's dragon while it's awake, if this bot is in the cave (behind a pillar)
-## or in front of the crack (off to the side), else Vector3.INF
 ## Hide & Seek (plan_modes.md §2, phase 2: "bots just wander as hiders and chase what they see as seekers"; their
 ## proper hiding spots come in phase 3)
 ## - a seeker: in the hunt, after a hider it sees (to bat range), then to where it last saw one, to a noise, else
@@ -705,11 +703,13 @@ func _spot_near(p: Vector3, r: float) -> Vector3:
 			return q
 	return p
 
+## (the Valley) where to run from the Fort cave's dragon while it's awake, if this bot is in the cave (behind a pillar)
+## or in front of the crack (off to the side), else Vector3.INF: any map's own danger (its builder's escape_for)
 func _dragon_flee() -> Vector3:
-	var vm: Node = game.level.valley_map
-	if vm == null or vm.fort == null:
+	var st: Node = game.level.site
+	if st == null:
 		return Vector3.INF
-	return vm.fort.escape_for(f)
+	return st.escape_for(f)
 
 ## a person busy with something doesn't chase everyone they see (AAA phase 7, tuning the match length: the bots were
 ## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,
@@ -1219,7 +1219,7 @@ func _path_dir() -> Vector3:
 	# (the Valley) the route climbs a ledge (collection_game._ledge_links): jump at it; the pull-up (fighter._mantle) does
 	# the rest while it keeps going at it
 	var rise := nxt.y - f.global_position.y
-	if rise > 0.6 and f.is_on_floor() and game.level.valley_map and Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() < 3.0:
+	if rise > 0.6 and f.is_on_floor() and game.level.site and game.level.site.climb_help and Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() < 3.0:
 		var feet := f.global_position + Vector3.UP * 0.3
 		if not _clear_line(feet, Vector3(nxt.x, feet.y, nxt.z)):
 			f.in_jump = true

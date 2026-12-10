@@ -17,6 +17,7 @@ Read this file and `DESIGN.md` before doing anything. If a request conflicts wit
 4. **Start every session with:** `git pull`, read CLAUDE.md + DESIGN.md, `git status`. Say if the working tree is dirty before touching it.
    The active plan is `docs/collection/plan_aaa.md` (the finished one is `docs/collection/plan.md`); read its Status line and the phase you're working on.
    The new game modes (Hide & Seek, King of the Hill) have their own plan, `docs/collection/plan_modes.md` (6 Dec): read its Status line before working on them.
+   The third map, Lighthouse Cove, has its own plan, `docs/collection/plan_lighthouse_cove.md` (10 Dec): read its Status line before working on it.
    **After a context compaction** (or when unsure what was agreed), do the same before carrying on: re-read DESIGN.md (Build status, Known issues, latest Decision log entries) and the plan's Status line, and run `git status` and `git log --oneline -10`. Chat history before the compaction is not a source of truth.
    **Keep the logs current as you go:** anything agreed with Pete, tried and rejected, or left half done goes into DESIGN.md (Decision log / Known issues / Build status) in the same commit, and the plan's Status line moves when a phase does. Before a long task or a natural break, write down where things stand so nothing lives only in the chat.
 5. **One task per commit.** Don't bundle unrelated fixes.
@@ -48,7 +49,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files, plus the cues made by
                            /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore, star_a-d, star_ding, the pick_* pickups, jump, jump_air, land_soft, ladder1-2, crouch, boost_hum, boost_end, plank1-3, rope_creak, ui_move, ui_ok, ui_back, pole_slide, lift_ride, zip_run, zip_end, pistol_shot, revolver_shot, hit_soft, the footsteps step_wood/carpet/tile/stone/grass 1-4, the countdown's count_beat and count_go, the birds' wings, vacuum_bump, pad_boing (the jump pads), crate_open (a pickup's crate bursting), and the .ogg loops waterfall, mill_wheel, fire_crackle, clock_tick, vacuum_hum and fountain); surfaces.gd (which footstep kind is underfoot); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
                            heartbeat from 8 stars, music/heartbeat.mp3)
-/collection/level/         Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
+/collection/level/         maps.gd (every map in order, its words and look; any map but the Mansion is built by its own builder,
+                           level.site, and maps.gd lists what the game asks of one), Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
                            portals, pool, ball pit, ballroom, windows, hot tubs, Hall of Fame, star ceiling, telescope),
                            mansion_edits.gd (Pete's room changes on top of the export), hall_of_fame/ (its posters),

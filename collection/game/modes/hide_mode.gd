@@ -353,15 +353,16 @@ func _pen_spot(k: int) -> Vector3:
 	var side := Vector3(cos(pen_yaw), 0, -sin(pen_yaw))
 	return pen + side * (float(k % 4) - 1.5) * 1.1 + Vector3.UP * 0.05
 
-## the pen (plan §2): the Mansion's porch (just out of the front door, facing the lawn), the Valley's Fort roof
+## the pen (plan §2): the Mansion's porch (just out of the front door, facing the lawn), else the map's own (its
+## builder's pen_at: the Valley's Fort roof)
 func _find_pen() -> void:
 	var lv: Node3D = game.level
 	var space := get_world_3d().direct_space_state
 	var c := Vector3.ZERO
-	if lv.valley_map:
-		const FortScript := preload("res://level/valley_fort.gd")
-		c = Vector3((FortScript.X0 + FortScript.X1) * 0.5, FortScript.ROOF_Y, (FortScript.Z0 + FortScript.Z1) * 0.5)
-		pen_yaw = 0.0
+	if lv.site:
+		var pa: Array = lv.site.pen_at()
+		c = pa[0]
+		pen_yaw = float(pa[1])
 	else:
 		var door := Vector3(0, 0, -27)
 		for d in lv.layout.get("doors", []):

@@ -414,16 +414,12 @@ func _pick_chasers() -> void:
 
 # ---------------------------------------------------------------- where things go
 
-## the crown's stand: the Mansion's grand hall (the floor spot nearest the middle of the house), the Valley's Fort roof
+## the crown's stand: the Mansion's grand hall (the floor spot nearest the middle of the house), else the map's own
+## (its builder's crown_home: the Valley's Fort roof)
 func _find_home() -> Vector3:
 	var lv: Node3D = game.level
-	if lv.valley_map:
-		const FortScript := preload("res://level/valley_fort.gd")
-		var c := Vector3((FortScript.X0 + FortScript.X1) * 0.5, FortScript.ROOF_Y, (FortScript.Z0 + FortScript.Z1) * 0.5 - 1.2)
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 3.0, 1))
-		if not hit.is_empty():
-			return hit.position
-		return c
+	if lv.site:
+		return lv.site.crown_home(get_world_3d().direct_space_state)
 	var best := Vector3.ZERO
 	var best_d := INF
 	for p in game.cand_in:

@@ -8,6 +8,7 @@ extends CanvasLayer
 ## it went up (any key or click goes straight on), then fades into the menu.
 
 const UI := preload("res://ui/ui_style.gd")
+const Maps := preload("res://level/maps.gd")
 const MIN_SHOW := 7.0       # seconds on screen at least, so the panels can be read (skippable once loaded)
 const DEAL_AT := 0.25       # the first panel lands this long after the screen goes up, then one every DEAL_GAP
 const DEAL_GAP := 0.6
@@ -69,22 +70,21 @@ func _ready() -> void:
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(strip)
-	var valley := map == "valley"
 	var panels := [
-		[map + "_1", "Find 10 stars", "You start with a bat. The stars are hidden " + ("round the valley" if valley else "around the house") + ": they hum, so follow the sound.", "HMMMM…", true, -1.6, 0.0],
+		[map + "_1", "Find 10 stars", "You start with a bat. The stars are hidden " + Maps.text(map, "stars_where") + ": they hum, so follow the sound.", "HMMMM…", true, -1.6, 0.0],
 		[map + "_2", "Hang on to them", "Go down and you drop 2. Get eliminated and you lose them all: 5 drop for others.", "DROP 'EM!", false, 1.2, 12.0],
 		[map + "_3", "Cash in", "Hold 10 in the open shop's cone for 5 seconds. With 8 or more, you're marked.", "10! CASH IN", true, -0.8, 0.0],
 		["podium", "Win", "The first to cash in takes the top step.", "", false, 1.8, 8.0]]
 	if mode == "king":
 		panels = [
-			[map + "_king_1", "Grab the crown", "It waits on its stand " + ("on the Fort's roof" if valley else "in the grand hall") + ". Run into it to wear it.", "MINE!", true, -1.6, 0.0],
+			[map + "_king_1", "Grab the crown", "It waits on its stand " + Maps.text(map, "crown_where") + ". Run into it to wear it.", "MINE!", true, -1.6, 0.0],
 			[map + "_king_2", "Hold it", "1 point a second while you wear it, 2 in the gold Hill. Everyone sees you, through walls too.", "DOUBLE!", true, 1.2, 12.0],
 			[map + "_king_3", "Knock it off", "Put the king down and the crown flies off. Grab it before it goes home.", "GOT IT!", false, -0.8, 0.0],
 			["podium", "Wear it for 100", "First to 100 points wins, or the most when the 6 minutes run out.", "", false, 1.8, 8.0]]
 	if mode == "hide":   # (plan_modes.md §3: Hide · Seek · Caught! · Last one hidden; the pictures are the map's own
 		# Collection ones till its frames are taken, phase 5)
 		panels = [
-			[map + "_hide_1", "Hide", "One seeker counts to 30 " + ("on the Fort's roof" if valley else "on the porch") + ". Everyone else runs and hides.", "…28, 29, 30!", true, -1.6, 0.0],
+			[map + "_hide_1", "Hide", "One seeker counts to 30 " + Maps.text(map, "pen_where") + ". Everyone else runs and hides.", "…28, 29, 30!", true, -1.6, 0.0],
 			[map + "_hide_2", "Seek", "Then the hunt is on: 2 minutes. Seekers wear a red ring. Crouch to sneak, and keep still.", "SHHH…", true, 1.2, 12.0],
 			[map + "_hide_3", "Caught!", "A hit with the seeker's bat catches you, and you join the hunt. No damage, nobody's out.", "FOUND YOU!", false, -0.8, 0.0],
 			["podium", "Last one hidden", "Points for every 15 s hidden and for lasting the round; 3 a catch. Most after 3 rounds wins.", "", false, 1.8, 8.0]]
@@ -113,7 +113,7 @@ func _ready() -> void:
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tv.add_child(r)
 	_gap(tv, 12)
-	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + ("THE VALLEY" if valley else "THE MANSION"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
+	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + Maps.text(map, "label"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_END

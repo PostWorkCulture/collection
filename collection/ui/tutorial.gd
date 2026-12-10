@@ -10,6 +10,7 @@ extends CanvasLayer
 ## being king and losing the crown, and the gun, mine, stun, down and back-in tips as in Collection.
 
 const UI := preload("res://ui/ui_style.gd")
+const Maps := preload("res://level/maps.gd")
 const CORE_COLLECTION := ["move", "bat", "stars", "cash"]
 const CORE_KING := ["move", "bat", "crown", "hill"]
 const SHOW_FOR := 8.0     # seconds an event tip stays up
@@ -240,10 +241,10 @@ func _finish() -> void:
 
 ## title, text, and rows of [actions, what they do]
 func _tip(id: String) -> Array:
-	var valley: bool = game != null and game.level != null and game.level.map == "valley"
+	var mp: String = String(game.level.map) if game != null and game.level != null else "mansion"   # (level/maps.gd: each map's own words)
 	match id:
 		"move" when king != null:
-			return ["Move", "The crown waits on its stand " + ("on the Fort's roof, in the pond" if valley else "in the grand hall, in the middle of the house") + ". Get there first.",
+			return ["Move", "The crown waits on its stand " + Maps.text(mp, "crown_where_long") + ". Get there first.",
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
 		"crown":
 			return ["Grab the crown", "Run into it to wear it. While it's loose, a gold marker on screen shows where it is.", []]
@@ -258,7 +259,7 @@ func _tip(id: String) -> Array:
 		"respawn" when king != null:
 			return ["Back in", "Your points are kept: only the crown is lost. Find the gold marker and take it back.", []]
 		"move":
-			return ["Move", ("Head out across the valley: the stars are in the buildings, out in the open and up on the rocks." if game and game.level and game.level.map == "valley" else "Get into the house: the stars are inside and up on the roof."),
+			return ["Move", Maps.text(mp, "tip_move"),
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
 		"bat":
 			return ["Your bat", "Two hits put a player down; the gold bat does it in one. With the bat out you run faster.",
@@ -266,7 +267,7 @@ func _tip(id: String) -> Array:
 		"stars":
 			return ["Find the stars", "Ten to find. They hum, so you can hear one through a wall. Walk into it to take it.", []]
 		"cash":
-			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + ("round the valley" if game and game.level and game.level.map == "valley" else "on three lawn corners and the roof") + " and only lights up when you're close. Stand at it to start: a cone goes up, and 5 seconds in it wins. You can fight in the cone; step out or go down and it stops.", []]
+			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + Maps.text(mp, "shops_where") + " and only lights up when you're close. Stand at it to start: a cone goes up, and 5 seconds in it wins. You can fight in the cone; step out or go down and it stops.", []]
 		"gun":
 			return ["A gun", "20 bullets and no reload. When it's empty you keep it: take it to the open shop and it's filled again.",
 				[[["weapon_melee"], "Bat"], [["weapon_gun"], "Gun"], [["interact"], "Swap for another gun you're standing on"]]]
@@ -283,7 +284,7 @@ func _tip(id: String) -> Array:
 		"marked_you":
 			return ["You're marked", "With 8 stars everyone sees you through walls and on their minimap. Get to 10 and cash in.", []]
 		"ten":
-			return ["Ten stars", "Get to the open shop: one of the four " + ("round the valley" if game and game.level and game.level.map == "valley" else "shops (three lawn corners and the roof)") + ", lit up only when you're close. Stand at it to start, then stay in its cone for 5 seconds: you can fight in there. Going down stops it, and the shop moves every minute.", []]
+			return ["Ten stars", "Get to the open shop: one of the four " + Maps.text(mp, "shops_where_short") + ", lit up only when you're close. Stand at it to start, then stay in its cone for 5 seconds: you can fight in there. Going down stops it, and the shop moves every minute.", []]
 	return [id, "", []]
 
 ## a row of key chips ("Q / RMB") and what they do
