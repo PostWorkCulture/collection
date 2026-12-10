@@ -360,7 +360,8 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 		a.flat = true
 		a.focus_mode = Control.FOCUS_NONE
 		a.add_theme_font_override("font", UI.title())
-		a.add_theme_font_size_override("font_size", vs)
+		a.add_theme_font_size_override("font_size", roundi(vs * 1.35))   # (Pete, 10 Dec: "slightly bigger")
+		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for k in ["font_color", "font_focus_color"]:
 			a.add_theme_color_override(k, DIM)
 		for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
@@ -372,12 +373,32 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 	val.add_theme_font_override("font", UI.title())
 	val.add_theme_font_size_override("font_size", vs)
 	val.add_theme_color_override("font_color", WHITE)
-	val.custom_minimum_size.x = roundi(96 * vs / 30.0)
+	# as wide as its longest choice, so the arrows stay put whichever is showing (Pete, 10 Dec: "fixed in the same
+	# position (so they don't move in and out as you scroll through like they do for map")
+	var widest := 96.0 * vs / 30.0
+	for o in options:
+		widest = maxf(widest, UI.title().get_string_size(String(o[1]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x + 8.0)
+	val.custom_minimum_size.x = ceilf(widest)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(val)
 	row.add_child(arrow.call("›", 1))
 	return b
+
+## the start screen's choice rows lined up as one block (Pete, 10 Dec: "Align Map, Mode and Bots to the left"): their
+## names flush left in one column, the arrows and values in one column beside them, the block centred as before
+func _line_up(rows: Array) -> void:
+	var name_w := 0.0
+	var val_w := 0.0
+	for b in rows:
+		var row: Node = (b as Node).get_parent()
+		name_w = maxf(name_w, (b as Control).get_combined_minimum_size().x)
+		val_w = maxf(val_w, (row.get_child(2) as Control).custom_minimum_size.x)
+	for b in rows:
+		var row: Node = (b as Node).get_parent()
+		(b as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
+		(b as Control).custom_minimum_size.x = name_w + 24.0
+		(row.get_child(2) as Control).custom_minimum_size.x = val_w
 
 ## a chip for choices and key bindings: outlined, white when chosen, gold edge when it has focus
 func _chip(b: Button, on_fill := true) -> void:
@@ -687,7 +708,7 @@ func show_start() -> void:
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
-	_choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
+	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)
 	_item(items, "Quit", func(): get_tree().quit(), 46)
@@ -696,6 +717,7 @@ func show_start() -> void:
 			(c as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 		elif c is Button:
 			(c as Button).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_line_up([mode_row, map_row, bots_row])
 	_first = p
 	_hints()
 	_focus()
