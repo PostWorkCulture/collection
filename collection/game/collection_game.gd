@@ -538,7 +538,16 @@ func _take_star(f: Node, s: Node) -> void:
 	add_stars(f, 1)
 	StarBurst.spawn(self, at + Vector3.UP * 1.05, f.stars >= STARS)   # it breaks into tiny sparkly stars (Pete, 9 Dec)
 	# (Pete, 10 Dec: "I can barely hear it") all three louder: the pluck +5 dB (was -1), the chime +3 (was 0)
-	if f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
+	# (Pete, 10 Dec, again: "still not loud enough!") your own star plays straight to you, not from the star's spot:
+	# heard there, it faded with the camera's distance behind you (3-4 m in third person) and from walls between.
+	# Everyone else's stays where it is.
+	if f.is_player:
+		if f.stars >= STARS:
+			Sfx.play_ui(self, "star_last", 4.0)
+		else:
+			Sfx.play_ui(self, "star_b", 4.0)
+			Sfx.play_ui(self, "star_ding", 3.0, ding_rate(f.stars))
+	elif f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
 		Sfx.play(self, "star_last", at, 3.0, 1.0, 20.0)
 	else:
 		Sfx.play(self, "star_b", at, 4.0, 1.0, 14.0, 0.03)   # the pluck (Pete, 6 Dec)
