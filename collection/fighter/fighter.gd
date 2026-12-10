@@ -246,7 +246,6 @@ var _view: Node3D                # first person hands and weapon, on the camera
 var _view_model: Node3D
 var _held_model: Node3D
 var _bat_ready := 0.0           # 0 = the bat carried on the shoulder, 1 = held up in both hands ready to swing
-var _gloves: Array[MeshInstance3D] = []
 var _hands: Array = []           # the first person hands on the bat or the gun (view_hands.gd)
 var _bat_back := 1.0             # first person: the bat coming back to rest after a swing (0..1)
 const BAT_BACK := 0.2            # and how long that takes
@@ -348,25 +347,11 @@ func _ready() -> void:
 	cam.current = is_player
 	cam.near = 0.05
 	_arm.add_child(cam)
-	# first person: the weapon's holder, and the fists' gloves (not seen in play: everyone carries a bat, and the
-	# bat and the guns have their own hands, view_hands.gd)
+	# first person: the weapon's holder (the bat and the guns have their own hands, view_hands.gd). With fists
+	# nothing is shown (Pete, 10 Dec: "remove the random blue circles for fists too - just have nothing"; they were
+	# two blue balls, seen by Hide & Seek's hiders)
 	_view = Node3D.new()
 	cam.add_child(_view)
-	for side in [-1.0, 1.0]:
-		var gl := MeshInstance3D.new()
-		var gs := SphereMesh.new()
-		gs.radius = 0.05
-		gs.height = 0.1
-		gl.mesh = gs
-		var gmat := StandardMaterial3D.new()
-		gmat.albedo_color = band_color
-		gmat.roughness = 0.45
-		gl.material_override = gmat
-		gl.scale = Vector3(1.0, 0.95, 1.25)
-		gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		gl.position = Vector3(0.17 * side, -0.19, -0.48)
-		_view.add_child(gl)
-		_gloves.append(gl)
 	# other players are never a moving floor: standing on someone who respawns or gets moved must not launch you
 	platform_floor_layers = LAYER_WORLD
 	platform_wall_layers = 0
@@ -449,8 +434,6 @@ func _refresh_weapon_models() -> void:
 	# on the bat's handle, both on a gun. They are on the weapon, so they move with it; each sleeve is turned to
 	# its elbow every frame (_update_view)
 	_hands = ViewHands.add(_view_model, id, ViewHands.colours(model)) if is_player else []
-	for i in _gloves.size():   # gloves show with fists only; the bat and the guns have their own hands on them
-		_gloves[i].visible = id == "fists"
 	weapon_changed.emit()
 
 ## where shots come from: the barrel tip of the visible weapon
@@ -1857,15 +1840,10 @@ func _update_view(dt: float) -> void:
 	var bob_k := clampf(hv / 8.0, 0.0, 1.0) * (1.0 - 0.85 * ads_k) * (1.0 if is_on_floor() else 0.0)
 	var bob := Vector3(sin(_bob_ph) * 0.011, -absf(cos(_bob_ph)) * 0.009, 0) * bob_k
 	var sway_k := 1.0 - 0.7 * ads_k
-	# first person hands: punches jab forward, guns kick back and come to the centre when aiming
+	# first person hands: guns kick back and come to the centre when aiming
 	swing_t = maxf(0.0, swing_t - dt)
 	kick_t = maxf(0.0, kick_t - dt * 14.0)
 	if _view.visible:
-		var jab := sin((1.0 - swing_t / SWING) * PI) if swing_t > 0.0 else 0.0
-		for i in _gloves.size():
-			var side := -1.0 if i == 0 else 1.0
-			var active := (i == 0) == punch_left
-			_gloves[i].position = Vector3(0.17 * side, -0.19 + (0.06 * jab if active else 0.0), -0.48 - (0.3 * jab if active else 0.0))
 		if _view_model:
 			# put away on a ladder; gone behind the crossbow's lens and the launcher's optic once they're up
 			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped()
