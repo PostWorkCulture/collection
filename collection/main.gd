@@ -3921,7 +3921,7 @@ func _gadget_checks() -> void:
 		most = maxf(most, dm2.daze_t)
 		await get_tree().physics_frame
 	var thrown: bool = not player.has_stun
-	_log("AUTOTEST stun: held (arc %d points, not thrown yet %s), thrown on letting go=%s, burst %.2f m from the arc's ring (%.1f m from the dummy), dummy stunned up to %.2f s, your flash %.2f" % [arc_pts, held_still, thrown, game.gadgets.last_burst.distance_to(arc_at), game.gadgets.last_burst.distance_to(target), most, player.flash_a])
+	_log("AUTOTEST stun: held (arc %d points, not thrown yet %s), thrown on letting go=%s, burst %.2f m from the arc's ring (%.1f m from the dummy), dummy stunned up to %.2f s (want 2.00, Pete 10 Dec), reach %.1f m (want 11), your flash %.2f" % [arc_pts, held_still, thrown, game.gadgets.last_burst.distance_to(arc_at), game.gadgets.last_burst.distance_to(target), most, game.gadgets.STUN_R, player.flash_a])
 	# right click uses your item (Pete, 27 Nov): the one picked up last, then the other, then it aims again
 	player.place(Vector3(-24, 0.05, -32), 0.0)
 	player.give_gun("mp5", 20)

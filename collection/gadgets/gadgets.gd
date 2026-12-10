@@ -7,7 +7,7 @@ extends Node3D
 ##   go 3 s after you die.
 ## - Stun grenade (G / D-pad right): held, an arc shows where it will go (throw_arc.gd, from predict()); let go and it's
 ##   thrown along your aim, tumbling, skidding and rolling a little; bursts 0.6 s after it first lands (or 1.6 s after the throw):
-##   everyone within 8.5 m who can see the burst is stunned for 1 s (a quarter speed, can't attack, aim knocked out,
+##   everyone within 11 m who can see the burst is stunned for 2 s (a quarter speed, can't attack, aim knocked out,
 ##   a white flash on their screen); you get 0.5 s if you're caught in your own.
 ## Explosions are fire and grey smoke, no coloured particles (studio rules).
 
@@ -19,8 +19,8 @@ const MINE_R := 3.4
 const MINE_TRIGGER := 1.7
 const MINE_ARM := 1.0
 const MINE_AFTER_DEATH := 3.0   # (Pete, 8 Dec) your mines go this long after you die
-const STUN_R := 8.5             # (Pete, 8 Dec: "increase the radius of throwables"; was the web game's 6.5)
-const STUN_T := 1.0
+const STUN_R := 11.0            # (Pete, 10 Dec: "Let's try 2s and increase the radius"; 8.5 from 8 Dec, the web game's 6.5 before)
+const STUN_T := 2.0             # (Pete, 10 Dec; was 1 s) your own still 0.5 s
 const STUN_SPEED := 22.0
 const STUN_GRAV := 18.0
 const STUN_FUSE := 0.6
