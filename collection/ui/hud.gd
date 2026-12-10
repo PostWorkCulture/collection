@@ -888,15 +888,26 @@ func _fill_players() -> void:
 		plate.modulate.a = 1.0 if f.alive else 0.45
 
 ## the corners slide in from their edges when the fight starts
+## (10 Dec) each slides by shifting its four offsets together, not by setting its position: a corner that changes size
+## as it slides keeps its pin. Until then a kill-feed line arriving in the first second ("Kitty picked up a bat") left
+## the feed's right edge that line's width past the screen's for the rest of the match, its lines cut off or out of sight.
 func _slide_in() -> void:
 	var i := 0
 	for c in _corners:
 		var ctl: Control = c[0]
-		var home := ctl.position
-		ctl.position = home + (c[1] as Vector2)
+		var off: Vector2 = c[1]
+		var at := [Vector2.ZERO]   # how far it's shifted now
+		var shift := func(k: float) -> void:
+			var d: Vector2 = off * k - (at[0] as Vector2)
+			at[0] = off * k
+			ctl.offset_left += d.x
+			ctl.offset_right += d.x
+			ctl.offset_top += d.y
+			ctl.offset_bottom += d.y
+		shift.call(1.0)
 		ctl.modulate.a = 0.0
 		var tw := ctl.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(ctl, "position", home, 0.5).set_delay(0.05 * i)
+		tw.tween_method(shift, 1.0, 0.0, 0.5).set_delay(0.05 * i)
 		tw.tween_property(ctl, "modulate:a", 1.0, 0.3).set_delay(0.05 * i)
 		i += 1
 
