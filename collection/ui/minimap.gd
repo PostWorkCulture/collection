@@ -111,9 +111,33 @@ func _px_rect(x0: float, z0: float, x1: float, z1: float) -> Rect2i:
 func floor_index(y: float) -> int:
 	return 0 if y < 4.5 else (1 if y < 10.0 else 2)
 
-func _process(_dt: float) -> void:
+## (Pete, 10 Dec: "Once you get 10 stars, once every 10 seconds the shop that you need to go to should appear on your
+## mini map") with 10 stars the open shop pings on the minimap as soon as you have them and every 10 s after, for 2.5 s:
+## a gold S in a dot with a ring spreading out from it, pinned to the rim when it's out of range. Only yours; the bots still
+## have to find it (bot_brain.gd), and close up the shop's own pad and sign glow as before.
+const SHOP_EVERY := 10.0
+const SHOP_SHOW := 2.5
+var _shop_t := -1.0          # seconds since you got your 10th star (-1: you haven't got them)
+var shop_pings := 0          # (the checks)
+
+func shop_ping() -> float:   # 0..1, how much of the ping shows now
+	if _shop_t < 0.0:
+		return 0.0
+	var ph := fmod(_shop_t, SHOP_EVERY)
+	if ph >= SHOP_SHOW:
+		return 0.0
+	return minf(1.0, minf(ph / 0.25, (SHOP_SHOW - ph) / 0.5))
+
+func _process(dt: float) -> void:
 	if player == null:
 		return
+	var want: bool = game != null and not game.get("king") and game.state == "fight" and player.alive and int(player.stars) >= int(game.STARS)
+	if not want:
+		_shop_t = -1.0
+	else:
+		if _shop_t < 0.0 or fmod(_shop_t + dt, SHOP_EVERY) < fmod(_shop_t, SHOP_EVERY):
+			shop_pings += 1
+		_shop_t = maxf(_shop_t, 0.0) + dt
 	var p: Vector3 = player.global_position
 	var fl := floor_index(p.y)
 	_mat.set_shader_parameter("map", _maps[fl])
@@ -163,7 +187,21 @@ func _draw() -> void:
 				sc = sc.normalized() * (rad - 9.0)
 			draw_circle(c + sc, 5.5, GOLD)
 			draw_arc(c + sc, 5.5, 0, TAU, 16, Color(0.15, 0.1, 0.0), 1.5, true)
-	# (no shop marker: which shop is open only shows close up, at the shop itself; Pete, 30 Nov)
+	# (no shop marker most of the time: which shop is open only shows close up, at the shop itself; Pete, 30 Nov; but
+	# with 10 stars it pings every 10 s, Pete, 10 Dec)
+	var ping := shop_ping()
+	if ping > 0.0 and level and game.shop_i < level.shop_spots.size():
+		var dp: Vector3 = (level.shop_spots[game.shop_i].pos as Vector3) - me
+		var sp := Vector2(dp.x * r.x + dp.z * r.z, -(dp.x * f.x + dp.z * f.z)) * k
+		if sp.length() > rad - 9.0:
+			sp = sp.normalized() * (rad - 9.0)
+		var ph := fmod(_shop_t, SHOP_EVERY)
+		var grow := fmod(ph, 1.0)   # a ring spreading out once a second
+		draw_arc(c + sp, 6.0 + grow * 16.0, 0, TAU, 32, Color(GOLD, (1.0 - grow) * 0.9 * ping), 2.0, true)
+		draw_circle(c + sp, 6.5, Color(GOLD, ping))
+		draw_arc(c + sp, 6.5, 0, TAU, 20, Color(0.15, 0.1, 0.0, ping), 1.5, true)
+		if font:   # the gold S the minimap had for the shop before 30 Nov
+			draw_string(font, c + sp + Vector2(-3.5, 4.0), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.15, 0.1, 0.0, ping))
 	# you: a white arrow pointing the way you face
 	var tri := PackedVector2Array([c + Vector2(0, -8), c + Vector2(6, 6), c + Vector2(0, 3), c + Vector2(-6, 6)])
 	draw_colored_polygon(tri, Color(1, 1, 1))

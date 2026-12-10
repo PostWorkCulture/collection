@@ -1058,6 +1058,10 @@ func _sound_checks() -> void:
 	player.place(game.cash_point + Vector3(0, 0.05, 0), atan2(-face.x, -face.z))
 	await _wait(1.0)
 	var depositing := heard.has("cash_in")
+	# (Pete, 10 Dec) with 10 stars the open shop pings on your minimap at once and every 10 s
+	var mm: Node = hud.minimap if hud else null
+	if mm:
+		_log("AUTOTEST shop ping: 1 s after the 10th star showing=%.2f, pings %d, the shop %s (want over 0, 1 or more)" % [mm.shop_ping(), mm.shop_pings, level.shop_spots[game.shop_i].name])
 	var snd_on: bool = game._cash_snd.has(player) and is_instance_valid(game._cash_snd[player])
 	player.place(game.cash_point + face * 6.0 + Vector3(0, 0.05, 0), 0.0)
 	await _wait(0.2)
