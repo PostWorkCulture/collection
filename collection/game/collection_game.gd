@@ -875,6 +875,13 @@ func _add_room_echo() -> void:
 
 # ---------------------------------------------------------------- navigation
 
+var nav_tides: Array = []   # the navigation meshes, one per water level (just the one on maps without a tide)
+
+## the bots' map for water level i (0 the first; nav_levels' order after it)
+func nav_tide(i: int) -> void:
+	for k in nav_tides.size():
+		(nav_tides[k] as NavigationRegion3D).enabled = k == i
+
 ## bake a navigation mesh from the Mansion's own collision boxes (both floors, the stairs, the lawns and the roof),
 ## with a link up every roof zip (where the roof ladders were: bots ride up, bot_brain._path_dir; coming down they
 ## drop off the edge through the parapet gap, as there's no fall damage) and every lift
@@ -897,6 +904,8 @@ func _bake_nav() -> void:
 	var t_nav := Time.get_ticks_msec()
 	var src := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(nm, src, level)
+	if level.site and level.site.has_method("nav_carve"):   # (ground the bots keep off: Lighthouse Cove's deep water)
+		level.site.nav_carve(src)
 	NavigationServer3D.bake_from_source_geometry_data(nm, src)
 	nav_ms = Time.get_ticks_msec() - t_nav
 	var map := get_world_3d().navigation_map
@@ -905,6 +914,23 @@ func _bake_nav() -> void:
 	nav_region = NavigationRegion3D.new()
 	nav_region.navigation_mesh = nm
 	add_child(nav_region)
+	# (a map whose water rises, Lighthouse Cove's tide) a mesh per water level, only one on at a time: nav_tide()
+	nav_tides = [nav_region]
+	if level.site and level.site.has_method("nav_levels"):
+		for lv in level.site.nav_levels():
+			var nm2: NavigationMesh = nm.duplicate()
+			nm2.clear_polygons()
+			nm2.vertices = PackedVector3Array()
+			var src2 := NavigationMeshSourceGeometryData3D.new()
+			NavigationServer3D.parse_source_geometry_data(nm2, src2, level)
+			level.site.nav_carve(src2, float(lv))
+			NavigationServer3D.bake_from_source_geometry_data(nm2, src2)
+			var r2 := NavigationRegion3D.new()
+			r2.navigation_mesh = nm2
+			r2.enabled = false
+			add_child(r2)
+			nav_tides.append(r2)
+		nav_ms = Time.get_ticks_msec() - t_nav
 	# Godot loads the baked mesh into the map in the background: wait until it answers (a few frames)
 	var probe := Vector3(0, 0, -32)
 	for i in 240:
@@ -973,6 +999,7 @@ func _bake_nav() -> void:
 		warp_links += 1
 	if level.site and level.site.climb_help:
 		var t_l := Time.get_ticks_msec()
+		clear_links = level.site.get("clear_links") == true
 		_ledge_links(nm)
 		ledge_ms = Time.get_ticks_msec() - t_l
 	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
@@ -1015,6 +1042,7 @@ func _bake_nav() -> void:
 const LEDGE_UP := 2.9          # the most a jump (2 m) and a pull-up (1.25) climb, less a margin
 const LEDGE_DROP := 0.9        # a smaller drop is a step the mesh already walks
 const LEDGE_CELL := 4.0
+var clear_links := false        # (the map asks for it) a link only where nothing solid stands between its two ends
 func _ledge_links(nm: NavigationMesh) -> void:
 	var vs := nm.get_vertices()
 	var polys: Array[PackedInt32Array] = []
@@ -1079,6 +1107,8 @@ func _ledge_links(nm: NavigationMesh) -> void:
 						kind = -1
 					if kind == 0:
 						continue
+					if clear_links and not _link_clear(e, Vector3(q.x, h, q.y), kind == 1):
+						continue   # (rock or a roof between the two: Lighthouse Cove's cliff over its cave mouths)
 					var key := Vector3i(floori(e.x / LEDGE_CELL), floori(e.z / LEDGE_CELL), kind * 100 + roundi(h))
 					if done.has(key):
 						break
@@ -1094,6 +1124,26 @@ func _ledge_links(nm: NavigationMesh) -> void:
 					else:
 						ledge_down += 1
 					break
+
+## (maps that ask for it: level.site.clear_links) nothing solid on the way from a ledge's edge a to the floor b below
+## or above it: out level from the higher, then straight down to the lower; and, a way up, room over the lower end to
+## jump it (Lighthouse Cove's cellar: a jump onto the stairs' side under the floor above)
+func _link_clear(a: Vector3, b: Vector3, up := false) -> bool:
+	var hi := a if a.y > b.y else b
+	var lo := b if a.y > b.y else a
+	var sp := get_world_3d().direct_space_state
+	var p0 := hi + Vector3(0, 1.0, 0)
+	var p1 := Vector3(lo.x, hi.y + 1.0, lo.z)
+	var p2 := lo + Vector3(0, 0.4, 0)
+	var segs := [[p0, p1], [p1, p2]]
+	if up:
+		segs.append([p2, lo + Vector3(0, 2.25 + (hi.y - lo.y) + 0.3, 0)])
+	for seg in segs:
+		var rq := PhysicsRayQueryParameters3D.create(seg[0], seg[1])
+		rq.hit_back_faces = true
+		if not sp.intersect_ray(rq).is_empty():
+			return false
+	return true
 
 ## the height of the walkable mesh at q (x, z) nearest `near` in height, or NAN if there is none there
 func _poly_height(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells: Dictionary, q: Vector2, near: float) -> float:

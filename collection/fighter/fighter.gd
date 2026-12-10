@@ -141,6 +141,7 @@ var ride_cd := 0.0               # no getting straight back on for 0.6 s
 var clock := 0.0                 # this fighter's own running time (lift, trampoline and portal cooldowns)
 var death_gun: Array = []        # [id, bullets, skin] of the gun held when last eliminated, or empty
 var wading := false
+var wade_below := 0.25   # (wading slows you only below this: the Mansion's pool; Lighthouse Cove sets it from its tide)
 var _step_dy := 0.0              # camera lag after a step-up (smooths kerbs, sills and odd steps)
 var _climb_help := -1            # (the Valley) mantling and steeper slopes: 1 on, 0 off, -1 not looked yet
 var mantles := 0                 # (the checks)
@@ -1428,7 +1429,7 @@ func _physics_process(dt: float) -> void:
 		speed = CRAWL
 	elif lying:
 		speed = LIE_CRAWL
-	if wading and global_position.y < 0.25:
+	if wading and global_position.y < wade_below:
 		speed *= 0.8
 	if boost_t > 0.0:
 		speed *= 1.0 + (BOOST_MUL - 1.0) * boost_k()

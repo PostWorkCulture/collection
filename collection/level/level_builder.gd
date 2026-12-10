@@ -155,8 +155,11 @@ func _build_site() -> void:
 		valley_map = site
 	add_child(site)
 	await site.build(self)
+	# (warps: the launch pads; ladders: a site's lifts, listed as the Mansion's are for the bots' links)
 	layout = {"bounds": site.bounds(), "spawns": site.spawns,
-			"ladders": [], "warps": site.warps(), "stairs": [], "windows": [], "boxes": []}   # (warps: the Valley's launch pads)
+			"ladders": site.lift_links() if site.has_method("lift_links") else [], "warps": site.warps(), "stairs": [], "windows": [], "boxes": []}
+	if "lifts" in site:
+		lifts.append_array(site.lifts)
 	spawns = site.spawns
 	var spots: Array = []
 	for s in site.shops:
@@ -164,7 +167,9 @@ func _build_site() -> void:
 		spots.append([p, Vector3(-p.x, 0, -p.z).normalized(), String(s[1])])
 	shop_pos = spots[0][0]
 	_add_shop(spots)
-	_add_wildlife(valley_map)   # (the Valley's roof birds, butterflies, dragonflies and fish are its own; the birds overhead fly on every map)
+	if valley_map:   # (the Valley's roof birds, butterflies, dragonflies and fish are its own; the birds overhead fly on every map)
+		_add_wildlife(valley_map)
+	# (Lighthouse Cove: its own life, gulls, boats, bunting, crabs, comes with its phase 6; nothing of the Mansion's here)
 	await breathe("shops, life")
 
 ## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd); cloud shadows, falling leaves and

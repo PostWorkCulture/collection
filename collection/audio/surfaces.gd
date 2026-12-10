@@ -107,6 +107,9 @@ static func at(level: Node, p: Vector3, on: Object) -> String:
 		return "wood"
 	if vm != null:
 		return "wood" if _in_building(p) else "stone"
+	var st: Node = level.get("site")   # (another map with its own builder: Lighthouse Cove's open ground)
+	if st != null and st.has_method("step_at"):
+		return st.step_at(p)
 	return _mansion(level, p)
 
 static func _mansion(level: Node, p: Vector3) -> String:

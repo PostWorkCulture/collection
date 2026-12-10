@@ -103,8 +103,8 @@ func preview(map: String) -> void:
 	if map == preview_map:
 		return
 	preview_map = map
-	var tw := create_tween()
 	if map == "":
+		var tw := create_tween()
 		tw.tween_property(_pic, "modulate:a", 0.0, PREVIEW_FADE)
 		tw.tween_callback(func() -> void:
 			if preview_map == "":
@@ -121,7 +121,7 @@ func preview(map: String) -> void:
 	_pv_t = DIP   # (straight in, no dip from black)
 	_pic.texture = _stills[_pv_i]
 	_pic.visible = running
-	tw.tween_property(_pic, "modulate:a", 1.0, PREVIEW_FADE)
+	create_tween().tween_property(_pic, "modulate:a", 1.0, PREVIEW_FADE)   # (made here: a map with no stills yet left an empty tween)
 
 func _process(dt: float) -> void:
 	if not running:

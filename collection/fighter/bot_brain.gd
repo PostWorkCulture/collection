@@ -426,7 +426,10 @@ func _think() -> void:
 		var back: Vector3 = f.global_position - carrier.global_position
 		back.y = 0.0
 		var tail: Vector3 = carrier.global_position + (back.normalized() * TAIL if back.length() > 0.5 else Vector3.ZERO)
-		_set_state("tail", tail if back.length() > TAIL * 0.7 else f.global_position)
+		# (close enough to wait where it is, unless the carrier is a floor or a cliff above or below: Lighthouse Cove's
+		# clifftop over its caves)
+		var level_gap := absf(f.global_position.y - carrier.global_position.y) > 3.0
+		_set_state("tail", tail if back.length() > TAIL * 0.7 or level_gap else f.global_position)
 	else:
 		var it: Variant = _best_item()
 		if it != null:
@@ -618,7 +621,12 @@ func hide_spot_now(hs: Node) -> Vector3:
 ## had three in four out on the open lawns) at least 15 m from the pen and 8 m from the other hiders' spots, the
 ## furthest of a few tries from the pen
 func _pick_hide_spot(hs: Node) -> Vector3:
-	var pools: Array = [game.cand_in, game.cand_roof, game.cand_out]
+	var inside: Array = game.cand_in
+	# (a map whose "inside" floor spots are mostly open ground, Lighthouse Cove: its own, in buildings, caves and tunnel)
+	var site: Variant = game.level.site if game.level else null
+	if site and site.has_method("hiding_spots") and not (site.hiding_spots() as Array).is_empty():
+		inside = site.hiding_spots()
+	var pools: Array = [inside, game.cand_roof, game.cand_out]
 	if game.cand_in.is_empty() and game.cand_roof.is_empty() and game.cand_out.is_empty():
 		return Vector3.INF
 	var taken: Array = []

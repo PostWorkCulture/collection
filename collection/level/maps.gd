@@ -13,7 +13,7 @@ extends RefCounted
 ##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none).
 ## The Mansion has no site: it's built by LevelBuilder itself from its layout (level.site stays null).
 
-const ORDER := ["mansion", "valley"]
+const ORDER := ["mansion", "valley", "cove"]
 
 const INFO := {
 	"mansion": {
@@ -58,6 +58,29 @@ const INFO := {
 		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08},
 		"files": ["res://level/valley/"],
 		"own_dir": "res://level/valley/",
+	},
+	# (Lighthouse Cove, DESIGN.md §9c) golden hour all match: a low warm sun from the west-south-west, over the sea.
+	# "sun": [pitch, yaw] in degrees (main.gd _apply_quality), "sun_colour", "sun_energy"; the other maps keep the default
+	"cove": {
+		"name": "Lighthouse Cove",
+		"site": "res://level/cove.gd",
+		"building": "Building the cove",
+		"label": "LIGHTHOUSE COVE",
+		"stars": "10 are hidden round the cove: in the cottages, the pub and the sea caves, on the beach and the quay, on the roofs and up the lighthouse",
+		"shop": "Hold 10 and stand at the open shop; one of four round the cove, you only see which up close, and it moves every minute",
+		"shop_hint": "Find the open shop and cash in",
+		"blurb": "A bat, then whatever you find. Find 10 of the gold stars hidden round the cove, then get to the open shop and cash them in: first to cash in wins.",
+		"goal": "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins",
+		"stars_where": "round the cove",
+		"crown_where": "on the bandstand",
+		"crown_where_long": "on the bandstand, on the harbour green",
+		"pen_where": "at the bandstand",
+		"tip_move": "Head into the village and down to the beach: the stars are in the cottages and the caves, out on the sand and up on the roofs.",
+		"shops_where": "round the cove",
+		"shops_where_short": "round the cove",
+		"look": {"bounce": 0.5, "contrast": 1.08, "saturation": 1.1, "sun": [-20.0, -68.0], "sun_colour": "#ffc98a", "sun_energy": 1.7},
+		"files": [],
+		"own_dir": "res://level/cove/",
 	},
 }
 

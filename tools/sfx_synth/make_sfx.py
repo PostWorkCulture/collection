@@ -26,6 +26,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - taking a star, bigger (10 Dec): star_ding, a bright ding over the pluck, played higher for each star you hold
 - jump pads and crates (10 Dec): pad_boing, a cartoon spring for the launch and jump pads; crate_open, a pickup's
   crate cracking open with a pop and sparkle
+- Lighthouse Cove (10 Dec): foghorn (the tide turning), and two loops as .ogg: surf (waves on the beach, 8 s) and
+  harbour_lap (water at the harbour wall and the pier, 5 s)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1061,6 +1063,75 @@ def crate_open():
 CRATE_PAD = (pad_boing, crate_open)
 
 
+# ---------------------------------------------------------------- Lighthouse Cove (10 Dec)
+
+def foghorn():
+    """the tide turning: the lighthouse's diaphone, a deep two-tone "beee-ohhh" over the bay (3.6 s)"""
+    secs = 3.6
+    t = t_of(secs)
+    # the high part then the drop, a glide between them
+    f = np.where(t < 1.6, 182.0, 182.0 + (128.0 - 182.0) * np.clip((t - 1.6) / 0.18, 0, 1))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    s = np.zeros_like(t)
+    for k, a in ((1, 1.0), (2, 0.7), (3, 0.45), (4, 0.3), (5, 0.18), (6, 0.1)):
+        s += a * np.sin(ph * k)
+    s = np.tanh(s * 1.6)   # (the reed's buzz)
+    s = lowpass(lowpass(s, 900), 1400)
+    env = np.minimum(1, t / 0.25) * np.where(t > secs - 1.1, np.clip((secs - t) / 1.1, 0, 1) ** 1.5, 1.0)
+    env *= np.where((t > 1.55) & (t < 1.8), 0.82, 1.0)
+    # the bay answers: a late, soft echo off the far headland
+    x = s * env
+    echo = np.zeros_like(x)
+    d = int(0.42 * SR)
+    echo[d:] = x[:-d] * 0.22
+    return finish(lowpass(x + echo, 2200), 0.85, 0.05)
+
+
+def surf():
+    """the waves on the beach (loops, 8 s): two slow breakers washing up the sand and hissing back"""
+    r = np.random.default_rng(301)
+    secs = 8.0
+    n = int(SR * secs)
+    m = n + SR
+    t = np.arange(m) / SR
+    body = lowpass(lowpass(r.normal(0, 1, m), 600), 900)
+    hiss = highpass(lowpass(r.normal(0, 1, m), 5200), 1200)
+    wave_env = np.zeros(m)
+    for at in (0.3, 4.4, 8.3):
+        k = t - at
+        wave_env += np.where(k > 0, (1 - np.exp(-k * 4.0)) * np.exp(-k * 0.9), 0.0)
+    wash = np.zeros(m)
+    for at in (1.6, 5.7, 9.6):
+        k = t - at
+        wash += np.where(k > 0, np.clip(k / 0.4, 0, 1) * np.exp(-k * 1.1), 0.0)
+    body *= 0.5 / body.std()
+    hiss *= 0.18 / hiss.std()
+    x = body * (0.25 + wave_env) + hiss * (0.1 + wash)
+    return finish(_loop(x, n), 0.55, 0.0)
+
+
+def harbour_lap():
+    """water lapping at the harbour wall and the pier's posts (loops, 5 s): soft slaps and gurgles"""
+    r = np.random.default_rng(302)
+    secs = 5.0
+    n = int(SR * secs)
+    m = n + SR
+    x = lowpass(r.normal(0, 1, m), 300) * 0.3
+    x *= 0.12 / x.std()
+    for k in range(14):
+        at = r.uniform(0, secs + 0.9)
+        dur = r.uniform(0.12, 0.3)
+        tt = t_of(dur)
+        slap = lowpass(r.normal(0, 1, len(tt)), r.uniform(500, 1100)) * np.exp(-tt * r.uniform(14, 26))
+        gl = np.sin(2 * np.pi * r.uniform(180, 340) * tt) * np.exp(-tt * 30) * 0.3
+        place(x, (slap / (np.abs(slap).max() + 1e-9) + gl) * r.uniform(0.25, 0.6), at)
+    return finish(_loop(x, n), 0.5, 0.0)
+
+
+COVE = (foghorn, surf, harbour_lap)
+COVE_LOOPS = (surf, harbour_lap)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1080,7 +1151,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS else "mp3")
+            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")

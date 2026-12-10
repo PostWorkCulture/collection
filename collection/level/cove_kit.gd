@@ -1,0 +1,464 @@
+extends RefCounted
+## Lighthouse Cove's building kit (plan_lighthouse_cove.md, phase 2): everything built of boxes and prisms, drawn as one
+## merged mesh per finish (a handful of draw calls for the whole village) with its colliders on one StaticBody3D per
+## finish (layer 1, so the bots' navmesh bakes from them). Each finish knows what it's made of for footsteps and shots.
+## The buildings (walls with doors and windows cut out, floors, gable and flat roofs, stairs inside) are made from the
+## same pieces, so every cottage is different but they belong together.
+
+const DOOR_W := 1.6
+const DOOR_H := 2.6
+## windows people use are the Mansion's size (DESIGN.md §9c, plan section "What doesn't change")
+const WIN_W := 4.4
+const WIN_H := 3.0
+const SILL := 0.75   # (over the bots' 0.5 m step: they don't try to walk through a window; you vault it)
+const STOREY := 4.2           # floor to floor (a 3.3 m window on a 0.45 m sill fits under it)
+const WALL := 0.3
+const ROOF_PITCH := 25.0      # degrees: walkable (the map's slope is 50)
+
+## finish: [colour, roughness, footstep / shot kind]
+const FINISH := {
+	"stone": ["#b8ae9c", 0.9, "stone"],       # the harbour, terrace walls, stairways
+	"cobble": ["#9c9487", 0.95, "stone"],     # lanes and the quay's top
+	"rock": ["#a1907a", 0.95, "stone"],       # the caves' roofs, the headland's blocks
+	"wood": ["#8a6a48", 0.85, "wood"],        # the pier, bridges, the wreck
+	"wood_dark": ["#5e4632", 0.85, "wood"],
+	"slate": ["#56606b", 0.8, "stone"],       # roofs
+	"white": ["#efece4", 0.7, "stone"],       # the lighthouse, keeper's cottage
+	"red": ["#c8423b", 0.7, "stone"],         # the lighthouse's bands
+	"blue": ["#8fb8d6", 0.85, "stone"],       # cottage pastels
+	"coral": ["#e9a08a", 0.85, "stone"],
+	"cream": ["#efe2bf", 0.85, "stone"],
+	"mint": ["#a8d3b8", 0.85, "stone"],
+	"yellow": ["#f0cf74", 0.85, "stone"],
+	"sand": ["#e4cf9f", 0.95, "grass"],
+	"metal": ["#6f7780", 0.5, "stone"],
+}
+
+var root: Node3D
+var _st := {}            # finish -> SurfaceTool
+var _body := {}          # finish -> StaticBody3D
+var _mat := {}
+var aabbs: Array[AABB] = []     # every solid piece's box (floor_at, keeping spots clear)
+var flat_tops: Array[AABB] = [] # level pieces (floors, roofs, decks) for floor_at
+var stairs: Array = []          # each solid stair's top: [a-, a+, b+, b-] (stair_fill)
+var pieces := 0
+var tris := 0
+
+func _init(r: Node3D) -> void:
+	root = r
+
+func material(finish: String) -> StandardMaterial3D:
+	if not _mat.has(finish):
+		var f: Array = FINISH[finish]
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(String(f[0]))
+		m.roughness = float(f[1])
+		_mat[finish] = m
+	return _mat[finish]
+
+func _tool(finish: String) -> SurfaceTool:
+	if not _st.has(finish):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_st[finish] = st
+	return _st[finish]
+
+func body(finish: String) -> StaticBody3D:
+	if not _body.has(finish):
+		var b := StaticBody3D.new()
+		b.name = "Cove_" + finish
+		b.set_meta("surface", String(FINISH[finish][2]))
+		b.set_meta("finish", finish)
+		root.add_child(b)
+		_body[finish] = b
+	return _body[finish]
+
+## a box: its middle, its size and its turn; solid ones get a collider
+func box(c: Vector3, size: Vector3, finish: String, basis := Basis(), solid := true) -> void:
+	if size.x <= 0.01 or size.y <= 0.01 or size.z <= 0.01:
+		return
+	var xf := Transform3D(basis, c)
+	var h := size * 0.5
+	var st := _tool(finish)
+	# six faces, outward normals
+	var faces := [
+		[Vector3(1, 0, 0), [Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(1, 1, 1), Vector3(1, -1, 1)]],
+		[Vector3(-1, 0, 0), [Vector3(-1, -1, 1), Vector3(-1, 1, 1), Vector3(-1, 1, -1), Vector3(-1, -1, -1)]],
+		[Vector3(0, 1, 0), [Vector3(-1, 1, -1), Vector3(-1, 1, 1), Vector3(1, 1, 1), Vector3(1, 1, -1)]],
+		[Vector3(0, -1, 0), [Vector3(-1, -1, 1), Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, -1, 1)]],
+		[Vector3(0, 0, 1), [Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1), Vector3(-1, -1, 1)]],
+		[Vector3(0, 0, -1), [Vector3(-1, -1, -1), Vector3(-1, 1, -1), Vector3(1, 1, -1), Vector3(1, -1, -1)]],
+	]
+	for f in faces:
+		var n: Vector3 = (basis * (f[0] as Vector3)).normalized()
+		var q: Array = f[1]
+		var v: Array[Vector3] = []
+		for k in 4:
+			v.append(xf * ((q[k] as Vector3) * h))
+		_quad(st, v, n, size, f[0])
+	pieces += 1
+	if solid:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = size
+		cs.shape = bs
+		cs.transform = xf
+		body(finish).add_child(cs)
+		var ab := xf * AABB(-h, size)
+		aabbs.append(ab)
+		if basis.y.is_equal_approx(Vector3.UP):   # (level, or only turned about the upright: its top is flat)
+			flat_tops.append(ab)
+
+func _quad(st: SurfaceTool, v: Array[Vector3], n: Vector3, size: Vector3, local_n: Vector3) -> void:
+	# a 1 m grid in the texture coordinates (for the art pass); faces wound so the outside shows
+	var uv := [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]
+	var su := size.x if absf(local_n.x) < 0.5 else size.z
+	var sv := size.y if absf(local_n.y) < 0.5 else size.z
+	for k in [0, 2, 1, 0, 3, 2]:
+		st.set_normal(n)
+		st.set_uv((uv[k] as Vector2) * Vector2(su, sv))
+		st.add_vertex(v[k])
+	tris += 2
+
+## a gable end: a triangle of wall (width along `along`, from the eave height up to the ridge) of thickness t
+func gable(base_mid: Vector3, along: Vector3, width: float, rise: float, t: float, finish: String) -> void:
+	var a := along.normalized()
+	var out := Vector3(a.z, 0, -a.x)
+	var pts := []
+	for s in [-0.5, 0.5]:
+		var o: Vector3 = out * t * s
+		pts.append([base_mid - a * width * 0.5 + o, base_mid + a * width * 0.5 + o, base_mid + Vector3.UP * rise + o])
+	var st := _tool(finish)
+	# (both faces of each triangle, facing out and in: a gable is seen from outside and from the loft)
+	for tr in pts:
+		for flip in [false, true]:
+			var p0: Vector3 = tr[0]
+			var p1: Vector3 = tr[2] if flip else tr[1]
+			var p2: Vector3 = tr[1] if flip else tr[2]
+			var n := (p1 - p0).cross(p2 - p0).normalized()
+			for p in [p0, p2, p1]:
+				st.set_normal(-n)
+				st.set_uv(Vector2(p.x + p.z, p.y))
+				st.add_vertex(p)
+			tris += 1
+	var cs := CollisionShape3D.new()
+	var cv := ConvexPolygonShape3D.new()
+	cv.points = PackedVector3Array([pts[0][0], pts[0][1], pts[0][2], pts[1][0], pts[1][1], pts[1][2]])
+	cs.shape = cv
+	body(finish).add_child(cs)
+	pieces += 1
+
+## a slab tilted to run from a (its top surface's middle at one end) to b (at the other), width across, thick below
+## (stairs, ramps, roofs, the slipway)
+func ramp(a: Vector3, b: Vector3, width: float, thick: float, finish: String, solid := true) -> void:
+	var d := b - a
+	var run := Vector3(d.x, 0, d.z)
+	var along := d.normalized()
+	var side := Vector3(run.z, 0, -run.x).normalized()
+	var up := along.cross(side).normalized()   # (side × up = along: a right-handed turn)
+	if up.y < 0.0:
+		side = -side
+		up = -up
+	var basis := Basis(side, up, along)
+	box((a + b) * 0.5 - up * thick * 0.5, Vector3(width, thick, d.length() + 0.1), finish, basis, solid)
+
+## a flight of steps out of doors: solid from its slope down to base_y (nobody gets under it), a to b as ramp()
+func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF) -> void:
+	if base_y == INF:
+		base_y = minf(a.y, b.y) - 0.6
+	var run := Vector3(b.x - a.x, 0, b.z - a.z)
+	var side := Vector3(run.z, 0, -run.x).normalized() * width * 0.5
+	var top: Array[Vector3] = [a - side, a + side, b + side, b - side]
+	var bot: Array[Vector3] = []
+	for p in top:
+		bot.append(Vector3(p.x, base_y, p.z))
+	var mid := Vector3.ZERO
+	for p in top + bot:
+		mid += p / 8.0
+	var st := _tool(finish)
+	for q in [[top[0], top[1], top[2], top[3]], [bot[3], bot[2], bot[1], bot[0]], [top[0], bot[0], bot[1], top[1]],
+			[top[1], bot[1], bot[2], top[2]], [top[2], bot[2], bot[3], top[3]], [top[3], bot[3], bot[0], top[0]]]:
+		var v0: Vector3 = q[0]
+		var v1: Vector3 = q[1]
+		var v2: Vector3 = q[2]
+		var v3: Vector3 = q[3]
+		var n := (v1 - v0).cross(v2 - v0).normalized()
+		var c := (v0 + v1 + v2 + v3) * 0.25
+		if n.dot(c - mid) < 0.0:   # (outward)
+			n = -n
+		var tri := [v0, v2, v1, v0, v3, v2]   # (clockwise seen from outside, as _quad)
+		if (v2 - v0).cross(v1 - v0).dot(n) > 0.0:
+			tri = [v0, v1, v2, v0, v2, v3]
+		for p in tri:
+			st.set_normal(n)
+			st.set_uv(Vector2((p as Vector3).x + (p as Vector3).z, (p as Vector3).y) if absf(n.y) < 0.5 else Vector2((p as Vector3).x, (p as Vector3).z))
+			st.add_vertex(p)
+		tris += 2
+	var cs := CollisionShape3D.new()
+	var cv := ConvexPolygonShape3D.new()
+	cv.points = PackedVector3Array(top + bot)
+	cs.shape = cv
+	body(finish).add_child(cs)
+	pieces += 1
+	var ab := AABB(top[0], Vector3.ZERO)
+	for p in top + bot:
+		ab = ab.expand(p)
+	aabbs.append(ab)
+	stairs.append(top)
+
+## a flat convex piece of surface (3 or 4 points, in order round it) facing out_n: drawn, and solid unless told not
+## (the caves' roofs, ceilings and the lintels over their mouths)
+var _faces := {}   # finish -> PackedVector3Array: every face() piece's triangles, made one collider at commit()
+func face(pts: Array, out_n: Vector3, finish: String, solid := true) -> void:
+	var st := _tool(finish)
+	var n := ((pts[1] as Vector3) - (pts[0] as Vector3)).cross((pts[2] as Vector3) - (pts[0] as Vector3)).normalized()
+	if n.dot(out_n) < 0.0:
+		n = -n
+	var order := []
+	for k in range(1, pts.size() - 1):
+		order.append_array([pts[0], pts[k], pts[k + 1]])
+	# (clockwise seen from the front: the cross of each triangle's edges points away from the front)
+	var c0: Vector3 = order[0]
+	if ((order[1] as Vector3) - c0).cross((order[2] as Vector3) - c0).dot(n) > 0.0:
+		for k in range(0, order.size(), 3):
+			var t: Vector3 = order[k + 1]
+			order[k + 1] = order[k + 2]
+			order[k + 2] = t
+	for p in order:
+		st.set_normal(n)
+		st.set_uv(Vector2((p as Vector3).x + (p as Vector3).z, (p as Vector3).y) if absf(n.y) < 0.5 else Vector2((p as Vector3).x, (p as Vector3).z))
+		st.add_vertex(p)
+	tris += order.size() / 3
+	if solid:
+		# (a packed array is a value: append to it and put it back)
+		var fs: PackedVector3Array = _faces.get(finish, PackedVector3Array())
+		fs.append_array(PackedVector3Array(order))
+		_faces[finish] = fs
+
+## nav-only floors inside each stair every 1.4 m (the bake reads solids as their surfaces, so the inside of a tall
+## stair would map as a room nobody can get into; layers closer than a bot's height leave none)
+func stair_fill() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for top in stairs:
+		var up: bool = top[0].y < top[3].y   # (a is the low end: a- a+ along one side, b+ b- the far end)
+		var lo: Vector3 = top[0] if up else top[3]
+		var hi: Vector3 = top[3] if up else top[0]
+		var lo2: Vector3 = top[1] if up else top[2]
+		var hi2: Vector3 = top[2] if up else top[1]
+		var y := lo.y + 1.4
+		while y < hi.y - 0.3:
+			var t := (y + 0.3 - lo.y) / (hi.y - lo.y)   # (from where the top is 0.3 above the layer)
+			var a := lo.lerp(hi, t)
+			var b := lo2.lerp(hi2, t)
+			var c := hi2
+			var d := hi
+			for p in [a, b, c, a, c, d]:
+				out.append(Vector3((p as Vector3).x, y, (p as Vector3).z))
+			y += 1.4
+	return out
+
+## a wall from p0 to p1 (its foot's line, at floor y), height h, with openings: [[u0, u1, y0, y1], ...] in metres
+## along it from p0 and up from its foot
+func wall(p0: Vector3, p1: Vector3, h: float, openings: Array, finish: String, t := WALL) -> void:
+	var d := p1 - p0
+	var length := Vector3(d.x, 0, d.z).length()
+	var a := Vector3(d.x, 0, d.z).normalized()
+	var basis := Basis(Vector3(a.z, 0, -a.x), Vector3.UP, a)   # (z along the wall)
+	var cuts: Array[float] = [0.0, length]
+	for o in openings:
+		cuts.append(clampf(float(o[0]), 0.0, length))
+		cuts.append(clampf(float(o[1]), 0.0, length))
+	cuts.sort()
+	for k in range(cuts.size() - 1):
+		var u0: float = cuts[k]
+		var u1: float = cuts[k + 1]
+		if u1 - u0 < 0.02:
+			continue
+		var um := (u0 + u1) * 0.5
+		var spans: Array = [[0.0, h]]
+		for o in openings:
+			if um > float(o[0]) and um < float(o[1]):
+				spans = [[0.0, float(o[2])], [float(o[3]), h]]
+				break
+		for s in spans:
+			var y0: float = s[0]
+			var y1: float = s[1]
+			if y1 - y0 < 0.02:
+				continue
+			box(p0 + a * um + Vector3.UP * (y0 + y1) * 0.5, Vector3(t, y1 - y0, u1 - u0), finish, basis)
+
+## a building: footprint centre (x, z), size along x and z, its ground floor's height; spec:
+##   storeys (1+), finish (walls), roof ("gable" along the longer side, or "flat" with a parapet), doors / windows:
+##   [[side ("n", "s", "e", "w"), along (-0.5..0.5 of that side), storey], ...], hatch: side of the roof's parapet
+##   left open (a roof zip lands there), stair_side: the wall the stairs climb along inside, cellar: depth below
+## returns {floors: [y...], roof_y, ridge (Vector3 middle of the ridge or the roof), inside: [spots], top: [spots]}
+func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dictionary) -> Dictionary:
+	var storeys: int = int(spec.get("storeys", 1))
+	var fin: String = spec.get("finish", "cream")
+	var h := STOREY * storeys
+	var x0 := cx - sx * 0.5
+	var x1 := cx + sx * 0.5
+	var z0 := cz - sz * 0.5
+	var z1 := cz + sz * 0.5
+	var sides := {
+		"n": [Vector3(x0, fy, z0), Vector3(x1, fy, z0)],
+		"s": [Vector3(x0, fy, z1), Vector3(x1, fy, z1)],
+		"w": [Vector3(x0, fy, z0), Vector3(x0, fy, z1)],
+		"e": [Vector3(x1, fy, z0), Vector3(x1, fy, z1)],
+	}
+	var open := {"n": [], "s": [], "e": [], "w": []}
+	for dd in spec.get("doors", []):
+		var len_s: float = sx if dd[0] in ["n", "s"] else sz
+		var u := (float(dd[1]) + 0.5) * len_s
+		var w: float = float(dd[3]) if dd.size() > 3 else DOOR_W
+		var y0 := STOREY * float(dd[2]) if dd.size() > 2 else 0.0
+		open[dd[0]].append([u - w * 0.5, u + w * 0.5, y0, y0 + (float(dd[4]) if dd.size() > 4 else DOOR_H)])
+	for ww in spec.get("windows", []):
+		var len_w: float = sx if ww[0] in ["n", "s"] else sz
+		var uw := (float(ww[1]) + 0.5) * len_w
+		var y0w := STOREY * float(ww[2]) + SILL if ww.size() > 2 else SILL
+		open[ww[0]].append([uw - WIN_W * 0.5, uw + WIN_W * 0.5, y0w, y0w + WIN_H])
+	for sd in sides:
+		var p0: Vector3 = sides[sd][0]
+		var p1: Vector3 = sides[sd][1]
+		# walls overlap at the corners: the n/s walls run the full width, the e/w walls fit between them
+		if sd in ["w", "e"]:
+			p0.z += WALL * 0.5
+			p1.z -= WALL * 0.5
+			var shift := Vector3(WALL * 0.5 if sd == "w" else -WALL * 0.5, 0, 0)
+			p0 += shift
+			p1 += shift
+			wall(p0, p1, h, (open[sd] as Array).map(func(o): return [float(o[0]) - WALL * 0.5, float(o[1]) - WALL * 0.5, o[2], o[3]]), fin)
+		else:
+			var sh2 := Vector3(0, 0, WALL * 0.5 if sd == "n" else -WALL * 0.5)
+			wall(p0 + sh2, p1 + sh2, h, open[sd], fin)
+	var out := {"floors": [], "inside": [], "top": [], "roof_y": fy + h}
+	# floors: the ground floor slab (over a cellar, or just a thin floor), then each storey's, with the stair's hole
+	var stair: String = spec.get("stair_side", "w")
+	var hole := Rect2()
+	if storeys > 1 or spec.has("cellar"):
+		hole = _stair_hole(x0, z0, sx, sz, stair)
+	if not spec.has("cellar"):
+		box(Vector3(cx, fy - 0.1, cz), Vector3(sx, 0.2, sz), "wood")
+	else:   # (the cellar's stairs along their own wall, cellar_side: not under the stairs up)
+		_slab_with_hole(x0, z0, sx, sz, fy - 0.15, 0.3, _stair_hole(x0, z0, sx, sz, spec.get("cellar_side", stair)), "wood")
+	for k in storeys:
+		var y := fy + STOREY * k
+		out.floors.append(y)
+		if k > 0:
+			_slab_with_hole(x0 + WALL, z0 + WALL, sx - WALL * 2, sz - WALL * 2, y - 0.15, 0.3, _stair_hole(x0, z0, sx, sz, stair), "wood")
+			_stairs_up(x0, z0, sx, sz, y - STOREY, y, stair)
+		for o in [Vector2(-0.22, -0.2), Vector2(0.22, 0.15), Vector2(0.0, 0.25)]:
+			out.inside.append(Vector3(cx + o.x * sx, y, cz + o.y * sz))
+	if spec.has("cellar"):
+		var cy: float = fy - float(spec.cellar)
+		_stairs_up(x0, z0, sx, sz, cy, fy, spec.get("cellar_side", stair))
+		out.cellar_y = cy
+		out.inside.append(Vector3(cx + 0.2 * sx, cy, cz))
+		out.inside.append(Vector3(cx - 0.2 * sx, cy, cz - 0.2 * sz))
+	var roof_y := fy + h
+	if spec.get("roof", "gable") == "flat":
+		box(Vector3(cx, roof_y + 0.15, cz), Vector3(sx, 0.3, sz), "slate")
+		var ph := 0.9
+		var hatch: String = spec.get("hatch", "")
+		for sd in sides:
+			var p0: Vector3 = sides[sd][0] + Vector3.UP * (roof_y + 0.3 - fy)
+			var p1: Vector3 = sides[sd][1] + Vector3.UP * (roof_y + 0.3 - fy)
+			var gap: Array = []
+			if sd == hatch:
+				var ln := p0.distance_to(p1)
+				gap = [[ln * 0.5 - 1.2, ln * 0.5 + 1.2, -1.0, ph + 1.0]]
+			wall(p0, p1, ph, gap, "stone", 0.25)
+		out.ridge = Vector3(cx, roof_y + 0.3, cz)
+		out.top.append(out.ridge)
+		out.top.append(Vector3(cx + sx * 0.25, roof_y + 0.3, cz + sz * 0.25))
+	else:
+		var along_x := sx > sz                       # the ridge runs along the longer side
+		var half := (sz if along_x else sx) * 0.5    # wall to ridge, across
+		var over := 0.35                             # the eaves out past the walls
+		var length := (sx if along_x else sz) + over * 2.0
+		var tn := tan(deg_to_rad(ROOF_PITCH))
+		var rise := half * tn
+		var ridge := Vector3(cx, roof_y + rise, cz)
+		for s in [-1.0, 1.0]:
+			var across: Vector3 = Vector3(0, 0, s) if along_x else Vector3(s, 0, 0)
+			var eave: Vector3 = Vector3(cx, roof_y - over * tn, cz) + across * (half + over)
+			ramp(eave, ridge + across * 0.02, length, 0.25, "slate")
+		var gw := (sz if along_x else sx) - 0.02
+		for e in [-1.0, 1.0]:
+			var gm := Vector3(cx + (e * (sx * 0.5 - WALL * 0.5) if along_x else 0.0), roof_y, cz + (0.0 if along_x else e * (sz * 0.5 - WALL * 0.5)))
+			gable(gm, Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0), gw, rise - 0.05, WALL, fin)
+		out.ridge = ridge
+		out.top.append(ridge + Vector3.UP * 0.12)
+		box(ridge + Vector3.UP * 0.02, Vector3(length if along_x else 0.3, 0.2, 0.3 if along_x else length), "slate")   # the ridge's cap
+	out.roof_y = roof_y
+	return out
+
+## where the stairs go up inside, the hole above them: along the side's wall, 1.4 m wide, the whole run
+func _stair_hole(x0: float, z0: float, sx: float, sz: float, side: String) -> Rect2:
+	var w := 1.5
+	var run := STOREY / tan(deg_to_rad(36.0))
+	match side:
+		"w":
+			return Rect2(x0 + WALL, z0 + WALL + 0.4, w, minf(run + 0.6, sz - WALL * 2 - 0.4))
+		"e":
+			return Rect2(x0 + sx - WALL - w, z0 + WALL + 0.4, w, minf(run + 0.6, sz - WALL * 2 - 0.4))
+		"n":
+			return Rect2(x0 + WALL + 0.4, z0 + WALL, minf(run + 0.6, sx - WALL * 2 - 0.4), w)
+		_:
+			return Rect2(x0 + WALL + 0.4, z0 + sz - WALL - w, minf(run + 0.6, sx - WALL * 2 - 0.4), w)
+
+## a slab (x0, z0, size, its middle's y, thickness) with a rectangular hole in it (x, z)
+func _slab_with_hole(x0: float, z0: float, sx: float, sz: float, y: float, t: float, hole: Rect2, finish: String) -> void:
+	if hole.size == Vector2.ZERO:
+		box(Vector3(x0 + sx * 0.5, y, z0 + sz * 0.5), Vector3(sx, t, sz), finish)
+		return
+	var hx0 := hole.position.x
+	var hx1 := hole.end.x
+	var hz0 := hole.position.y
+	var hz1 := hole.end.y
+	# four pieces round the hole: the full-depth strips west and east of it, and the bits north and south between them
+	if hx0 > x0:
+		box(Vector3((x0 + hx0) * 0.5, y, z0 + sz * 0.5), Vector3(hx0 - x0, t, sz), finish)
+	if hx1 < x0 + sx:
+		box(Vector3((hx1 + x0 + sx) * 0.5, y, z0 + sz * 0.5), Vector3(x0 + sx - hx1, t, sz), finish)
+	if hz0 > z0:
+		box(Vector3((hx0 + hx1) * 0.5, y, (z0 + hz0) * 0.5), Vector3(hx1 - hx0, t, hz0 - z0), finish)
+	if hz1 < z0 + sz:
+		box(Vector3((hx0 + hx1) * 0.5, y, (hz1 + z0 + sz) * 0.5), Vector3(hx1 - hx0, t, z0 + sz - hz1), finish)
+
+## the stairs from y0 up to y1 inside, along the side's wall, under its hole
+func _stairs_up(x0: float, z0: float, sx: float, sz: float, y0: float, y1: float, side: String) -> void:
+	var hole := _stair_hole(x0, z0, sx, sz, side)
+	var a: Vector3
+	var b: Vector3
+	if side in ["w", "e"]:
+		var x := hole.position.x + hole.size.x * 0.5
+		a = Vector3(x, y0, hole.end.y + 0.1)
+		b = Vector3(x, y1, hole.position.y + 0.1)
+	else:
+		var z := hole.position.y + hole.size.y * 0.5
+		a = Vector3(hole.end.x + 0.1, y0, z)
+		b = Vector3(hole.position.x + 0.1, y1, z)
+	# (solid underneath: nobody gets wedged under a flight, and the bots' map has no room under it)
+	stair(a, b, 1.4, "wood", y0)
+
+## the merged meshes: one per finish
+func commit() -> void:
+	for f in _st:
+		var st: SurfaceTool = _st[f]
+		var mesh := st.commit()
+		var mi := MeshInstance3D.new()
+		mi.name = "CoveLook_" + f
+		mi.mesh = mesh
+		mi.material_override = material(f)
+		root.add_child(mi)
+	_st.clear()
+	for f in _faces:
+		var cs := CollisionShape3D.new()
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(_faces[f])
+		sh.backface_collision = true
+		cs.shape = sh
+		body(f).add_child(cs)
+	_faces.clear()

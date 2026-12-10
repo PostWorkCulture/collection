@@ -864,6 +864,11 @@ func _apply_quality() -> void:
 	_env.sdfgi_energy = float(lk.bounce)
 	_env.adjustment_contrast = float(lk.contrast)
 	_env.adjustment_saturation = float(lk.saturation)
+	# the map's sun (Lighthouse Cove's golden hour: low, warm, from over the sea); the others keep the house's
+	var sd: Array = lk.get("sun", [-48.0, 35.0])
+	_sun.rotation_degrees = Vector3(float(sd[0]), float(sd[1]), 0)
+	_sun.light_color = Color(String(lk.get("sun_colour", "#fff5e6")))
+	_sun.light_energy = float(lk.get("sun_energy", 1.6))
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, SMAA, MSAA 2× / 4×, TAA or FSR 2. FSR 2 is AMD's temporal
 ## upscaler: it smooths edges itself (at 100% it's anti-aliasing only), so it takes over from TAA and MSAA and from FSR 1
@@ -1459,6 +1464,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 			player.in_move = Vector2(sh.move[0], sh.move[1])
 		if sh.get("boost", false):   # "boost": true: a speed boost taken as the shot starts (its trail, lines and ring)
 			player.start_boost()
+		if sh.has("tide") and level.site and "tide_t" in level.site:   # (Lighthouse Cove) "tide": seconds into its cycle (150: high water)
+			level.site.tide_t = float(sh.tide)
 		# "eye" and "look" (with optional "fov"): a fixed camera instead of yours, for overviews; "ground": true puts the
 		# eye 1.7 m above the Valley's ground at that x/z
 		var eye_cam: Camera3D = null
@@ -1468,8 +1475,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 			eye_cam.fov = float(sh.get("fov", 60.0))
 			add_child(eye_cam)
 			var ep := Vector3(sh.eye[0], sh.eye[1], sh.eye[2])
-			if sh.get("ground", false) and level.valley_map:
-				ep.y = level.valley_map.height(ep.x, ep.z) + 1.7
+			if sh.get("ground", false) and level.site:
+				ep.y = level.site.height(ep.x, ep.z) + 1.7
 			eye_cam.global_position = ep
 			var lk := Vector3(sh.look[0], sh.look[1], sh.look[2])
 			eye_cam.look_at(lk, Vector3.BACK if absf((lk - ep).normalized().y) > 0.99 else Vector3.UP)   # (straight down: north at the top)
@@ -4679,7 +4686,7 @@ func _mode_switch_checks() -> void:
 	await _snap("p5_01_start_map_%s.png" % omap)
 	# round the row: the maps, then Random last (Pete, 10 Dec), then back to the one built
 	var seen: Array = [menu.map_picked]
-	for k in 3:
+	for k in LevelBuilder.Maps.ORDER.size() + 1:
 		menu.map_row.pressed.emit()
 		await _wait(0.1)
 		seen.append(menu.map_picked)
@@ -4692,7 +4699,7 @@ func _mode_switch_checks() -> void:
 	for k in 200:
 		var d := random_map()
 		draws[d] = draws.get(d, 0) + 1
-	_log("AUTOTEST map row: %s; Random draws in 200 %s (want the maps then random, true, then %s; both maps drawn)" % [str(seen), str(draws), level.map])
+	_log("AUTOTEST map row: %s; Random draws in 200 %s (want the maps then random, true, then %s; every map drawn)" % [str(seen), str(draws), level.map])
 	_log("AUTOTEST map pick: %s chosen in %.0f ms, the start screen shows it and nothing was rebuilt=%s; back to %s, nothing to build at Play=%s (want under 100 ms, true, true)" % [omap, ms3, picked_ok, level.map, not (menu.map_picked != "" and menu.map_picked != level.map)])
 	Settings.mode = mode_was
 	Settings.map = map_was
@@ -5282,6 +5289,13 @@ func _bots_match(cfg: Dictionary) -> void:
 		_log("AUTOTEST valley: %d ground chunks, %d triangles, %d blocks, %d zips, %d spawns, nav %d ms; star spots %d, rock tops %d, shops %s" % [vm.chunks, vm.tris, vm.blocks.size(), vm.zips.size(), level.spawns.size(), game.nav_ms, game.cand_in.size(), game.cand_roof.size(), str(level.shop_spots.map(func(s): return s.name))])
 		for line in vm.routes(get_world_3d().navigation_map):
 			_log("AUTOTEST   route %s" % line)
+	var areas := {}   # (a map that names its parts, Lighthouse Cove: samples in each)
+	if level.site and level.site.has_method("area_of"):
+		_log("AUTOTEST %s: nav %d ms, ledge links %d up / %d down, star spots in %d, tops %d, out %d, spawns %d, shops %s" % [level.map, game.nav_ms, game.ledge_up, game.ledge_down, game.cand_in.size(), game.cand_roof.size(), game.cand_out.size(), level.spawns.size(), str(level.shop_spots.map(func(s): return s.name))])
+		for line in level.site.routes(get_world_3d().navigation_map):
+			_log("AUTOTEST   route %s" % line)
+		for line in level.site.sight(get_world_3d().direct_space_state):
+			_log("AUTOTEST   sight %s" % line)
 	# "shop_hunt": one bot starts with 10 stars, to watch it look for the open shop corner by corner (Pete, 30 Nov)
 	var hunter: Node = null
 	var hunt_seen := ""
@@ -5408,6 +5422,9 @@ func _bots_match(cfg: Dictionary) -> void:
 						if (b.aabb as AABB).has_point(p + Vector3.UP * 0.5):
 							in_valley[0 if b.kind == "hollow" else 1] += 1
 							break
+				if level.site and level.site.has_method("area_of") and not f.is_player:
+					var ar: String = level.site.area_of(p)
+					areas[ar] = int(areas.get(ar, 0)) + 1
 		var t: float = game.clock - t0
 		if t >= next_report:
 			next_report += 15.0
@@ -5461,6 +5478,14 @@ func _bots_match(cfg: Dictionary) -> void:
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
 		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 1 to 3 rounds, 7 each), lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
+	if not areas.is_empty():
+		var tot := 0
+		for k in areas:
+			tot += int(areas[k])
+		var keys: Array = areas.keys()
+		keys.sort_custom(func(a, b): return int(areas[a]) > int(areas[b]))
+		_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d, frames held up in deep water %d, pushed out of a flooding cave %d, stars the tide floated out %d; the tide %s at %.2f m" % [level.map, ", ".join(keys.map(func(k): return "%s %d%%" % [k, roundi(100.0 * int(areas[k]) / maxf(1.0, tot))])), ziplines.rides,
+				game.fighters.reduce(func(a, f): return a + int(f.rides), 0), level.site.pads.reduce(func(a, p): return a + int(p.fires), 0), level.site.floats, level.site.pushes, level.site.floated_stars, level.site.tide_state, level.site.level_y])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took
