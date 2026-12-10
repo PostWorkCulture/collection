@@ -1,11 +1,13 @@
 extends CanvasLayer
 ## Over the win podium (AAA phase 6), in the menus' look (ui/ui_style.gd): down the left, "Victory" (or who won), the
-## gold rule and "cashed in 10 stars", the standings in a dark glass panel, then PLAY AGAIN and MENU, with the Enter /
+## gold rule and "cashed in 10 stars", the standings in a dark glass panel, then PLAY AGAIN, NEXT MAP (the map after
+## this one, straight into its countdown; Pete, 10 Dec), RESULTS and MENU, with the Enter /
 ## Esc hints along the bottom. It comes in through a short dip to black, at the bottom of which main.gd swaps the
 ## house for the podium. RESULTS opens the results screen over the podium, blurred: the match in a line, four awards
 ## and everyone's numbers (game/match_stats.gd); Back (Esc) returns to the podium.
 
 signal again
+signal next_map   # (Pete, 10 Dec) straight into a match on the map after this one
 signal to_menu
 
 const UI := preload("res://ui/ui_style.gd")
@@ -24,6 +26,7 @@ var _winner: Node
 var _rows: Array = []
 var _stars := 10
 var map_name := "The Mansion"   # set by main.gd
+var next_map_name := ""         # (main.gd) the map Next map goes to; no Next map item without one
 var game: Node = null           # (main.gd) the match: its mode's score and how it was won
 ## King of the Hill's awards (plan_modes.md §1): the longest single reign and the most crowns knocked off
 const KING_AWARDS := [["Longest reign", "reign", "%d second", "%d seconds"], ["Crown breaker", "knocks", "%d knock-off", "%d knock-offs"],
@@ -120,6 +123,8 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	_gap(col, 26)
 	_first = _item(col, "Play again", func(): again.emit(), 60)
 	_gap(col, 4)
+	if next_map_name != "":
+		_item(col, "Next map: " + next_map_name, func(): next_map.emit(), 34)
 	if _stats:
 		_item(col, "Results", open_results, 34)
 	_item(col, "Menu", func(): to_menu.emit(), 34)
@@ -219,6 +224,8 @@ func _build_results() -> void:
 	col.add_child(items)
 	_page_first = _item(items, "Back", close_results, 34)
 	_item(items, "Play again", func(): again.emit(), 34)
+	if next_map_name != "":
+		_item(items, "Next map", func(): next_map.emit(), 34)
 	_item(items, "Menu", func(): to_menu.emit(), 34)
 	_gap(col, 22)
 	col.add_child(_hints(true))

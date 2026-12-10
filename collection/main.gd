@@ -114,6 +114,7 @@ func _ready() -> void:
 	level = LevelBuilder.new()
 	level.name = "Level"
 	level.map = _map_choice()
+	Settings.map_next = ""
 	await loading.step(0.06, "Building the valley" if level.map == "valley" else "Building the house")
 	add_child(level)
 	get_tree().paused = true   # (9 Dec) the map builds over a few frames (level_builder.gd breathe): nothing in it moves half built
@@ -301,6 +302,9 @@ func _ready() -> void:
 		if Settings.has_meta("map_play_t0"):   # (the checks' Play with another map: built, now say how it went)
 			_map_play_result()
 			return
+		if Settings.has_meta("next_map_from"):   # (the checks' Next map from the win screen: built, now say how it went)
+			_next_map_result()
+			return
 		if quit_timed:
 			_quit_menu_result()
 			return
@@ -398,11 +402,11 @@ func _show_podium(winner: Node) -> void:
 			rows.append(f)
 	win_screen = WinScreen.new()
 	win_screen.map_name = level.text("name")
+	win_screen.next_map_name = String(LevelBuilder.MAP_NAMES[next_map()])
 	win_screen.game = game
 	add_child(win_screen)
-	win_screen.again.connect(func():
-		Settings.play_now = true   # play again, straight into the countdown
-		get_tree().reload_current_scene())
+	win_screen.again.connect(_play_again)
+	win_screen.next_map.connect(func(): _play_again(next_map()))
 	win_screen.to_menu.connect(_on_quit_to_menu)
 	win_screen.play(winner, rows, game.STARS, func():
 		hud.visible = false
@@ -410,6 +414,22 @@ func _show_podium(winner: Node) -> void:
 		podium.name = "Podium"
 		add_child(podium)
 		podium.show_for(rows.slice(0, 3)), stats, float(game.clock))
+
+## the map after this one, round the maps in order (the Mansion, the Valley, the Mansion again)
+func next_map() -> String:
+	var maps: Array = LevelBuilder.MAP_NAMES.keys()
+	return String(maps[(maps.find(String(level.map)) + 1) % maps.size()])
+
+## from the win screen, straight into the next match's countdown: Play again on this map, or Next map on the one after
+## (Pete, 10 Dec: "Add a next map option after the game is finished, under Rematch"); the same mode, bots and character.
+## The map picked is kept as the start screen's, as if chosen there (not by the checks: they share Pete's settings file)
+func _play_again(map := "") -> void:
+	Settings.map_next = map if map != "" else String(level.map)
+	if map != "" and not bool(_autotest().get("enabled", false)):
+		Settings.map = map
+		Settings.save()
+	Settings.play_now = true
+	get_tree().reload_current_scene()
 
 ## back to the house's camera and HUD (the checks carry on after a win)
 func _end_podium() -> void:
@@ -606,6 +626,8 @@ func _add_brain(f: Node, style: String) -> void:
 ## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map" (the Mansion when it names none, so
 ## the checks never run on whichever map was last picked on the start screen), else the start screen's choice
 func _map_choice() -> String:
+	if Settings.map_next != "":   # (the win screen's Play again, on this map, or Next map: it wins, in the checks too)
+		return Settings.map_next
 	if Settings.open_select:   # (Play pressed with this map chosen on the start screen: it wins, in the checks too)
 		return String(Settings.map)
 	for a in OS.get_cmdline_user_args():
@@ -968,8 +990,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			menu.show_pause()
 	elif e.is_action_pressed("ui_accept") and game.state == "won":
 		if win_up:
-			Settings.play_now = true   # play again, straight into the countdown
-			get_tree().reload_current_scene()
+			_play_again()   # play again, straight into the countdown
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and game.state != "won":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()   # the click that grabs the mouse doesn't also punch
@@ -4356,6 +4377,17 @@ func _map_play_result() -> void:
 	_log("AUTOTEST done")
 	get_tree().quit()
 
+## (the checks, after a reload from the win screen's Next map) the other map built, straight into its match, the saved
+## map left alone (the checks share Pete's settings file)
+func _next_map_result() -> void:
+	var was: Array = Settings.get_meta("next_map_from")
+	Settings.remove_meta("next_map_from")
+	await _wait(1.0)
+	_log("AUTOTEST next map: from %s -> built %s in %.1f s, state %s, start screen up=%s, saved map %s (was %s); want the other map, countdown or fight, false, unchanged" % [was[0], level.map, (Time.get_ticks_msec() - int(was[2])) / 1000.0, game.state, menu.visible, Settings.map, was[1]])
+	await _snap("p6_24_next_map_match.png")
+	_log("AUTOTEST done")
+	get_tree().quit()
+
 ## (9 Dec) every frame over 250 ms while Quit to menu reloads the scene; kept on the tree's root, so it outlives the
 ## old scene and the new one reads it ("quit_menu")
 class QuitProbe extends Node:
@@ -4735,6 +4767,22 @@ func _star_checks() -> void:
 	win_screen.close_results()
 	await _wait(0.2)
 	_log("AUTOTEST results closed: back on the podium=%s" % [not win_screen.page_open and win_screen._root.visible])
+	# Next map under Play again (Pete, 10 Dec); "next_map": true presses it, and the reload says how it went
+	var nb: Button = null
+	for b in win_screen._root.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with("NEXT MAP"):
+			nb = b
+			break
+	var under: bool = nb != null and nb.get_parent() == win_screen._first.get_parent() and nb.get_index() > win_screen._first.get_index()
+	_log("AUTOTEST next map: the win screen's item %s, under Play again=%s (want NEXT MAP: THE VALLEY on the Mansion, THE MANSION on the Valley; true)" % [nb.text if nb else "none", under])
+	if nb:
+		nb.grab_focus()
+		await _wait(0.4)
+		await _snap("p6_23_win_next_map.png")
+		if bool(_autotest().get("next_map", false)):
+			Settings.set_meta("next_map_from", [String(level.map), String(Settings.map), Time.get_ticks_msec()])
+			nb.pressed.emit()
+			await _wait(600.0)   # (the reload ends this run's checks)
 	_end_podium()
 	if not dummies.is_empty():
 		var bw: Node = dummies[1]
