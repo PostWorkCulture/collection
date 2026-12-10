@@ -36,6 +36,12 @@ const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
 static func full(id: String) -> int:
 	return int(FULL.get(id, AMMO))
 
+## walking over another gun takes it by itself only once yours is down to less than this (an eighth of its load, as
+## 10 of 80); with this many or more it's offered to swap (Pete, 10 Dec: the launcher's 8 rockets were always under 10,
+## so it "just switched automatically when it should ask if I want to swap"). Launcher and crossbow: only when empty.
+static func keep_at(id: String) -> int:
+	return maxi(1, ceili(full(id) * float(KEEP_AT) / float(AMMO)))
+
 ## what its ammo is called ("20 bullets", "8 shells")
 static func unit(id: String) -> String:
 	return String(UNIT.get(id, "bullets"))

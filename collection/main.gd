@@ -3602,6 +3602,22 @@ func _combat_checks() -> void:
 				if p.active and p.temporary and p.id == had and p.ammo == 14:
 					dropped += 1
 			_log("AUTOTEST swap: offered=%s, %s (14) -> holding %s with %d bullets, old gun dropped=%d" % [offered, had, player.gun_id, player.ammo, dropped])
+		# (Pete, 10 Dec) a launcher with rockets left is offered to swap, not swapped by itself; an empty one is let go
+		var gp: Node = null
+		for p in game.pickups:
+			if p.active and p.kind == "gun" and p.id != "rocket":
+				gp = p
+				break
+		if gp:
+			var res := []
+			for left in [3, 0]:
+				player.give_gun("rocket", left, "classic")
+				player.place(gp.global_position + Vector3(0, 0.05, 0), 0.0)
+				await _wait(0.3)
+				res.append("%d rockets: holding %s, offered %s" % [left, player.gun_id, player.swap_offer == gp])
+				player.place(gp.global_position + Vector3(6, 0.05, 0), 0.0)
+				await _wait(0.2)
+			_log("AUTOTEST launcher walk-over: %s (want rocket, true; then %s, false)" % [", ".join(res), gp.id])
 	else:
 		_log("AUTOTEST pickup: no gun pickup placed!")
 	await _gadget_checks()

@@ -661,7 +661,7 @@ func refresh_mark() -> void:
 # ---------------------------------------------------------------- pickups
 
 func can_take_gun() -> bool:
-	return alive and not downed and not (gun_id != "" and ammo >= Weapons.KEEP_AT)
+	return alive and not downed and not (gun_id != "" and ammo >= Weapons.keep_at(gun_id))
 
 ## the same gun as yours: you take its ammo instead (Pete, 4 Dec: "if you find the same weapon as you have then you
 ## just get the ammo for it"), up to AMMO_MAX_MUL full loads
