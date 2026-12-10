@@ -2,11 +2,16 @@ extends CanvasLayer
 ## "Who got you" and the kill-cam (AAA phase 6; Pete, 25 Nov: a kill-cam or "who got you" card). When you're
 ## eliminated, the camera stays on your body a moment, then swings round from where you fell to whoever got you and
 ## zooms in on them (drawn through walls in white while it does) until you respawn. A card low in the middle says who:
-## "Eliminated by", their name, what they got you with, their stars and health, and a gold line filling to the respawn.
+## a line (see below; "Eliminated by" until 10 Dec), their name, what they got you with, their stars and health, and a
+## gold line filling to the respawn.
 ## With nobody to blame (your own mine, bleeding out) it just says Eliminated. In the menus' look (ui/ui_style.gd).
 ## (Pete, 10 Dec: "show what weapons/throwables they have as well as how many kills they have and what the current
 ## kills score is between you") under that, what they carry (the bat, their gun and its ammo, mines and stun grenades),
 ## their kills this match, and the head-to-head: how many times you've got them against how many they've got you.
+## (Pete, 10 Dec: "Instead of eliminated, alternate kill msgs to: ...") the card's line is one of his thirteen, never the
+## same one twice running: seven ending in "by" sit over their name ("YOU GOT COOKED BY / KITTY"), two follow it
+## ("KITTY / TURNED IT UP A NOTCH"), and four with no name in them sit over it; those four are also what it says over
+## ELIMINATED when there's nobody to blame. "Was one shot, you were 0" only comes up when it's true (ONE_SHOT_HP).
 
 const UI := preload("res://ui/ui_style.gd")
 const Weapons := preload("res://weapons/weapons.gd")
@@ -14,6 +19,12 @@ const WeaponModel := preload("res://weapons/weapon_model.gd")
 const RED := Color(1.0, 0.36, 0.32)
 const CAM_AFTER := 0.8      # seconds on your body before the camera turns to them
 const SEE_THROUGH := Color(1, 1, 1, 0.75)
+const LINES_BY: Array[String] = ["YOU GOT COOKED BY", "YOU GOT CRUSHED BY", "YOU GOT CAUGHT LACKING BY", "YOU GOT SMASHED BY",
+	"YOU GOT DEALT WITH BY", "PREPPED, COOKED & SERVED BY", "YOU GOT OWNED BY"]
+const LINES_OPEN: Array[String] = ["YOU TRIED, YOU FAILED...", "WHAT EVEN WAS THAT?", "I MEAN, YOU TRIED RIGHT?", "FEEL THE BURN"]
+const LINES_AFTER: Array[String] = ["TURNED IT UP A NOTCH", "WAS ONE SHOT, YOU WERE 0"]
+const ONE_SHOT_HP := 30.0   # "was one shot" needs them this low or lower when they got you
+static var _line_last := ""
 
 var player: Node
 var game: Node
@@ -24,7 +35,12 @@ var _respawn := 3.0
 var _cam: Camera3D
 var _cam_on := false
 var _box: PanelContainer
+var line := ""             # the line it's showing (the checks)
+var line_after := false    # whether that line follows their name
 var _eyebrow: Label
+var _eyebrow_box: VBoxContainer
+var _after: Label
+var _after_box: VBoxContainer
 var _name: Label
 var _facts: HBoxContainer
 var _weapon: Label
@@ -73,9 +89,17 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	_box.add_child(v)
-	_eyebrow = _label(v, "", 13, RED, UI.spaced(UI.text(600), 3))
-	_gap(v, 6)
+	_eyebrow_box = VBoxContainer.new()
+	_eyebrow_box.add_theme_constant_override("separation", 0)
+	v.add_child(_eyebrow_box)
+	_eyebrow = _label(_eyebrow_box, "", 15, RED, UI.spaced(UI.text(600), 3))
+	_gap(_eyebrow_box, 6)
 	_name = _label(v, "", 64, UI.WHITE, UI.tight(UI.title(), -12, -9))
+	_after_box = VBoxContainer.new()   # a line that follows their name
+	_after_box.add_theme_constant_override("separation", 0)
+	v.add_child(_after_box)
+	_gap(_after_box, 7)
+	_after = _label(_after_box, "", 15, RED, UI.spaced(UI.text(600), 3))
 	_gap(v, 10)
 	_facts = HBoxContainer.new()
 	_facts.add_theme_constant_override("separation", 26)
@@ -170,13 +194,11 @@ func _on_died(src: Node) -> void:
 	visible = true
 	if killer == null and src != null and is_instance_valid(src) and src != player and "display_name" in src:
 		# not a player: the Fort cave's dragon (its name, no stars, health or kill cam)
-		_eyebrow.text = "ELIMINATED BY"
-		_eyebrow.add_theme_color_override("font_color", UI.col("them"))
+		_pick_line(true, INF)
 		_name.text = String(src.display_name).to_upper()
 		_weapon.text = ""
 	elif killer:
-		_eyebrow.text = "ELIMINATED BY"
-		_eyebrow.add_theme_color_override("font_color", UI.col("them"))
+		_pick_line(true, float(killer.hp) if killer.alive and not killer.downed else 0.0)
 		_name.text = String(killer.display_name).to_upper()
 		var id: String = killer.current_weapon()
 		var skin: String = killer.bat_skin if id == "bat" else killer.gun_skin
@@ -184,8 +206,14 @@ func _on_died(src: Node) -> void:
 		_weapon.text = (((sk + " ") if sk != "" else "") + String(Weapons.stat(id).name)).to_upper()
 		_weapon.add_theme_color_override("font_color", UI.GOLD if skin == "gold" and sk != "" else UI.WHITE)
 	else:
-		_eyebrow.text = "YOU WERE"
+		_pick_line(false, 0.0)
 		_name.text = "ELIMINATED"
+	for l: Label in [_eyebrow, _after]:
+		l.add_theme_color_override("font_color", UI.col("them"))
+	_eyebrow.text = "" if line_after else line
+	_eyebrow_box.visible = not line_after
+	_after.text = line if line_after else ""
+	_after_box.visible = line_after
 	_facts.visible = killer != null
 	_more.visible = killer != null
 	if killer:
@@ -196,6 +224,21 @@ func _on_died(src: Node) -> void:
 	var tw := _box.create_tween()
 	tw.tween_interval(0.35)
 	tw.tween_property(_box, "modulate:a", 1.0, 0.3)
+
+## this death's line: any of the thirteen with someone to name (`hp`: what they had left), else one of the four with no
+## name in them; not the one shown last time
+func _pick_line(named: bool, hp: float) -> void:
+	var pool: Array[String] = []
+	pool.append_array(LINES_OPEN)
+	if named:
+		pool.append_array(LINES_BY)
+		pool.append(LINES_AFTER[0])
+		if hp <= ONE_SHOT_HP:
+			pool.append(LINES_AFTER[1])
+	pool.erase(_line_last)
+	line = pool.pick_random()
+	_line_last = line
+	line_after = line in LINES_AFTER
 
 ## their stars and health as they are now, and the line to the respawn
 func _refresh() -> void:
