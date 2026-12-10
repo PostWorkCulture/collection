@@ -384,7 +384,7 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 	if storeys > 1 or spec.has("cellar"):
 		hole = _stair_hole(x0, z0, sx, sz, stair)
 	if not spec.has("cellar"):
-		box(Vector3(cx, fy - 0.1, cz), Vector3(sx, 0.2, sz), "wood")
+		box(Vector3(cx, fy - 0.09, cz), Vector3(sx, 0.22, sz), "wood")   # (its top 2 cm over the ground: the street's cobbles flickered through it)
 	else:   # (the cellar's stairs along their own wall, cellar_side: not under the stairs up)
 		_slab_with_hole(x0, z0, sx, sz, fy - 0.15, 0.3, _stair_hole(x0, z0, sx, sz, spec.get("cellar_side", stair)), "wood")
 	for k in storeys:
@@ -395,6 +395,11 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 			_stairs_up(x0, z0, sx, sz, y - STOREY, y, stair)
 		for o in [Vector2(-0.22, -0.2), Vector2(0.22, 0.15), Vector2(0.0, 0.25)]:
 			out.inside.append(Vector3(cx + o.x * sx, y, cz + o.y * sz))
+		if spec.get("furnish", true):
+			var holes: Array[Rect2] = [hole]
+			if spec.has("cellar") and k == 0:
+				holes.append(_stair_hole(x0, z0, sx, sz, spec.get("cellar_side", stair)))
+			_furnish(cx, cz, sx, sz, y, k, storeys, stair, spec, out.openings, holes)
 	if spec.has("cellar"):
 		var cy: float = fy - float(spec.cellar)
 		_stairs_up(x0, z0, sx, sz, cy, fy, spec.get("cellar_side", stair))
@@ -523,7 +528,7 @@ func _dress(sides: Dictionary, open: Dictionary, dirs: Dictionary, fin: String, 
 		while y < h - 0.1:
 			var hb := minf(0.42, h - y)
 			var long_x := k % 2 == 0
-			var size := Vector3(0.75 if long_x else 0.42, hb - 0.03, 0.42 if long_x else 0.75)
+			var size := Vector3(0.75 if long_x else 0.3, hb - 0.03, 0.3 if long_x else 0.75)   # (no deeper than the wall: they showed inside)
 			box(cc + Vector3(-sxn * (size.x * 0.5 - 0.04), y + hb * 0.5, -szn * (size.z * 0.5 - 0.04)), size, "stone", Basis(), false)
 			y += hb
 			k += 1
@@ -547,6 +552,111 @@ func _roof_dress(cx: float, cz: float, sx: float, sz: float, roof_y: float, ridg
 	for k in [-1.0, 1.0]:
 		box(Vector3(cp.x, cp.y + stack_h + 0.3, cp.z) + ax * k * 0.22, Vector3(0.2, 0.36, 0.2), "berry", Basis(), false)
 
+## (phase 5) a floor's furniture, clear of the stairs, the doors and the star spots (cove.gd's inside spots at
+## (-0.22, -0.2), (0.22, 0.15), (0, 0.25) of the floor): a solid table (cover to crouch behind) with two chairs on a rug,
+## a bed upstairs in a house, a lamp hanging over the middle; the pub's ground floor has its bar along the west wall
+const RUGS := ["berry", "navy", "sage", "coral"]
+func _furnish(cx: float, cz: float, sx: float, sz: float, y: float, k: int, storeys: int, stair: String, spec: Dictionary,
+		openings: Array, holes: Array[Rect2]) -> void:
+	var pub: bool = spec.get("furnish", true) is String and spec.furnish == "pub"
+	var bed := k > 0 and not pub
+	var tp := _furniture_spot(cx, cz, sx, sz, y, openings, holes, pub and k == 0, Vector2(0.7, 1.15) if bed else Vector2(0.75, 0.5))
+	var rug: String = RUGS[int(absf(cx * 7.0 + cz * 3.0 + k)) % RUGS.size()]
+	if bed:
+		# a bed along z: its frame, the mattress, a pillow and a blanket over the foot
+		var bp := tp
+		box(bp + Vector3(0, 0.25, 0), Vector3(1.4, 0.5, 2.2), "wood_dark")
+		box(bp + Vector3(0, 0.58, 0), Vector3(1.3, 0.18, 2.1), "white", Basis(), false)
+		box(bp + Vector3(0, 0.72, -0.8), Vector3(1.0, 0.14, 0.4), "cream", Basis(), false)
+		box(bp + Vector3(0, 0.69, 0.35), Vector3(1.36, 0.08, 1.3), rug, Basis(), false)
+		box(bp + Vector3(0, 0.55, -1.15), Vector3(1.4, 1.1, 0.1), "wood_dark", Basis(), false)
+	else:
+		box(tp + Vector3(0, 0.035, 0), Vector3(2.6, 0.02, 2.0), rug, Basis(), false)   # (over the ground floor's 2 cm)
+		box(tp + Vector3(0, 0.76, 0), Vector3(1.5, 0.08, 1.0), "wood")
+		for q in [Vector2(-0.6, -0.38), Vector2(0.6, -0.38), Vector2(-0.6, 0.38), Vector2(0.6, 0.38)]:
+			box(tp + Vector3(q.x, 0.36, q.y), Vector3(0.1, 0.72, 0.1), "wood", Basis(), false)
+		for e in [-1.0, 1.0]:
+			var c := tp + Vector3(0, 0, e * 0.85)
+			box(c + Vector3(0, 0.45, 0), Vector3(0.5, 0.08, 0.48), "wood_dark", Basis(), false)
+			box(c + Vector3(0, 0.75, e * 0.22), Vector3(0.5, 0.6, 0.06), "wood_dark", Basis(), false)
+			for q in [Vector2(-0.2, -0.2), Vector2(0.2, -0.2), Vector2(-0.2, 0.2), Vector2(0.2, 0.2)]:
+				box(c + Vector3(q.x, 0.21, q.y), Vector3(0.06, 0.42, 0.06), "wood_dark", Basis(), false)
+		# a jug and two mugs on the table
+		box(tp + Vector3(0.15, 0.92, 0.05), Vector3(0.18, 0.24, 0.18), "cream", Basis(), false)
+		box(tp + Vector3(-0.35, 0.86, -0.2), Vector3(0.12, 0.12, 0.12), "blue", Basis(), false)
+		box(tp + Vector3(-0.2, 0.86, 0.25), Vector3(0.12, 0.12, 0.12), "coral", Basis(), false)
+	if pub and k == 0:
+		# the bar: a counter along the west wall with a brass rail, the pumps, a shelf of bottles behind, barrels
+		var bc := Vector3(cx - sx * 0.5 + 1.1, y, cz - 1.5)
+		box(bc + Vector3(0, 0.5, 0), Vector3(0.9, 1.0, 5.0), "wood_dark")
+		box(bc + Vector3(0, 1.04, 0), Vector3(1.05, 0.08, 5.1), "wood", Basis(), false)
+		box(bc + Vector3(0.55, 0.15, 0), Vector3(0.06, 0.06, 4.9), "brass", Basis(), false)
+		for z in [-1.2, 0.0, 1.2]:
+			box(bc + Vector3(0.1, 1.28, z), Vector3(0.08, 0.4, 0.08), "brass", Basis(), false)
+			box(bc + Vector3(0.1, 1.5, z), Vector3(0.12, 0.14, 0.12), "navy", Basis(), false)
+		var sh := Vector3(cx - sx * 0.5 + 0.35, y, cz - 1.5)
+		box(sh + Vector3(0, 1.6, 0), Vector3(0.3, 0.06, 4.0), "wood", Basis(), false)
+		for i in 12:
+			var bz := -1.8 + i * 0.33
+			box(sh + Vector3(0, 1.8, bz), Vector3(0.12, 0.34, 0.12), ["sage", "coral", "yellow", "blue"][i % 4], Basis(), false)
+		for x in [-1.4, -0.5]:   # (two barrels by the north wall, clear of the doors)
+			box(Vector3(cx + x, y + 0.5, cz - sz * 0.5 + 0.8), Vector3(0.8, 1.0, 0.8), "wood")
+	# the lamp over the middle, on its cord from the ceiling
+	var lp := Vector3(cx, y + STOREY - 0.85, cz)
+	box(lp + Vector3(0, 0.45, 0), Vector3(0.03, 0.7, 0.03), "wood_dark", Basis(), false)
+	box(lp, Vector3(0.32, 0.26, 0.32), "lamp", Basis(), false)
+	box(lp + Vector3(0, 0.17, 0), Vector3(0.5, 0.08, 0.5), "navy", Basis(), false)
+	# (its light: warm, no shadows, faded out with distance)
+	var li := OmniLight3D.new()
+	li.light_color = Color(1.0, 0.82, 0.58)
+	li.light_energy = 1.4
+	li.omni_range = maxf(sx, sz) * 0.85
+	li.omni_attenuation = 0.8
+	li.shadow_enabled = false
+	li.distance_fade_enabled = true
+	li.distance_fade_begin = 45.0
+	li.distance_fade_length = 15.0
+	root.add_child(li)
+	li.position = lp + Vector3.DOWN * 0.3
+## where a floor's table (or bed) goes: of a few places round the room, the one farthest from this floor's doors (a
+## bot needs a metre to pass: a table across a doorway shut a row of cottages off from them), clear of the stair's hole
+## and a metre and a half from the star spots
+const SPOT_FRAC := [Vector2(-0.22, -0.2), Vector2(0.22, 0.15), Vector2(0.0, 0.25)]
+func _furniture_spot(cx: float, cz: float, sx: float, sz: float, y: float, openings: Array, holes: Array[Rect2], bar: bool, half: Vector2) -> Vector3:
+	var best := Vector3(cx, y, cz)
+	var best_d := -INF
+	# (and a bot's width, 1.1 m, from the walls: a narrower gap is a pocket the navmesh can't reach)
+	var mx := maxf(0.0, sx * 0.5 - WALL - 1.1 - half.x)
+	var mz := maxf(0.0, sz * 0.5 - WALL - 1.1 - half.y)
+	var cands: Array[Vector2] = []
+	for fx in [-1.0, 0.0, 1.0]:
+		for fz in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			cands.append(Vector2(fx * mx, fz * mz))
+	for f in cands:
+		var p := Vector3(cx + f.x, y, cz + f.y)
+		if bar and p.x < cx - sx * 0.5 + 2.6:   # (clear of the pub's bar along the west wall)
+			continue
+		var in_hole := false
+		for hl in holes:
+			if hl.has_area() and hl.grow(1.4).has_point(Vector2(p.x, p.z)):
+				in_hole = true
+		if in_hole:
+			continue
+		var near_spot := false
+		for sf in SPOT_FRAC:
+			if Vector2(p.x - (cx + sf.x * sx), p.z - (cz + sf.y * sz)).length() < 1.6:
+				near_spot = true
+		if near_spot:
+			continue
+		var d := 99.0
+		for o in openings:
+			var at: Vector3 = o.at
+			if o.door and absf(at.y - y) < 1.0:
+				d = minf(d, Vector2(p.x - at.x, p.z - at.z).length())
+		if d > best_d:
+			best_d = d
+			best = p
+	return best
 ## where the stairs go up inside, the hole above them: along the side's wall, 1.4 m wide, the whole run
 func _stair_hole(x0: float, z0: float, sx: float, sz: float, side: String) -> Rect2:
 	var w := 1.5

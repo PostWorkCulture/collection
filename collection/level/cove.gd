@@ -558,7 +558,7 @@ var _cottages := {}         # name -> its building's result
 
 func _village() -> void:
 	# the Anchor (the pub): two floors and a cellar, a flat roof to snipe from (a zip up its quay side)
-	var pub := _house("the pub", -38.0, -27.0, 8.0, 12.0, {"storeys": 2, "finish": "cream", "roof": "flat", "hatch": "e",
+	var pub := _house("the pub", -38.0, -27.0, 8.0, 12.0, {"storeys": 2, "finish": "cream", "roof": "flat", "hatch": "e", "furnish": "pub",
 			"cellar": 3.0, "stair_side": "s", "cellar_side": "e", "doors": [["e", 0.25], ["w", 0.3]],
 			"windows": [["e", -0.22, 0], ["e", -0.22, 1], ["e", 0.25, 1], ["n", 0.0, 1], ["w", -0.25, 1]]}, H1)
 	_cottages["pub"] = pub
