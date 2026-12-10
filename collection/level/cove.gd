@@ -16,6 +16,7 @@ const CoveLook := preload("res://level/cove_look.gd")
 const CoveReef := preload("res://level/cove_reef.gd")
 const CoveWreck := preload("res://level/cove_wreck.gd")
 const Boat := preload("res://boats/boat.gd")
+const CoveLife := preload("res://level/cove_life.gd")
 
 const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
@@ -781,6 +782,10 @@ func _beach_and_caves() -> void:
 	for q in [Vector2(-15.0, -30.0), Vector2(10.0, -27.0), Vector2(24.0, -30.0)]:
 		pools.append(Vector3(q.x, height(q.x, q.y), q.y))
 	reef.rock_pools(pools)
+	# (phase 6) crabs round the pools and along the beach
+	crabs = CoveLife.new()
+	add_child(crabs)
+	crabs.build(self, pools + [Vector3(2.0, 0, -30.0), Vector3(31.0, 0, -27.0)])
 	# (out of the bay onto the beach: up the sand beside each gully, and from the wreck's sandbar)
 	for b in [[-4.0, -10.0], [-4.0, 2.0], [16.0, 9.5], [16.0, 22.5], [32.0, 27.0]]:
 		var z_hi := _shore_z(b[1], SEA + TIDE + 0.6)
@@ -996,17 +1001,22 @@ func _lighthouse() -> void:
 ## (phase 5) the lighthouse's beam: two long soft shafts of light either side of the lamp, turning slowly (tick); faint by
 ## day, look only
 var _beam: Node3D = null
+var crabs: CoveLife = null
+var _bell_t := 2.0
 var boats: Array = []
 ## kind, one shore, the other, where in its crossing it starts
 const BOAT_ROUTES := [["rowboat", Vector3(-3.0, 0, -12.0), Vector3(19.5, 0, 14.5), 0.0],
 		["fishing", Vector3(-19.5, 0, 9.0), Vector3(8.0, 0, 9.0), 0.35]]
 const BEAM_SHADER := "shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+varying float along;
+void vertex() {
+	along = clamp((30.0 - VERTEX.y) / 60.0, 0.0, 1.0);   // 0 at the lamp (the cylinder's narrow top, y 30), 1 at the far end
+}
 void fragment() {
-	float v = UV.y;   // 0 at the lamp, 1 at the far end
 	float face = abs(dot(normalize(NORMAL), normalize(VIEW)));   // (soft edges, seen from any side)
 	ALBEDO = vec3(1.0, 0.9, 0.65);
-	ALPHA = 0.3 * pow(1.0 - v, 1.6) * face * face * smoothstep(0.0, 0.03, v);
+	ALPHA = 0.26 * pow(1.0 - along, 2.2) * face * face * smoothstep(0.0, 0.02, along);
 }"
 func _beam_at(at: Vector3) -> void:
 	_beam = Node3D.new()
@@ -1255,6 +1265,8 @@ func pen_at() -> Array:
 	return [BANDSTAND + Vector3(0, 0.6, 0), PI * 0.5]
 
 func tick(dt: float, fighters: Array, game: Node) -> void:
+	if crabs:
+		crabs.tick(dt, fighters)
 	_tide(dt, game)
 	_deep_water(dt, fighters)
 	_star_check -= dt
@@ -1291,6 +1303,11 @@ func _tide(dt: float, game: Node) -> void:
 		reef.update(level_y, _now)
 	if _beam != null:
 		_beam.rotation.y = fmod(_now * 0.45, TAU)
+	# (phase 6) the bell buoy rings as it rocks: two strokes of its clapper every few seconds, heard across the bay
+	_bell_t -= dt
+	if _bell_t <= 0.0 and reef != null and reef.bell != null:
+		_bell_t = randf_range(5.0, 9.0)
+		Sfx.play(self, "bell_buoy", reef.bell.global_position + Vector3.UP * 1.6, 0.0, randf_range(0.97, 1.03), 140.0)
 	# (phase 5) the two boats (boats/boat.gd), put in once the bots' map is baked (a moving floor baked in where it
 	# started would leave a ghost of it on their map): the rowing boat across from the beach to the pier's end, the
 	# fishing boat across the bay from the quay to the pier's end; they ride the tide
@@ -1446,10 +1463,16 @@ func surface(n: Node, normal: Vector3) -> String:
 		return "wood" if f.begins_with("wood") else ("dirt" if f == "sand" else "stone")
 	return ""
 
+## (phase 6) the gulls' flocks over the cove (level/wildlife.gd, its gulls): wide slow circles over the bay, a few
+## over the harbour and round the lighthouse, gliding more than flapping
+func gull_flocks() -> Array:
+	return [{"c": Vector3(6, 17, 14), "r": 26.0, "w": 0.13, "drift": 10.0, "n": 6},
+			{"c": Vector3(-24, 13, 30), "r": 12.0, "w": -0.2, "drift": 5.0, "n": 4},
+			{"c": Vector3(60, 34, 40), "r": 10.0, "w": 0.24, "drift": 3.0, "n": 4}]
 ## a footstep's kind on the open ground (audio/surfaces.gd): sand by the sea, stone on the quay and lanes, grass on top
 func step_at(p: Vector3) -> String:
 	if p.y < SEA + 3.0 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0) and not (p.x < QX + 0.5 and p.z > -36.0):
-		return "grass"   # (sand: soft underfoot; its own sound comes with phase 6)
+		return "sand"
 	if p.x < QX + 0.5 and absf(p.y - H1) < 0.3:
 		return "stone"
 	return "grass"

@@ -1128,6 +1128,81 @@ def harbour_lap():
     return finish(_loop(x, n), 0.5, 0.0)
 
 
+def _gull(seed, calls, f0):
+    """a herring gull's call: a nasal 'kee-ow', its pitch flicking up then sliding down, rich in harmonics"""
+    r = np.random.default_rng(seed)
+    out = np.zeros(t_of(0.35 + 0.42 * calls + 0.5).size)
+    at = 0.02
+    for k in range(calls):
+        dur = r.uniform(0.28, 0.42) if k == 0 else r.uniform(0.16, 0.24)
+        t = t_of(dur)
+        u = t / dur
+        # the pitch: up fast, then a long fall (the first call), short yelps after it
+        f = f0 * (1.0 + 0.55 * np.minimum(1, u / 0.18) - (0.75 if k == 0 else 0.4) * np.maximum(0, u - 0.18)) * r.uniform(0.95, 1.05)
+        f *= 1.0 + 0.012 * np.sin(2 * np.pi * 28 * t)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        tone = sum(a * np.sin(n * ph) for n, a in ((1, 1.0), (2, 0.8), (3, 0.55), (4, 0.3), (5, 0.18), (6, 0.08)))
+        tone += lowpass(r.normal(0, 1, len(t)), 3000) * 0.12
+        env = np.sin(np.pi * np.minimum(1, u)) ** 0.6 * np.exp(-u * 0.8)
+        place(out, highpass(tone * env, 600), at)
+        at += dur + r.uniform(0.06, 0.12)
+    return finish(out, 0.6, 0.04)
+
+
+def gull1():
+    """a gull over the bay: one long 'kee-ow'"""
+    return _gull(301, 1, 1250)
+
+
+def gull2():
+    """another: a 'kee-ow' and three laughing yelps after it"""
+    return _gull(302, 4, 1150)
+
+
+def bell_buoy():
+    """the bell buoy rocking: its clapper strikes twice, a bronze ring with a slow beat between its partials"""
+    secs = 3.4
+    out = np.zeros(t_of(secs).size)
+    for at, a in ((0.0, 1.0), (0.42, 0.6)):
+        b = bell(392, secs - at, 1.1, ((1, 1.0), (2.01, 0.55), (2.42, 0.3), (3.0, 0.22), (4.16, 0.12), (5.43, 0.06)))
+        place(out, b * a, at)
+    return finish(lowpass(out, 6000), 0.6, 0.3)
+
+
+def _sand(seed):
+    """a step on sand: a soft thud and a short crunch of grains, no ring at all"""
+    r = np.random.default_rng(seed)
+    secs = 0.32
+    t = t_of(secs)
+    thud = lowpass(r.normal(0, 1, len(t)), 220) * env_ad(t, 0.004, 22)
+    thud *= 0.5 / (np.abs(thud).max() + 1e-9)
+    grains = np.zeros_like(t)
+    for k in range(int(r.integers(26, 40))):
+        g = lowpass(r.normal(0, 1, 90), r.uniform(2500, 5000)) * np.exp(-np.arange(90) / 25.0)
+        place(grains, g * r.uniform(0.2, 0.6), r.uniform(0.0, 0.12) ** 1.5 * 1.6)
+    grains = highpass(lowpass(grains, 6000), 900)
+    grains *= 0.45 / (np.abs(grains).max() + 1e-9)
+    return finish(thud + grains * env_ad(t, 0.01, 12), 0.55, 0.03)
+
+
+def step_sand1():
+    return _sand(311)
+
+
+def step_sand2():
+    return _sand(312)
+
+
+def step_sand3():
+    return _sand(313)
+
+
+def step_sand4():
+    return _sand(314)
+
+
+COVE_LIFE = (gull1, gull2, bell_buoy, step_sand1, step_sand2, step_sand3, step_sand4)
+
 COVE = (foghorn, surf, harbour_lap)
 COVE_LOOPS = (surf, harbour_lap)
 
@@ -1151,7 +1226,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")

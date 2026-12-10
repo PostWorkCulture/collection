@@ -89,6 +89,12 @@ var _shots := {}            # fighter id -> shots seen
 var _wings_t := 0.0
 var _fish_t := 3.0
 var flock_birds := 0        # (the checks)
+var gulls := false          # (Lighthouse Cove) its birds are herring gulls: white and pale grey, a yellow beak, gliding more, calling
+var _c_body := BODY
+var _c_breast := BREAST
+var _c_beak := BEAK
+var _cry_t := 3.0
+var cries := 0
 var fish_jumps := 0
 var scares := 0
 
@@ -105,7 +111,14 @@ func build(lv: Node3D, vm: Node3D) -> void:
 		m.set_shader_parameter("shoulder", {"bird": 0.04, "fly": 0.005, "dart": 0.004, "fish": 0.0}[k])
 		m.set_shader_parameter("sheen", 0.6 if k == "dart" or k == "fish" else 0.0)
 		_mats[k] = m
-	if valley:
+	var site: Node = lv.get("site")
+	gulls = vm == null and site != null and site.has_method("gull_flocks")
+	if gulls:
+		_flocks = site.gull_flocks()
+		_c_body = Color("#dfe5ec")
+		_c_breast = Color("#fbfbf7")
+		_c_beak = Color("#f2c230")
+	elif valley:
 		_flocks = [{"c": Vector3(-5, 31, -5), "r": 22.0, "w": 0.27, "drift": 14.0, "n": 7},
 				{"c": Vector3(32, 27, 22), "r": 15.0, "w": -0.34, "drift": 9.0, "n": 5}]
 	else:
@@ -172,6 +185,13 @@ func _physics_process(_dt: float) -> void:
 
 ## (collection_game.gd, every physics step) who's about: birds on the roofs fly from anyone close or a shot near
 func tick(_dt: float, fighters: Array) -> void:
+	if gulls and flock_birds > 0:   # now and then one of them calls, from where it is
+		_cry_t -= _dt
+		if _cry_t <= 0.0:
+			_cry_t = _rng.randf_range(3.5, 9.0)
+			var tr := _birds.get_instance_transform(_rng.randi() % flock_birds)
+			Sfx.play(level, "gull1" if _rng.randf() < 0.6 else "gull2", tr.origin, -4.0, _rng.randf_range(0.9, 1.12), 90.0)
+			cries += 1
 	_fighters = fighters
 	if crows.is_empty():
 		return
@@ -214,9 +234,11 @@ func _tick_flocks() -> void:
 			var ahead := _flock_at(fl, k, fi, _t + 0.08)
 			var c: Vector3 = fl.c
 			var b := _facing(ahead - p, Vector3(c.x, p.y, c.z) - p, 0.35)
-			_birds.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * 1.5), p))
+			_birds.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * (2.4 if gulls else 1.5)), p))   # (gulls: big, so they read against the sky)
 			var flap := 0.8 * smoothstep(-0.2, 0.35, sin(_t * 0.55 + k * 0.9 + fi * 2.1))
-			_birds.set_instance_custom_data(i, Color(k * 1.3, flap, 13.0 + k * 0.4, 0.14))
+			if gulls:   # (gulls glide: long stretches on still wings held in a shallow bend, a few slow beats now and then)
+				flap = 0.55 * smoothstep(0.55, 0.9, sin(_t * 0.35 + k * 1.7 + fi * 2.1))
+			_birds.set_instance_custom_data(i, Color(k * 1.3, flap, (7.5 if gulls else 13.0) + k * 0.4, 0.05 if gulls else 0.14))
 
 func _flock_at(fl: Dictionary, k: int, fi: int, t: float) -> Vector3:
 	var c: Vector3 = fl.c
@@ -668,8 +690,8 @@ func _lathe(st: SurfaceTool, rings: Array, at: Vector3, over: Color, under: Colo
 func _bird_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var body := _a(BODY, 0)
-	var breast := _a(BREAST, 0)
+	var body := _a(_c_body, 0)
+	var breast := _a(_c_breast, 0)
 	# the body: rings round the z axis, from the neck back to the rump; the lower corners are breast
 	var rings := [[-0.14, 0.055, 0.06], [-0.05, 0.095, 0.1], [0.06, 0.085, 0.085], [0.15, 0.04, 0.04]]   # z, half width, half height
 	_lathe(st, rings, Vector3(0, 0.0, 0.0), body, breast, 8)
@@ -679,7 +701,7 @@ func _bird_mesh() -> ArrayMesh:
 	_lathe(st, head, hc, body, body, 8)
 	var B := hc + Vector3(0, -0.012, -0.16)
 	var bo := hc + Vector3(0, -0.01, -0.07)
-	var beak := _a(BEAK, 0)
+	var beak := _a(_c_beak, 0)
 	var b1 := hc + Vector3(-0.026, -0.006, -0.065)
 	var b2 := hc + Vector3(0.026, -0.006, -0.065)
 	var b3 := hc + Vector3(0, -0.035, -0.065)
@@ -708,9 +730,9 @@ func _bird_mesh() -> ArrayMesh:
 		var m2 := Vector3(0.24 * s, 0.06, 0.09)
 		var t1 := Vector3(0.46 * s, 0.05, 0.04)
 		var t2 := Vector3(0.41 * s, 0.05, 0.125)
-		var c0 := _a(BODY, 0.0)
-		var c1 := _a(BODY.lightened(0.06), 0.5)
-		var c2 := _a(BODY.darkened(0.2), 1.0)
+		var c0 := _a(_c_body, 0.0)
+		var c1 := _a(_c_body.lightened(0.06), 0.5)
+		var c2 := _a(_c_body.darkened(0.2), 1.0)
 		_tri(st, s1, m1, s2, c0, c1, c0)
 		_tri(st, s2, m1, m2, c0, c1, c1)
 		_tri(st, m1, t1, m2, c1, c2, c1)

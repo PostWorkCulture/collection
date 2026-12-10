@@ -171,7 +171,10 @@ func _build_site() -> void:
 	_add_shop(spots)
 	if valley_map:   # (the Valley's roof birds, butterflies, dragonflies and fish are its own; the birds overhead fly on every map)
 		_add_wildlife(valley_map)
-	# (Lighthouse Cove: its own life, gulls, boats, bunting, crabs, comes with its phase 6; nothing of the Mansion's here)
+	elif site.has_method("gull_flocks"):   # (Lighthouse Cove: gulls over the bay; nothing else of the Mansion's here)
+		wildlife = Wildlife.new()
+		add_child(wildlife)
+		wildlife.build(self, null)
 	await breathe("shops, life")
 
 ## (Pete, 8 Dec: maps that feel alive) the birds and the rest (level/wildlife.gd); cloud shadows, falling leaves and
