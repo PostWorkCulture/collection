@@ -12,10 +12,16 @@ extends CanvasLayer
 ## same one twice running: seven ending in "by" sit over their name ("YOU GOT COOKED BY / KITTY"), two follow it
 ## ("KITTY / TURNED IT UP A NOTCH"), and four with no name in them sit over it; those four are also what it says over
 ## ELIMINATED when there's nobody to blame. "Was one shot, you were 0" only comes up when it's true (ONE_SHOT_HP).
+## (Pete, 10 Dec: "Death cards should have your opponents face profile on it too") their face in a round red-rimmed
+## frame left of the line and name: the HUD's own kind of portrait (ui/portrait.gd), made the first time each
+## opponent gets you and kept for the match. No face for the dragon or with nobody to blame.
 
 const UI := preload("res://ui/ui_style.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
+const Portrait := preload("res://ui/portrait.gd")
+const Hud := preload("res://ui/hud.gd")
+const FACE_PX := 92
 const RED := Color(1.0, 0.36, 0.32)
 const CAM_AFTER := 0.8      # seconds on your body before the camera turns to them
 const SEE_THROUGH := Color(1, 1, 1, 0.75)
@@ -37,6 +43,9 @@ var _cam_on := false
 var _box: PanelContainer
 var line := ""             # the line it's showing (the checks)
 var line_after := false    # whether that line follows their name
+var _face: TextureRect
+var _faces := {}           # character id → its Portrait, made the first time they get you
+var face_of := ""          # whose face it's showing ("" for none; the checks)
 var _eyebrow: Label
 var _eyebrow_box: VBoxContainer
 var _after: Label
@@ -84,21 +93,42 @@ func _ready() -> void:
 	_box.offset_top = -268
 	_box.offset_bottom = -132
 	_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_box.grow_horizontal = Control.GROW_DIRECTION_BOTH   # (a long name with the face widens it evenly)
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor.add_child(_box)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	_box.add_child(v)
+	var head := HBoxContainer.new()   # their face, then the line and their name
+	head.add_theme_constant_override("separation", 18)
+	v.add_child(head)
+	_face = TextureRect.new()
+	_face.custom_minimum_size = Vector2(FACE_PX, FACE_PX)
+	_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_face.stretch_mode = TextureRect.STRETCH_SCALE
+	_face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fm := ShaderMaterial.new()
+	var fsh := Shader.new()
+	fsh.code = Hud.FACE_SHADER
+	fm.shader = fsh
+	_face.material = fm
+	_face.visible = false
+	head.add_child(_face)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(hv)
 	_eyebrow_box = VBoxContainer.new()
 	_eyebrow_box.add_theme_constant_override("separation", 0)
-	v.add_child(_eyebrow_box)
+	hv.add_child(_eyebrow_box)
 	_eyebrow = _label(_eyebrow_box, "", 15, RED, UI.spaced(UI.text(600), 3))
 	_gap(_eyebrow_box, 6)
-	_name = _label(v, "", 64, UI.WHITE, UI.tight(UI.title(), -12, -9))
+	_name = _label(hv, "", 64, UI.WHITE, UI.tight(UI.title(), -12, -9))
 	_after_box = VBoxContainer.new()   # a line that follows their name
 	_after_box.add_theme_constant_override("separation", 0)
-	v.add_child(_after_box)
-	_gap(_after_box, 7)
+	hv.add_child(_after_box)
+	_gap(_after_box, 11)
 	_after = _label(_after_box, "", 15, RED, UI.spaced(UI.text(600), 3))
 	_gap(v, 10)
 	_facts = HBoxContainer.new()
@@ -210,6 +240,7 @@ func _on_died(src: Node) -> void:
 		_name.text = "ELIMINATED"
 	for l: Label in [_eyebrow, _after]:
 		l.add_theme_color_override("font_color", UI.col("them"))
+	_show_face()
 	_eyebrow.text = "" if line_after else line
 	_eyebrow_box.visible = not line_after
 	_after.text = line if line_after else ""
@@ -224,6 +255,24 @@ func _on_died(src: Node) -> void:
 	var tw := _box.create_tween()
 	tw.tween_interval(0.35)
 	tw.tween_property(_box, "modulate:a", 1.0, 0.3)
+
+## their face, when it was a player with a model: their portrait is built the first time (it settles and freezes in
+## under half a second, as the card fades in) and kept
+func _show_face() -> void:
+	face_of = ""
+	if killer and killer.get("model") != null and String(killer.model.get("id")) != "":
+		var cid := String(killer.model.get("id"))
+		var pt: Portrait = _faces.get(cid)
+		if pt == null:
+			pt = Portrait.new()
+			add_child(pt)
+			pt.build(cid)
+			_faces[cid] = pt
+		if pt.ok:
+			_face.texture = pt.get_texture()
+			(_face.material as ShaderMaterial).set_shader_parameter("ring", UI.col("them"))
+			face_of = cid
+	_face.visible = face_of != ""
 
 ## this death's line: any of the thirteen with someone to name (`hp`: what they had left), else one of the four with no
 ## name in them; not the one shown last time
