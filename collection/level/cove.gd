@@ -116,7 +116,8 @@ func build(lv: Node3D) -> void:
 	kit.commit()
 	_spawns_and_shops()
 	_find_spots()
-	await lv.breathe("ways up, spots")
+	crabs.meadow(kit.aabbs, shops, LIGHT, HX, HZ)   # (phase 8) the clifftop's grass and flowers, the dunes' marram
+	await lv.breathe("ways up, spots, meadow")
 
 # ---------------------------------------------------------------- the ground
 
