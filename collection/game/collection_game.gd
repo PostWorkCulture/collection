@@ -888,8 +888,15 @@ var nav_tides: Array = []   # the navigation meshes, one per water level (just t
 
 ## the bots' map for water level i (0 the first; nav_levels' order after it)
 func nav_tide(i: int) -> void:
-	for k in nav_tides.size():
-		(nav_tides[k] as NavigationRegion3D).enabled = k == i
+	# (10 Dec) one region, its mesh swapped, not one region per water level turned on and off: with the high-water
+	# region on, no path went up any link (the zips, the ledges, the lighthouse rope), so every star on a roof was out of
+	# the bots' reach till the tide went out, and matches that started with the tide coming in stalled
+	if _tide_meshes.is_empty():
+		for r in nav_tides:
+			_tide_meshes.append((r as NavigationRegion3D).navigation_mesh)
+	if i < _tide_meshes.size():
+		nav_region.navigation_mesh = _tide_meshes[i]
+var _tide_meshes: Array = []   # each water level's navigation mesh (nav_tide)
 
 ## bake a navigation mesh from the Mansion's own collision boxes (both floors, the stairs, the lawns and the roof),
 ## with a link up every roof zip (where the roof ladders were: bots ride up, bot_brain._path_dir; coming down they

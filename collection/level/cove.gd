@@ -82,7 +82,7 @@ var pushes := 0               # (the checks) frames someone was pushed out of a 
 var floated_stars := 0        # (the checks) stars the tide carried out of a cave or the hold
 var water: MeshInstance3D
 var level_y := SEA            # the water's height now
-var tide_t := 0.0             # seconds into the tide's cycle (every match starts at low water: a random start was tried, 10 Dec, and the bots stalled)
+var tide_t := 0.0             # seconds into the tide's cycle (every match starts at low water: a random start was tried, 10 Dec, and fewer matches were won)
 var _boats_made: Array = []   # the boats, made while loading, not yet in the map
 
 func _exit_tree() -> void:   # (left before the boats went in: free them, they're in no tree)
@@ -1443,9 +1443,10 @@ func nav_carve(src: NavigationMeshSourceGeometryData3D, lv := SEA) -> void:
 		src.add_faces(sf, Transform3D())
 	if not _lid_fill.is_empty():
 		src.add_faces(_lid_fill, Transform3D())
-	# the lighthouse's flights (the bots ride the rope up its well instead)
+	# the lighthouse's flights, but for the top two (the bots ride the rope up its well instead; 10 Dec: with the top
+	# flight carved out too, a bot that stepped off the landing onto it stood off the map there for the rest of the match)
 	var w := LH_HW + 0.3
-	src.add_projected_obstruction(PackedVector3Array([Vector3(LIGHT.x - w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z + w), Vector3(LIGHT.x - w, 0, LIGHT.z + w)]), LIGHT.y + 0.6, TOWER_H - 1.2, false)
+	src.add_projected_obstruction(PackedVector3Array([Vector3(LIGHT.x - w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z + w), Vector3(LIGHT.x - w, 0, LIGHT.z + w)]), LIGHT.y + 0.6, TOWER_H - 1.2 - 2.0 * TOWER_H / LH_FLIGHTS, false)
 	var z := -HZ - 4.0
 	while z < HZ + 4.0:
 		var x := -HX - 4.0
