@@ -4,6 +4,9 @@ extends CanvasLayer
 ## zooms in on them (drawn through walls in white while it does) until you respawn. A card low in the middle says who:
 ## "Eliminated by", their name, what they got you with, their stars and health, and a gold line filling to the respawn.
 ## With nobody to blame (your own mine, bleeding out) it just says Eliminated. In the menus' look (ui/ui_style.gd).
+## (Pete, 10 Dec: "show what weapons/throwables they have as well as how many kills they have and what the current
+## kills score is between you") under that, what they carry (the bat, their gun and its ammo, mines and stun grenades),
+## their kills this match, and the head-to-head: how many times you've got them against how many they've got you.
 
 const UI := preload("res://ui/ui_style.gd")
 const Weapons := preload("res://weapons/weapons.gd")
@@ -29,6 +32,11 @@ var _stars: Label
 var _hp: Label
 var _hp_bar: ColorRect
 var _fill: ColorRect
+var _more: VBoxContainer   # what they carry, their kills and the head-to-head (Pete, 10 Dec)
+var _kit: Label
+var _kills: Label
+var _h2h_you: Label
+var _h2h_them: Label
 
 func _ready() -> void:
 	layer = 3
@@ -87,6 +95,34 @@ func _ready() -> void:
 	_hp_bar.color = UI.WHITE
 	_hp_bar.size = Vector2(90, 3)
 	track.add_child(_hp_bar)
+	# (Pete, 10 Dec) what they carry, their kills and your score against each other, under a hairline
+	_more = VBoxContainer.new()
+	_more.add_theme_constant_override("separation", 0)
+	v.add_child(_more)
+	_gap(_more, 14)
+	var rule := ColorRect.new()
+	rule.color = Color(1, 1, 1, 0.1)
+	rule.custom_minimum_size = Vector2(0, 1)
+	_more.add_child(rule)
+	_gap(_more, 12)
+	var kit_row := HBoxContainer.new()
+	kit_row.add_theme_constant_override("separation", 14)
+	_more.add_child(kit_row)
+	_label(kit_row, "CARRYING", 11, UI.DIM, UI.spaced(UI.text(600), 3)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_kit = _label(kit_row, "", 14, UI.WHITE, UI.spaced(UI.text(600), 2))
+	_gap(_more, 10)
+	var score_row := HBoxContainer.new()
+	score_row.add_theme_constant_override("separation", 14)
+	_more.add_child(score_row)
+	_label(score_row, "KILLS", 11, UI.DIM, UI.spaced(UI.text(600), 3)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_kills = _label(score_row, "", 14, UI.WHITE, UI.spaced(UI.text(600), 2))
+	var sp := Control.new()
+	sp.custom_minimum_size.x = 14
+	score_row.add_child(sp)
+	_label(score_row, "YOU V THEM", 11, UI.DIM, UI.spaced(UI.text(600), 3)).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_h2h_you = _label(score_row, "", 14, UI.col("you"), UI.spaced(UI.text(600), 2))
+	_label(score_row, "–", 14, UI.DIM, UI.spaced(UI.text(600), 2))
+	_h2h_them = _label(score_row, "", 14, UI.col("them"), UI.spaced(UI.text(600), 2))
 	_gap(v, 18)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
@@ -151,6 +187,10 @@ func _on_died(src: Node) -> void:
 		_eyebrow.text = "YOU WERE"
 		_name.text = "ELIMINATED"
 	_facts.visible = killer != null
+	_more.visible = killer != null
+	if killer:
+		_h2h_you.add_theme_color_override("font_color", UI.col("you"))
+		_h2h_them.add_theme_color_override("font_color", UI.col("them"))
 	_refresh()
 	_box.modulate.a = 0.0
 	var tw := _box.create_tween()
@@ -165,6 +205,31 @@ func _refresh() -> void:
 		var hp: float = float(killer.hp) if killer.alive and not killer.downed else 0.0
 		_hp.text = "HP %d" % ceili(hp) if killer.alive and not killer.downed else ("DOWN" if killer.alive else "OUT")
 		_hp_bar.size.x = 90.0 * clampf(hp / 100.0, 0.0, 1.0)
+		_kit.text = kit_text(killer)
+		_kills.text = str(int(killer.kills))
+		_h2h_you.text = str(int(killer.killed_by.get(player.get_instance_id(), 0)))     # you got them
+		_h2h_them.text = str(int(player.killed_by.get(killer.get_instance_id(), 0)))    # they got you
+
+## what someone carries, for the card: "BAT · LAVA UMP 46 · 2 MINES · 1 STUN" (an emptied gun kept for the shop reads 0)
+static func kit_text(f: Node) -> String:
+	var bits: Array[String] = []
+	if bool(f.has_bat):
+		bits.append("BAT")
+	var gid: String = f.gun_id
+	var gammo: int = int(f.ammo)
+	var gskin: String = f.gun_skin
+	if gid == "" and not (f.empty_gun as Array).is_empty():
+		gid = String(f.empty_gun[0])
+		gskin = String(f.empty_gun[1])
+		gammo = 0
+	if gid != "":
+		var sk: String = String(WeaponModel.SKIN_NAMES.get(gskin, ""))
+		bits.append((((sk + " ") if sk != "" else "") + String(Weapons.stat(gid).name)).to_upper() + " %d" % gammo)
+	if int(f.mines) > 0:
+		bits.append("%d MINE%s" % [int(f.mines), "S" if int(f.mines) > 1 else ""])
+	if int(f.stuns) > 0:
+		bits.append("%d STUN%s" % [int(f.stuns), "S" if int(f.stuns) > 1 else ""])
+	return "  ·  ".join(bits) if not bits.is_empty() else "NOTHING"
 
 func _process(dt: float) -> void:
 	if not on:

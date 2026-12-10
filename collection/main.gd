@@ -4544,6 +4544,12 @@ func _star_checks() -> void:
 	await _wait(1.6)
 	var dcard: Node = get_node_or_null("DeathCard")
 	_log("AUTOTEST who got you: card=%s killer=%s kill-cam=%s" % [dcard != null and dcard.visible, dcard.killer.display_name if dcard and dcard.killer else "none", dcard != null and dcard._cam.current])
+	# (Pete, 10 Dec) what they carry, their kills, and the head-to-head
+	if dcard and dcard.killer:
+		dcard.killer.mines = 2
+		dcard.killer.stuns = 1
+		await _wait(0.1)
+		_log("AUTOTEST who got you, more: carrying '%s', kills %s, you v them %s-%s (want BAT ... 2 MINES  ·  1 STUN, %d, %d-%d)" % [dcard._kit.text, dcard._kills.text, dcard._h2h_you.text, dcard._h2h_them.text, dcard.killer.kills, int(dcard.killer.killed_by.get(player.get_instance_id(), 0)), int(player.killed_by.get(dcard.killer.get_instance_id(), 0))])
 	await _snap("p6_30_who_got_you.png")
 	while not player.alive:
 		await get_tree().physics_frame

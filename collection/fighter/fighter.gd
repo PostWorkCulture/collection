@@ -156,6 +156,7 @@ var marked := false              # 8+ stars: outlined through walls for everyone
 var kills := 0
 var streak := 0                  # kills since you last died (faster regen)
 var deaths := 0
+var killed_by := {}              # who has eliminated you this match: their instance id → how many times (the death card's head-to-head, Pete, 10 Dec)
 
 # weapons
 var gun_id := ""                 # "" = no gun
@@ -769,6 +770,7 @@ func _die(src: Node) -> void:
 	if src and src != self and "kills" in src:
 		src.kills += 1
 		src.streak += 1
+		killed_by[src.get_instance_id()] = int(killed_by.get(src.get_instance_id(), 0)) + 1
 	collision_layer = 0
 	collision_mask = LAYER_WORLD
 	velocity = Vector3.ZERO
