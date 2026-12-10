@@ -131,7 +131,7 @@ func _fire(f: Node) -> void:
 		var vh := Vector3(land.x - p.x, 0, land.z - p.z) / T
 		f.velocity = Vector3(vh.x, vy, vh.z)
 		_fly[id] = {"f": f, "t": 0.0, "p0": p, "vh": vh, "T": T}
-	Sfx.play(self, "bounce1", p, -2.0, 1.15, 18.0)
+	Sfx.play(self, "pad_boing", p, -1.0, 1.0, 20.0, 0.04)   # (Pete, 10 Dec: "a better boing sound")
 
 ## in the air off the pad: carried along the arc (the air steering would otherwise slow you to a stop), until you land
 func _fly_step(id: int, s: Dictionary, dt: float) -> void:

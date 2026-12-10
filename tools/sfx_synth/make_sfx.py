@@ -24,6 +24,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - wildlife (8 Dec): wings, birds flapping off a roof
 - the rest of the life review (8 Dec): fire_crackle, clock_tick, vacuum_hum and fountain (loops, as .ogg), vacuum_bump
 - taking a star, bigger (10 Dec): star_ding, a bright ding over the pluck, played higher for each star you hold
+- jump pads and crates (10 Dec): pad_boing, a cartoon spring for the launch and jump pads; crate_open, a pickup's
+  crate cracking open with a pop and sparkle
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1005,6 +1007,60 @@ def star_ding():
 DING = (star_ding,)
 
 
+def pad_boing():
+    """a jump pad throwing you (10 Dec, Pete: "a better boing sound for jumping on a jump pad"): a cartoon spring, a
+    thump as it's squashed, then a tone that leaps up and wobbles as the spring rings out, with a little metal twang"""
+    r = np.random.default_rng(41)
+    secs = 0.85
+    t = t_of(secs)
+    # the pitch: up from 150 Hz to 420 Hz in 70 ms, then wobbling round it, the wobble slowing and dying away
+    rise = 150 + 270 * np.minimum(1, t / 0.07) ** 0.7
+    wob = 1 + 0.22 * np.sin(2 * np.pi * (19 - 6 * t) * t) * np.exp(-t * 4.5)
+    f = rise * wob * (1 + 0.12 * t)
+    ph = np.cumsum(f) / SR
+    tone = (np.sin(2 * np.pi * ph) + 0.35 * np.sin(4 * np.pi * ph) + 0.12 * np.sin(6 * np.pi * ph)) * env_ad(t, 0.004, 4.2)
+    # the spring's metal: a thin twang high above, ringing with the same wobble
+    twang = np.sin(2 * np.pi * ph * 5.03) * env_ad(t, 0.002, 9.0) * 0.12
+    # the squash: a soft low thump and a breath of air
+    tt = t_of(0.12)
+    thump = np.sin(2 * np.pi * (110 - 260 * tt) * tt) * env_ad(tt, 0.002, 30)
+    air = lowpass(r.normal(0, 1, len(tt)), 1800) * env_ad(tt, 0.002, 40)
+    out = tone * 0.75 + twang
+    place(out, thump * 0.7 + air * 0.25, 0.0)
+    return finish(out, 0.85, 0.08)
+
+
+def crate_open():
+    """a pickup's crate bursting open (10 Dec, Pete: "there's also no crate collection sounds"): a dry wooden crack, a
+    few planks clattering apart, and a bright rising pop and sparkle as what's inside comes out"""
+    r = np.random.default_rng(43)
+    out = np.zeros(int(SR * 0.75))
+    # the crack: a sharp burst of band-limited noise over a woody knock
+    t = t_of(0.07)
+    crack = highpass(lowpass(r.normal(0, 1, len(t)), 5200), 700) * env_ad(t, 0.0006, 70)
+    knock = (np.sin(2 * np.pi * 260 * t) + 0.5 * np.sin(2 * np.pi * 410 * t)) * env_ad(t, 0.001, 55)
+    place(out, crack * 0.9 + knock * 0.6, 0.0)
+    # the planks clattering apart: four short hollow taps, each a little lower and softer
+    for k, (at, f) in enumerate([(0.05, 520), (0.095, 430), (0.15, 600), (0.21, 380)]):
+        t = t_of(0.06)
+        tap = (np.sin(2 * np.pi * f * t) + 0.4 * np.sin(2 * np.pi * f * 2.7 * t)) * env_ad(t, 0.0008, 70)
+        tap += lowpass(r.normal(0, 1, len(t)), 3000) * env_ad(t, 0.0005, 110) * 0.4
+        place(out, tap * (0.45 - 0.07 * k), at)
+    # the reveal: a rounded pop rising an octave, then two bright notes and a shimmer
+    t = t_of(0.16)
+    f = 520 * 2 ** (np.minimum(1, t / 0.1))
+    pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * env_ad(t, 0.003, 20)
+    place(out, pop * 0.5, 0.04)
+    place(out, bell(1568.0, 0.35, 11.0) * 0.32, 0.1)
+    place(out, bell(2093.0, 0.4, 10.0) * 0.28, 0.16)
+    t = t_of(0.4)
+    place(out, highpass(r.normal(0, 1, len(t)), 6500) * env_ad(t, 0.01, 9.0) * 0.07, 0.1)
+    return finish(out, 0.85, 0.06)
+
+
+CRATE_PAD = (pad_boing, crate_open)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1024,7 +1080,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS else "mp3")

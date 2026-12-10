@@ -187,7 +187,8 @@ func _burst(f: Node) -> void:
 	_spin.visible = true
 	_ring.visible = true
 	CrateBurst.at(get_parent(), global_position, BOX, finish, _box.position.y)
-	Sfx.play(game, "crate", global_position, -2.0, randf_range(0.95, 1.1), 16.0)
+	# (Pete, 10 Dec: "there's also no crate collection sounds": 1v1's crate thud read as nothing) a crack and a pop
+	Sfx.play(game, "crate_open", global_position, 0.0, randf_range(0.96, 1.06), 20.0)
 	if game and game.has_signal("item_revealed"):
 		game.item_revealed.emit(f, kind, id, skin)
 

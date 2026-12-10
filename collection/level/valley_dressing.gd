@@ -297,8 +297,7 @@ func _launch(f: Node, pad: Dictionary) -> void:
 	_throw(f, land, lift)
 	pad.k = 1.0
 	launches += 1
-	Sfx.play(self, "bounce1", p, -1.0, 0.55, 26.0)
-	Sfx.play(self, "land", p, -4.0, 0.7, 20.0)
+	Sfx.play(self, "pad_boing", p, 0.0, 0.9, 26.0, 0.04)   # (Pete, 10 Dec: "a better boing sound"; was bounce1 slowed)
 
 ## off in a high arc that comes down on `land`, `lift` over the higher end (and 1.5 m over anything on the way)
 func _throw(f: Node, land: Vector3, lift: float) -> void:

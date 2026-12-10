@@ -319,7 +319,8 @@ func _tramp_step(f: Node, s: Dictionary, dt: float) -> void:
 			f.air_jumps = 1
 			s.tr = f.clock
 			_tr_t[i] = 0.0
-			Sfx.play(self, "land", p, -3.0, 1.8, 18.0)
+			# (Pete, 10 Dec: "a better boing sound for jumping on a jump pad") the spring, a touch higher on the trampolines
+			Sfx.play(self, "pad_boing", p, -1.0, 1.0 if launch else 1.15, 20.0, 0.04)
 			break
 
 # ---------------------------------------------------------------- portals

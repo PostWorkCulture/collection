@@ -1617,7 +1617,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 	_smooth_report()
 	var heard := {}   # (7 Dec) the sounds added for Pete's "sound effects missing", and how often each played
 	for n in ["plank1", "plank2", "plank3", "rope_creak", "ui_move", "ui_ok", "ui_back", "pole_slide", "lift_ride", "zip_end",
-			"crown_take", "pistol_shot", "revolver_shot", "hit_soft", "headshot", "count_beat", "count_go"]:   # (8 Dec) and Pete's new picks
+			"crown_take", "pistol_shot", "revolver_shot", "hit_soft", "headshot", "count_beat", "count_go",   # (8 Dec) and Pete's new picks
+			"pad_boing", "crate_open"]:   # (10 Dec) the pads' boing and the crates opening
 		heard[n] = int(Sfx.played.get(n, 0))
 	_log("AUTOTEST new sounds played: %s" % str(heard))
 	_surface_report()
