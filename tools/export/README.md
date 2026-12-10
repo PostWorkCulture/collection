@@ -26,6 +26,21 @@
   Godot version needs that version's templates.
 - A whole run takes about 100 s: the copy, the export (about 60 s) and the zip.
 
+## Updates on itch.io (Pete, 10 Dec 2026)
+Builds go out on itch.io. Players who install with the itch app get each new build by themselves, as a patch.
+
+```powershell
+.\tools\export\windows.ps1 -Push
+```
+
+exports, uploads `build\windows\` with butler to the page in `tools\export\itch.txt` (one line, `user/game`, the end
+of the page's address `https://user.itch.io/game`) on the `windows` channel, tagged with the commit, then zips as usual.
+It stops before exporting if butler is missing, `itch.txt` is missing or `collection\` has changes that aren't committed.
+
+Once per PC: install butler (itch's own download, https://itch.io/docs/butler/installing.html, put on the PATH), then
+`butler login`, which opens the browser to sign in to itch.io; the key it keeps stays on the PC. Check with
+`butler status <user/game>:windows` after a push: it shows the build being processed, then live.
+
 ## Testing a build like a new player's PC
 The build keeps its settings, logs and shader cache in `%APPDATA%\Godot\app_userdata\imok Collection\`, the same
 folder as the game run from the editor. To start it as on a fresh PC, point `APPDATA` at an empty folder for that one

@@ -2,6 +2,12 @@
 #
 #   .\tools\export\windows.ps1             export, then zip
 #   .\tools\export\windows.ps1 -NoZip      export only
+#   .\tools\export\windows.ps1 -Push       export, zip, then upload to itch.io with butler (Pete, 10 Dec: players on the
+#                                          itch app get the update by themselves; only the changed parts download)
+#
+# -Push sends build\windows\ to the itch.io page in tools\export\itch.txt ("user/game"), channel "windows", tagged
+# with the commit. It refuses a build of a collection\ with changes that aren't committed, so every upload is a
+# commit on main. butler must be installed and logged in once (`butler login`, see README.md).
 #
 # Uses the "Windows Desktop" preset in collection/export_presets.cfg and Godot 4.7.2's export templates, which live
 # outside the repo in %APPDATA%\Godot\export_templates\4.7.2.stable (Godot's own download, see README.md here).
@@ -16,10 +22,24 @@
 
 param(
     [string]$Godot = "",
-    [switch]$NoZip
+    [switch]$NoZip,
+    [switch]$Push
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+
+# (before the minute of exporting: everything -Push needs is there, and the build will be a commit)
+if ($Push) {
+    $butler = Get-Command butler -ErrorAction SilentlyContinue
+    if ($null -eq $butler) { throw "butler not found: install it and run 'butler login' (tools\export\README.md)" }
+    $itchFile = Join-Path $PSScriptRoot "itch.txt"
+    if (-not (Test-Path $itchFile)) { throw "No itch.io page set: put 'user/game' in $itchFile" }
+    $target = (Get-Content $itchFile -TotalCount 1).Trim()
+    Push-Location $root
+    $pending = $null -ne (git status --porcelain --untracked-files=no -- collection)
+    Pop-Location
+    if ($pending) { throw "collection\ has changes that aren't committed: commit them first, so the upload is a commit" }
+}
 
 if ($Godot -eq "") {
     $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter "Godot_v4.7*_win64_console.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -53,6 +73,16 @@ if ($code -ne 0 -or -not (Test-Path $exe) -or -not (Test-Path $pck)) { throw "Ex
 if (-not (Select-String -Path $log -Pattern "Started Baking shaders" -Quiet)) { Write-Warning "The shader baker didn't run: first launches will be slow. See $log" }
 if (Select-String -Path $log -Pattern "_mcp_game_helper" -Quiet) { Write-Warning "The log mentions _mcp_game_helper; check the build doesn't carry it. See $log" }
 "Exported in {0:N0} s: exe {1:N0} MB, pck {2:N0} MB" -f $sw.Elapsed.TotalSeconds, ((Get-Item $exe).Length / 1MB), ((Get-Item $pck).Length / 1MB)
+
+if ($Push) {
+    # 2b. the upload: butler sends only what changed since the last one, and the itch app patches players' copies
+    Push-Location $root
+    $ver = (git rev-parse --short HEAD).Trim()
+    Pop-Location
+    & $butler.Source push $out "${target}:windows" --userversion $ver
+    if ($LASTEXITCODE -ne 0) { throw "butler push failed (exit $LASTEXITCODE)" }
+    "Pushed $ver to ${target}:windows"
+}
 
 if ($NoZip) { return }
 # 3. the zip, named for the commit (and "-dirty" if collection\ has changes not committed)
