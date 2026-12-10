@@ -1,6 +1,6 @@
 # Plan: Lighthouse Cove, the third map
 
-**Status (10 Dec 2026): phases 0 and 1 done (the map interface: `level/maps.gd`); phase 2 (the grey box) next.** Pete picked it from four pitches (Snowpeak Lodge, Lighthouse Cove, Starlight Funfair, Sunstone Canyon), after seeing three concept pictures of each, then took every recommendation in section 1 ("Yes, all six"); the agreed rules are DESIGN.md §9c. Nothing is built. Other numbers here are Claude's first values, not Pete's.
+**Status (10 Dec 2026): phases 0 and 1 done (the map interface: `level/maps.gd`); phase 2 (the grey box) next.** Pete picked it from four pitches (Snowpeak Lodge, Lighthouse Cove, Starlight Funfair, Sunstone Canyon), after seeing three concept pictures of each, then took every recommendation in section 1 ("Yes, all six"); the agreed rules are DESIGN.md §9c. Nothing of the map is built; its two boats are (`collection/boats/boat.gd`, in no map yet). Other numbers here are Claude's first values, not Pete's.
 
 Concept pictures (mood only, more painterly than the game will be; the layout below is the plan, not the pictures): [overview](../screenshots/lighthouse_cove/concept_overview.jpg), [harbour](../screenshots/lighthouse_cove/concept_harbour.jpg), [sea cave](../screenshots/lighthouse_cove/concept_sea_cave.jpg). All twelve pitch pictures are in Pete's Figma file "Collection - map concepts".
 
@@ -41,6 +41,7 @@ North is inland; the bay opens to the south. The four ends of the map have their
 - Vertical zips up the cliff faces where the Valley has them on its rocks: beach to clifftop, harbour to middle terrace, headland foot to the keeper's cottage.
 - A cross zip from the lighthouse gallery down to the end of the pier, ridden one way (it's the fast way down and back into the fight).
 - The lifeboat slipway: a steep wet ramp from the lifeboat station into the bay that you slide down fast.
+- Two boats that drift across the bay and back (Pete, 10 Dec; built: `collection/boats/boat.gd`, a rowing boat and a fishing boat): step or jump in and ride over. Their crossings, jetties and bot links are placed with the grey box (phase 2); add them after the navmesh is baked, and set their `water_y` from the tide each tick.
 - A bouncy stack of fishing buoys on the quay (the Valley's bouncy tyres) onto the harbour cottages' roofs.
 - Two launch pads (the Valley's rainbow pads): beach onto the headland's lower rock, and the harbour green onto the village's middle terrace.
 

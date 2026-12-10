@@ -40,6 +40,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/crates/        the wooden crate (crate.gd, reusable), the pickups' crates bursting (crate_burst.gd), item pictures
                            (item_view.gd) and the HUD's spin of what came out (item_reveal.gd)
 /collection/jump_pad/      the small round jump pad (reusable; the Valley barn's way up to its loft)
+/collection/boats/         boat.gd: the two boats you ride across the water (a rowing boat and a fishing boat, built in code, reusable;
+                           for Lighthouse Cove's bay, no map places them yet)
 /collection/shop/          shop_cover.gd: the rainbow cone over each shop; kiosk.scn: the Mansion's kiosk for the Valley's shops
                            (made by tools/shop_export/extract_kiosk.gd)
 /collection/stars/         the gold star (mesh, hum, dropped stars) and star_burst.gd (it breaks into tiny sparkly stars when taken)
