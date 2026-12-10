@@ -61,7 +61,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            valley.gd (the Valley, the second map, built from valley/valley.glb and valley_layout.json, exported from 1v1 by tools/valley_export/; `--map=valley` or the start screen's Map),
                            cove.gd (Lighthouse Cove, the third map, built in code: its ground, cliffs, caves and tunnel, the village, harbour, pier,
                            beach, wreck, headland and lighthouse, every way up, and the hooks maps.gd lists; `--map=cove`),
-                           cove_kit.gd (its building kit: boxes, solid stairs, walls with openings, whole buildings dressed, one merged mesh per finish) + cove_build.gdshader (their finishes),
+                           cove_kit.gd (its building kit: boxes, solid stairs, walls with openings, round shapes (lathes, rods, barrels), whole buildings dressed, one merged mesh per finish) + cove_build.gdshader (their finishes),
                            cove_look.gd + cove_ground.gdshader + cove_sea.gdshader (its ground, cliffs and sea: one ground shader by kind and slope, a sea that reads its depth),
                            cove_reef.gd (the reef, sea stacks and channel buoys past the harbour mouth; the beach's rock pools), cove_wreck.gd (the wreck's hull), cove_life.gd (its crabs),
                            valley_features.gd (its moving water and mill wheel, grass and flowers, falling trees, breaking windows),

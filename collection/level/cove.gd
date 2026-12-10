@@ -17,6 +17,7 @@ const CoveReef := preload("res://level/cove_reef.gd")
 const CoveWreck := preload("res://level/cove_wreck.gd")
 const Boat := preload("res://boats/boat.gd")
 const CoveLife := preload("res://level/cove_life.gd")
+const Ambient := preload("res://level/ambient.gd")
 
 const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
@@ -45,7 +46,7 @@ const QX := -26.0            # the quay's edge over the water
 const T2X := -46.0           # the harbour's back wall up to the middle terrace
 const T3X := -58.0           # the middle terrace's back wall up to the upper
 const LIGHT := Vector3(62.0, 8.0, 44.0)   # the lighthouse: the middle of its foot
-const TOWER := 4.6           # half its width outside
+const TOWER := 4.6           # (its gallery's reach, as when it was square: the zip and the checks round it)
 const TOWER_H := 22.0        # its foot to the gallery (§9c: the gallery at about 30 m)
 const GALLERY := 2.2         # the gallery's width round the tower
 const BANDSTAND := Vector3(-36.0, H1, 21.0)
@@ -62,6 +63,7 @@ var _raw_g := PackedFloat32Array()   # (before the caves and tunnels were cut in
 var spawns: Array = []
 var shops: Array = []
 var ground_spots: Array[Vector3] = []
+var spot_counts: Array = []   # (the checks) open ground spots by cover, bare, bare kept
 var inside_spots: Array[Vector3] = []
 var top_spots: Array[Vector3] = []
 var zips: Array = []          # the vertical zips: {box, n, over, edge} (level.roof_zips too)
@@ -80,7 +82,13 @@ var pushes := 0               # (the checks) frames someone was pushed out of a 
 var floated_stars := 0        # (the checks) stars the tide carried out of a cave or the hold
 var water: MeshInstance3D
 var level_y := SEA            # the water's height now
-var tide_t := 0.0             # seconds into the tide's cycle
+var tide_t := randf_range(0.0, 60.0)   # seconds into the tide's cycle (the review, 10 Dec: each match starts somewhere in the first two thirds of the low water, so the tide comes in 30 to 90 s in)
+var _boats_made: Array = []   # the boats, made while loading, not yet in the map
+
+func _exit_tree() -> void:   # (left before the boats went in: free them, they're in no tree)
+	for b in _boats_made:
+		if is_instance_valid(b) and not (b as Node).is_inside_tree():
+			(b as Node).queue_free()
 var tide_state := "low"       # low, rising, high, falling
 var _nav_high := false
 var _star_check := 0.0
@@ -116,7 +124,15 @@ func build(lv: Node3D) -> void:
 	kit.commit()
 	_spawns_and_shops()
 	_find_spots()
-	crabs.meadow(kit.aabbs, shops, LIGHT, HX, HZ)   # (phase 8) the clifftop's grass and flowers, the dunes' marram
+	crabs.meadow(kit.aabbs, shops, LIGHT, HX, HZ)
+	# (the review, 10 Dec) a wisp of smoke from one pot of every other chimney: someone's home
+	for k in range(0, kit.chimneys.size(), 4):
+		var w := Ambient.wisps(10, 0.06, 3.2, 0.65, 5.5, Color(0.93, 0.93, 0.96, 0.32))
+		w.name = "ChimneySmoke"
+		add_child(w)
+		w.position = kit.chimneys[k]
+	for r in BOAT_ROUTES:   # (the boats' meshes made now, while loading; they go in once the bots' map is baked: _tide)
+		_boats_made.append(Boat.make(r[0]))   # (phase 8) the clifftop's grass and flowers, the dunes' marram
 	await lv.breathe("ways up, spots, meadow")
 
 # ---------------------------------------------------------------- the ground
@@ -726,10 +742,46 @@ func _harbour() -> void:
 	# the harbour green and its bandstand (King of the Hill's stand, Hide & Seek's pen)
 	_bandstand()
 	places["the bandstand"] = BANDSTAND
-	# quayside cover: stacks of crates, upturned boats, lobster pots (plain blocks for now)
-	for c in [[-29.0, -14.0, 1.6, 1.2, 1.6], [-28.6, -6.0, 3.6, 0.9, 1.6], [-31.0, 5.5, 1.4, 1.4, 1.4], [-28.4, 15.0, 1.4, 2.1, 1.4],
-			[-29.0, 28.5, 3.8, 1.0, 1.8], [-33.0, 31.0, 1.4, 1.4, 1.4], [-31.5, -19.0, 1.2, 1.2, 1.2]]:
-		kit.box(Vector3(c[0], H1 + float(c[3]) * 0.5, c[1]), Vector3(c[2], c[3], c[4]), "wood")
+	# quayside cover (the review, 10 Dec: real things, not blocks): crates, an upturned boat, barrels, lobster pots
+	_crate(Vector3(-29.0, H1, -14.0), 1.3, 0.3)
+	_crate(Vector3(-29.1, H1 + 1.3, -14.1), 0.9, 0.9)
+	_upturned(Vector3(-29.6, H1, -6.0), 0.05)
+	for b in [Vector2(-31.0, 5.0), Vector2(-30.2, 6.1), Vector2(-31.7, 6.2)]:
+		kit.barrel(Vector3(b.x, H1, b.y), 1.25, 0.48)
+	_crate(Vector3(-28.4, H1, 15.0), 1.35, -0.2)
+	_crate(Vector3(-28.4, H1 + 1.35, 15.0), 1.1, 0.35)
+	_upturned(Vector3(-29.8, H1, 28.5), -0.06)
+	for p in [Vector3(-33.4, H1, 30.6), Vector3(-32.4, H1, 31.5), Vector3(-33.5, H1, 31.8), Vector3(-33.0, H1 + 0.62, 31.2)]:
+		_pot(p)
+	kit.barrel(Vector3(-31.5, H1, -19.0), 1.2, 0.5)   # (one: the way past it down to the beach stays wide)
+
+## a wooden crate (its boards drawn by the wood finish) with dark corner battens, size s, turned yaw; solid
+func _crate(foot: Vector3, s: float, yaw: float) -> void:
+	var bs := Basis(Vector3.UP, yaw)
+	kit.box(foot + Vector3.UP * s * 0.5, Vector3(s, s, s), "wood", bs)
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			kit.box(foot + bs * Vector3(cx * (s * 0.5 - 0.02), s * 0.5, cz * (s * 0.5 - 0.02)), Vector3(0.12, s + 0.02, 0.12), "wood_dark", bs, false)
+	for y in [0.0, 1.0]:
+		kit.box(foot + Vector3.UP * (0.05 + y * (s - 0.1)), Vector3(s + 0.04, 0.1, s + 0.04), "wood_dark", bs, false)
+
+## a lobster pot: a domed creel of withies on a wooden base, rope hoops round it; solid
+func _pot(foot: Vector3) -> void:
+	kit.lathe(foot, [Vector2(0.0, 0.0), Vector2(0.48, 0.0), Vector2(0.48, 0.12), Vector2(0.44, 0.34), Vector2(0.32, 0.52), Vector2(0.14, 0.6), Vector2(0.0, 0.62)], "wood_dark", 12, true)
+	for y in [0.12, 0.3, 0.46]:
+		var r := 0.49 if y < 0.2 else (0.45 if y < 0.4 else 0.34)
+		kit.lathe(foot, [Vector2(r, y - 0.025), Vector2(r, y + 0.025)], "wood", 12)
+	kit.lathe(foot + Vector3.UP * 0.6, [Vector2(0.09, 0.0), Vector2(0.09, 0.06), Vector2(0.0, 0.07)], "trim", 8)
+
+## an upturned rowing boat, hauled up and turned over (boats/boat.gd's Puffin, keel up): cover to crouch behind
+func _upturned(foot: Vector3, yaw: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Boat._mesh("rowboat")
+	var k: Dictionary = Boat.KINDS["rowboat"]
+	mi.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, PI), foot + Vector3.UP * float(k.free))
+	add_child(mi)
+	var hgt := float(k.free) + float(k.draft)
+	kit.solid_box(foot + Vector3.UP * hgt * 0.5, Vector3(float(k.beam) * 1.9, hgt, float(k.len) * 0.92), "wood", Basis(Vector3.UP, yaw))
 
 func _bandstand() -> void:
 	var c := BANDSTAND
@@ -756,6 +808,9 @@ func _beach_and_caves() -> void:
 	# beach huts along the back of the beach (one has the shop beside it)
 	for hx in [-18.5, -13.0, 22.5, 27.0]:   # (clear of the gullies down from the caves)
 		_beach_hut(hx, -38.4)
+	# (the review, 10 Dec) groynes: low timber walls down the beach into the sea, cover on the open sand at any tide
+	for gx in [-9.5, 5.5, 28.5]:
+		_groyne(gx, -33.0, -27.5)   # (clear of the huts at their top end: the beach is one walk end to end)
 	# the café on the clifftop, over cave A
 	_house("the café", -8.0, -57.5, 10.0, 6.0, {"finish": "yellow", "top": false, "doors": [["s", -0.25], ["e", 0.0]], "windows": [["s", 0.2], ["w", 0.0]]}, TOP + 0.02)
 	# the chapel on the clifftop's east end, its door towards the sea (Pete, 10 Dec: buildings on the east side too)
@@ -791,6 +846,23 @@ func _beach_and_caves() -> void:
 	for b in [[-4.0, -10.0], [-4.0, 2.0], [16.0, 9.5], [16.0, 22.5], [32.0, 27.0]]:
 		var z_hi := _shore_z(b[1], SEA + TIDE + 0.6)
 		exits.append([Vector3(b[0], -0.8, -21.3 if b[0] < 30.0 else -16.0), Vector3(b[1], height(b[1], z_hi), z_hi), false])
+
+## a groyne at x from z0 (up the beach) to z1 (into the sea): planks 1 m over the sand between posts every 2 m
+func _groyne(x: float, z0: float, z1: float) -> void:
+	var n := int(absf(z1 - z0) / 2.0)
+	for k in n:
+		var za := lerpf(z0, z1, float(k) / n)
+		var zb := lerpf(z0, z1, float(k + 1) / n)
+		var ga := height(x, za)
+		var gb := height(x, zb)
+		var lo := minf(ga, gb) - 0.4
+		var hi := maxf(ga, gb) + 1.0
+		kit.box(Vector3(x, (lo + hi) * 0.5, (za + zb) * 0.5), Vector3(0.24, hi - lo, absf(zb - za) + 0.02), "wood_dark")
+		for y in range(1, 4):
+			kit.box(Vector3(x, lo + (hi - lo) * y / 4.0, (za + zb) * 0.5), Vector3(0.28, 0.03, absf(zb - za)), "wood", Basis(), false)
+		kit.rod(Vector3(x, lo, za), Vector3(x, hi + 0.25, za), 0.16, "wood_dark", false, 7)
+	var ge := height(x, z1)
+	kit.rod(Vector3(x, ge - 0.4, z1), Vector3(x, ge + 1.25, z1), 0.16, "wood_dark", false, 7)
 
 ## the rock over the caves and the tunnel: the cliff's own surface on top (the ground as it was before they were cut),
 ## a ceiling under it, and a face down from the cliff to the ceiling where the roof ends (a cave's lintel), on the 1 m
@@ -914,91 +986,186 @@ func _headland() -> void:
 		kit.box(Vector3(r[0], float(r[1]) + float(r[4]) * 0.45, r[2]), Vector3(r[3], r[4], float(r[3]) * 1.2), "rock", Basis(Vector3.UP, float(r[0]) * 0.7))
 	perches["the headland's top"] = Vector3(57.5, 15.8, 8.0)
 
+## (the review, 10 Dec) the lighthouse is round: a tapered white tower with two red bands and a stone foot, drawn as one
+## smooth shell (its openings cut in: the door at the foot, the door out onto the gallery, four windows) over a ring of
+## colliders; a corbelled gallery round its top with a white rail (open on the west, where the zip leaves); a round
+## lantern of glass with diagonal glazing bars round the lamp; a red dome with a vent and a brass ball. Inside, fifteen
+## flights wind up round a square well (a rope up the well is the quick way, and the bots' way).
+const LH_R0 := 5.0        # the tower's outside radius at its foot, and
+const LH_R1 := 4.5        # at the top of its wall
+const LH_T := 0.45        # its wall's thickness
+const LH_HW := 2.85       # the stairs' square, half its width (inside the wall all the way up)
+const LH_BAND := 1.4      # the flights' and landings' width
+const LH_FLIGHTS := 15    # (15: the last landing in the north-west corner, by the gallery door)
+const LH_COLS := 40
+
+func _lh_r(y: float) -> float:   # (y over the tower's foot)
+	return lerpf(LH_R0, LH_R1, clampf(y / (TOWER_H + 3.2), 0.0, 1.0))
+
+static func _ang_d(a: float, b: float) -> float:   # degrees between two angles, wrapped
+	return absf(wrapf(a - b, -180.0, 180.0))
+
 func _lighthouse() -> void:
 	var c := LIGHT
-	var r := TOWER - 0.4   # inside
 	var top := c.y + TOWER_H
-	# the walls: a door at the foot (north), a door out onto the gallery at the top (north-west corner's landing), windows
-	var ins := 2 * TOWER
-	var door_lo := [[TOWER - 0.8, TOWER + 0.8, 0.0, Kit.DOOR_H]]
-	var door_hi := [[0.5, 0.5 + Kit.DOOR_W, TOWER_H, TOWER_H + Kit.DOOR_H]]
-	var n0 := Vector3(c.x - TOWER, c.y, c.z - TOWER)
-	var n1 := Vector3(c.x + TOWER, c.y, c.z - TOWER)
-	var s0 := Vector3(c.x - TOWER, c.y, c.z + TOWER)
-	var s1 := Vector3(c.x + TOWER, c.y, c.z + TOWER)
 	var hh := TOWER_H + 3.2
-	kit.wall(n0 + Vector3(0, 0, 0.2), n1 + Vector3(0, 0, 0.2), hh, door_lo + door_hi, "white", 0.4)
-	kit.wall(s0 - Vector3(0, 0, 0.2), s1 - Vector3(0, 0, 0.2), hh, [[3.6, 5.6, 9.0, 10.6], [3.6, 5.6, 17.0, 18.6]], "white", 0.4)
-	kit.wall(n0 + Vector3(0.2, 0, 0.4), s0 + Vector3(0.2, 0, -0.4), hh, [[3.0, 5.0, 13.0, 14.6]], "white", 0.4)
-	kit.wall(n1 - Vector3(0.2, 0, -0.4), s1 - Vector3(0.2, 0, 0.4), hh, [[3.0, 5.0, 5.0, 6.6]], "white", 0.4)
-	# its red bands, just proud of the walls
-	for b in [6.0, 14.0]:
-		for s in [[Vector3(c.x, c.y + b, c.z - TOWER - 0.03), Vector3(ins + 0.1, 2.0, 0.08)], [Vector3(c.x, c.y + b, c.z + TOWER + 0.03), Vector3(ins + 0.1, 2.0, 0.08)],
-				[Vector3(c.x - TOWER - 0.03, c.y + b, c.z), Vector3(0.08, 2.0, ins + 0.1)], [Vector3(c.x + TOWER + 0.03, c.y + b, c.z), Vector3(0.08, 2.0, ins + 0.1)]]:
-			kit.box(s[0], s[1], "red", Basis(), false)
-	# the stairs: seven flights up round the inside walls, a landing in each corner (the well in the middle is open:
-	# the quick way down)
-	var band := 1.8
-	var cm := r - band * 0.5   # a corner landing's middle, from the tower's middle
+	var g := GALLERY
+	# the wall: openings [angle (degrees: 0 east, 90 south, -90 north), half-width (degrees), from y, to y] over its foot
+	# (the columns are centred on these angles: a door three columns wide, a window one)
+	var opens := [[-90.0, 14.0, 0.0, Kit.DOOR_H], [-135.0, 14.0, TOWER_H, TOWER_H + Kit.DOOR_H], [0.0, 5.0, 4.6, 6.8],
+			[90.0, 5.0, 8.6, 10.8], [90.0, 5.0, 16.6, 18.8], [180.0, 5.0, 12.6, 14.8], [-45.0, 5.0, 19.0, 21.0]]
+	var ys := [0.0, 1.0, 5.0, 7.0, 13.0, 15.0, hh]
+	for o in opens:
+		ys.append_array([o[2], o[3]])
+	var yy := 2.5
+	while yy < hh:
+		ys.append(yy)
+		yy += 2.5
+	ys.sort()
+	var rows: Array[float] = []
+	for y in ys:
+		if rows.is_empty() or float(y) - rows[-1] > 0.05:
+			rows.append(float(y))
+	var nr := rows.size() - 1
+	var shut := []   # [column][row]: wall there
+	for j in LH_COLS:
+		var aj := -180.0 + j * 360.0 / LH_COLS
+		var col := []
+		for i in nr:
+			var ym := (rows[i] + rows[i + 1]) * 0.5
+			var wall := true
+			for o in opens:
+				if _ang_d(aj, o[0]) < float(o[1]) and ym > float(o[2]) and ym < float(o[3]):
+					wall = false
+			col.append(wall)
+		shut.append(col)
+	var da := TAU / LH_COLS
+	for j in LH_COLS:
+		var t0 := -PI + (j - 0.5) * da
+		var t1 := t0 + da
+		var r0 := Vector3(cos(t0), 0, sin(t0))
+		var r1 := Vector3(cos(t1), 0, sin(t1))
+		var seg0 := -1   # the collider's run of wall up this column
+		for i in nr + 1:
+			var wall: bool = i < nr and shut[j][i]
+			if wall and seg0 < 0:
+				seg0 = i
+			if seg0 >= 0 and (not wall or rows[i] - rows[seg0] > 4.0):
+				_lh_col(c, (t0 + t1) * 0.5, rows[seg0], rows[i])
+				seg0 = i if wall else -1
+			if i == nr:
+				break
+			var ya := rows[i]
+			var yb := rows[i + 1]
+			var ra := _lh_r(ya)
+			var rb := _lh_r(yb)
+			var ym := (ya + yb) * 0.5
+			if shut[j][i]:
+				var fin := "stone" if yb <= 1.01 else ("red" if (ym > 5.0 and ym < 7.0) or (ym > 13.0 and ym < 15.0) else "white")
+				var tilt := (LH_R0 - LH_R1) / hh
+				kit.quad4(fin, [c + r0 * ra + Vector3.UP * ya, c + r1 * ra + Vector3.UP * ya, c + r1 * rb + Vector3.UP * yb, c + r0 * rb + Vector3.UP * yb],
+						[(r0 + Vector3.UP * tilt).normalized(), (r1 + Vector3.UP * tilt).normalized(), (r1 + Vector3.UP * tilt).normalized(), (r0 + Vector3.UP * tilt).normalized()])
+				kit.quad4("white", [c + r0 * (ra - LH_T) + Vector3.UP * ya, c + r1 * (ra - LH_T) + Vector3.UP * ya, c + r1 * (rb - LH_T) + Vector3.UP * yb, c + r0 * (rb - LH_T) + Vector3.UP * yb],
+						[-r0, -r1, -r1, -r0])
+				continue
+			# an opening: its sides, sill and head where the wall goes on
+			var ri := ra - LH_T
+			var jl := (j - 1 + LH_COLS) % LH_COLS
+			var jr := (j + 1) % LH_COLS
+			if shut[jl][i]:
+				var tn := Vector3(-sin(t0), 0, cos(t0))
+				kit.quad4("white", [c + r0 * ri + Vector3.UP * ya, c + r0 * ra + Vector3.UP * ya, c + r0 * rb + Vector3.UP * yb, c + r0 * (rb - LH_T) + Vector3.UP * yb], [tn, tn, tn, tn])
+			if shut[jr][i]:
+				var tn := Vector3(sin(t1), 0, -cos(t1))
+				kit.quad4("white", [c + r1 * ri + Vector3.UP * ya, c + r1 * ra + Vector3.UP * ya, c + r1 * rb + Vector3.UP * yb, c + r1 * (rb - LH_T) + Vector3.UP * yb], [tn, tn, tn, tn])
+			if i > 0 and shut[j][i - 1]:
+				kit.quad4("white", [c + r0 * ri + Vector3.UP * ya, c + r1 * ri + Vector3.UP * ya, c + r1 * ra + Vector3.UP * ya, c + r0 * ra + Vector3.UP * ya], [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+			if i < nr - 1 and shut[j][i + 1]:
+				kit.quad4("white", [c + r0 * (rb - LH_T) + Vector3.UP * yb, c + r1 * (rb - LH_T) + Vector3.UP * yb, c + r1 * rb + Vector3.UP * yb, c + r0 * rb + Vector3.UP * yb], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
+	var ro := _lh_r(hh)
+	var rt := _lh_r(TOWER_H)
+	# the stairs: flights up round the square well, a landing in each corner, a low wall along each flight's outer edge
+	var band := LH_BAND
+	var cm := LH_HW - band * 0.5
 	var corners := [Vector2(-cm, cm), Vector2(cm, cm), Vector2(cm, -cm), Vector2(-cm, -cm)]
-	var flights := 7
-	var rise := TOWER_H / flights
-	for k in flights:
+	var rise := TOWER_H / LH_FLIGHTS
+	for k in LH_FLIGHTS:
 		var p0: Vector2 = corners[k % 4]
 		var p1: Vector2 = corners[(k + 1) % 4]
 		var d := (p1 - p0).normalized()
 		var a := Vector3(c.x + p0.x + d.x * band * 0.5, c.y + rise * k, c.z + p0.y + d.y * band * 0.5)
 		var b := Vector3(c.x + p1.x - d.x * band * 0.5, c.y + rise * (k + 1), c.z + p1.y - d.y * band * 0.5)
 		kit.ramp(a, b, band, 0.35, "stone")
+		var mid := (p0 + p1) * 0.5
+		var out := Vector3(mid.x, 0, mid.y).normalized() * (band * 0.5 - 0.11)
+		kit.ramp(a + out + Vector3.UP * 0.55, b + out + Vector3.UP * 0.55, 0.22, 0.75, "white")
 		var l: Vector2 = corners[(k + 1) % 4]
 		kit.box(Vector3(c.x + l.x, c.y + rise * (k + 1) - 0.15, c.z + l.y), Vector3(band, 0.3, band), "stone")
-	kit.box(Vector3(c.x, c.y - 0.1, c.z), Vector3(ins, 0.2, ins), "stone")   # (its floor)
-	# the lamp room's floor over the stairwell, the gallery round the outside with its rail, the lamp room and its cap
-	kit.box(Vector3(c.x, top + Kit.DOOR_H + 0.35, c.z), Vector3(ins, 0.3, ins), "white")
-	var g := GALLERY
-	for s in [[Vector3(c.x, top - 0.15, c.z - TOWER - g * 0.5), Vector3(ins + g * 2, 0.3, g)], [Vector3(c.x, top - 0.15, c.z + TOWER + g * 0.5), Vector3(ins + g * 2, 0.3, g)],
-			[Vector3(c.x - TOWER - g * 0.5, top - 0.15, c.z), Vector3(g, 0.3, ins)], [Vector3(c.x + TOWER + g * 0.5, top - 0.15, c.z), Vector3(g, 0.3, ins)]]:
-		kit.box(s[0], s[1], "metal")
-	# (phase 5) the gallery's rail: white posts and two rails you see through (it was a solid wall, which hid the bay from
-	# anyone crouched up there), solid so nobody falls between them; open on the west side where the zip leaves
-	var o := TOWER + g - 0.06
-	var base := c + Vector3(0, TOWER_H, 0)
-	for s in [[Vector3(-o, 0, -o), Vector3(o, 0, -o)], [Vector3(-o, 0, o), Vector3(o, 0, o)], [Vector3(-o, 0, -o), Vector3(-o, 0, o)], [Vector3(o, 0, -o), Vector3(o, 0, o)]]:
-		var a0: Vector3 = base + s[0]
-		var a1: Vector3 = base + s[1]
-		var runs: Array = [[0.0, 1.0]]
-		if (s[0] as Vector3).x == -o and (s[1] as Vector3).x == -o:
-			runs = [[0.0, 0.5 - 1.6 / (2.0 * o)], [0.5 + 1.6 / (2.0 * o), 1.0]]   # (where the zip down to the pier leaves)
-		for rn in runs:
-			var p0 := a0.lerp(a1, float(rn[0]))
-			var p1 := a0.lerp(a1, float(rn[1]))
-			var d := p1 - p0
-			var bs := Basis(Vector3.UP, atan2(d.x, d.z))
-			for y in [0.5, 1.05]:
-				kit.box((p0 + p1) * 0.5 + Vector3.UP * y, Vector3(0.08, 0.08, d.length() + 0.08), "trim", bs)
-			var nposts := maxi(1, int(d.length() / 1.25))
-			for k in nposts + 1:
-				kit.box(p0 + d * (float(k) / nposts) + Vector3.UP * 0.55, Vector3(0.1, 1.1, 0.1), "trim", Basis(), false)
-	# the lamp room: a white base, glass all round between four posts, the lamp inside, a red cap and its vent
-	var lr := top + 3.4
-	kit.box(Vector3(c.x, lr + 0.35, c.z), Vector3(5.2, 0.7, 5.2), "white")
-	kit.box(Vector3(c.x, lr + 1.45, c.z), Vector3(4.8, 1.5, 4.8), "glass")
-	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		kit.box(Vector3(c.x + q.x * 2.4, lr + 1.45, c.z + q.y * 2.4), Vector3(0.2, 1.5, 0.2), "metal", Basis(), false)
-	kit.box(Vector3(c.x, lr + 1.4, c.z), Vector3(1.2, 1.1, 1.2), "lamp", Basis(), false)
-	kit.box(Vector3(c.x, lr + 1.4, c.z), Vector3(1.2, 1.1, 1.2), "lamp", Basis(Vector3.UP, PI / 4.0), false)
-	kit.box(Vector3(c.x, top + 6.3, c.z), Vector3(6.0, 1.0, 6.0), "red")
-	kit.box(Vector3(c.x, top + 7.1, c.z), Vector3(3.4, 0.6, 3.4), "red", Basis(), false)
-	kit.box(Vector3(c.x, top + 7.65, c.z), Vector3(0.7, 0.5, 0.7), "metal", Basis(), false)
-	kit.box(Vector3(c.x, top + 8.3, c.z), Vector3(0.12, 0.9, 0.12), "metal", Basis(), false)
-	_beam_at(Vector3(c.x, lr + 1.4, c.z))
+	var r_in := LH_R0 - LH_T
+	kit.lathe(c, [Vector2(0.0, -0.2), Vector2(r_in + 0.05, -0.2), Vector2(r_in + 0.05, 0.0), Vector2(0.0, 0.0)], "stone", LH_COLS, true)   # (its floor)
+	# the lamp room's floor over the stairwell, the cornice round the wall's top
+	var fl := TOWER_H + Kit.DOOR_H + 0.2
+	kit.lathe(c, [Vector2(0.0, fl), Vector2(_lh_r(fl) - LH_T + 0.05, fl), Vector2(_lh_r(fl) - LH_T + 0.05, fl + 0.3), Vector2(0.0, fl + 0.3)], "white", LH_COLS, true)
+	kit.lathe(c, [Vector2(ro, hh - 0.7), Vector2(ro + 0.4, hh - 0.15), Vector2(ro + 0.4, hh + 0.15), Vector2(0.0, hh + 0.15)], "white", LH_COLS, true)
+	# the gallery: a deck on corbels round the top, solid in a ring; the threshold through the door onto it
+	kit.lathe(c, [Vector2(rt, TOWER_H - 1.7), Vector2(rt + g * 0.55, TOWER_H - 0.85), Vector2(rt + g, TOWER_H - 0.35)], "white", LH_COLS)
+	kit.lathe(c, [Vector2(rt + g, TOWER_H - 0.35), Vector2(rt + g, TOWER_H), Vector2(rt - 0.05, TOWER_H)], "metal", LH_COLS)
+	for j in LH_COLS:
+		var tm := -PI + (j + 0.5) * da
+		var rad := Vector3(cos(tm), 0, sin(tm))
+		var tan_ := Vector3(-sin(tm), 0, cos(tm))
+		kit.solid_box(c + rad * (rt - 0.2 + rt + g) * 0.5 + Vector3.UP * (TOWER_H - 0.15), Vector3(g + 0.2, 0.3, (rt + g) * da * 1.08), "metal", Basis(rad, Vector3.UP, tan_))
+	var td := deg_to_rad(-135.0)
+	var trd := Vector3(cos(td), 0, sin(td))
+	kit.solid_box(c + trd * (rt - LH_T - 0.4 + rt) * 0.5 + Vector3.UP * (TOWER_H - 0.15), Vector3(LH_T + 0.5, 0.3, 1.7), "stone", Basis(trd, Vector3.UP, Vector3(-trd.z, 0, trd.x)))
+	# its rail: white posts and two round rails, solid; open on the west where the zip down to the pier leaves
+	var orr := rt + g - 0.08
+	var gap := 0.85 / orr
+	for j in LH_COLS:
+		var t0 := -PI + j * da
+		var t1 := t0 + da
+		if absf(wrapf((t0 + t1) * 0.5 - PI, -PI, PI)) < gap:
+			continue
+		var q0 := c + Vector3(cos(t0), 0, sin(t0)) * orr + Vector3.UP * TOWER_H
+		var q1 := c + Vector3(cos(t1), 0, sin(t1)) * orr + Vector3.UP * TOWER_H
+		for y in [0.55, 1.1]:
+			kit.rod(q0 + Vector3.UP * y, q1 + Vector3.UP * y, 0.045, "trim")
+		kit.rod(q0, q0 + Vector3.UP * 1.15, 0.055, "trim")
+		if absf(wrapf(t1 - PI, -PI, PI)) < gap:
+			kit.rod(q1, q1 + Vector3.UP * 1.15, 0.055, "trim")
+		var dq := q1 - q0
+		kit.solid_box((q0 + q1) * 0.5 + Vector3.UP * 0.575, Vector3(0.12, 1.15, dq.length() + 0.06), "trim", Basis(Vector3.UP, atan2(dq.x, dq.z)))
+	# the lantern: a white base, glass all round with glazing bars (upright and slanting), the lamp's lens inside, a red
+	# dome with its vent and a brass ball on top
+	var lr := c + Vector3.UP * (hh + 0.15)
+	kit.lathe(lr, [Vector2(0.0, 0.0), Vector2(2.7, 0.0), Vector2(2.7, 0.7), Vector2(0.0, 0.7)], "white", 32, true)
+	kit.lathe(lr, [Vector2(2.38, 0.7), Vector2(2.38, 2.2)], "glass", 32, true)
+	for y in [0.72, 1.45, 2.18]:
+		kit.lathe(lr, [Vector2(2.43, y - 0.05), Vector2(2.43, y + 0.05)], "metal", 32)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var b := a + TAU / 12.0
+		var p := lr + Vector3(cos(a) * 2.42, 0.7, sin(a) * 2.42)
+		kit.rod(p, p + Vector3.UP * 1.5, 0.045, "metal")
+		kit.rod(p, lr + Vector3(cos(b) * 2.42, 2.2, sin(b) * 2.42), 0.03, "metal")
+	kit.lathe(lr + Vector3.UP * 0.85, [Vector2(0.0, 0.0), Vector2(0.45, 0.0), Vector2(0.72, 0.3), Vector2(0.76, 0.6), Vector2(0.72, 0.9), Vector2(0.45, 1.2), Vector2(0.0, 1.2)], "lamp", 16)
+	kit.lathe(lr + Vector3.UP * 2.2, [Vector2(0.0, 0.0), Vector2(2.8, 0.0), Vector2(2.8, 0.18), Vector2(2.5, 0.45), Vector2(1.95, 0.85), Vector2(1.25, 1.15), Vector2(0.5, 1.32), Vector2(0.0, 1.36)], "red", 32, true)
+	kit.lathe(lr + Vector3.UP * 3.45, [Vector2(0.0, 0.0), Vector2(0.36, 0.0), Vector2(0.36, 0.42), Vector2(0.55, 0.5), Vector2(0.55, 0.6), Vector2(0.0, 0.66)], "metal", 12)
+	kit.lathe(lr + Vector3.UP * 4.1, [Vector2(0.0, 0.0), Vector2(0.17, 0.04), Vector2(0.27, 0.15), Vector2(0.3, 0.3), Vector2(0.27, 0.45), Vector2(0.17, 0.56), Vector2(0.0, 0.6)], "brass", 12)
+	kit.rod(lr + Vector3.UP * 4.65, lr + Vector3.UP * 5.4, 0.04, "metal")
+	_beam_at(lr + Vector3.UP * 1.45)
 	inside_spots.append(Vector3(c.x + 1.0, c.y, c.z + 1.0))   # (the foot of the well; not the landings, off the bots' map)
-	top_spots.append(Vector3(c.x - TOWER - g * 0.5, top, c.z + 1.5))
-	top_spots.append(Vector3(c.x + 1.5, top, c.z + TOWER + g * 0.5))
-	places["the lighthouse's foot"] = Vector3(c.x, c.y, c.z - TOWER - 2.0)
-	places["the lighthouse gallery"] = Vector3(c.x - TOWER - g * 0.5, top, c.z)
-	perches["the lighthouse gallery"] = Vector3(c.x - TOWER - g + 0.5, top + 1.7, c.z + 2.5)   # (at the rail, by the zip's gap)
+	top_spots.append(Vector3(c.x - rt - g * 0.5, top, c.z + 1.5))
+	top_spots.append(Vector3(c.x + 1.5, top, c.z + rt + g * 0.5))
+	places["the lighthouse's foot"] = Vector3(c.x, c.y, c.z - LH_R0 - 1.6)
+	places["the lighthouse gallery"] = Vector3(c.x - rt - g * 0.5, top, c.z)
+	perches["the lighthouse gallery"] = Vector3(c.x - rt - g + 0.7, top + 1.7, c.z + 2.5)   # (at the rail, by the zip's gap)
 
+## one run of the tower's wall up a column (the collider under the drawn shell), from y0 to y1 over its foot
+func _lh_col(c: Vector3, t: float, y0: float, y1: float) -> void:
+	var r := _lh_r((y0 + y1) * 0.5) - LH_T * 0.5
+	var rad := Vector3(cos(t), 0, sin(t))
+	kit.solid_box(c + rad * r + Vector3.UP * (y0 + y1) * 0.5, Vector3(LH_T + 0.06, y1 - y0, r * TAU / LH_COLS * 1.06), "white", Basis(rad, Vector3.UP, Vector3(-sin(t), 0, cos(t))))
 ## (phase 5) the lighthouse's beam: two long soft shafts of light either side of the lamp, turning slowly (tick); faint by
 ## day, look only
 var _beam: Node3D = null
@@ -1079,9 +1246,9 @@ func _ways_up() -> void:
 	level.cross_zips.append({"pad": from, "to": to, "sag": 2.0, "kit": true})
 	# the rope up the lighthouse's open stairwell, from its floor to the top landing: the quick way up, and the bots' only
 	# one (its flights wind over one another, which their map can't follow: nav_carve takes them out of it)
-	var cm := TOWER - 0.4 - 0.9
+	var cm := LH_HW - LH_BAND * 0.5
 	var land := Vector3(LIGHT.x - cm, LIGHT.y + TOWER_H, LIGHT.z - cm)
-	var rope := Vector3(LIGHT.x - 1.6, LIGHT.y, LIGHT.z - 1.6)
+	var rope := Vector3(LIGHT.x - 0.85, LIGHT.y, LIGHT.z - 0.85)
 	_roof_zip(rope, land.y, land, Vector3(rope.x - land.x, 0, rope.z - land.z).normalized())
 	# launch pads: the beach onto the lower rock, the harbour green up onto the middle terrace; a stack of buoys on the
 	# quay that bounces you onto the second harbour cottage's roof
@@ -1133,7 +1300,7 @@ func _pad(at: Vector3, land: Vector3, nm: String) -> void:
 func _spawns_and_shops() -> void:
 	var mid := Vector2(-2.0, 6.0)   # (facing the bay)
 	for s in [[-20.0, -52.0], [6.0, -54.0], [32.0, -52.0], [66.0, -18.0], [70.0, 4.0], [69.0, 36.0], [-72.0, -14.0],
-			[-72.0, 18.0], [-48.5, -40.0], [-40.0, 15.0], [-20.0, 47.0], [-8.0, -33.0]]:
+			[-72.0, 18.0], [-48.5, -40.0], [-40.0, 15.0], [-9.5, 46.6], [-11.0, -35.0]]:
 		var x: float = s[0]
 		var z: float = s[1]
 		var y := floor_at(x, z, maxf(height_raw(x, z), 2.0) + 3.0)   # (over the harbour wall: its top)
@@ -1189,7 +1356,47 @@ func _find_spots() -> void:
 		if _clear(p, 0.2):
 			keep.append(p)
 	inside_spots = keep
-
+	# (the review, 10 Dec) the open ground's spots favour cover: every spot within 3 m of something to hide behind (a
+	# building, a wall, a boat, a rock, the cliff) stays, and only enough of the bare ones to make a third of them, so
+	# the stars aren't mostly out on the open meadow, seen from 100 m
+	var cells := {}
+	for bx in kit.aabbs:
+		if bx.size.y < 0.8 or bx.size.x * bx.size.z > 900.0:
+			continue
+		for i in range(floori(bx.position.x / 4.0) - 1, floori(bx.end.x / 4.0) + 2):
+			for j in range(floori(bx.position.z / 4.0) - 1, floori(bx.end.z / 4.0) + 2):
+				var key := Vector2i(i, j)
+				if not cells.has(key):
+					cells[key] = []
+				(cells[key] as Array).append(bx)
+	var sheltered: Array[Vector3] = []
+	var bare: Array[Vector3] = []
+	for p in ground_spots:
+		var near := false
+		for bx in cells.get(Vector2i(floori(p.x / 4.0), floori(p.z / 4.0)), []):
+			var ab: AABB = bx
+			var dx := maxf(0.0, maxf(ab.position.x - p.x, p.x - ab.end.x))
+			var dz := maxf(0.0, maxf(ab.position.z - p.z, p.z - ab.end.z))
+			if dx * dx + dz * dz < 9.0 and ab.end.y > p.y + 1.0 and ab.position.y < p.y + 1.5:
+				near = true
+				break
+		if not near:
+			for d in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
+				if height_raw(p.x + d.x, p.z + d.y) > p.y + 2.5:
+					near = true
+					break
+		if near:
+			sheltered.append(p)
+		else:
+			bare.append(p)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var share := minf(1.0, 0.5 * sheltered.size() / maxf(1.0, bare.size()))
+	ground_spots = sheltered.duplicate()
+	for p in bare:
+		if rng.randf() < share:
+			ground_spots.append(p)
+	spot_counts = [sheltered.size(), bare.size(), ground_spots.size() - sheltered.size()]
 # ---------------------------------------------------------------- what the game asks a map's builder (level/maps.gd)
 
 var slope := 50.0
@@ -1218,7 +1425,7 @@ func nav_carve(src: NavigationMeshSourceGeometryData3D, lv := SEA) -> void:
 	if not _lid_fill.is_empty():
 		src.add_faces(_lid_fill, Transform3D())
 	# the lighthouse's flights (the bots ride the rope up its well instead)
-	var w := TOWER - 0.2
+	var w := LH_HW + 0.3
 	src.add_projected_obstruction(PackedVector3Array([Vector3(LIGHT.x - w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z + w), Vector3(LIGHT.x - w, 0, LIGHT.z + w)]), LIGHT.y + 0.6, TOWER_H - 1.2, false)
 	var z := -HZ - 4.0
 	while z < HZ + 4.0:
@@ -1313,8 +1520,9 @@ func _tide(dt: float, game: Node) -> void:
 	# started would leave a ghost of it on their map): the rowing boat across from the beach to the pier's end, the
 	# fishing boat across the bay from the quay to the pier's end; they ride the tide
 	if boats.is_empty() and String(game.get("state")) != "loading":
-		for r in BOAT_ROUTES:
-			var bt: AnimatableBody3D = Boat.make(r[0])
+		for k in BOAT_ROUTES.size():
+			var r: Array = BOAT_ROUTES[k]
+			var bt: AnimatableBody3D = _boats_made[k] if k < _boats_made.size() else Boat.make(r[0])   # (made while loading: no hitch here)
 			add_child(bt)
 			bt.set_route(r[1], r[2])
 			bt.phase = float(r[3])
@@ -1442,7 +1650,7 @@ func _float_stars(game: Node) -> void:
 				break
 
 func reset_match() -> void:
-	tide_t = 0.0
+	tide_t = randf_range(0.0, 60.0)
 	level_y = SEA
 	tide_state = "low"
 	_wet_to = SEA
@@ -1545,6 +1753,7 @@ func routes(map: RID) -> PackedStringArray:
 		elif off.size() < 12:
 			off.append(Vector3i(s.round()))
 	out.append("spots on the navigation mesh: %d of %d (ground %d, inside %d, tops %d); off it: %s" % [covered, all.size(), ground_spots.size(), inside_spots.size(), top_spots.size(), str(off)])
+	out.append("open ground spots: %d by cover, %d bare of which %d kept" % spot_counts)
 	# and reached: a path from the bandstand that ends at the spot, not at the nearest point of a cut-off bit
 	var cut_off: Array = []
 	var n_cut := 0

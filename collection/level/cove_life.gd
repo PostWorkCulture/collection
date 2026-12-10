@@ -52,6 +52,9 @@ var flowers := 0
 var marram := 0
 var _grass_mats: Array = []
 
+const TILE := 32.0   # the meadow's tiles (m)
+var grass_tiles := 0
+
 func meadow(solid: Array[AABB], shops: Array, light: Vector3, hx: float, hz: float) -> void:
 	# the 1 m cells something solid stands in at ground level
 	var blocked := {}
@@ -127,23 +130,34 @@ func _lay(x: float, z: float, sc: float, tilt: float) -> Transform3D:
 func _multi(nm: String, mesh: Mesh, xs: Array[Transform3D], cols: PackedColorArray) -> void:
 	for s in mesh.get_surface_count():
 		_grass_mats.append(mesh.surface_get_material(s))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = xs.size()
+	# (the review, 10 Dec) in 32 m tiles, not one sheet over the whole map: each tile is culled off screen and past its
+	# draw distance on its own, so only the grass round you and in view is drawn
+	var tiles := {}
 	for k in xs.size():
-		mm.set_instance_transform(k, xs[k])
-		mm.set_instance_color(k, cols[k])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = nm
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	mmi.visibility_range_end = 90.0
-	mmi.visibility_range_end_margin = 10.0
-	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(mmi)
+		var key := Vector2i(floori(xs[k].origin.x / TILE), floori(xs[k].origin.z / TILE))
+		if not tiles.has(key):
+			tiles[key] = []
+		(tiles[key] as Array).append(k)
+	for key in tiles:
+		var ks: Array = tiles[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = ks.size()
+		for n in ks.size():
+			mm.set_instance_transform(n, xs[ks[n]])
+			mm.set_instance_color(n, cols[ks[n]])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d" % [nm, key.x, key.y]
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mmi.visibility_range_end = 75.0
+		mmi.visibility_range_end_margin = 10.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		add_child(mmi)
+		grass_tiles += 1
 
 func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
 	if (-(b - a).cross(c - a)).dot(n) < 0.0:
@@ -268,8 +282,12 @@ func tick(dt: float, fighters: Array) -> void:
 	_place_all()
 
 func _place_all() -> void:
+	var sea := float(site.get("level_y")) if site.get("level_y") != null else -100.0
 	for i in crabs.size():
 		var c: Dictionary = crabs[i]
+		if (c.p as Vector3).y < sea - 0.05:   # (the review, 10 Dec: under the tide a crab is tucked away in its pool, not walking the sea floor)
+			_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), c.p as Vector3))
+			continue
 		var moving := float(c.wait) <= 0.0
 		var t: float = c.t
 		var bob := (absf(sin(t * 14.0)) * 0.03 if moving else 0.0)

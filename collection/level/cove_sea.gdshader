@@ -9,6 +9,7 @@
 // The same look as the Valley's water (valley_water.gdshader): bright, cartoony, clear.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
+// (no screen-space reflections on it: the water's alpha keeps it out of the SSR pass, and its reflection is the sky colour)
 
 uniform sampler2D ground_map : filter_linear, repeat_disable;   // r: the ground's height (m) at each grid point
 uniform vec4 map_rect;                 // world x0, z0 of the first texel's middle; 1 / (size in metres) each way
@@ -19,6 +20,7 @@ uniform vec3 mid : source_color = vec3(0.09, 0.58, 0.68);
 uniform vec3 deep : source_color = vec3(0.05, 0.38, 0.55);
 uniform vec3 far_col : source_color = vec3(0.1, 0.45, 0.62);
 uniform vec3 foam : source_color = vec3(0.97, 0.99, 1.0);
+uniform vec3 sky_col : source_color = vec3(0.66, 0.8, 0.93);
 uniform float now = 0.0;               // cove.gd's clock, seconds
 uniform float water_y = 0.0;           // the water's height now
 uniform vec2 surf_dir = vec2(0.0, -1.0);   // which way the swell rolls in (towards the beach, north)
@@ -56,7 +58,7 @@ void fragment() {
 	float a0 = gnoise(p * 0.45 + vec2(t * 0.11, t * 0.07)) + 0.5 * gnoise(p * 1.3 - vec2(t * 0.16, -t * 0.12));
 	float ax = gnoise((p + vec2(e, 0.0)) * 0.45 + vec2(t * 0.11, t * 0.07)) + 0.5 * gnoise((p + vec2(e, 0.0)) * 1.3 - vec2(t * 0.16, -t * 0.12));
 	float az = gnoise((p + vec2(0.0, e)) * 0.45 + vec2(t * 0.11, t * 0.07)) + 0.5 * gnoise((p + vec2(0.0, e)) * 1.3 - vec2(t * 0.16, -t * 0.12));
-	float strength = mix(0.26, 0.05, smoothstep(25.0, 160.0, dist));
+	float strength = mix(0.13, 0.04, smoothstep(25.0, 160.0, dist));   // (the review, 10 Dec: gentler: big ripples read as oily blotches)
 	vec3 wn = normalize(vec3(-(ax - a0) / e * strength, 1.0, -(az - a0) / e * strength));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
@@ -82,10 +84,13 @@ void fragment() {
 	col = mix(col, deep, smoothstep(0.8, 4.5, depth));
 	col = mix(col, far_col, smoothstep(140.0, 600.0, dist));
 	col *= 0.94 + 0.1 * a0;
+	// (the review, 10 Dec: the sky's own colour at a glancing angle, not the screen's reflections: no oily blotches)
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	col = mix(col, sky_col, fres * 0.4 * (1.0 - white));
 	col = mix(col, foam, white);
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.14, 0.32, smoothstep(30.0, 200.0, dist)), 0.55, white);   // (calmer far off: no sea of glints)
-	SPECULAR = 0.6;
+	ROUGHNESS = mix(mix(0.24, 0.36, smoothstep(30.0, 200.0, dist)), 0.6, white);   // (calmer far off: no sea of glints)
+	SPECULAR = 0.25;
 	float body = mix(0.32, 0.95, smoothstep(0.0, 1.6, depth));   // (clear in the shallows: the sand shows through)
 	ALPHA = (on_map ? smoothstep(-0.03, 0.02, depth) : 1.0) * max(body, white * 0.95);
 }

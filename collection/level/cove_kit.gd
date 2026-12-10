@@ -51,6 +51,7 @@ var _body := {}          # finish -> StaticBody3D
 var _mat := {}
 var looks := {}               # finish -> a material of the map's own in place of the plain one (the rock look)
 var aabbs: Array[AABB] = []     # every solid piece's box (floor_at, keeping spots clear)
+var chimneys: Array[Vector3] = []   # the top of every chimney pot (cove.gd puts smoke on some)
 var flat_tops: Array[AABB] = [] # level pieces (floors, roofs, decks) for floor_at
 var stairs: Array = []          # each solid stair's top: [a-, a+, b+, b-] (stair_fill)
 var pieces := 0
@@ -549,8 +550,10 @@ func _roof_dress(cx: float, cz: float, sx: float, sz: float, roof_y: float, ridg
 	var stack_h := 1.5
 	box(Vector3(cp.x, (roof_y + cp.y + stack_h) * 0.5, cp.z), Vector3(0.95, cp.y + stack_h - roof_y, 0.75) if along_x else Vector3(0.75, cp.y + stack_h - roof_y, 0.95), fin)
 	box(Vector3(cp.x, cp.y + stack_h + 0.06, cp.z), Vector3(1.1, 0.12, 0.9) if along_x else Vector3(0.9, 0.12, 1.1), "stone", Basis(), false)
-	for k in [-1.0, 1.0]:
-		box(Vector3(cp.x, cp.y + stack_h + 0.3, cp.z) + ax * k * 0.22, Vector3(0.2, 0.36, 0.2), "berry", Basis(), false)
+	for k in [-1.0, 1.0]:   # (round clay pots, a lip at the top)
+		var pot: Vector3 = Vector3(cp.x, cp.y + stack_h + 0.12, cp.z) + ax * k * 0.22
+		lathe(pot, [Vector2(0.11, 0.0), Vector2(0.11, 0.3), Vector2(0.135, 0.33), Vector2(0.135, 0.38), Vector2(0.085, 0.38), Vector2(0.085, 0.2)], "berry", 10)
+		chimneys.append(pot + Vector3.UP * 0.4)
 
 ## (phase 5) a floor's furniture, clear of the stairs, the doors and the star spots (cove.gd's inside spots at
 ## (-0.22, -0.2), (0.22, 0.15), (0, 0.25) of the floor): a solid table (cover to crouch behind) with two chairs on a rug,
@@ -705,6 +708,107 @@ func _stairs_up(x0: float, z0: float, sx: float, sz: float, y0: float, y1: float
 		b = Vector3(hole.position.x + 0.1, y1, z)
 	# (solid underneath: nobody gets wedged under a flight, and the bots' map has no room under it)
 	stair(a, b, 1.4, "wood", y0)
+
+# ---------------------------------------------------------------- round shapes (the review, 10 Dec: not everything a box)
+
+## a collider only: a solid box nobody sees (the round tower's wall, under its drawn shell)
+func solid_box(c: Vector3, size: Vector3, finish: String, basis := Basis()) -> void:
+	var xf := Transform3D(basis, c)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.transform = xf
+	body(finish).add_child(cs)
+	var ab := xf * AABB(-size * 0.5, size)
+	aabbs.append(ab)
+	if basis.y.is_equal_approx(Vector3.UP):
+		flat_tops.append(ab)
+
+## one triangle with a normal at each corner, wound to face the way they point
+func tri(finish: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+	var st := _tool(finish)
+	var n := na + nb + nc
+	if (b - a).cross(c - a).dot(n) > 0.0:   # (as _quad: clockwise seen from the front)
+		var t := b
+		b = c
+		c = t
+		var tn := nb
+		nb = nc
+		nc = tn
+	for p in [[a, na], [b, nb], [c, nc]]:
+		var v: Vector3 = p[0]
+		st.set_normal(p[1])
+		st.set_uv(Vector2(v.x + v.z, v.y))
+		st.add_vertex(v)
+	tris += 1
+
+## a quad (4 corners in order round it) with a normal at each corner
+func quad4(finish: String, v: Array, ns: Array) -> void:
+	tri(finish, v[0], v[1], v[2], ns[0], ns[1], ns[2])
+	tri(finish, v[0], v[2], v[3], ns[0], ns[2], ns[3])
+
+## a turned shape round the upright through c: prof is [Vector2(radius, height), ...] from the bottom up (outward
+## faces out); smooth round, `sides` of them, from angle a0 to a1; solid: a convex collider round all of it. A profile
+## point at radius 0 closes it (a dome's top, a disc's middle).
+func lathe(c: Vector3, prof: Array, finish: String, sides := 24, solid := false, a0 := 0.0, a1 := TAU, basis := Basis()) -> void:
+	var pts := PackedVector3Array()
+	for i in prof.size() - 1:
+		var p0: Vector2 = prof[i]
+		var p1: Vector2 = prof[i + 1]
+		var d := p1 - p0
+		var nr := Vector2(d.y, -d.x).normalized()   # (radial, up) out of the surface
+		for j in sides:
+			var t0 := a0 + (a1 - a0) * float(j) / sides
+			var t1 := a0 + (a1 - a0) * float(j + 1) / sides
+			var r0 := Vector3(cos(t0), 0, sin(t0))
+			var r1 := Vector3(cos(t1), 0, sin(t1))
+			var v := [c + basis * (r0 * p0.x + Vector3.UP * p0.y), c + basis * (r1 * p0.x + Vector3.UP * p0.y),
+					c + basis * (r1 * p1.x + Vector3.UP * p1.y), c + basis * (r0 * p1.x + Vector3.UP * p1.y)]
+			var n0 := basis * (r0 * nr.x + Vector3.UP * nr.y)
+			var n1 := basis * (r1 * nr.x + Vector3.UP * nr.y)
+			if p0.x < 0.001:
+				tri(finish, v[0], v[2], v[3], n0, n1, n0)
+			elif p1.x < 0.001:
+				tri(finish, v[0], v[1], v[2], n0, n1, n1)
+			else:
+				quad4(finish, v, [n0, n1, n1, n0])
+			if solid:
+				pts.append_array(PackedVector3Array(v))
+	pieces += 1
+	if solid:
+		var cs := CollisionShape3D.new()
+		var cv := ConvexPolygonShape3D.new()
+		cv.points = pts
+		cs.shape = cv
+		body(finish).add_child(cs)
+		var ab := AABB(pts[0], Vector3.ZERO)
+		for p in pts:
+			ab = ab.expand(p)
+		aabbs.append(ab)
+
+## a round rod from a to b, radius r (rails, glazing bars, poles, ropes); look only unless solid (then a box round it)
+func rod(a: Vector3, b: Vector3, r: float, finish: String, solid := false, sides := 8) -> void:
+	var d := b - a
+	var up := d.normalized()
+	var side := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	var fwd := side.cross(up).normalized()
+	var bs := Basis(side, up, fwd)
+	lathe(a, [Vector2(r, 0.0), Vector2(r, d.length())], finish, sides, false, 0.0, TAU, bs)
+	if solid:
+		solid_box((a + b) * 0.5, Vector3(r * 2.0, d.length(), r * 2.0), finish, bs)
+
+## a barrel standing at foot, height h, radius r (bulging in the middle), hoops round it; solid
+func barrel(foot: Vector3, h: float, r: float, finish := "wood_dark", hoops := "metal") -> void:
+	var prof := [Vector2(0.0, 0.0), Vector2(r * 0.86, 0.0)]
+	for k in 7:
+		var u := float(k) / 6.0
+		prof.append(Vector2(r * (0.86 + 0.14 * sin(u * PI)), h * u))
+	prof.append(Vector2(0.0, h))
+	lathe(foot, prof, finish, 14, true)
+	for y in [0.14, 0.86]:
+		var rr := r * (0.86 + 0.14 * sin(y * PI)) + 0.012
+		lathe(foot, [Vector2(rr, h * y - 0.04), Vector2(rr, h * y + 0.04)], hoops, 14)
 
 ## the merged meshes: one per finish
 func commit() -> void:

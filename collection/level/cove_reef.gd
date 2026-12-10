@@ -162,7 +162,13 @@ func _buoy(kind: String) -> Node3D:
 	return n
 
 ## each tick (cove.gd _tide): the buoys ride the water, bobbing and rocking
+var _pools: Array = []   # [its disc, its material, its height]
+
 func update(water_y: float, now: float) -> void:
+	for pl in _pools:   # (a pool's still water fades out as the tide rises over it: no pale disc under the sea)
+		var a := clampf((float(pl[2]) - water_y) / 0.2 + 1.0, 0.0, 1.0)
+		(pl[1] as StandardMaterial3D).albedo_color.a = 0.72 * a
+		(pl[0] as MeshInstance3D).visible = a > 0.01
 	for e in _buoys:
 		var n: Node3D = e[0]
 		var ph: float = e[1]
@@ -179,8 +185,6 @@ func rock_pools(spots: Array) -> void:
 	noise.frequency = 0.6
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var water_st := SurfaceTool.new()
-	water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var body := StaticBody3D.new()
 	body.name = "RockPools"
 	body.set_meta("surface", "stone")
@@ -202,7 +206,9 @@ func rock_pools(spots: Array) -> void:
 			cs.shape = cyl
 			cs.position = p + Vector3(0, (hh + 0.25) * 0.5 - 0.25, 0)
 			body.add_child(cs)
-		# the pool: a still disc of water, a little sunk
+		# the pool: a still disc of water, a little sunk (its own, so it fades as the tide covers it: update)
+		var water_st := SurfaceTool.new()
+		water_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var seg := 18
 		for k in seg:
 			var a0 := TAU * k / seg
@@ -210,20 +216,21 @@ func rock_pools(spots: Array) -> void:
 			for q in [ctr, ctr + Vector3(cos(a0), 0, sin(a0)) * r * 0.95, ctr + Vector3(cos(a1), 0, sin(a1)) * r * 0.95]:   # (clockwise from above)
 				water_st.set_normal(Vector3.UP)
 				water_st.add_vertex((q as Vector3) + Vector3(0, 0.06, 0))
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = Color(0.36, 0.72, 0.74, 0.72)
+		wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		wm.roughness = 0.12
+		wm.metallic_specular = 0.4
+		var wi := MeshInstance3D.new()
+		wi.name = "RockPoolWater"
+		wi.mesh = water_st.commit()
+		wi.material_override = wm
+		wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(wi)
+		_pools.append([wi, wm, ctr.y + 0.06])
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "RockPoolRocks"
 	mi.mesh = st.commit()
 	mi.material_override = CoveLook.beach_rock()
 	add_child(mi)
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color(0.36, 0.72, 0.74, 0.72)
-	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wm.roughness = 0.04
-	wm.metallic_specular = 0.7
-	var wi := MeshInstance3D.new()
-	wi.name = "RockPoolWater"
-	wi.mesh = water_st.commit()
-	wi.material_override = wm
-	wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(wi)
