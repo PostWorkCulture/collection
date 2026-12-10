@@ -643,6 +643,8 @@ func roll(game: Node, force := "") -> void:
 	_roll_t = ROLL_T
 	clear_goodies(game)
 	var what := force if force != "" else ("goodies" if _rng.randf() < GOODIES_CHANCE else "empty")
+	if force == "" and game.get("hide_seek") != null:   # (Hide & Seek: no guns, gadgets or stars out)
+		what = "empty"
 	state = what
 	rolls[what] = int(rolls.get(what, 0)) + 1
 	if what == "goodies":

@@ -598,9 +598,12 @@ func _map_text(what: String) -> String:
 const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
 const BLURB_SIZE := 22
 const BLURB_W := 720
+const HIDE_BLURB := "One seeker counts while everyone else hides. A hit with the bat catches you, and anyone caught joins the hunt. Stay hidden for points. Most points after three rounds wins."
 func _mode_blurb() -> String:
 	if game and game.get("mode") == "king":
 		return KING_BLURB
+	if game and game.get("mode") == "hide":
+		return HIDE_BLURB
 	return LevelBuilder.map_text(_start_map(), "blurb")
 
 ## the blurb's room: as tall as the longest of every mode's and map's (Pete, 8 Dec: "always allow for the same vertical
@@ -680,7 +683,7 @@ func show_start() -> void:
 	_gap(items, 8)
 	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
 	# once; Map is chosen at once and built when you press Play (main.gd)
-	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["king", "King of the Hill"]], "mode", "mode", 46)
+	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"]], "mode", "mode", 46)
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first)
 	map_row = _choice(items, "Map", [["mansion", "The Mansion"], ["valley", "The Valley"], ["random", "Random"]], "map", "map", 46)
@@ -1104,6 +1107,11 @@ func _pause_meta() -> String:
 		var k: Node = game.king.holder
 		bits[1] = "Crown %d / %d" % [game.score_of(player), game.score_goal()]
 		bits.append("King: " + ("you" if k == player else (String(k.display_name) if k else "nobody")))
+	if game.hide_seek:   # Hide & Seek: the round, the clock and your role (plan_modes.md §3)
+		var hs: Node = game.hide_seek
+		bits[1] = "Round %d / %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
+		bits.append("Seeker" if hs.is_seeker(player) else "Hider")
+		bits.append("%d pts" % game.score_of(player))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
 
@@ -1115,15 +1123,16 @@ func _score_card(parent: Node) -> void:
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 5)
-	for t in ["Player", "Pts" if game.king else "★", "K", "D"]:
+	var hs: Node = game.hide_seek   # (Hide & Seek: found and caught in place of K and D)
+	for t in (["Player", "Pts", "Found", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]):
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
 		var col: Color = UI.col("you") if f == player else (Color(1, 1, 1, 0.4) if not f.alive else Color(1, 1, 1, 0.9))
 		var n := _label(g, String(f.display_name), 14, col, UI.text(600 if f == player else 400))
 		n.custom_minimum_size.x = 250
 		_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
-		_label(g, str(f.kills), 14, col, UI.text(400))
-		_label(g, str(f.deaths), 14, col, UI.text(400))
+		_label(g, str(hs.found.get(f, 0)) if hs else str(f.kills), 14, col, UI.text(400))
+		_label(g, str(hs.caught.get(f, 0)) if hs else str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)
 
 func _loadout_card(parent: Node) -> void:

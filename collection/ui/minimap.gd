@@ -6,6 +6,8 @@ extends Control
 const SPAN := 60.0           # metres across the circle
 const PX_PER_M := 4          # floor plan resolution
 const GOLD := Color("#ffc83a")
+const SEEK_RED := Color(0.86, 0.16, 0.12)   # (Hide & Seek) seekers
+const HIDE_SEE := 15.0                       # how near a seeker shows on a hider's minimap
 
 const SHADER := """
 shader_type canvas_item;
@@ -168,6 +170,21 @@ func _draw() -> void:
 			if s.length() > rad - 9.0:
 				s = s.normalized() * (rad - 9.0)
 			_star(c + s, 8.0)
+	# (Hide & Seek, plan_modes.md §2) seekers as red dots: a hider sees those within 15 m, a seeker sees the others always
+	var hs: Node = game.get("hide_seek") if game else null
+	if hs and hs.on:
+		var me_seek: bool = hs.is_seeker(player)
+		for o in hs.seekers:
+			if o == player or not is_instance_valid(o):
+				continue
+			var d: Vector3 = o.global_position - me
+			if not me_seek and Vector2(d.x, d.z).length() > HIDE_SEE:
+				continue
+			var s := Vector2(d.x * r.x + d.z * r.z, -(d.x * f.x + d.z * f.z)) * k
+			if s.length() > rad - 9.0:
+				s = s.normalized() * (rad - 9.0)
+			draw_circle(c + s, 5.0, SEEK_RED)
+			draw_arc(c + s, 5.0, 0, TAU, 16, Color(0.2, 0.02, 0.0), 1.5, true)
 	# (King of the Hill) the Hill as a gold ring to scale and the loose crown as a gold dot, pinned to the rim when far
 	var kg: Node = game.get("king") if game else null
 	if kg and kg.on:

@@ -1,0 +1,353 @@
+extends Node3D
+## Hide & Seek (Pete, 6 Dec; answers 8 Dec: caught hiders become seekers, 3 rounds of 3 minutes, all extras;
+## docs/collection/plan_modes.md §2, DESIGN §13). The match node (collection_game.gd) makes one of these when the mode
+## is "hide" and hands it the fight's ticks; stars, shops and every pickup but the speed boosts are off, and nobody
+## takes damage (fighter.gd take_damage).
+## - Each round: one seeker counts at the pen (the Mansion's porch, the Valley's Fort roof) with a black screen while
+##   the other seven hide (30 s), then hunts them (3:00). A seeker's bat hit catches a hider: no damage, no downing;
+##   the hider joins the hunt at once where they stand (infection), with a bat and the seekers' red ring.
+## - All caught: the seekers win the round. The clock runs out with anyone still hidden: they win it. 6 s on the
+##   round's card, then the next round with everyone at fresh spots. Three rounds; most points wins, a tie to whoever
+##   was hidden longest.
+## - Points: a hider 1 for every 15 s still hidden in the hunt, +5 for still being hidden at the end; a seeker 3 a
+##   catch; the round's first seeker +4 if every hider is caught.
+## - Kit: seekers a bat; hiders nothing in their hands and one stun grenade (a stunned seeker can't swing).
+## Phase 2 of the plan: the rules, rounds, HUD and the ring. Bots wander as hiders and chase what they see as seekers
+## (bot_brain.gd _hide_goal); their hiding spots, and the extras (ball pit, taunt, squeak, the hider's heartbeat, the
+## final-minute ping, trip alarms), come in phases 3 and 4.
+
+const Sfx := preload("res://audio/sfx.gd")
+
+const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
+const HIDE_T := 30.0           # the seekers count this long
+const SEEK_T := 180.0
+const CARD_T := 6.0            # the round's card, then the next round
+const PER_POINT := 15.0        # a hider's point for every this long still hidden in the hunt
+const END_BONUS := 5           # still hidden when the clock runs out
+const CATCH_PTS := 3
+const SWEEP_BONUS := 4         # the round's first seeker, if every hider is caught
+const SIGHT := {"easy": 9.0, "normal": 15.0, "hard": 20.0}   # how far seeker bots see (plan §2)
+const FLEE_R := 10.0           # a hider bot runs from a seeker it sees this close
+const RED := Color(1.0, 0.16, 0.12)
+
+var game: Node
+var on := false                # the fight has started
+var phase := "wait"            # wait → hide → seek → card → hide (next round) … → done
+var round_i := 0               # 1..ROUNDS
+var phase_t := 0.0
+var seekers: Array = []
+var first_seeker: Node = null  # this round's
+var pen := Vector3.ZERO        # where the counting seekers stand
+var pen_yaw := 0.0
+var round_win := ""            # "seekers" or "hiders": who took the round just ended
+var pts := {}                  # fighter -> points
+var hidden_t := {}             # fighter -> seconds hidden in hunts, all rounds (the tie-break)
+var found := {}                # fighter -> hiders caught
+var caught := {}               # fighter -> times caught
+var _round_hidden := {}        # fighter -> seconds hidden in this round's hunt
+var _started: Array = []       # who has been a round's first seeker
+var _rings := {}               # seeker -> its red ring
+var spots := {}                # hider bot -> the spot it picked this round (bot_brain.gd: they spread out)
+# (the checks)
+var catches := 0
+var rounds_done := 0
+var sweeps := 0
+
+## once the floor spots are ready (collection_game.start)
+func setup(g: Node) -> void:
+	game = g
+	_find_pen()
+
+## the fight has started: round 1
+func begin() -> void:
+	on = true
+	for f in game.fighters:
+		pts[f] = 0
+		hidden_t[f] = 0.0
+		found[f] = 0
+		caught[f] = 0
+	_started.clear()
+	round_i = 0
+	_next_round()
+
+func points(f: Node) -> int:
+	return int(pts.get(f, 0))
+
+func is_seeker(f: Node) -> bool:
+	return seekers.has(f)
+
+func hiders() -> Array:
+	return game.fighters.filter(func(f): return not seekers.has(f))
+
+## whether `by` may catch `f` now: a seeker, in the hunt, on a hider
+func catchable(by: Node, f: Node) -> bool:
+	return on and phase == "seek" and seekers.has(by) and not seekers.has(f) and f != by
+
+## (fighter.gd) whether this fighter is held still: a seeker counting, or anyone while the round's card is up
+func holds(f: Node) -> bool:
+	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
+
+## (fighter.gd) hiders have nothing to swing
+func can_swing(f: Node) -> bool:
+	return seekers.has(f) and phase == "seek"
+
+## (the HUD) the clock: the hiding time, then the hunt's, counting down
+func time_left() -> float:
+	return maxf(0.0, phase_t) if phase in ["hide", "seek"] else 0.0
+
+func clock_text() -> String:
+	var secs := ceili(time_left())
+	return "%d:%02d" % [secs / 60, secs % 60]
+
+## (the HUD) seconds left for a counting seeker; -1 when not counting
+func counting(f: Node) -> float:
+	return phase_t if phase == "hide" and seekers.has(f) else -1.0
+
+# ---------------------------------------------------------------- every tick of the fight
+
+func tick(dt: float) -> void:
+	if not on:
+		return
+	phase_t -= dt
+	match phase:
+		"hide":
+			for s in seekers:   # (they don't drift off the pen while counting)
+				if s.global_position.distance_to(pen) > 3.0 and s.is_on_floor():
+					_put(s, _pen_spot(seekers.find(s)), pen_yaw)
+			if phase_t <= 0.0:
+				_start_hunt()
+		"seek":
+			for f in hiders():
+				var was: float = float(_round_hidden.get(f, 0.0))
+				_round_hidden[f] = was + dt
+				hidden_t[f] = float(hidden_t.get(f, 0.0)) + dt
+				if floorf((was + dt) / PER_POINT) > floorf(was / PER_POINT):
+					pts[f] = points(f) + 1
+			if hiders().is_empty():
+				_end_round("seekers")
+			elif phase_t <= 0.0:
+				_end_round("hiders")
+		"card":
+			if phase_t <= 0.0:
+				if round_i >= ROUNDS:
+					_finish()
+				else:
+					_next_round()
+	_tick_rings()
+
+func _next_round() -> void:
+	round_i += 1
+	_round_hidden.clear()
+	spots.clear()
+	for f in seekers.duplicate():
+		_set_seeker(f, false)
+	first_seeker = _pick_first()
+	_started.append(first_seeker)
+	_set_seeker(first_seeker, true)
+	_place_all()
+	for f in game.fighters:
+		f.has_bat = seekers.has(f)        # hiders carry nothing
+		f.stuns = 0 if seekers.has(f) else 1   # but one stun grenade (plan §2)
+		f.mines = 0
+		f.gun_id = ""
+		f.ammo = 0
+		f.empty_gun = []
+		f.slot = "melee"
+		f.boost_t = 0.0
+		f.daze_t = 0.0
+		f.hp = f.HP_MAX
+		f._refresh_weapon_models()
+	phase = "hide"
+	phase_t = HIDE_T
+	var p: Node = _player()
+	var you_seek: bool = p != null and seekers.has(p)
+	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % int(HIDE_T)) if you_seek else ("%s is seeking · hide!" % String(first_seeker.display_name)), 2.4)
+	Sfx.play_ui(game, "gong", -8.0)
+
+## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2)
+func _pick_first() -> Node:
+	var p: Node = _player()
+	var fresh: Array = game.fighters.filter(func(f): return not _started.has(f))
+	if fresh.is_empty():
+		fresh = game.fighters.duplicate()
+	if p != null and fresh.has(p) and (round_i >= 2 or randf() < 0.5):
+		return p
+	var bots: Array = fresh.filter(func(f): return f != p)
+	return bots.pick_random() if not bots.is_empty() else fresh.pick_random()
+
+func _start_hunt() -> void:
+	phase = "seek"
+	phase_t = SEEK_T
+	Sfx.play_ui(game, "count_go", -6.0)
+	var p: Node = _player()
+	if p != null and seekers.has(p):
+		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat catches", 1.8)
+	else:
+		game.center_msg.emit("HERE THEY COME", "Stay hidden · %d:%02d" % [int(SEEK_T) / 60, int(SEEK_T) % 60], 1.8)
+
+## a seeker's bat hit on a hider (fighter.gd _melee): caught, and on the hunt from where they stand
+func catch(f: Node, by: Node) -> void:
+	if not catchable(by, f):
+		return
+	catches += 1
+	found[by] = int(found.get(by, 0)) + 1
+	caught[f] = int(caught.get(f, 0)) + 1
+	pts[by] = points(by) + CATCH_PTS
+	var secs: int = int(float(_round_hidden.get(f, 0.0)))
+	_set_seeker(f, true)
+	f.stuns = 0
+	f.slot = "melee"
+	f._refresh_weapon_models()
+	# it's this mode's elimination, so it's in the kill feed (Pete, 10 Dec: "just announce kills")
+	game.feed("%s found %s (hidden %d:%02d)" % [String(by.display_name), "you" if f.is_player else String(f.display_name), secs / 60, secs % 60], by.is_player or f.is_player, true)
+	Sfx.play(game, "swordhit", f.global_position + Vector3.UP, -4.0, 1.3, 18.0)
+	Sfx.play(game, "bing", f.global_position + Vector3.UP, -6.0, 1.2, 18.0)
+	if f.is_player:
+		f.flash_a = maxf(float(f.flash_a), 0.6)
+		game.center_msg.emit("FOUND", "You're a seeker now", 1.8)
+	elif by.is_player:
+		game.center_msg.emit("FOUND %s" % String(f.display_name).to_upper(), "+%d · %d still hidden" % [CATCH_PTS, hiders().size()], 1.2)
+
+func _end_round(who: String) -> void:
+	round_win = who
+	rounds_done += 1
+	if who == "seekers":
+		if is_instance_valid(first_seeker):
+			pts[first_seeker] = points(first_seeker) + SWEEP_BONUS
+		sweeps += 1
+	else:
+		for f in hiders():
+			pts[f] = points(f) + END_BONUS
+	phase = "card"
+	phase_t = CARD_T
+	Sfx.play_ui(game, "gong", -6.0)
+	var left: Array = hiders()
+	var sub := ""
+	if who == "seekers":
+		sub = "Everyone found · %s +%d" % [String(first_seeker.display_name), SWEEP_BONUS]
+	else:
+		var names: Array = left.map(func(f): return String(f.display_name))
+		sub = "Still hidden: %s · +%d each" % [", ".join(names), END_BONUS]
+	var more := ("  ·  round %d of %d next" % [round_i + 1, ROUNDS]) if round_i < ROUNDS else "  ·  that's the match"
+	game.center_msg.emit("SEEKERS WIN THE ROUND" if who == "seekers" else "HIDERS WIN THE ROUND", sub + more, CARD_T - 0.4)
+
+func _finish() -> void:
+	phase = "done"
+	for f in seekers.duplicate():
+		_set_seeker(f, false)
+	game._win(best())
+
+## most points; a tie goes to whoever was hidden longest (plan §2)
+func best() -> Node:
+	var l: Array = game.fighters.duplicate()
+	l.sort_custom(func(a, b): return points(a) > points(b) or (points(a) == points(b) and float(hidden_t.get(a, 0.0)) > float(hidden_t.get(b, 0.0))))
+	return l[0]
+
+# ---------------------------------------------------------------- roles and places
+
+func _set_seeker(f: Node, on_: bool) -> void:
+	if on_ and not seekers.has(f):
+		seekers.append(f)
+		f.has_bat = true
+		_rings[f] = _make_ring(f)
+	elif not on_ and seekers.has(f):
+		seekers.erase(f)
+		f.has_bat = false   # (hiders carry nothing)
+		if _rings.has(f) and is_instance_valid(_rings[f]):
+			(_rings[f] as Node).queue_free()
+		_rings.erase(f)
+	f._refresh_weapon_models()
+
+## the seekers' mark (plan §2): a small glowing red ring over the head, seen only in sight (no through-walls look)
+func _make_ring(f: Node) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.19
+	t.outer_radius = 0.24
+	t.rings = 28
+	t.ring_segments = 10
+	m.mesh = t
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = RED
+	mat.emission_enabled = true
+	mat.emission = RED
+	mat.emission_energy_multiplier = 2.0
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = Vector3(0, 2.25, 0)
+	f.add_child(m)
+	return m
+
+func _tick_rings() -> void:
+	var t := float(Time.get_ticks_msec()) / 1000.0
+	for f in _rings:
+		var r: Node3D = _rings[f]
+		if not is_instance_valid(r):
+			continue
+		r.visible = not (f.is_player and f.first_person())   # (your own would sit over your eyes)
+		r.position.y = (1.75 if f.crouching else 2.25) + sin(t * 3.0) * 0.03
+		r.rotation.y = t * 1.5
+
+## everyone back at fresh spots: the seeker at the pen, the hiders at spawns spread round the map, away from the pen
+func _place_all() -> void:
+	var spots: Array = []
+	for s in game.level.spawns:
+		var p := Vector3(float(s.x), float(s.y) + 0.05, float(s.z))
+		if p.distance_to(pen) > 8.0:
+			spots.append([p, float(s.get("yaw", 0.0))])
+	spots.shuffle()
+	var i := 0
+	for f in game.fighters:
+		if seekers.has(f):
+			_put(f, _pen_spot(seekers.find(f)), pen_yaw)
+			continue
+		if spots.is_empty():
+			game.reset_position(f)
+			continue
+		var s: Array = spots[i % spots.size()]
+		i += 1
+		_put(f, s[0], s[1])
+
+func _put(f: Node, p: Vector3, yaw: float) -> void:
+	var zips: Node = game.get_parent().get_node_or_null("Ziplines") if game.get_parent() else null
+	if zips and zips.has_method("drop"):
+		zips.drop(f)
+	if not f.alive:
+		f.respawn_at(p, yaw)
+		return
+	f.ride = -1
+	f.velocity = Vector3.ZERO
+	f.place(p, yaw)
+	f.teleported()
+
+## the counting spots: side by side on the pen, a metre apart
+func _pen_spot(k: int) -> Vector3:
+	var side := Vector3(cos(pen_yaw), 0, -sin(pen_yaw))
+	return pen + side * (float(k % 4) - 1.5) * 1.1 + Vector3.UP * 0.05
+
+## the pen (plan §2): the Mansion's porch (just out of the front door, facing the lawn), the Valley's Fort roof
+func _find_pen() -> void:
+	var lv: Node3D = game.level
+	var space := get_world_3d().direct_space_state
+	var c := Vector3.ZERO
+	if lv.valley_map:
+		const FortScript := preload("res://level/valley_fort.gd")
+		c = Vector3((FortScript.X0 + FortScript.X1) * 0.5, FortScript.ROOF_Y, (FortScript.Z0 + FortScript.Z1) * 0.5)
+		pen_yaw = 0.0
+	else:
+		var door := Vector3(0, 0, -27)
+		for d in lv.layout.get("doors", []):
+			if bool(d.get("ax", false)) and float(d.z) < 0.0 and float(d.get("y", 0.0)) < 1.0:
+				door = Vector3(float(d.x), float(d.get("y", 0.0)), float(d.z))
+				break
+		c = door + Vector3(0, 0, -2.6)
+		pen_yaw = PI   # facing out over the lawn (-z)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 4.0, 1))
+	pen = hit.position if not hit.is_empty() else c
+
+func _player() -> Node:
+	for f in game.fighters:
+		if f.is_player:
+			return f
+	return null

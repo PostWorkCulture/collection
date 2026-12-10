@@ -111,6 +111,8 @@ var in_aim := false
 var dmg_mul := 1.0               # bots on Easy deal 30% less damage
 var can_headshot := true         # and never land headshots
 var force_input := false         # the autotest presses fire without the mouse captured
+var _was_held := false            # (Hide & Seek) held still last tick: a counting seeker, or the round's card
+var _held_look := Vector2.ZERO    # the yaw and pitch it's held at
 var autopilot := false
 var invulnerable := false        # the autotest's screenshots: nobody can hurt you           # the autotest's bot match: your fighter is driven by a bot brain too
 
@@ -704,6 +706,8 @@ func give_bat() -> void:
 func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	if not alive or shield_t > 0.0 or invulnerable:
 		return false
+	if game != null and game.get("hide_seek") != null:
+		return false   # (Hide & Seek: no damage at all; a seeker's bat catches instead, in _melee)
 	var dmg := maxi(1, roundi(amount))
 	_last_dmg = dmg
 	last_hurt = _now()
@@ -839,6 +843,8 @@ func _set_pose_downed() -> void:
 # ---------------------------------------------------------------- attacking
 
 func can_attack() -> bool:
+	if game != null and game.get("hide_seek") != null and not game.hide_seek.can_swing(self):
+		return false   # (Hide & Seek: hiders have nothing to swing, and seekers only swing in the hunt)
 	return alive and not downed and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
 
 ## gadgets: lay your mine / throw your stun grenade (gadgets/gadgets.gd), and what happens when one gets you
@@ -903,9 +909,12 @@ func _melee(id: String, g: Dictionary) -> void:
 	var eye := eye_pos()
 	var foes: Array = game.fighters.duplicate() if game else []
 	foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position))
+	var hs: Node = game.get("hide_seek") if game else null
 	for foe in foes:
 		if foe == self or not foe.alive:
 			continue
+		if hs != null and not hs.catchable(self, foe):
+			continue   # (Hide & Seek: a seeker's bat only finds hiders)
 		var d: Vector3 = foe.global_position - global_position
 		var dist := Vector2(d.x, d.z).length()
 		if dist > reach or absf(d.y) > 1.9:
@@ -917,6 +926,9 @@ func _melee(id: String, g: Dictionary) -> void:
 		var q := PhysicsRayQueryParameters3D.create(eye, chest, LAYER_WORLD, [get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(q):
 			continue   # a wall in the way
+		if hs != null:   # caught: no damage, no spray, no knock (hide_mode.gd catch)
+			hs.catch(foe, self)
+			return
 		var dmg: float = float(g.dmg) * dmg_mul * (GOLD_BAT if id == "bat" and bat_skin == "gold" else 1.0)
 		var hd := Vector3(d.x, 0, d.z).normalized()
 		var knock: float = g.knock
@@ -1182,7 +1194,15 @@ func _physics_process(dt: float) -> void:
 		add_child(_throw_arc)
 	if is_player and not autopilot:
 		_read_player_input(dt)
-	if game and not game.fighting():   # countdown and after the win: nobody moves or attacks
+	# (Hide & Seek) a seeker counting at the pen, or anyone while a round's card is up: can't move, look or use anything
+	var held: bool = game != null and game.get("hide_seek") != null and game.hide_seek.holds(self)
+	if held:
+		if not _was_held:
+			_held_look = Vector2(yaw, pitch)
+		yaw = _held_look.x
+		pitch = _held_look.y
+	_was_held = held
+	if game and (not game.fighting() or held):   # countdown and after the win: nobody moves or attacks
 		in_move = Vector2.ZERO
 		in_jump = false
 		in_fire = false

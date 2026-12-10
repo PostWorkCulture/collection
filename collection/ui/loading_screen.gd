@@ -81,6 +81,13 @@ func _ready() -> void:
 			[map + "_king_2", "Hold it", "1 point a second while you wear it, 2 in the gold Hill. Everyone sees you, through walls too.", "DOUBLE!", true, 1.2, 12.0],
 			[map + "_king_3", "Knock it off", "Put the king down and the crown flies off. Grab it before it goes home.", "GOT IT!", false, -0.8, 0.0],
 			["podium", "Wear it for 100", "First to 100 points wins, or the most when the 6 minutes run out.", "", false, 1.8, 8.0]]
+	if mode == "hide":   # (plan_modes.md §3: Hide · Seek · Caught! · Last one hidden; the pictures are the map's own
+		# Collection ones till its frames are taken, phase 5)
+		panels = [
+			[map + "_hide_1", "Hide", "One seeker counts to 30 " + ("on the Fort's roof" if valley else "on the porch") + ". Everyone else runs and hides.", "…28, 29, 30!", true, -1.6, 0.0],
+			[map + "_hide_2", "Seek", "Then the hunt is on: 3 minutes. Seekers wear a red ring. Crouch to sneak, and keep still.", "SHHH…", true, 1.2, 12.0],
+			[map + "_hide_3", "Caught!", "A hit with the seeker's bat catches you, and you join the hunt. No damage, nobody's out.", "FOUND YOU!", false, -0.8, 0.0],
+			["podium", "Last one hidden", "Points for every 15 s hidden and for lasting the round; 3 a catch. Most after 3 rounds wins.", "", false, 1.8, 8.0]]
 	for i in panels.size():
 		if not quick:
 			strip.add_child(_panel(i + 1, panels[i]))
@@ -106,7 +113,7 @@ func _ready() -> void:
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tv.add_child(r)
 	_gap(tv, 12)
-	_label(tv, ("KING OF THE HILL · " if mode == "king" else "") + "8 PLAYERS · " + ("THE VALLEY" if valley else "THE MANSION"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
+	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + ("THE VALLEY" if valley else "THE MANSION"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -150,6 +157,8 @@ func _panel(n: int, p: Array) -> Control:
 	face.add_child(frame)
 	var pic := TextureRect.new()
 	var path := "res://ui/loading/%s.jpg" % p[0]
+	if not ResourceLoader.exists(path) and String(p[0]).contains("_hide_"):   # (Hide & Seek: Collection's till its own are taken)
+		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_hide_", "_")
 	if ResourceLoader.exists(path):
 		pic.texture = load(path)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -284,7 +293,7 @@ func _draw_track() -> void:
 			var outline := pts.duplicate()
 			outline.append(pts[0])
 			_track.draw_polyline(outline, Color(1, 1, 1, 0.35), 2.0, true)
-		if i == 7 or i == 9:
+		if (i == 7 or i == 9) and mode != "hide":   # (Hide & Seek: the stars just count the load)
 			var word := ("MARKED" if i == 7 else "CASH IN") if mode != "king" else ("HEARTBEAT" if i == 7 else "100")
 			var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			_track.draw_string(font, Vector2(c.x - w * 0.5, 10), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UI.col("danger") if i == 7 else UI.GOLD)

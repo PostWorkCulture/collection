@@ -69,7 +69,7 @@ var dmg_numbers := true
 # ---- game
 var bots := "normal"         # bot difficulty: "easy", "normal" or "hard"
 var map := "mansion"         # which map: "mansion" or "valley" (Pete, 1 Dec: the Valley as a second map)
-var mode := "collection"     # which game mode: "collection" or "king" (King of the Hill; Pete, 6 Dec)
+var mode := "collection"     # which game mode: "collection", "hide" (Hide & Seek) or "king" (King of the Hill; Pete, 6 Dec)
 var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
 var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets both)

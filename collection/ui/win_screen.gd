@@ -35,6 +35,28 @@ const KING_AWARDS := [["Longest reign", "reign", "%d second", "%d seconds"], ["C
 func _king() -> bool:
 	return game != null and game.get("king") != null
 
+## Hide & Seek's rules (game/modes/hide_mode.gd), or null
+func _hs() -> Node:
+	return game.get("hide_seek") if game != null else null
+
+## (Hide & Seek, plan_modes.md §2 Results) the best hider (longest hidden in all) and the top seeker (most catches):
+## [title, fighter, how it reads]; the cheekiest (taunts) comes with the taunt
+func _hide_awards() -> Array:
+	var hs := _hs()
+	var out: Array = []
+	for a in [["Best hider", hs.hidden_t, true], ["Top seeker", hs.found, false]]:
+		var d: Dictionary = a[1]
+		var best: Node = null
+		for f in d:
+			if is_instance_valid(f) and (best == null or float(d[f]) > float(d[best])):
+				best = f
+		if best == null or float(d[best]) <= 0.0:
+			continue
+		var v: float = float(d[best])
+		var how := ("hidden %d:%02d in all" % [int(v) / 60, int(v) % 60]) if a[2] else ("%d catch%s" % [int(v), "" if int(v) == 1 else "es"])
+		out.append([a[0], best, how])
+	return out
+
 func _score(f: Node) -> int:
 	return int(game.score_of(f)) if game else int(f.stars)
 
@@ -195,6 +217,9 @@ func _build_results() -> void:
 	if _king():
 		bits.insert(1, "King of the Hill")
 		bits.append("the crown changed heads %d time%s" % [game.king.takes, "" if game.king.takes == 1 else "s"])
+	elif _hs():
+		bits.insert(1, "Hide & Seek")
+		bits.append("%d found in %d rounds" % [int(_hs().catches), int(_hs().ROUNDS)])
 	elif int(_stats.shop_moves) > 0:
 		bits.append("the shop moved %d time%s" % [_stats.shop_moves, "" if _stats.shop_moves == 1 else "s"])
 	_label(col, "   ·   ".join(bits).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
@@ -202,7 +227,17 @@ func _build_results() -> void:
 	var awards := HBoxContainer.new()
 	awards.add_theme_constant_override("separation", 14)
 	col.add_child(awards)
-	for a in (KING_AWARDS if _king() else AWARDS):
+	if _hs():
+		for a in _hide_awards():
+			var v := _glass(awards, 22)
+			v.get_parent().custom_minimum_size.x = 260
+			_label(v, String(a[0]).to_upper(), 12, UI.GREY, UI.spaced(UI.text(600), 2))
+			_gap(v, 8)
+			var hf: Node = a[1]
+			_label(v, ("You" if hf.is_player else String(hf.display_name)).to_upper(), 34, UI.col("you") if hf.is_player else UI.WHITE, UI.tight(UI.title(), -6, -5))
+			_gap(v, 6)
+			_label(v, String(a[2]), 14, UI.GOLD, UI.text(500))
+	for a in ([] if _hs() else (KING_AWARDS if _king() else AWARDS)):
 		var b: Array = _stats.best(String(a[1]))
 		if b.is_empty():
 			continue
@@ -266,6 +301,10 @@ func _table() -> Control:
 	var heads := ["", "PLAYER", "★", "FOUND", "LOST", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 	if _king():   # points, the longest reign (seconds) and crowns knocked off in place of the stars' three
 		heads = ["", "PLAYER", "PTS", "REIGN", "KNOCKS", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
+	var hs := _hs()
+	if hs:   # (Hide & Seek: no damage, so points, time hidden, catches and times caught)
+		heads = ["", "PLAYER", "PTS", "HIDDEN", "FOUND", "CAUGHT"]
+		g.columns = heads.size()
 	for i in heads.size():
 		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if i >= 2:
@@ -278,7 +317,12 @@ func _table() -> Control:
 		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.custom_minimum_size.x = 190
 		var first3: Array = [_score(f), s.get("reign", 0), s.get("knocks", 0)] if _king() else [f.stars, s.found, s.lost]
-		for x in first3 + [f.kills, s.downs, f.deaths, s.damage, s.heads]:
+		var rest: Array = [f.kills, s.downs, f.deaths, s.damage, s.heads]
+		if hs:
+			var ht := int(float(hs.hidden_t.get(f, 0.0)))
+			first3 = [_score(f), "%d:%02d" % [ht / 60, ht % 60], int(hs.found.get(f, 0)), int(hs.caught.get(f, 0))]
+			rest = []
+		for x in first3 + rest:
 			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return pc
@@ -300,7 +344,8 @@ func _standings(rows: Array) -> Control:
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 7)
 	pc.add_child(g)
-	for h in ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]:
+	var hs := _hs()   # (Hide & Seek: found and caught in place of K and D)
+	for h in (["", "PLAYER", "PTS", "FOUND", "CAUGHT"] if hs else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]):
 		var l := _label(g, h, 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if h != "PLAYER" and h != "":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -310,7 +355,7 @@ func _standings(rows: Array) -> Control:
 		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, UI.col("you") if f.is_player else (UI.WHITE if top3 else Color(1, 1, 1, 0.78)), UI.text(600 if top3 else 400))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for v in [_score(f), f.kills, f.deaths]:
+		for v in ([_score(f), int(hs.found.get(f, 0)), int(hs.caught.get(f, 0))] if hs else [_score(f), f.kills, f.deaths]):
 			var c := _label(g, str(v), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			c.custom_minimum_size.x = 28

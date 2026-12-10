@@ -261,11 +261,21 @@ func _perceive() -> void:
 			seen[it] = p
 	visible_foes.clear()
 	known_foes.clear()
+	var hs: Node = game.hide_seek   # (Hide & Seek: hiders fight nobody; seekers see only hiders, in the hunt, out to
+	var see_far: float = SEE_FAR    # their difficulty's sight: plan_modes.md §2)
+	if hs != null:
+		if not hs.is_seeker(f) or hs.phase != "seek":
+			return
+		see_far = float(hs.SIGHT.get(difficulty, 15.0))
 	for o in game.fighters:
 		if o == f or not o.alive:
 			continue
+		if hs != null and hs.is_seeker(o):
+			continue
 		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else 1.4)
 		var dist := eye.distance_to(top)
+		if dist > see_far:
+			continue
 		if o.marked:   # marked players are always known (§7: "seen" for tracking), but only shot at when really in sight
 			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
@@ -341,6 +351,8 @@ func _think() -> void:
 				_refill_left = 0.0
 			"chase":
 				_chase_foe = null
+			"hide", "flee":   # (Hide & Seek) somewhere else for the round
+				_hide_round = -1
 	# a path that starts on another floor: plan again from where it stands (the gym stuck spot, 1 Dec: hopping onto one of
 	# the 1.4 m blocks by the conservatory door, the agent took it to be on the floor above, and back on the ground it
 	# walked at a point 6 m overhead for minutes, hopping back onto the block each time it felt stuck)
@@ -361,6 +373,9 @@ func _think() -> void:
 	var fight_r: float = (GUN_FIGHT if _armed() else MELEE_FIGHT) * float(_p.aggro)
 	if state != "ambush" and state != "guard":
 		_ambush_face = Vector3.INF
+	if game.hide_seek != null:   # (Hide & Seek: its own goals in place of everything below)
+		_hide_goal(game.hide_seek)
+		return
 	var carrier := _decide_contest()
 	var flee := _dragon_flee()
 	if flee != Vector3.INF:
@@ -530,6 +545,145 @@ func _king_goal(tdist: float, fight_r: float) -> bool:
 
 ## (the Valley) where to run from the Fort cave's dragon while it's awake, if this bot is in the cave (behind a pillar)
 ## or in front of the crack (off to the side), else Vector3.INF
+## Hide & Seek (plan_modes.md §2, phase 2: "bots just wander as hiders and chase what they see as seekers"; their
+## proper hiding spots come in phase 3)
+## - a seeker: in the hunt, after a hider it sees (to bat range), then to where it last saw one, to a noise, else
+##   roaming the map; counting at the pen it does nothing (it's held)
+## - a hider: off to a spot away from the pen and the other hiders when the round starts, and stays there, moving to
+##   a nearby spot now and then; a seeker in sight within FLEE_R sends it running the other way
+var _hide_spot := Vector3.INF
+var _hide_round := -1
+var _hide_move_t := 0.0
+var hide_flees := 0                # (the checks) times a hider ran from a seeker
+func _hide_goal(hs: Node) -> void:
+	if hs.is_seeker(f):
+		if hs.phase != "seek":
+			_set_state("explore", f.global_position)
+			return
+		if target and visible_foes.has(target):
+			_set_state("fight", target.global_position)
+			_chase_foe = target
+		elif _chase_spot() != Vector3.INF:
+			if state != "chase":
+				chases += 1
+			_set_state("chase", _chase_spot())
+		elif _heard_t > 0.0:
+			_set_state("listen", _heard)
+		else:
+			_explore_t -= THINK
+			if state != "explore" or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
+				var spot: Variant = _explore_spot()
+				_explore_t = randf_range(10.0, 16.0)
+				if spot != null:
+					_explore_t = maxf(_explore_t, f.global_position.distance_to(spot) / 7.0 + 4.0)
+				_set_state("explore", spot if spot != null else f.global_position)
+		return
+	if _hide_round != int(hs.round_i):
+		_hide_round = int(hs.round_i)
+		_hide_spot = _pick_hide_spot(hs)
+		_hide_move_t = randf_range(30.0, 50.0)
+	var threat: Node = _seeker_near(hs)
+	if threat != null:
+		if state != "flee":
+			hide_flees += 1
+			_hide_spot = _flee_spot(threat)
+		_set_state("flee", _hide_spot)
+		return
+	_hide_move_t -= THINK
+	if hs.phase == "seek" and _hide_move_t <= 0.0:
+		_hide_move_t = randf_range(30.0, 50.0)
+		_hide_spot = _spot_near(_hide_spot if _hide_spot != Vector3.INF else f.global_position, 12.0)
+	_set_state("hide", _hide_spot if _hide_spot != Vector3.INF else f.global_position)
+
+## a hiding spot for the round: a floor spot (inside 7 times in 10, else the roof or the lawns; the first run, 10 Dec,
+## had three in four out on the open lawns) at least 15 m from the pen and 8 m from the other hiders' spots, the
+## furthest of a few tries from the pen
+func _pick_hide_spot(hs: Node) -> Vector3:
+	var pools: Array = [game.cand_in, game.cand_roof, game.cand_out]
+	if game.cand_in.is_empty() and game.cand_roof.is_empty() and game.cand_out.is_empty():
+		return Vector3.INF
+	var taken: Array = []
+	for o in hs.spots:
+		if o != f:
+			taken.append(hs.spots[o])
+	var best := Vector3.INF
+	var best_d := -1.0
+	for t in 12:
+		var r := randf()
+		var pool: Array = pools[0] if r < 0.7 else (pools[1] if r < 0.85 else pools[2])
+		if pool.is_empty():
+			pool = pools[0] if not pools[0].is_empty() else (pools[2] if not pools[2].is_empty() else pools[1])
+		var p: Vector3 = pool[randi() % pool.size()]
+		var d: float = p.distance_to(hs.pen)
+		if d < 15.0:
+			continue
+		var ok := true
+		for q in taken:
+			if p.distance_to(q) < 8.0:
+				ok = false
+				break
+		if ok and d > best_d:
+			best_d = d
+			best = p
+	if best == Vector3.INF:
+		for l in pools:
+			if not (l as Array).is_empty():
+				best = l[randi() % l.size()]
+				break
+	hs.spots[f] = best
+	return best
+
+## a seeker it can see within FLEE_R (in the hunt)
+func _seeker_near(hs: Node) -> Node:
+	if hs.phase != "seek":
+		return null
+	var eye := _eye()
+	for o in hs.seekers:
+		if not is_instance_valid(o) or not o.alive:
+			continue
+		var top: Vector3 = o.global_position + Vector3.UP * 1.4
+		if eye.distance_to(top) < hs.FLEE_R and _clear_line(eye, top):
+			return o
+	return null
+
+## somewhere away from the seeker: the floor spot 15-35 m off that's most the other way from it
+func _flee_spot(threat: Node) -> Vector3:
+	var away: Vector3 = f.global_position - threat.global_position
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.1 else -f.forward()
+	var pool: Array[Vector3] = []
+	pool.append_array(game.cand_in)
+	pool.append_array(game.cand_out)
+	var best := Vector3.INF
+	var best_s := -INF
+	for t in 24:
+		if pool.is_empty():
+			break
+		var p: Vector3 = pool[randi() % pool.size()]
+		var d: Vector3 = p - f.global_position
+		var flat := Vector2(d.x, d.z).length()
+		if flat < 15.0 or flat > 35.0:
+			continue
+		var s: float = Vector3(d.x, 0, d.z).normalized().dot(away)
+		if s > best_s:
+			best_s = s
+			best = p
+	return best if best != Vector3.INF else f.global_position + away * 12.0
+
+## a floor spot within r of p (on about the same floor)
+func _spot_near(p: Vector3, r: float) -> Vector3:
+	var pool: Array[Vector3] = []
+	pool.append_array(game.cand_in)
+	pool.append_array(game.cand_roof)
+	pool.append_array(game.cand_out)
+	for t in 30:
+		if pool.is_empty():
+			break
+		var q: Vector3 = pool[randi() % pool.size()]
+		if q.distance_to(p) < r and absf(q.y - p.y) < 2.0:
+			return q
+	return p
+
 func _dragon_flee() -> Vector3:
 	var vm: Node = game.level.valley_map
 	if vm == null or vm.fort == null:
@@ -842,7 +996,7 @@ func _set_state(s: String, g: Vector3) -> void:
 # ---------------------------------------------------------------- every physics tick
 
 func _physics_process(dt: float) -> void:
-	if game == null or not f.alive or not game.fighting():
+	if game == null or not f.alive or not game.fighting() or (game.hide_seek != null and game.hide_seek.holds(f)):
 		f.in_move = Vector2.ZERO
 		f.in_fire = false
 		f.in_aim = false
@@ -971,8 +1125,8 @@ func _path_dir() -> Vector3:
 	if goal == Vector3.INF:
 		return Vector3.ZERO
 	var to_goal := goal - f.global_position
-	if state == "shop" and Vector2(to_goal.x, to_goal.z).length() < 0.8:
-		return Vector3.ZERO   # on the pad: stand still to cash in
+	if (state == "shop" or state == "hide") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
+		return Vector3.ZERO   # on the pad: stand still to cash in (or, Hide & Seek, in its hiding spot)
 	var nxt := goal
 	if agent.is_inside_tree() and not agent.is_navigation_finished():
 		nxt = agent.get_next_path_position()

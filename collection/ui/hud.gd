@@ -228,6 +228,7 @@ func _ready() -> void:
 	_pin(_fps, Control.PRESET_TOP_RIGHT, -6, 2, true, false)
 	add_child(_fps)
 	add_child(_help)
+	_build_veil()
 	_build_phase3()
 	for l in [_win_title, _win_sub]:
 		_float(l)
@@ -355,6 +356,8 @@ func _build_phase3() -> void:
 		_float(hl)
 	head.name.text = "PLAYERS"
 	_head_score = head.stars
+	_head_k = head.k
+	_head_d = head.d
 	head.k.text = "K"
 	head.d.text = "D"
 	_corners.append([_lb_box, Vector2(-80, 0)])
@@ -870,13 +873,15 @@ func _fill_players() -> void:
 		(r.name as Label).add_theme_color_override("font_color", INK if lead else (UI.col("you") if f.is_player else WHITE))
 		(r.stars as Label).text = str(game.score_of(f))
 		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
-		(r.k as Label).text = str(f.kills)
-		(r.d as Label).text = str(f.deaths)
+		var hs: Node = game.hide_seek   # (Hide & Seek: Found and Caught in place of K and D, seekers tagged)
+		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else str(f.kills)
+		(r.d as Label).text = str(hs.caught.get(f, 0)) if hs else str(f.deaths)
 		for k in ["k", "d"]:
 			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
-		(r.mk as Label).visible = f.marked
-		(r.mk as Label).text = "KING" if game.king else "MARKED"
-		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else UI.col("marked"))
+			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else 18.0
+		(r.mk as Label).visible = hs.is_seeker(f) if hs else f.marked
+		(r.mk as Label).text = "SEEKER" if hs else ("KING" if game.king else "MARKED")
+		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else (SEEK_RED if hs else UI.col("marked")))
 		plate.modulate.a = 1.0 if f.alive else 0.45
 
 ## the corners slide in from their edges when the fight starts
@@ -1097,20 +1102,116 @@ func _draw_dirs() -> void:
 func _king_mode() -> bool:
 	return game != null and String(game.get("mode")) == "king"
 
+## (Hide & Seek) the top plate: "SEEKER" on red or "HIDER" on white, the round and a pip a round; the line under
+## the clock: what's happening; and the black screen while you count at the pen (plan_modes.md §2-3). Null puts the
+## gold star plate back.
+const SEEK_RED := Color(0.86, 0.16, 0.12)
+const HIDE_COL_W := 44.0
+var _role_was := "?"
+var _count_veil: ColorRect
+var _veil_num: Label
+var _veil_sub: Label
+var _count_last := -1
+var counted := 0   # (the checks) seconds shown on the black screen
+func _hide_plate(hs: Node) -> void:
+	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
+	var counting: float = hs.counting(player) if hs else -1.0
+	_count_veil.visible = counting >= 0.0 and game.state == "fight"
+	if _count_veil.visible:
+		var c := ceili(counting)
+		_veil_num.text = str(c)
+		if c != _count_last:
+			_count_last = c
+			counted += 1
+			Sfx.play_ui(self, "count_beat", -14.0, 0.8)
+	else:
+		_count_last = -1
+	if hs == null:
+		if _role_was != "":
+			_role_was = ""
+			st.bg_color = GOLD
+			_star_num.add_theme_color_override("font_color", INK)
+			_star_of.add_theme_color_override("font_color", Color(INK, 0.55))
+			for p in _pips:
+				(p as ColorRect).visible = true
+		return
+	var seek: bool = hs.is_seeker(player)
+	var role := "seeker" if seek else "hider"
+	var ink: Color = WHITE if seek else INK
+	if role != _role_was:
+		if _role_was in ["seeker", "hider"] and game.state == "fight":
+			_pop(_star_plate)
+		_role_was = role
+		st.bg_color = SEEK_RED if seek else WHITE
+		_star_num.add_theme_color_override("font_color", ink)
+		_star_of.add_theme_color_override("font_color", Color(ink, 0.6))
+	_star_num.text = "SEEKER" if seek else "HIDER"
+	_star_of.text = "ROUND %d / %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
+	for i in _pips.size():
+		var p: ColorRect = _pips[i]
+		p.visible = i < int(hs.ROUNDS)
+		p.color = ink if i < int(hs.round_i) else Color(ink, 0.22)
+	match String(hs.phase):
+		"hide": _goal_lbl.text = "COUNTING" if seek else "HIDE!"
+		"seek": _goal_lbl.text = "%d HIDDEN" % hs.hiders().size()
+		"card": _goal_lbl.text = "ROUND OVER"
+		"done": _goal_lbl.text = "MATCH OVER"
+		_: _goal_lbl.text = "HIDE OR SEEK"
+
+## (Hide & Seek) the counting seeker's black screen, under the top plates, the feed and the centre messages: the count
+## big in the middle (plan_modes.md §2: "a black screen, 'Counting… 30' and the count ticking")
+func _build_veil() -> void:
+	_count_veil = ColorRect.new()
+	_count_veil.color = Color(0.02, 0.02, 0.035, 1.0)
+	_count_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_count_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_count_veil.visible = false
+	add_child(_count_veil)
+	var cap := _label(15, Color(1, 1, 1, 0.6), "cap")
+	cap.text = "COUNTING…"
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size.x = 600
+	_pin(cap, Control.PRESET_CENTER, -300, -120, false, false)
+	_count_veil.add_child(cap)
+	_veil_num = _label(150, WHITE, "num")
+	_veil_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_veil_num.custom_minimum_size.x = 600
+	_pin(_veil_num, Control.PRESET_CENTER, -300, -95, false, false)
+	_count_veil.add_child(_veil_num)
+	_veil_sub = _label(15, Color(1, 1, 1, 0.5))
+	_veil_sub.text = "Eyes shut. Everyone's hiding. A hit with the bat catches."
+	_veil_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_veil_sub.custom_minimum_size.x = 600
+	_pin(_veil_sub, Control.PRESET_CENTER, -300, 110, false, false)
+	_count_veil.add_child(_veil_sub)
+
+## Hide & Seek (asked of the mode, like King of the Hill)
+func _hide_mode() -> bool:
+	return game != null and String(game.get("mode")) == "hide"
+
 ## the mode's own words (built with the HUD, and again when the start screen switches mode: main.gd)
 var _head_score: Label
+var _head_k: Label
+var _head_d: Label
 var _load_l1: Label
 var _load_l2: Label
 func refresh_mode() -> void:
+	var hm := _hide_mode()
 	if _head_score:
-		_head_score.text = "PTS" if _king_mode() else "★"
+		_head_score.text = "PTS" if _king_mode() or hm else "★"
+	if _head_k:
+		_head_k.text = "FOUND" if hm else "K"
+		_head_d.text = "CAUGHT" if hm else "D"
+		for l in [_head_k, _head_d]:
+			l.custom_minimum_size.x = HIDE_COL_W if hm else 18.0
 	if _goal_lbl:
-		_goal_lbl.text = "HOLD THE CROWN" if _king_mode() else "CASH IN 10 STARS"
+		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else "CASH IN 10 STARS")
 	if _load_l1:
 		_load_l1.text = (String(game.mode_name()).to_upper() if game else "COLLECTION") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
 	if _load_l2:
-		_load_l2.text = String(game.goal_text()) if _king_mode() else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
+		_load_l2.text = String(game.goal_text()) if _king_mode() or hm else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
 	_last_stars = -1   # (the plate's pips are redrawn)
+	_role_was = "?"
 
 ## (King of the Hill) a gold marker over the loose crown, and a ring marker over the Hill, each with how far; off
 ## screen they sit on the screen's edge pointing the way (plan_modes.md §1: "a pointer to the crown when it's loose")
@@ -1333,11 +1434,16 @@ func _process_phase3(dt: float) -> void:
 		_fill_players()
 	_clock.text = game.clock_text()
 	var kg: Node = game.king   # (King of the Hill: the plate counts the crown's points, a pip for every 10)
+	var hs: Node = game.hide_seek   # (Hide & Seek: the plate says your role and the round)
 	var n: int = game.score_of(player)
 	var pipn: int = n / 10 if kg else n
-	_star_num.text = str(n) if kg else "★ %d" % n
-	_star_of.text = "/ %d" % game.score_goal()
-	if pipn != _last_stars:
+	if hs:
+		_hide_plate(hs)
+	else:
+		_hide_plate(null)
+		_star_num.text = str(n) if kg else "★ %d" % n
+		_star_of.text = "/ %d" % game.score_goal()
+	if pipn != _last_stars and not hs:
 		if _last_stars >= 0 and game.state == "fight":
 			var dn := pipn - _last_stars
 			if kg:
@@ -1359,7 +1465,7 @@ func _process_phase3(dt: float) -> void:
 		_last_stars = pipn
 	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
 	st.border_color = WHITE   # a white edge all round at 10 (King of the Hill: while you wear the crown)
-	st.set_border_width_all(2 if (kg.holder == player if kg else n >= game.STARS) else 0)
+	st.set_border_width_all(2 if (kg.holder == player if kg else (n >= game.STARS and not hs)) else 0)
 	if kg:
 		if kg.holder != _king_was:
 			_king_was = kg.holder
@@ -1387,7 +1493,14 @@ func _process_phase3(dt: float) -> void:
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = GOLD
-	elif n >= game.STARS and game.state == "fight" and not kg:
+	elif hs and game.state == "fight" and hs.phase == "hide" and not hs.is_seeker(player):
+		# Hide & Seek: a big HIDE while the seeker counts (plan_modes.md §2)
+		_ban_a.text = "HIDE"
+		_ban_b.text = "·  %s  ·  THE SEEKER IS COUNTING" % hs.clock_text()
+		_banner.modulate.a = 1.0
+		_banner.visible = true
+		bcol = WHITE
+	elif n >= game.STARS and game.state == "fight" and not kg and not hs:
 		_ban_a.text = "10 STARS"
 		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop (a lawn corner or the roof) and cash in").to_upper()
 		_banner.modulate.a = 1.0
@@ -1428,8 +1541,8 @@ func _process_phase3(dt: float) -> void:
 ## the crosshair (ui/crosshair.gd, set up in Settings → Crosshair & hits): its arms open with the gun's current spread;
 ## a dot with the bat; hidden when aiming down iron sights in first person; red over an enemy in reach; the hit marker
 func _draw_cross() -> void:
-	if player == null or not player.alive or (game and game.state == "won"):
-		return
+	if player == null or not player.alive or (game and game.state == "won") or (_count_veil and _count_veil.visible):
+		return   # (and not over Hide & Seek's black counting screen)
 	var c := _cross.size * 0.5
 	var id: String = player.current_weapon()
 	var melee: bool = Weapons.is_melee(id) or player.downed

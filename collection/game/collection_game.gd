@@ -41,12 +41,15 @@ const ShopOutline := preload("res://shop/shop_outline.gd")
 const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const KingMode := preload("res://game/modes/king_mode.gd")
+const HideMode := preload("res://game/modes/hide_mode.gd")
 
-## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), or "king" (King of
-## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, the shop for refills only). main.gd sets it
-## before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
+## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), "king" (King of
+## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, the shop for refills only), or
+## "hide" (Hide & Seek: game/modes/hide_mode.gd runs the rounds; no stars, shops or damage, only the speed boosts out).
+## main.gd sets it before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
 var mode := "collection"
 var king: Node = null                 # game/modes/king_mode.gd in King of the Hill
+var hide_seek: Node = null            # game/modes/hide_mode.gd in Hide & Seek (not "hide": Node3D's own hide())
 
 const STARS := 10             # to win
 const LOSE := 2               # lost when you go down
@@ -172,6 +175,7 @@ func start(begin := true) -> void:
 			pickups.append(p)
 			place_pickup(p)
 	_king_make()
+	_hide_make()
 	ready_done = true
 	_add_room_echo()
 	if begin:
@@ -268,6 +272,34 @@ func _king_on(on: bool) -> void:
 	if not on:
 		_king_node.visible = false
 
+## Hide & Seek's rounds (it has nothing on the map of its own till the fight starts), and the pickups it leaves out:
+## every gun and gadget crate but the speed boosts (plan_modes.md §2: "Gun crates are off. Speed boosts are out")
+var _hide_node: Node
+var _parked_picks: Array = []
+func _hide_make() -> void:
+	_hide_node = HideMode.new()
+	_hide_node.name = "Hide"
+	add_child(_hide_node)
+	_hide_node.setup(self)
+	_hide_on(mode == "hide")
+
+func _hide_on(on: bool) -> void:
+	hide_seek = _hide_node if on else null
+	if on:
+		for p in pickups.duplicate():
+			if String(p.kind) != "boost":
+				pickups.erase(p)
+				_parked_picks.append(p)
+				p.visible = false
+				p.process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	for p in _parked_picks:
+		if is_instance_valid(p):
+			p.visible = true
+			p.process_mode = Node.PROCESS_MODE_INHERIT
+			pickups.append(p)
+	_parked_picks.clear()
+
 ## another mode on the start screen, at once: the old mode's things parked, the new one's out. Only before a match.
 var mode_switches := 0   # (the checks)
 var mode_ms := 0.0       # (the checks) how long the last switch took
@@ -279,6 +311,7 @@ func set_mode(m: String) -> void:
 	_shops_on(m == "collection" or m == "king")   # (King of the Hill: refills only, 8 Dec)
 	_stars_on(m == "collection")
 	_king_on(m == "king")
+	_hide_on(m == "hide")
 	mode_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	mode_switches += 1
 
@@ -294,27 +327,39 @@ func begin_countdown() -> void:
 	center_msg.emit(mode_name().to_upper() + " · 8 PLAYERS · " + level.text("name").to_upper(), goal_text(), COUNTDOWN)
 
 func mode_name() -> String:
-	return "King of the Hill" if mode == "king" else "Collection"
+	match mode:
+		"king": return "King of the Hill"
+		"hide": return "Hide & Seek"
+	return "Collection"
 
 ## the match's goal in a line (the countdown, the HUD's loading card)
 func goal_text() -> String:
 	if mode == "king":
 		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]
+	if mode == "hide":   # (plan_modes.md §3's line)
+		return "Hide, or seek · anyone caught joins the hunt · %d rounds of %d minutes · most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]
 	return level.text("goal")
 
-## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill
+## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill, and in Hide &
+## Seek the hiding time, then the hunt's
 func clock_text() -> String:
 	if king and king.overtime:
 		return "OT"
+	if hide_seek:
+		return hide_seek.clock_text()
 	var secs: int = ceili(king.time_left()) if king else int(clock)
 	return "%d:%02d" % [secs / 60, secs % 60]
 
-## what the standings count: stars, or the crown's points
+## what the standings count: stars, the crown's points, or Hide & Seek's
 func score_of(f: Node) -> int:
+	if hide_seek:
+		return hide_seek.points(f)
 	return king.points(f) if king else int(f.stars)
 
-## and the most there is (the HUD's plate): 10 stars, or 100 points
+## and the most there is (the HUD's plate): 10 stars, or 100 points (Hide & Seek has no goal: its plate shows the round)
 func score_goal() -> int:
+	if mode == "hide":
+		return HideMode.ROUNDS
 	return KingMode.WIN if mode == "king" else STARS
 
 func _set_state(s: String) -> void:
@@ -338,12 +383,18 @@ func _physics_process(dt: float) -> void:
 			if countdown <= 0.0:
 				_set_state("fight")
 				Sfx.play_ui(self, "count_go", -8.0)
-				center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
+				if hide_seek:   # (Hide & Seek: round 1's own message)
+					hide_seek.begin()
+				else:
+					center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
 				if king:
 					king.begin()
 		"fight":
 			clock += dt
 			_tick_bounds(dt)
+			if hide_seek:   # (no stars, shops or refills)
+				hide_seek.tick(dt)
+				return
 			if king:   # (the shop stands open for refills only, and moves as in Collection: Pete, 8 Dec)
 				king.tick(dt)
 				_tick_refill()
@@ -744,13 +795,16 @@ func _win(f: Node) -> void:
 	_set_state("won")
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
-	Sfx.play_ui(self, "crown_take" if king else "cash", 1.5 if king else -2.0)
+	if not hide_seek:
+		Sfx.play_ui(self, "crown_take" if king else "cash", 1.5 if king else -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
 	feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
 
 ## how the match was won, after the winner's name (the feed, the podium, the results)
 func how_won() -> String:
+	if hide_seek:
+		return "had the most points after %d rounds, %d" % [HideMode.ROUNDS, hide_seek.points(winner) if winner else 0]
 	if king:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
 	return "cashed in %d stars" % STARS
@@ -1305,6 +1359,8 @@ func _tick_bounds(dt: float) -> void:
 		f.global_position = _safe.get(f, p if p.y > KILL_Y else Vector3(0, 1, 0))
 		f.velocity = Vector3.ZERO
 		f.teleported()
+		if hide_seek:   # (Hide & Seek: nobody is eliminated, they're just put back inside)
+			continue
 		_fell[f] = true
 		f._die(null)   # (a fall isn't anyone's kill)
 
@@ -1886,5 +1942,9 @@ func reset_props() -> void:
 ## everyone, most stars (or crown points) first, then most kills
 func standings() -> Array:
 	var l := fighters.duplicate()
+	if hide_seek:   # (Hide & Seek: a tie goes to whoever was hidden longest)
+		var ht: Dictionary = hide_seek.hidden_t
+		l.sort_custom(func(a, b): return score_of(a) > score_of(b) or (score_of(a) == score_of(b) and float(ht.get(a, 0.0)) > float(ht.get(b, 0.0))))
+		return l
 	l.sort_custom(func(a, b): return score_of(a) > score_of(b) or (score_of(a) == score_of(b) and a.kills > b.kills))
 	return l

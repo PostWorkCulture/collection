@@ -170,7 +170,7 @@ func _ready() -> void:
 	var testing: bool = auto.get("enabled", false)
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
-	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false) or auto.get("dummies", false)) and not auto.get("bots_match", false)
+	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false) or auto.get("hide_seek", false) or auto.get("dummies", false)) and not auto.get("bots_match", false)
 	if use_dummies:
 		_add_dummies()
 	elif not (testing and not auto.get("bots", true) and not auto.get("bots_match", false)):   # "bots": false = an empty house for preview shots
@@ -523,6 +523,8 @@ func _switch_mode(m: String) -> void:
 
 ## whether a mode's first-run tips are still to show (each mode has its own, once: plan_modes.md phase 5)
 func _tips_on(m: String) -> bool:
+	if m == "hide":   # (Hide & Seek's own tips come with plan_modes.md phase 5; Collection's would talk about stars)
+		return false
 	return Settings.tips_king if m == "king" else Settings.tips
 
 ## Play on the start screen with another map chosen on its Map row: that map is built now (the loading screen without
@@ -656,7 +658,7 @@ static func random_map() -> String:
 
 ## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
 ## else the start screen's choice (DESIGN §13)
-const MODES := ["collection", "king"]
+const MODES := ["collection", "hide", "king"]
 func _mode_choice() -> String:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mode="):
@@ -1357,6 +1359,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
 		await _king_checks()
+	if cfg.get("hide_seek", false) and game.hide_seek:
+		await _hide_checks()
 	if cfg.get("stars", false):
 		await _pair_checks()
 		await _star_checks()
@@ -4234,6 +4238,135 @@ func _crown_checks() -> void:
 	game.add_stars(player, -3)
 	await _wait(0.6)
 	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
+
+## Hide & Seek ("hide_seek" in the autotest file, with "mode": "hide"; plan_modes.md §2), with you as round 1's seeker:
+## the set-up (one seeker at the pen, seven hiders, only speed boosts out, no stars or shop), the counting seeker held
+## still on a black screen, no damage, a bat hit catching (infection, points, the feed's line), hiders unable to swing,
+## points for time hidden, the round won by catching everyone, round 2 with someone else seeking and you hiding, the
+## round won by the clock, and the match's end after round 3
+func _hide_checks() -> void:
+	var hs: Node = game.hide_seek
+	var lines: Array = []
+	game.feed_msg.connect(func(t: String, _m: bool) -> void: lines.append(t))
+	Settings.camera_mode = "third"
+	player.apply_camera_mode()
+	await _wait(0.3)
+	# you seek first (the pick is random between you and a bot in round 1)
+	if hs.first_seeker != player:
+		hs._set_seeker(hs.first_seeker, false)
+		hs._started.erase(hs.first_seeker)
+		hs.first_seeker = player
+		hs._started.append(player)
+		hs._set_seeker(player, true)
+		hs._place_all()
+		for f in game.fighters:
+			f.stuns = 0 if hs.is_seeker(f) else 1
+	await _wait(0.4)
+	var guns_out: int = game.pickups.filter(func(p): return String(p.kind) != "boost").size()
+	var boosts: int = game.pickups.filter(func(p): return String(p.kind) == "boost").size()
+	var at_pen: bool = player.global_position.distance_to(hs.pen) < 3.0
+	var far: Array = hs.hiders().filter(func(f): return f.global_position.distance_to(hs.pen) > 8.0)
+	var kit_ok: bool = player.has_bat and player.stuns == 0 and hs.hiders().all(func(f): return not f.has_bat and f.stuns == 1 and f.gun_id == "")
+	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, ring on you=%s (want 1 hide 1 true true 7 7 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, hs._rings.has(player)])
+	# held while counting: pushing forward and turning don't move you; the black screen counts
+	player.autopilot = true
+	var p0: Vector3 = player.global_position
+	var y0: float = player.yaw
+	player.in_move = Vector2(0, 1)
+	player.yaw += 1.0
+	await _wait(0.8)
+	var moved: float = player.global_position.distance_to(p0)
+	var turned: float = absf(wrapf(player.yaw - y0, -PI, PI))
+	player.in_move = Vector2.ZERO
+	var veil: bool = hud._count_veil.visible
+	var counted: int = int(hud.counted)
+	var can_swing: bool = player.can_attack()
+	await _snap("hide_01_counting.png")
+	_log("AUTOTEST hide counting: moved %.2f m, turned %.2f rad, black screen=%s, seconds counted %d, can swing=%s, clock %s (want under 0.2, under 0.05, true, 1+, false, 0:29 or so)" % [moved, turned, veil, counted, can_swing, game.clock_text()])
+	# the hunt
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	var hunt: bool = hs.phase == "seek" and absf(hs.phase_t - hs.SEEK_T) < 1.0 and not hud._count_veil.visible
+	# no damage at all
+	var d0: Node = dummies[0]
+	var hp0: float = d0.hp
+	var fin: bool = d0.take_damage(500.0, player)
+	await _wait(0.05)
+	var no_dmg: bool = not fin and d0.hp == hp0 and d0.alive and not d0.downed
+	_log("AUTOTEST hide hunt: started=%s (%s), a 500 hit on a hider hurt=%s (want true, 3:00, false)" % [hunt, game.clock_text(), not no_dmg])
+	# a hider can't swing, a seeker can
+	var hider_swing: bool = d0.can_attack()
+	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
+	await _wait(0.3)
+	var seeker_swing: bool = player.can_attack()
+	# caught by your bat: no damage, becomes a seeker at once, 3 points, the feed's line
+	d0.place(player.global_position + player.forward() * 1.3 + Vector3.UP * 0.05, player.yaw + PI)
+	await _wait(0.4)
+	var pts0: int = hs.points(player)
+	player.in_fire = true
+	await _wait(0.25)
+	player.in_fire = false
+	await _wait(0.3)
+	var caught: bool = hs.is_seeker(d0) and d0.has_bat and d0.stuns == 0 and hs._rings.has(d0)
+	var found_line: String = ""
+	for l in lines:
+		if String(l).contains(" found "):
+			found_line = l
+	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (a seeker now with a bat and ring), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
+	var seeker_on_seeker: bool = hs.catchable(player, d0)
+	# points for staying hidden: 1 a 15 s
+	var h1: Node = hs.hiders()[0]
+	var hp1: int = hs.points(h1)
+	hs.tick(15.05)
+	_log("AUTOTEST hide points: a hider after 15 s +%d (hidden %.0f s), you can catch a seeker=%s (want +1, 15, false)" % [hs.points(h1) - hp1, float(hs.hidden_t.get(h1, 0.0)), seeker_on_seeker])
+	await _eye_snap("hide_02_ring.png", d0.global_position + d0.right() * 2.4 + d0.forward() * 1.6 + Vector3.UP * 3.0, d0.global_position + Vector3.UP * 1.8)
+	# everyone caught: the seekers win the round; you (the first seeker) get +4
+	var you0: int = hs.points(player)
+	for f in hs.hiders():
+		hs.catch(f, d0)
+	await _wait(0.1)
+	var r1: bool = hs.phase == "card" and hs.round_win == "seekers" and hs.points(player) - you0 == hs.SWEEP_BONUS
+	_log("AUTOTEST hide round 1: all caught -> %s (%s), you +%d, catches %d (want card seekers, +4, 7)" % [hs.phase, hs.round_win, hs.points(player) - you0, hs.catches])
+	await _snap("hide_03_round_card.png")
+	# round 2: someone else seeks, you hide; fresh spots
+	hs.phase_t = 0.02
+	await _wait(0.3)
+	var r2_seek: Node = hs.first_seeker
+	var r2: bool = hs.round_i == 2 and hs.phase == "hide" and hs.seekers.size() == 1 and r2_seek != player and not hs.is_seeker(player) and r2_seek.global_position.distance_to(hs.pen) < 3.0 and not player.has_bat and player.stuns == 1
+	player.autopilot = false
+	await _wait(0.6)
+	await _snap("hide_04_hider_hud.png")
+	var p2: Vector3 = player.global_position
+	_log("AUTOTEST hide round 2: round %d %s, seeker %s at the pen, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, someone else, true, false, 1, false)" % [hs.round_i, hs.phase, r2_seek.display_name, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
+	_log("AUTOTEST hide round 2 ok=%s" % r2)
+	# the clock runs out with hiders left: they win it, +5 each
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	var left: Array = hs.hiders()
+	var lp: Dictionary = {}
+	for f in left:
+		lp[f] = hs.points(f)
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	var bonus_ok: bool = left.all(func(f): return hs.points(f) - int(lp[f]) == hs.END_BONUS)
+	_log("AUTOTEST hide round 2 end: time up -> %s (%s), %d still hidden got +%d each=%s (want card hiders, 7, true)" % [hs.phase, hs.round_win, left.size(), hs.END_BONUS, bonus_ok])
+	# round 3, then the end of the match
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	var r3_seek: Node = hs.first_seeker
+	var fresh: bool = r3_seek != player and r3_seek != r2_seek
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	hs.phase_t = 0.02
+	await _wait(0.2)
+	hs.phase_t = 0.02
+	await _wait(0.4)
+	var fell_ok := true
+	for f in game.fighters:
+		if not f.alive:
+			fell_ok = false
+	_log("AUTOTEST hide match: round 3 seeker new=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 3, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
+	_log("AUTOTEST hide feed: %s" % [str(lines)])
 
 ## King of the Hill ("king" in the autotest file, with "mode": "king"; plan_modes.md §1): the crown on its stand, taken
 ## by walking into it, scoring 1 a second and 2 in the Hill, knocked off by a down (the knock counted, the one who lost
