@@ -63,7 +63,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            beach, wreck, headland and lighthouse, every way up, and the hooks maps.gd lists; `--map=cove`),
                            cove_kit.gd (its building kit: boxes, solid stairs, walls with openings, round shapes (lathes, rods, barrels), whole buildings dressed, one merged mesh per finish) + cove_build.gdshader (their finishes),
                            cove_look.gd + cove_ground.gdshader + cove_sea.gdshader (its ground, cliffs and sea: one ground shader by kind and slope, a sea that reads its depth),
-                           cove_reef.gd (the reef, sea stacks and channel buoys past the harbour mouth; the beach's rock pools), cove_wreck.gd (the wreck's hull), cove_life.gd (its crabs),
+                           cove_reef.gd (the reef, sea stacks and channel buoys past the harbour mouth; the beach's rock pools), cove_wreck.gd (the wreck: its hull, its shader and what fell out of it), cove_life.gd (its crabs),
                            valley_features.gd (its moving water and mill wheel, grass and flowers, falling trees, breaking windows),
                            mill_water.gd (the mill's water: down the chute, the jet onto the wheel, round in its buckets and into the race),
                            mill_chute.gd (the mill's wooden chute turned to run straight down onto its wheel, its feed and frames to match),

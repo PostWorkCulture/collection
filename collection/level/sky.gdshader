@@ -10,6 +10,8 @@ uniform vec3 horizon : source_color = vec3(0.74, 0.82, 0.91);
 uniform vec3 ground : source_color = vec3(0.62, 0.66, 0.6);
 uniform float cover = 0.46;            // 0 clear .. 1 overcast
 uniform float cloud_scale = 0.55;
+uniform vec3 warm : source_color = vec3(1.0, 0.8, 0.6);   // (a map's golden hour, maps.gd "sky_warm") the low sky round the sun
+uniform float warm_amt = 0.0;          // 0 none (the Mansion, the Valley)
 
 vec2 hash2(vec2 p) {   // (Dave Hoskins' hash: no sin(), so no streaks far from the origin)
 	vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -56,6 +58,10 @@ void sky() {
 	vec3 sun_dir = LIGHT0_DIRECTION;
 	float sa = max(dot(d, sun_dir), 0.0);
 	vec3 sun_col = LIGHT0_COLOR * LIGHT0_ENERGY;
+	// (Lighthouse Cove's golden hour) the sky warms towards the horizon, most on the sun's side
+	vec2 hz = normalize(d.xz + vec2(1e-4));
+	vec2 sz = normalize(sun_dir.xz + vec2(1e-4));
+	col = mix(col, warm, warm_amt * pow(1.0 - abs(d.y), 5.0) * (0.35 + 0.65 * (0.5 + 0.5 * dot(hz, sz))));
 	col += sun_col * (pow(sa, 600.0) * 0.6 + pow(sa, 12.0) * 0.07);   // glare round the sun
 	if (d.y > 0.0) {
 		// clouds on a flat layer overhead, thinning towards the horizon

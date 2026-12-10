@@ -82,7 +82,7 @@ var pushes := 0               # (the checks) frames someone was pushed out of a 
 var floated_stars := 0        # (the checks) stars the tide carried out of a cave or the hold
 var water: MeshInstance3D
 var level_y := SEA            # the water's height now
-var tide_t := randf_range(0.0, 60.0)   # seconds into the tide's cycle (the review, 10 Dec: each match starts somewhere in the first two thirds of the low water, so the tide comes in 30 to 90 s in)
+var tide_t := 0.0             # seconds into the tide's cycle (every match starts at low water: a random start was tried, 10 Dec, and the bots stalled)
 var _boats_made: Array = []   # the boats, made while loading, not yet in the map
 
 func _exit_tree() -> void:   # (left before the boats went in: free them, they're in no tree)
@@ -631,18 +631,21 @@ func _village() -> void:
 	places["the upper terrace"] = Vector3(-60.0, H3, -2.0)
 
 ## (phase 5) the quay's dressing: painted iron lamp posts along its edge with lit lanterns, and bunting strung between
-## them (the flags look only; the posts are solid)
+## them (the review, 10 Dec: round posts, and the flags flutter in the breeze, a mesh of their own; look only, the posts solid)
 func _quay_dressing() -> void:
 	var posts: Array[Vector3] = []
 	for z in [-24.0, -12.0, -1.0, 15.0, 26.0]:
 		posts.append(Vector3(QX - 1.1, H1, z))
 	for p in posts:
-		kit.box(p + Vector3(0, 0.2, 0), Vector3(0.45, 0.4, 0.45), "navy", Basis(), false)
-		kit.box(p + Vector3(0, 1.9, 0), Vector3(0.16, 3.4, 0.16), "navy")
-		kit.box(p + Vector3(0.3, 3.5, 0), Vector3(0.7, 0.08, 0.08), "navy", Basis(), false)
-		kit.box(p + Vector3(0.55, 3.2, 0), Vector3(0.34, 0.42, 0.34), "lamp", Basis(), false)
-		kit.box(p + Vector3(0.55, 3.46, 0), Vector3(0.44, 0.1, 0.44), "navy", Basis(), false)
+		kit.lathe(p, [Vector2(0.26, 0.0), Vector2(0.26, 0.22), Vector2(0.17, 0.3), Vector2(0.12, 0.62), Vector2(0.085, 0.7), Vector2(0.0, 0.7)], "navy", 12)
+		kit.rod(p + Vector3.UP * 0.6, p + Vector3.UP * 3.55, 0.075, "navy", true, 10)
+		kit.lathe(p + Vector3.UP * 3.52, [Vector2(0.0, 0.0), Vector2(0.11, 0.0), Vector2(0.11, 0.06), Vector2(0.0, 0.14)], "navy", 10)
+		kit.rod(p + Vector3(0.0, 3.46, 0), p + Vector3(0.6, 3.46, 0), 0.035, "navy", false, 6)
+		kit.box(p + Vector3(0.55, 3.18, 0), Vector3(0.3, 0.36, 0.3), "lamp", Basis(), false)
+		kit.lathe(p + Vector3(0.55, 3.36, 0), [Vector2(0.24, 0.0), Vector2(0.2, 0.06), Vector2(0.06, 0.2), Vector2(0.0, 0.24)], "navy", 8)
 	var cols := ["coral", "yellow", "blue", "mint", "bloom", "white"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var k := 0
 	for i in posts.size() - 1:
 		var a: Vector3 = posts[i] + Vector3(0, 3.6, 0)
@@ -650,21 +653,37 @@ func _quay_dressing() -> void:
 		var d := b - a
 		var n := int(d.length() / 0.7)
 		var along := d.normalized()
-		var side := along.cross(Vector3.UP).normalized()
 		var prev := a
 		for j in range(1, n + 1):
 			var u := float(j) / n
 			var q := a + d * u + Vector3.DOWN * 0.9 * 4.0 * u * (1.0 - u)   # (it sags in the middle)
-			var mid := (prev + q) * 0.5
-			kit.box(mid, Vector3(0.03, 0.03, prev.distance_to(q)), "wood_dark", Basis(Vector3.UP, atan2(d.x, d.z)), false)
+			kit.rod(prev, q, 0.014, "wood_dark", false, 4)
 			if j < n:
-				var c: String = cols[k % cols.size()]
+				var c := Color(String((Kit.FINISH[cols[k % cols.size()]] as Array)[0])).srgb_to_linear()
 				k += 1
-				var tri := [q - along * 0.22, q + along * 0.22, q + Vector3.DOWN * 0.42]
-				kit.face(tri, side, c, false)
-				kit.face(tri, -side, c, false)
+				# (UV.x how far the point hangs below the string, 0 to 1: how far it swings; UV.y each flag's own phase)
+				var ph := float(k) * 0.37
+				for v in [[q - along * 0.22, 0.0], [q + along * 0.22, 0.0], [q + Vector3.DOWN * 0.42, 1.0]]:
+					st.set_color(c)
+					st.set_uv(Vector2(float(v[1]), ph))
+					st.set_normal(along.cross(Vector3.UP).normalized())
+					st.add_vertex(v[0])
 			prev = q
-
+	var mi := MeshInstance3D.new()
+	mi.name = "Bunting"
+	mi.mesh = st.commit()
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode cull_disabled, diffuse_burley;\n" + \
+		"// the bunting's flags flutter: each swings out of its plane from the string, more at its point, in gusts\n" + \
+		"void vertex() {\n\tfloat g = 0.6 + 0.4 * sin(TIME * 0.7 + UV.y * 0.2);\n" + \
+		"\tVERTEX += NORMAL * UV.x * g * (0.16 * sin(TIME * 4.2 + UV.y * 2.0) + 0.05 * sin(TIME * 9.0 + UV.y * 5.0));\n" + \
+		"\tVERTEX.y += UV.x * 0.04 * g * sin(TIME * 3.1 + UV.y);\n}\n" + \
+		"void fragment() {\n\tALBEDO = COLOR.rgb;\n\tROUGHNESS = 0.85;\n\tBACKLIGHT = COLOR.rgb * 0.35;\n}\n"
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(mi)
 ## low walls along both sides of a stairway (so it reads as one, and nobody walks off its edge by accident)
 func _rails_along(a: Vector3, b: Vector3, half: float) -> void:
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
@@ -959,7 +978,7 @@ func _beach_hut(cx: float, cz: float) -> void:
 func _wreck() -> void:
 	var w := WRECK
 	# (phase 4) the hull itself, its collider its own surface (cove_wreck.gd)
-	CoveWreck.make(self, w)
+	CoveWreck.make(self, w, height)
 	inside_spots.append(Vector3(w.x + 0.0, w.y + CoveWreck.floor_v(0.0) + 0.05, w.z - 2.0))
 	inside_spots.append(Vector3(w.x + 1.5, w.y + CoveWreck.floor_v(1.5) + 0.05, w.z + 2.5))
 	places["the wreck"] = Vector3(w.x - 1.0, w.y + CoveWreck.floor_v(-1.0) + 0.05, w.z)
@@ -1650,7 +1669,7 @@ func _float_stars(game: Node) -> void:
 				break
 
 func reset_match() -> void:
-	tide_t = randf_range(0.0, 60.0)
+	tide_t = 0.0
 	level_y = SEA
 	tide_state = "low"
 	_wet_to = SEA
@@ -1671,6 +1690,17 @@ func surface(n: Node, normal: Vector3) -> String:
 		var f := String(n.get_meta("finish"))
 		return "wood" if f.begins_with("wood") else ("dirt" if f == "sand" else "stone")
 	return ""
+
+## (the review, 10 Dec) where gulls sit (wildlife.gd, as the Valley's roof birds: they fly off when you come close): on
+## the quay's lamps and on chimney pots round the village
+func gull_perches() -> Array:
+	var out: Array = []
+	for z in [-24.0, -1.0, 26.0]:
+		out.append(Vector3(QX - 1.1 + 0.55, H1 + 3.6, z))
+	for k in range(1, kit.chimneys.size(), 6):
+		if out.size() < 8:
+			out.append(kit.chimneys[k])
+	return out
 
 ## (phase 6) the gulls' flocks over the cove (level/wildlife.gd, its gulls): wide slow circles over the bay, a few
 ## over the harbour and round the lighthouse, gliding more than flapping

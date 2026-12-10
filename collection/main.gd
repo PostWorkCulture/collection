@@ -896,6 +896,11 @@ func _apply_quality() -> void:
 	# the haze (volumetric fog) is the house's, for its light shafts; over the Cove's open bay, lit by a low sun behind it,
 	# the same haze turned every view over the water milky (its own "fog" in maps.gd)
 	_env.volumetric_fog_density = float(lk.get("fog", 0.0012))
+	# (Lighthouse Cove) the low sky warmed round the sun; none on the others
+	var skm := _env.sky.sky_material as ShaderMaterial
+	if skm:
+		skm.set_shader_parameter("warm", Color(String(lk.get("sky_warm", "#ffd0a0"))))
+		skm.set_shader_parameter("warm_amt", float(lk.get("sky_warm_amt", 0.0)))
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, SMAA, MSAA 2× / 4×, TAA or FSR 2. FSR 2 is AMD's temporal
 ## upscaler: it smooths edges itself (at 100% it's anti-aliasing only), so it takes over from TAA and MSAA and from FSR 1

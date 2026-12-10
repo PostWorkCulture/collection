@@ -129,11 +129,18 @@ func build(lv: Node3D, vm: Node3D) -> void:
 		fl.first = n
 		n += int(fl.n)
 	flock_birds = n
-	var perch_room := PERCH_MAX if valley else 0
+	# (Lighthouse Cove, the review 10 Dec) gulls sit about the harbour too, on the lamps and the chimney pots: site.gull_perches()
+	var gull_spots: Array = site.gull_perches() if gulls and site.has_method("gull_perches") else []
+	var perch_room := PERCH_MAX if valley else mini(gull_spots.size(), PERCH_MAX)
 	_birds = _multi("Birds", _bird_mesh(), n + perch_room, _mats.bird)
 	for i in _birds.instance_count:
-		_birds.set_instance_color(i, Color(1, 1, 1) if i < n else Color(0.85, 0.85, 0.9))
+		_birds.set_instance_color(i, Color(1, 1, 1) if i < n or gulls else Color(0.85, 0.85, 0.9))
 		_birds.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+	for at in gull_spots.slice(0, perch_room):
+		var yaw0 := _rng.randf() * TAU
+		crows.append({"i": n + crows.size(), "perch": at, "p": at, "v": Vector3.ZERO, "st": "sit", "t": 0.0,
+			"yaw": yaw0, "yaw_to": yaw0, "pitch": 0.0, "hop": 0.0, "act_t": _rng.randf_range(0.5, 3.0),
+			"circ": {}, "calm": 0.0, "bank": 0.0, "dly": -1.0, "from": Vector3.ZERO, "ph": _rng.randf() * TAU})
 	if valley:
 		_make_flies()
 		_make_darts()
@@ -171,8 +178,9 @@ func _process(dt: float) -> void:
 	_t += dt
 	_wings_t -= dt
 	_tick_flocks()
-	if valley:
+	if valley or gulls:
 		_tick_crows(dt)
+	if valley:
 		_tick_flies(dt)
 		_tick_darts(dt)
 		_tick_fish(dt)
