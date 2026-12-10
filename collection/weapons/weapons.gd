@@ -57,7 +57,9 @@ static func unit(id: String) -> String:
 ## sits once aimed (fighter.gd SIGHT_EYE unless given: the pistols and the shotgun are held out further, so they're
 ## small on the screen and the view round the sights is clear; Pete, 6 Dec: "clean ads for the other weapons").
 ## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher; 6 Dec: "Shotguns and
-## crossbow and rocket should be hold then release to shoot", so the shotgun too).
+## crossbow and rocket should be hold then release to shoot"; the shotgun too until 10 Dec).
+## hip_only: never aims; it fires the moment you pull (Pete, 10 Dec: "Shotguns should also be hipfire only, aiming is a
+## nightmare!"; its ADS numbers are kept in case it comes back).
 ## aim_loaded: it only aims once reloaded (Pete, 10 Dec: the crossbow, its 1.8 s between bolts).
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"; 9 Dec: "ultra quick", a touch
 ## quicker again); the heavier ones a touch slower. Coming down takes 60% of it (fighter.gd ADS_OUT).
@@ -65,7 +67,7 @@ const ADS := {
 	"smg": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "optic", "raise": 0.012},
 	"pistol": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
 	"revolver": {"time": 0.05, "move": 1.0, "look": 1.0, "sight": "dot", "raise": 0.012, "eye": 0.2},
-	"shotgun": {"time": 0.06, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "release": true, "eye": 0.15},
+	"shotgun": {"time": 0.06, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "eye": 0.15, "hip_only": true},
 	"crossbow": {"time": 0.06, "move": 0.85, "look": 0.7, "sight": "optic", "reticle": "ring", "zoom_x": 2.0, "raise": 0.015, "release": true, "aim_loaded": true},
 	"rocket": {"time": 0.09, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
 }

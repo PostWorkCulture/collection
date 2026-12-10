@@ -1225,6 +1225,8 @@ func _physics_process(dt: float) -> void:
 	# reloaded"): held aim waits out the reload, then goes in
 	if ads and fire_t > 0.0 and Weapons.ads(id).get("aim_loaded", false):
 		ads = false
+	if ads and Weapons.ads(id).get("hip_only", false):   # (Pete, 10 Dec) the shotgun never aims
+		ads = false
 	boost_t = maxf(0.0, boost_t - dt)
 	boost_kick = maxf(0.0, boost_kick - dt * 2.0)
 	daze_t = maxf(0.0, daze_t - dt)
