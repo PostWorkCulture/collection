@@ -60,7 +60,7 @@ const INFO := {
 		"own_dir": "res://level/valley/",
 	},
 	# (Lighthouse Cove, DESIGN.md §9c) golden hour all match: a low warm sun from the west-south-west, over the sea.
-	# "sun": [pitch, yaw] in degrees (main.gd _apply_quality), "sun_colour", "sun_energy"; the other maps keep the default
+	# "sun": [pitch, yaw] in degrees (main.gd _apply_quality), "sun_colour", "sun_energy", "fog" (the haze); the other maps keep the default
 	"cove": {
 		"name": "Lighthouse Cove",
 		"site": "res://level/cove.gd",
@@ -78,7 +78,7 @@ const INFO := {
 		"tip_move": "Head into the village and down to the beach: the stars are in the cottages and the caves, out on the sand and up on the roofs.",
 		"shops_where": "round the cove",
 		"shops_where_short": "round the cove",
-		"look": {"bounce": 0.5, "contrast": 1.08, "saturation": 1.1, "sun": [-20.0, -68.0], "sun_colour": "#ffc98a", "sun_energy": 1.7},
+		"look": {"bounce": 0.5, "contrast": 1.08, "saturation": 1.1, "sun": [-20.0, -68.0], "sun_colour": "#ffc98a", "sun_energy": 1.7, "fog": 0.00035},
 		"files": [],
 		"own_dir": "res://level/cove/",
 	},

@@ -12,6 +12,9 @@ extends Node3D
 const Kit := preload("res://level/cove_kit.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const CoveLook := preload("res://level/cove_look.gd")
+const CoveReef := preload("res://level/cove_reef.gd")
+const CoveWreck := preload("res://level/cove_wreck.gd")
 
 const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
@@ -93,6 +96,9 @@ func build(lv: Node3D) -> void:
 	_water()
 	_sea_sounds()
 	_edge_wall()
+	reef = CoveReef.new()
+	add_child(reef)
+	reef.build(SEA)
 	await lv.breathe("ground, water")
 	_village()
 	_harbour()
@@ -102,6 +108,9 @@ func build(lv: Node3D) -> void:
 	_lighthouse()
 	await lv.breathe("beach, caves, headland, lighthouse")
 	_ways_up()
+	# (phase 4) the rock and the clifftop over the caves in the ground's looks, not plain colours
+	kit.looks["rock"] = CoveLook.turf()   # (grass on its flat tops, rock on its faces and under the caves' roofs)
+	kit.looks["turf"] = CoveLook.turf()
 	kit.commit()
 	_spawns_and_shops()
 	_find_spots()
@@ -146,12 +155,15 @@ func _raw(x: float, z: float) -> float:
 			v = H2
 		else:
 			v = H3 + maxf(0.0, -x - 82.0) * 0.5
-		if z > 50.0:   # its south end: a cliff down to the sea
-			v = maxf(-5.0, v - (z - 50.0) * 3.0)
+		# its south end: a cliff down to the sea, its line wandering out past the village's end (so the coast isn't ruled)
+		var cw := ((1.0 + sin(x * 0.17)) * 1.2 + (1.0 + sin(x * 0.067 + 1.0)) * 1.3) * clampf((-36.0 - x) / 10.0, 0.0, 1.0)
+		if z > 50.0 + cw:
+			v = maxf(-5.0, v - (z - 50.0 - cw) * 3.0)
 		h = maxf(h, v)
-	# the harbour basin, inside the harbour wall
-	if x > QX and x < 4.0 and z > 30.0 and z < 50.0:
-		h = maxf(h, -3.0)
+	# the harbour basin, inside the harbour wall (eased in over 5 m: through the clear water its edge showed as a ruled line)
+	var hb := clampf(minf(minf(x - QX, 4.0 - x), minf(z - 30.0, 50.0 - z)) / 5.0, 0.0, 1.0)
+	if hb > 0.0:
+		h = maxf(h, lerpf(-6.0, -3.0, hb * hb * (3.0 - 2.0 * hb)))
 	# east: the headland, from the cove under it up to the top, the lighthouse's shelf on its point
 	if x > 36.0:
 		var e: float
@@ -172,14 +184,20 @@ func _raw(x: float, z: float) -> float:
 			var slope_down := x > 56.0 and x < 68.0
 			var cap := lerpf(14.0, 8.0, clampf((z - 28.0) / 10.0, 0.0, 1.0)) if slope_down else lerpf(14.0, 8.0, clampf((z - 30.0) / 3.0, 0.0, 1.0))
 			e = minf(e, cap)
-		if z > 54.0:
-			e -= (z - 54.0) * 3.0
+		var ew := ((1.0 + sin(x * 0.19 + 2.0)) * 1.4 + (1.0 + sin(x * 0.073)) * 1.5) * clampf((x - 72.0) / 8.0, 0.0, 1.0)
+		if z > 54.0 + ew:
+			e -= (z - 54.0 - ew) * 3.0
 		h = maxf(h, e)
 	# the sandbar the wreck lies on, in the cove under the headland
 	# (eased in over 3 m all round: no step in the ground at its edges)
 	var sb := clampf(minf(minf(x - 28.0, 41.0 - x), minf(z + 31.0, -12.0 - z)) / 3.0, 0.0, 1.0)
 	if sb > 0.0:
 		h = lerpf(h, clampf(h, -0.6, -0.25), sb * sb * (3.0 - 2.0 * sb))
+	# (the sand silted up round the wreck, to its hold's floor: you walk in dry at low tide)
+	var wd := Vector2((x - 35.5) / 7.5, (z + 22.0) / 10.5).length() + 0.08 * sin(x * 0.9 + z * 0.4)   # (a rounded bank)
+	var wm := clampf((1.0 - wd) / 0.35, 0.0, 1.0)
+	if wm > 0.0:
+		h = maxf(h, lerpf(-0.25, 0.3, wm * wm * (3.0 - 2.0 * wm)))
 	return h
 
 ## the caves, the smugglers' tunnel, the cellar and the cliff lift's slot:
@@ -284,49 +302,85 @@ func height_raw(x: float, z: float) -> float:
 func _vtx(i: int, j: int) -> Vector3:
 	return Vector3(GX0 + i, _g[j * GN + i], GZ0 + j)
 
-## the ground's colour by what it is: sand by the sea, rock where it's steep, grass on the tops, cobbles on the quay
-func _ground_colour(p: Vector3, n: Vector3) -> Color:
-	if n.y < 0.72:
-		return Color("#9c8a74").lerp(Color("#b3a28a"), clampf(p.y / 16.0, 0.0, 1.0))   # cliffs
+## what the open ground is at p, as weights (cove_look.gd kind: grass, sand, stone, the sea floor); the shader blends
+## them where they meet and sharpens the blend into a wavy edge
+func _ground_kind(p: Vector3) -> Color:
+	var ck := cut_kind(p.x, p.z)
+	if ck == "cave":
+		return CoveLook.kind(0, 0.6, 0.2, 0.35)  # a sea cave's floor: wet sand and stones
+	if ck == "dry":
+		return CoveLook.kind(0, 0.25, 1, 0)      # the tunnel's floor: worn stone, a little sand
 	if p.y < SEA - 0.05:
-		return Color("#b8a273")   # the sea floor (seen through the water)
-	if p.x < QX + 0.5 and p.x > T2X - 0.5 and absf(p.y - H1) < 0.2 and p.z > -36.0:
-		return Color("#a49d92")   # the quay's stones
-	if p.y < 3.0 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0):
-		return Color("#e6d09c")   # sand
-	if absf(p.y - H2) < 0.2 or absf(p.y - H3) < 0.2:
-		return Color("#a9a296") if (p.x > T3X + 0.5 and p.x < T3X + 5.0) or (p.x > T2X - 4.5 and p.x < T2X - 0.5) or (p.x > T3X - 4.5 and p.x < T3X - 0.5) else Color("#7fa55a")   # the lanes, and the terraces' gardens
-	return Color("#7fa55a")   # grass
+		return CoveLook.kind(0, 0.25, 0, 1)    # the sea floor (seen through the water)
+	if p.x < QX + 0.5 and p.x > T2X - 0.5 and absf(p.y - H1) < 0.25 and p.z > -36.0:
+		return CoveLook.kind(0, 0, 1, 0)       # the quay's cobbles
+	if absf(p.y - H2) < 0.25 or absf(p.y - H3) < 0.25:
+		if (p.x > T3X + 0.5 and p.x < T3X + 5.0) or (p.x > T2X - 4.5 and p.x < T2X - 0.5) or (p.x > T3X - 4.5 and p.x < T3X - 0.5):
+			return CoveLook.kind(0, 0, 1, 0)   # the lanes
+	if p.y < 3.2 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0):
+		return CoveLook.kind(0, 1, 0, 0)       # sand
+	if p.y < 4.5 and p.z > edge_z(p.x) + 1.5 and p.x > QX + 2.0:
+		return CoveLook.kind(0.55, 0.45, 0, 0)   # (the dunes' grassy tops)
+	return CoveLook.kind(1, 0, 0, 0)           # grass
 
+## the ground's normal at a grid point (smooth over the gentle ground; the steep stays faceted, with the rock look)
+func _vnormal(i: int, j: int) -> Vector3:
+	var i0 := maxi(i - 1, 0)
+	var i1 := mini(i + 1, GN - 1)
+	var j0 := maxi(j - 1, 0)
+	var j1 := mini(j + 1, GN - 1)
+	return Vector3((_g[j * GN + i0] - _g[j * GN + i1]) / float(i1 - i0), 1.0, (_g[j0 * GN + i] - _g[j1 * GN + i]) / float(j1 - j0)).normalized()
+
+## the ground's look (phase 4): the open ground in cove_ground.gdshader (grass, sand that the tide wets, cobbles, the
+## sea floor) and the rock of the cliffs, the terrace walls and the headland's faces, by the slope at each point
+var _ground_mat: ShaderMaterial
+var _sea_mat: ShaderMaterial
+var _now := 0.0
+var _wet_to := SEA   # the highest the water's been lately (the sand is dark and wet below it)
 func _ground_look() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var nrm := PackedVector3Array()
+	var kinds := PackedColorArray()
+	var vtx := PackedVector3Array()
+	nrm.resize(GN * GN)
+	kinds.resize(GN * GN)
+	vtx.resize(GN * GN)
+	for j in GN:
+		for i in GN:
+			var v := _vtx(i, j)
+			vtx[j * GN + i] = v
+			nrm[j * GN + i] = _vnormal(i, j)
+			kinds[j * GN + i] = _ground_kind(v)
 	for j in GN - 1:
 		for i in GN - 1:
-			var a := _vtx(i, j)
-			var b := _vtx(i + 1, j)
-			var c := _vtx(i, j + 1)
-			var d := _vtx(i + 1, j + 1)
-			for tri in [[a, b, c], [b, d, c]]:   # (clockwise seen from above: Godot's front)
-				var n: Vector3 = ((tri[1] as Vector3) - (tri[0] as Vector3)).cross((tri[2] as Vector3) - (tri[0] as Vector3)).normalized()
-				if n.y < 0.0:
-					n = -n
-				var mid: Vector3 = ((tri[0] as Vector3) + (tri[1] as Vector3) + (tri[2] as Vector3)) / 3.0
-				var col := _ground_colour(mid, n)
-				for p in tri:
-					st.set_color(col)
-					st.set_normal(n)
-					st.set_uv(Vector2(p.x, p.z))
-					st.add_vertex(p)
+			var ids := [[j * GN + i, j * GN + i + 1, (j + 1) * GN + i], [j * GN + i + 1, (j + 1) * GN + i + 1, (j + 1) * GN + i]]
+			var vs := [vtx[j * GN + i], vtx[j * GN + i + 1], vtx[(j + 1) * GN + i], vtx[(j + 1) * GN + i + 1]]
+			for t in [[0, 1, 2], [1, 3, 2]]:   # (clockwise seen from above: Godot's front)
+				var p0: Vector3 = vs[t[0]]
+				var p1: Vector3 = vs[t[1]]
+				var p2: Vector3 = vs[t[2]]
+				var fn: Vector3 = (p1 - p0).cross(p2 - p0).normalized()
+				if fn.y < 0.0:
+					fn = -fn
+				var tid: Array = ids[0] if t[0] == 0 else ids[1]
+				for k in 3:
+					# (smooth over gentle ground and round the cliffs' curves; at a sharp break, the edge of a terrace
+					# wall, the face's own, so its top stays crisp)
+					var vn: Vector3 = nrm[int(tid[k])]
+					st.set_custom(0, kinds[int(tid[k])])
+					st.set_normal(vn if vn.dot(fn) > 0.85 else fn)
+					st.set_uv(Vector2((vs[t[k]] as Vector3).x, (vs[t[k]] as Vector3).z))
+					st.add_vertex(vs[t[k]])
 	tris += (GN - 1) * (GN - 1) * 2
 	var mi := MeshInstance3D.new()
 	mi.name = "CoveGround"
 	mi.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.95
-	mi.material_override = m
+	_ground_mat = CoveLook.ground()
+	mi.material_override = _ground_mat
 	add_child(mi)
+
 
 ## the ground's collider: the same triangles as the look, over the playable ground and a little past it, in chunks
 func _ground_collider() -> void:
@@ -400,12 +454,9 @@ func _water() -> void:
 	quad.call(-far, float(GZ0), float(GX0), gz1)
 	quad.call(gx1, float(GZ0), far, gz1)
 	water.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.16, 0.46, 0.56, 0.8)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.06
-	m.metallic_specular = 0.7
-	water.material_override = m
+	# (phase 4) the sea's look: its depth from a map of the ground under it (cove_sea.gdshader)
+	_sea_mat = CoveLook.sea(_g, GX0, GZ0, GN)
+	water.material_override = _sea_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(0, SEA, 0)
 	add_child(water)
@@ -413,6 +464,7 @@ func _water() -> void:
 ## the sea's sound: waves breaking along the beach's edge (they follow the water up and down the sand), and water
 ## lapping at the harbour wall, the quay and the pier
 var _surf: Array = []
+var reef: CoveReef = null   # the reef and the buoys past the harbour mouth (cove_reef.gd)
 func _sea_sounds() -> void:
 	for x in [-14.0, 6.0, 26.0]:
 		var p := Sfx.looping(self, "surf", -4.0, 45.0)
@@ -516,9 +568,9 @@ func _village() -> void:
 		kit.wall(w[0], w[1], H1 - 0.3 - cy, w[2], "stone", 0.4)
 	kit.box(Vector3(-38.0, cy - 0.1, -27.0), Vector3(8, 0.2, 12), "stone")   # (its floor)
 	places["the cellar"] = Vector3(-37.0, cy, -27.0)
-	# the net loft by the beach: a store below, the loft above, a flat roof (a zip up its beach side); 8 m deep, so the
-	# stairs inside have room at their foot
-	_cottages["loft"] = _house("the net loft", -30.0, -37.5, 6.0, 8.0, {"storeys": 2, "finish": "wood_dark", "roof": "flat", "hatch": "e",
+	# the net loft by the beach: a store below, the loft above, a flat roof (a zip up its quay side); 8 m deep, so the
+	# stairs inside have room at their foot. No stars on its roof: the bots' map doesn't carry them up its zip (Known issues)
+	_cottages["loft"] = _house("the net loft", -30.0, -37.5, 6.0, 8.0, {"storeys": 2, "finish": "wood_dark", "roof": "flat", "hatch": "e", "top": false,
 			"stair_side": "w", "doors": [["s", 0.0], ["w", 0.2]], "windows": [["s", 0.0, 1], ["n", 0.0, 1]]})
 	# the harbour row: two cottages between the pub and the green, their fronts on the quay, their backs on the lane
 	_cottages["h1a"] = _house("harbour cottage 1", -HARBOUR_ROW, -11.5, 7.0, 9.0, {"finish": "blue", "doors": [["e", -0.25], ["w", 0.25]], "windows": [["e", 0.2], ["s", 0.0]]}, H1)
@@ -675,6 +727,11 @@ func _beach_and_caves() -> void:
 	places["the clifftop"] = Vector3(10.0, TOP, -56.0)
 	# the wreck in the cove under the headland: an old boat on its side, its hold open towards the beach
 	_wreck()
+	# (phase 4) rock pools on the beach, between the huts and the water: the tide fills and leaves them
+	var pools: Array = []
+	for q in [Vector2(-15.0, -30.0), Vector2(10.0, -27.0), Vector2(24.0, -30.0)]:
+		pools.append(Vector3(q.x, height(q.x, q.y), q.y))
+	reef.rock_pools(pools)
 	# (out of the bay onto the beach: up the sand beside each gully, and from the wreck's sandbar)
 	for b in [[-4.0, -10.0], [-4.0, 2.0], [16.0, 9.5], [16.0, 22.5], [32.0, 27.0]]:
 		var z_hi := _shore_z(b[1], SEA + TIDE + 0.6)
@@ -734,7 +791,10 @@ func _cave_roofs() -> void:
 			if not roofed.call(i, j):
 				continue
 			_roof_cells[Vector2i(GX0 + i0 + i, GZ0 + j0 + j)] = true
-			kit.face([top.call(i, j), top.call(i + 1, j), top.call(i + 1, j + 1), top.call(i, j + 1)], Vector3.UP, "rock")
+			# (its top: the clifftop's grass where it's flat enough, the cliff's rock where it's steep)
+			var tq: Array = [top.call(i, j), top.call(i + 1, j), top.call(i + 1, j + 1), top.call(i, j + 1)]
+			var tn := ((tq[1] as Vector3) - (tq[0] as Vector3)).cross((tq[3] as Vector3) - (tq[0] as Vector3)).normalized()
+			kit.face(tq, Vector3.UP, "turf" if absf(tn.y) >= 0.72 else "rock")
 			kit.face([under.call(i, j), under.call(i + 1, j), under.call(i + 1, j + 1), under.call(i, j + 1)], Vector3.DOWN, "rock")
 			# the edges where the roof ends: a face from the ceiling up to the cliff, facing out
 			for e in [[0, -1, 0, 0, 1, 0], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1], [1, 0, 1, 0, 1, 1]]:
@@ -771,23 +831,11 @@ func _beach_hut(cx: float, cz: float) -> void:
 
 func _wreck() -> void:
 	var w := WRECK
-	var z0 := w.z - 7.0
-	var z1 := w.z + 7.0
-	var zm := (z0 + z1) * 0.5
-	# its side, now the floor (rising to the east), its keel, now a wall, and its other side, now the roof
-	kit.ramp(Vector3(w.x - 3.0, w.y + 0.1, zm), Vector3(w.x + 2.7, w.y + 2.0, zm), z1 - z0, 0.3, "wood_dark")
-	kit.box(Vector3(w.x + 3.25, w.y + 2.2, zm), Vector3(0.6, 5.6, z1 - z0), "wood_dark")   # (the keel, upright: a wall, no ledge)
-	kit.ramp(Vector3(w.x + 3.1, w.y + 5.0, zm), Vector3(w.x - 2.8, w.y + 3.8, zm), z1 - z0 - 1.0, 0.3, "wood_dark")
-	# the bow closed, the stern broken open; ribs across the open side
-	kit.box(Vector3(w.x + 0.5, w.y + 2.4, z1), Vector3(6.6, 5.2, 0.35), "wood_dark")
-	kit.box(Vector3(w.x + 1.8, w.y + 1.4, z0), Vector3(3.6, 3.0, 0.35), "wood_dark")
-	for k in 4:
-		var z := z0 + 2.5 + k * 3.0
-		kit.box(Vector3(w.x - 2.6, w.y + 1.9, z), Vector3(0.35, 3.8, 0.35), "wood_dark", Basis(Vector3.BACK, deg_to_rad(-12.0)))
-	inside_spots.append(Vector3(w.x + 0.5, w.y + 0.95, w.z - 2.0))
-	inside_spots.append(Vector3(w.x + 1.5, w.y + 1.3, w.z + 3.0))
-	places["the wreck"] = Vector3(w.x - 0.5, w.y + 0.6, w.z)
-
+	# (phase 4) the hull itself, its collider its own surface (cove_wreck.gd)
+	CoveWreck.make(self, w)
+	inside_spots.append(Vector3(w.x + 0.0, w.y + CoveWreck.floor_v(0.0) + 0.05, w.z - 2.0))
+	inside_spots.append(Vector3(w.x + 1.5, w.y + CoveWreck.floor_v(1.5) + 0.05, w.z + 2.5))
+	places["the wreck"] = Vector3(w.x - 1.0, w.y + CoveWreck.floor_v(-1.0) + 0.05, w.z)
 # ---------------------------------------------------------------- the headland and the lighthouse (east)
 
 func _headland() -> void:
@@ -1103,6 +1151,18 @@ func _tide(dt: float, game: Node) -> void:
 	tide_t += dt
 	level_y = tide_at(tide_t)
 	water.position.y = level_y
+	# the looks: the sea's clock and height; the sand wet up to the highest the water's been lately, drying as it
+	# goes out (about a metre in a minute and a half)
+	_now += dt
+	_wet_to = maxf(level_y, _wet_to - dt * 0.011)
+	if _sea_mat:
+		_sea_mat.set_shader_parameter("now", _now)
+		_sea_mat.set_shader_parameter("water_y", level_y)
+	if _ground_mat:
+		_ground_mat.set_shader_parameter("tide_y", level_y)
+		_ground_mat.set_shader_parameter("wet_to", _wet_to)
+	if reef:
+		reef.update(level_y, _now)
 	for p in _surf:
 		(p as Node3D).position = Vector3((p as Node3D).position.x, level_y + 0.3, _shore_z((p as Node3D).position.x, level_y))
 	var cyc := fmod(tide_t, T_LOW + T_RISE + T_HIGH + T_FALL)
@@ -1226,6 +1286,7 @@ func reset_match() -> void:
 	tide_t = 0.0
 	level_y = SEA
 	tide_state = "low"
+	_wet_to = SEA
 	if water:
 		water.position.y = SEA
 
@@ -1323,13 +1384,34 @@ func routes(map: RID) -> PackedStringArray:
 	var cut_off: Array = []
 	var n_cut := 0
 	var from := NavigationServer3D.map_get_closest_point(map, BANDSTAND + Vector3(0, 0.7, 0))
+	var rq := NavigationPathQueryParameters3D.new()
+	rq.map = map
+	rq.start_position = from
+	rq.path_search_max_polygons = 0   # (as the bots search: no cap; map_get_path stops at 4096 polygons)
+	var rr := NavigationPathQueryResult3D.new()
 	for s in all:
-		var path := NavigationServer3D.map_get_path(map, from, s, true)
+		rq.target_position = s
+		NavigationServer3D.query_path(rq, rr)
+		var path := rr.path
 		if path.is_empty() or path[path.size() - 1].distance_to(s) > 1.5:
 			n_cut += 1
 			if cut_off.size() < 24:
 				cut_off.append(Vector3i(s.round()))
+			if n_cut == 1:   # (the first: where its path stops, and the nearest point of the map to it)
+				out.append("  first cut-off spot %s: its path ends at %s; the map's nearest point to it %s" % [str(s), str(path[path.size() - 1]) if not path.is_empty() else "-", str(NavigationServer3D.map_get_closest_point(map, s))])
 	out.append("spots reached from the bandstand: %d of %d; not: %s" % [all.size() - n_cut, all.size(), str(cut_off)])
+	# every zip: from its foot (on the map), does a path reach where it lets you off
+	var zbad: Array = []
+	for z in zips:
+		var bx: AABB = z.box
+		var foot := NavigationServer3D.map_get_closest_point(map, bx.position + Vector3(bx.size.x * 0.5, 0.3, bx.size.z * 0.5))
+		rq.start_position = foot
+		rq.target_position = z.over
+		NavigationServer3D.query_path(rq, rr)
+		if rr.path.is_empty() or rr.path[rr.path.size() - 1].distance_to(z.over) > 1.5:
+			zbad.append("%s -> %s (ends %s)" % [str(Vector3i(foot.round())), str(Vector3i((z.over as Vector3).round())), str(Vector3i(rr.path[rr.path.size() - 1].round())) if not rr.path.is_empty() else "-"])
+	rq.start_position = from
+	out.append("zips whose top a path from their foot doesn't reach: %d of %d %s" % [zbad.size(), zips.size(), str(zbad)])
 	out.append("pieces %d, triangles %d (ground %d chunks), zips %d, lifts %d, pads %d, bot short cuts %d" % [kit.pieces, tris + kit.tris, chunks, zips.size(), lifts.size(), pads.size(), _warps.size()])
 	var hub := ["the bandstand", BANDSTAND + Vector3(0, 0.7, 0)]
 	for k in places:

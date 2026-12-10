@@ -869,6 +869,9 @@ func _apply_quality() -> void:
 	_sun.rotation_degrees = Vector3(float(sd[0]), float(sd[1]), 0)
 	_sun.light_color = Color(String(lk.get("sun_colour", "#fff5e6")))
 	_sun.light_energy = float(lk.get("sun_energy", 1.6))
+	# the haze (volumetric fog) is the house's, for its light shafts; over the Cove's open bay, lit by a low sun behind it,
+	# the same haze turned every view over the water milky (its own "fog" in maps.gd)
+	_env.volumetric_fog_density = float(lk.get("fog", 0.0012))
 
 ## anti-aliasing (Settings → Graphics): off, FXAA, SMAA, MSAA 2× / 4×, TAA or FSR 2. FSR 2 is AMD's temporal
 ## upscaler: it smooths edges itself (at 100% it's anti-aliasing only), so it takes over from TAA and MSAA and from FSR 1

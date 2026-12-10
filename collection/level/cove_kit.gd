@@ -31,6 +31,7 @@ const FINISH := {
 	"mint": ["#a8d3b8", 0.85, "stone"],
 	"yellow": ["#f0cf74", 0.85, "stone"],
 	"sand": ["#e4cf9f", 0.95, "grass"],
+	"turf": ["#7fa55a", 0.95, "grass"],      # the clifftop over the caves (the ground's own grass: cove.gd looks)
 	"metal": ["#6f7780", 0.5, "stone"],
 }
 
@@ -38,6 +39,7 @@ var root: Node3D
 var _st := {}            # finish -> SurfaceTool
 var _body := {}          # finish -> StaticBody3D
 var _mat := {}
+var looks := {}               # finish -> a material of the map's own in place of the plain one (the rock look)
 var aabbs: Array[AABB] = []     # every solid piece's box (floor_at, keeping spots clear)
 var flat_tops: Array[AABB] = [] # level pieces (floors, roofs, decks) for floor_at
 var stairs: Array = []          # each solid stair's top: [a-, a+, b+, b-] (stair_fill)
@@ -332,7 +334,16 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 		else:
 			var sh2 := Vector3(0, 0, WALL * 0.5 if sd == "n" else -WALL * 0.5)
 			wall(p0 + sh2, p1 + sh2, h, open[sd], fin)
-	var out := {"floors": [], "inside": [], "top": [], "roof_y": fy + h}
+	var out := {"floors": [], "inside": [], "top": [], "roof_y": fy + h, "openings": [], "finish": fin}
+	# (for the dressing: each door and window in the world, its side's outward normal, its bottom middle on the wall's face)
+	var dirs := {"n": [Vector3(1, 0, 0), Vector3(0, 0, -1)], "s": [Vector3(1, 0, 0), Vector3(0, 0, 1)],
+			"w": [Vector3(0, 0, 1), Vector3(-1, 0, 0)], "e": [Vector3(0, 0, 1), Vector3(1, 0, 0)]}
+	for sd in open:
+		for o in open[sd]:
+			var d: Array = dirs[sd]
+			var mid: Vector3 = (sides[sd][0] as Vector3) + (d[0] as Vector3) * (float(o[0]) + float(o[1])) * 0.5 + Vector3.UP * float(o[2])
+			out.openings.append({"at": mid, "n": d[1], "along": d[0], "w": float(o[1]) - float(o[0]), "h": float(o[3]) - float(o[2]),
+					"door": float(o[2]) < 0.05 or fmod(float(o[2]), STOREY) < 0.05})
 	# floors: the ground floor slab (over a cellar, or just a thin floor), then each storey's, with the stair's hole
 	var stair: String = spec.get("stair_side", "w")
 	var hole := Rect2()
@@ -451,7 +462,7 @@ func commit() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "CoveLook_" + f
 		mi.mesh = mesh
-		mi.material_override = material(f)
+		mi.material_override = looks[f] if looks.has(f) else material(f)
 		root.add_child(mi)
 	_st.clear()
 	for f in _faces:

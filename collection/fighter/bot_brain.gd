@@ -336,7 +336,11 @@ func _new_aim_error() -> void:
 
 func _think() -> void:
 	# a goal it can't get to (no path): give it up
-	if agent.is_inside_tree() and goal != Vector3.INF and not agent.is_navigation_finished() and not agent.is_target_reachable():
+	# (or one whose path ends well short of it: the closest the map gets is somewhere else, a pickup the high-tide map
+	# had cut off on the Cove, and it stood at that end for the rest of the match, 10 Dec)
+	var short_end := agent.is_inside_tree() and goal != Vector3.INF and agent.is_navigation_finished() \
+			and f.is_on_floor() and f.global_position.distance_to(goal) > 3.0 and state in ["item", "explore", "roof", "listen", "refill"]
+	if short_end or (agent.is_inside_tree() and goal != Vector3.INF and not agent.is_navigation_finished() and not agent.is_target_reachable()):
 		match state:
 			"item":
 				seen.erase(_goal_item())
