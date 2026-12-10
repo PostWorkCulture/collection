@@ -2091,6 +2091,32 @@ func _low_roof_check() -> void:
 func _valley_ways_checks(cfg: Dictionary) -> void:
 	var vd: Node3D = level.valley_map.dressing
 	_log("AUTOTEST valley ways: %s" % str(vd.placed))
+	# (Pete, 10 Dec) nothing solid on a launch pad, and no pickup's crate inside a rock or anything else
+	var sp := get_world_3d().direct_space_state
+	var pq := PhysicsShapeQueryParameters3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 1.3
+	cyl.height = 2.0
+	pq.shape = cyl
+	pq.collision_mask = 1
+	var pad_bad: Array = []
+	for pd in vd.pads:
+		pq.transform = Transform3D(Basis(), (pd.p as Vector3) + Vector3.UP * 1.08)
+		if not sp.intersect_shape(pq, 1).is_empty():
+			pad_bad.append("%.0f, %.0f" % [pd.p.x, pd.p.z])
+	var placed_n := 0
+	var in_rock := 0
+	for rnd in 6:
+		for p in game.pickups:
+			if p.temporary:
+				continue
+			if rnd > 0:
+				game.place_pickup(p)
+			if p.active:
+				placed_n += 1
+				if not game.crate_room(p.global_position):
+					in_rock += 1
+	_log("AUTOTEST pads clear and crates out of rocks: pads with something on them %d of %d %s, crates inside something %d of %d placed (want 0, 0)" % [pad_bad.size(), vd.pads.size(), str(pad_bad), in_rock, placed_n])
 	player.autopilot = true
 	for pad in vd.pads:
 		var c: Vector3 = pad.p

@@ -1193,7 +1193,13 @@ func place_pickup(p: Node) -> void:
 		list = cand_out
 	elif r > INDOOR_SHARE and not cand_roof.is_empty():
 		list = cand_roof
-	var spot: Variant = pick_spot(list, _avoid_list(p), PICK_GAP)
+	var spot: Variant = null
+	var avoid := _avoid_list(p)
+	for t in 10:   # (Pete, 10 Dec: "crates should never appear inside rocks") a spot with room for the crate
+		spot = pick_spot(list, avoid, PICK_GAP)
+		if spot == null or crate_room(spot):
+			break
+		spot = null
 	if spot == null:
 		p.wait(3.0)   # nowhere free right now: try again shortly
 		return
@@ -1203,6 +1209,20 @@ func place_pickup(p: Node) -> void:
 		p.skin = WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin)
 		p.ammo = Weapons.full(id)
 	p.show_at(spot, id)
+
+## room for a pickup's crate here: nothing solid where it hovers (0.25 m up, 0.8 m wide and tall, with its bounce).
+## The floor spots only kept clear of 1v1's boxes, and the Valley's rocks collide by their own shapes, so crates
+## turned up half inside them (Pete, 10 Dec)
+var _crate_q: PhysicsShapeQueryParameters3D
+func crate_room(at: Vector3) -> bool:
+	if _crate_q == null:
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(0.86, 0.84, 0.86)
+		_crate_q = PhysicsShapeQueryParameters3D.new()
+		_crate_q.shape = bx
+		_crate_q.collision_mask = 1
+	_crate_q.transform = Transform3D(Basis(), at + Vector3.UP * 0.72)
+	return get_world_3d().direct_space_state.intersect_shape(_crate_q, 1).is_empty()
 
 ## a gun swapped for another, lying where it was dropped for 20 s with the bullets it had left
 func drop_gun(pos: Vector3, id: String, bullets: int, skin := "classic", life := DROP_LIFE) -> Node:

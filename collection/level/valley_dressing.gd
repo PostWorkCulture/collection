@@ -42,7 +42,9 @@ void fragment() {
 	EMISSION = col * (0.04 + kick * 0.5);
 }"
 ## [pad x, z, landing x, z] (the landing's height is the rock top's, found when the match starts)
-const PADS := [[-52.0, -41.0, -44.5, -24.0], [-22.5, 46.0, -31.0, 39.0], [9.0, 46.5, -8.5, 49.5],
+## (Pete, 10 Dec: "nothing (such as rocks in valley) should appear on top of jump pads") the mill one was at -52, -41,
+## where a rock's foot came up through it: moved 4 m towards its landing, clear of every rock (the "pads clear" check)
+const PADS := [[-50.5, -37.3, -44.5, -24.0], [-22.5, 46.0, -31.0, 39.0], [9.0, 46.5, -8.5, 49.5],
 	# (Pete, 4 Dec: "you can land on the roof") three onto the Fort's roof in the pond, from the west, north-east and
 	# south banks (valley_fort.gd landings; the north-east one clear of the rope bridge's arc)
 	[-12.0, 9.5, 5.2, 9.6], [16.0, -2.5, 8.2, 6.6], [7.0, 30.0, 8.8, 10.8]]
