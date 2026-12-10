@@ -1114,16 +1114,28 @@ func _ladder_regen_checks() -> void:
 	player.ladder_normals = was_normals
 	player.autopilot = false
 	_log("AUTOTEST ladder auto-climb: let go at the bottom, reached %.1f of %.1f m (up %s); stepped on at the top, going %.1f m/s (down %s) (want both true)" % [top - foot.y, box.size.y, up_ok, vy, down_ok])
-	# kills speed up regen: hurt 1.6 s ago, no kills = still waiting; 4 kills = 3x and already coming back
+	# kills speed up regen: hurt 1.1 s ago (2 s wait since 10 Dec, 1.5 from a kill), no kills = still waiting; 1 kill =
+	# 1.5x and 4 kills = 3x, coming back for the last 0.1 s (still_t cleared each time: no standing-still boost here)
 	player.place(foot + Vector3(0, 0, -3), 0.0)
 	var res := []
 	for k in [0, 1, 4]:
 		player.streak = k
 		player.hp = 50.0
-		player.last_hurt = player._now() - 1.6
+		player.still_t = 0.0
+		player.last_hurt = player._now() - 1.1
 		await _wait(0.5)
-		res.append("%d kills: +%.0f HP (%.0f HP/s after %.1f s)" % [k, player.hp - 50.0, player.regen_rate(), player.regen_delay()])
-	_log("AUTOTEST kill regen: %s (want 0 kills +0, 1 kill +0, 4 kills about +15)" % ", ".join(res))
+		res.append("%d kills: +%.0f HP (%.1f HP/s after %.1f s)" % [k, player.hp - 50.0, player.regen_rate(), player.regen_delay()])
+	_log("AUTOTEST kill regen: %s (want 0 kills +0, 1 kill about +2, 4 kills about +4)" % ", ".join(res))
+	# (Pete, 10 Dec) standing still: twice as fast after 1 s still
+	player.streak = 0
+	player.hp = 20.0
+	player.last_hurt = player._now() - 5.0
+	player.still_t = 0.0
+	await _wait(0.6)
+	var r_moving_soon: float = player.regen_rate()
+	await _wait(0.8)
+	_log("AUTOTEST still regen: 0.6 s still %.0f HP/s, 1.4 s still %.0f HP/s (still=%s) (want 15, 30, true)" % [r_moving_soon, player.regen_rate(), player.regen_still()])
+	player.hp = 100.0
 	player.streak = 0
 	player.hp = player.HP_MAX
 

@@ -73,8 +73,12 @@ const HP_MAX := 100.0
 const DOWN_HP := 30.0
 const GET_UP := 5.0
 const BLEED := 15.0
-const REGEN_DELAY := 3.0
-const REGEN_RATE := 10.0
+const REGEN_DELAY := 2.0          # (Pete, 10 Dec: "let's speed health generation up too"; 3 s and 10 HP/s before)
+const REGEN_RATE := 15.0
+const STILL_AFTER := 1.0          # still this long (on the ground, not moving) ...
+const STILL_SPEED := 0.5          # (m/s: slower than this counts as still)
+const STILL_REGEN := 2.0          # ... and regen runs twice as fast (Pete, 10 Dec: "if you hide and stand still")
+const REGEN_CAP := 60.0           # HP/s at most, kill streak and standing still together
 const KILL_REGEN := 0.5          # each kill this life: regen +50% (Pete, 4 Dec)
 const KILL_REGEN_MAX := 4        # counted up to 4 kills (3x, 30 HP/s)
 const KILL_REGEN_WAIT := 0.5     # and the wait after a hit 0.5 s shorter a kill
@@ -155,6 +159,7 @@ var stars := 0
 var marked := false              # 8+ stars: outlined through walls for everyone
 var kills := 0
 var streak := 0                  # kills since you last died (faster regen)
+var still_t := 0.0               # seconds standing still on the ground (faster regen, Pete, 10 Dec)
 var deaths := 0
 var killed_by := {}              # who has eliminated you this match: their instance id → how many times (the death card's head-to-head, Pete, 10 Dec)
 
@@ -1600,13 +1605,27 @@ func _tick_health(dt: float) -> void:
 			_get_up()
 		elif bleed <= 0.0:
 			_die(last_by)
-	elif hp < HP_MAX and _now() - last_hurt > regen_delay():
-		hp = minf(HP_MAX, hp + regen_rate() * dt)
+	else:
+		# (Pete, 10 Dec: "if you hide and stand still it should give a faster regen boost") still on the ground for
+		# STILL_AFTER, standing or crouched, and your health comes back twice as fast
+		if is_on_floor() and Vector2(velocity.x, velocity.z).length() < STILL_SPEED and not zip_ride:
+			still_t += dt
+		else:
+			still_t = 0.0
+		if hp < HP_MAX and _now() - last_hurt > regen_delay():
+			hp = minf(HP_MAX, hp + regen_rate() * dt)
 
 ## each kill since you last died speeds up your health coming back (Pete, 4 Dec: "Each kill should also speed up
 ## building your health"): +50% of the rate a kill, up to 3x after 4, and the wait after a hit 0.5 s shorter, down to 1.5 s
 func regen_rate() -> float:
-	return REGEN_RATE * (1.0 + KILL_REGEN * mini(streak, KILL_REGEN_MAX))
+	var r := REGEN_RATE * (1.0 + KILL_REGEN * mini(streak, KILL_REGEN_MAX))
+	if regen_still():
+		r *= STILL_REGEN
+	return minf(r, REGEN_CAP)
+
+## standing still long enough for the faster regen (the HUD's health bar shows it)
+func regen_still() -> bool:
+	return still_t >= STILL_AFTER
 
 func regen_delay() -> float:
 	return maxf(REGEN_DELAY_MIN, REGEN_DELAY - KILL_REGEN_WAIT * streak)

@@ -1173,7 +1173,11 @@ func _process(dt: float) -> void:
 	_hp_bar.visible = _hp_show > 0.01
 	_hp_trail.size.x = BAR_W * _hp_trail_k
 	_hp_trail.visible = _hp_trail_k > 0.01
-	(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = UI.col("danger") if danger else UI.col("health")
+	var bar_col: Color = UI.col("danger") if danger else UI.col("health")
+	# (Pete, 10 Dec) standing still heals twice as fast: the bar shimmers brighter while it does
+	if player.alive and not player.downed and player.hp < 100.0 and player.regen_still() and player._now() - player.last_hurt > player.regen_delay():
+		bar_col = bar_col.lerp(WHITE, 0.25 + 0.2 * sin(Time.get_ticks_msec() * 0.012))
+	(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = bar_col
 	_hp_num.add_theme_color_override("font_color", UI.col("danger") if danger and player.alive else WHITE)
 	if _face.material:   # grey when you're out, reddish when you're down
 		(_face.material as ShaderMaterial).set_shader_parameter("tint", Color(0.35, 0.35, 0.35) if not player.alive else (Color(1.0, 0.55, 0.5) if player.downed else WHITE))
