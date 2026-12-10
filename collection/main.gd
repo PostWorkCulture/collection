@@ -2174,6 +2174,13 @@ func _low_roof_check() -> void:
 	player.autopilot = false
 
 func _valley_ways_checks(cfg: Dictionary) -> void:
+	# (10 Dec) every zip's ring on the ground is a whole circle: fitted onto open ground inside its grab (ziplines.gd)
+	var ring_min := INF
+	for zl in ziplines.lines:
+		ring_min = minf(ring_min, float(zl.get("ring_r", 0.0)))
+	_log("AUTOTEST zip rings: %d of %d fitted onto open ground, %d of them moved or made smaller to stay whole, the smallest %.2f m across: %s" % [
+		ziplines.fitted, ziplines.lines.size(), ziplines.fit_changed, ring_min * 2.0,
+		"PASS" if ziplines.fitted == ziplines.lines.size() and ring_min >= 0.5 else "FAIL"])
 	var vd: Node3D = level.valley_map.dressing
 	_log("AUTOTEST valley ways: %s" % str(vd.placed))
 	# (Pete, 10 Dec) nothing solid on a launch pad, and no pickup's crate inside a rock or anything else

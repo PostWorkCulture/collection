@@ -149,6 +149,7 @@ func setup(g: Node, lv: Node3D) -> void:
 			_add_cross(c)
 	for line in lines:
 		_marker(line)
+	_fit_markers()
 
 ## (Pete, 9 Dec: "At the bottom of zips add a subtle circle marker to show thats where you stand to activate") a thin
 ## soft white ring on the ground round where you grab (its radius is the grab's), laid on as a decal so it follows the
@@ -193,6 +194,120 @@ func _marker(line: Dictionary) -> void:
 	d.global_position = (line.pad as Vector3) + Vector3.UP * 0.1
 	line.marker = d
 	markers += 1
+
+## The ring is always a whole circle (Pete, 10 Dec: "There appears like some incomplete circles below zip when they
+## should always be a full circle"). It was centred where you grab, at the grab's radius: a lift zip's foot is against
+## its rock and a roof zip's against the house wall, so the rock or the wall took a bite out of it, and on a slope the
+## far side fell outside the decal. Once the level's colliders are in (two physics ticks on), each ring is fitted, one
+## a tick: the ground round the grab is felt on a grid (FIT_STEP apart: open if it is within FIT_DY of the foot's
+## height with nothing over it to head height, and nothing stands between it and the foot), and the ring becomes
+## the biggest whole circle inside the grab's circle that lies on open ground all the way round, as near the foot as
+## it can be. So anywhere in the ring still grabs; the grab itself is as it was. The decal is tall enough for the
+## slope under it.
+const FIT_STEP := 0.15
+const FIT_DY := 0.7
+const FIT_MIN := 0.5   # (no whole circle this big: the ring stays where it was)
+var fitted := 0        # (the checks) rings looked at, and how many of them moved or shrank
+var fit_changed := 0
+
+func _fit_markers() -> void:
+	if not is_inside_tree():
+		await ready
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for line in lines.duplicate():
+		if not is_inside_tree():
+			return
+		var d: Decal = line.get("marker")
+		if d == null or not is_instance_valid(d):
+			continue
+		_fit_marker(line, d, get_world_3d().direct_space_state)
+		await get_tree().physics_frame
+
+func _fit_marker(line: Dictionary, d: Decal, space: PhysicsDirectSpaceState3D) -> void:
+	var pad: Vector3 = line.pad
+	var r := float(line.pad_r)
+	var y0 := _ground(space, pad.x, pad.z, pad.y)
+	var see := true
+	if is_nan(y0) or absf(y0 - pad.y) > FIT_DY:
+		# something stands on the foot itself (the Fort roof's zip comes down beside one of its rocks): the ring goes on
+		# the floor beside it, and nothing can be seen from inside it
+		y0 = pad.y
+		see = false
+	var n := int(ceil(r / FIT_STEP))
+	var w := n * 2 + 1
+	var open := PackedByteArray()
+	open.resize(w * w)
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	for j in w:
+		for i in w:
+			var off := Vector2(i - n, j - n) * FIT_STEP
+			if off.length() > r + FIT_STEP:
+				continue
+			var gy := _ground(space, pad.x + off.x, pad.z + off.y, y0)
+			if is_nan(gy) or absf(gy - y0) > FIT_DY:
+				continue
+			var ok := true
+			if see and off.length() > 0.3:   # nothing between the foot and here, at knee and at chest height
+				for h in [0.5, 1.3]:
+					q.from = Vector3(pad.x, y0 + h, pad.z)
+					q.to = Vector3(pad.x + off.x, gy + h, pad.z + off.y)
+					if not space.intersect_ray(q).is_empty():
+						ok = false
+						break
+			open[j * w + i] = 1 if ok else 0
+	# the biggest whole circle inside the grab's, the nearest to the foot of those as big
+	var cands: Array[Vector2] = []
+	for j in w:
+		for i in w:
+			var c := Vector2(i - n, j - n) * FIT_STEP
+			if c.length() < r - FIT_MIN:
+				cands.append(c)
+	cands.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	var best_c := Vector2.ZERO
+	var best_r := 0.0
+	for c in cands:
+		var rho := r - c.length()
+		while rho > best_r + 0.04 and not _ring_open(open, w, n, c, rho):
+			rho -= 0.05
+		if rho > best_r + 0.04:
+			best_r = rho
+			best_c = c
+	fitted += 1
+	line.ring_r = r
+	line.ring_at = pad
+	if best_r < FIT_MIN:
+		return
+	if best_r < r - 0.01 or best_c != Vector2.ZERO:
+		fit_changed += 1
+	line.ring_r = best_r
+	line.ring_at = Vector3(pad.x + best_c.x, y0, pad.z + best_c.y)
+	d.size = Vector3(best_r * 2.0 / 0.97, (FIT_DY + 0.5) * 2.0, best_r * 2.0 / 0.97)
+	d.upper_fade = 0.1
+	d.lower_fade = 0.1
+	d.global_position = Vector3(pad.x + best_c.x, y0, pad.z + best_c.y)
+
+## the ground under a spot near a zip's foot (NAN: none within reach, or something over it lower than a head)
+func _ground(space: PhysicsDirectSpaceState3D, x: float, z: float, y: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, y + 2.0, z), Vector3(x, y - 1.6, z), 1)
+	q.hit_from_inside = true
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or float(hit.position.y) > y + 1.9:
+		return NAN
+	return float(hit.position.y)
+
+## whether a ring's line (its inner and outer edge) lies on open ground all the way round
+func _ring_open(open: PackedByteArray, w: int, n: int, c: Vector2, rho: float) -> bool:
+	for k in 48:
+		var dir := Vector2.from_angle(TAU * k / 48.0)
+		for f in [0.88, 1.03]:
+			var p: Vector2 = (c + dir * rho * f) / FIT_STEP
+			var i := int(round(p.x)) + n
+			var j := int(round(p.y)) + n
+			if i < 0 or j < 0 or i >= w or j >= w or open[j * w + i] == 0:
+				return false
+	return true
 
 ## a vertical zip where a roof ladder was (Pete, 29 Nov): a steel davit on the roof beside the parapet gap holds a
 ## pulley out over the wall; the cable runs from it down to an anchor at the foot of the wall, with the handle
