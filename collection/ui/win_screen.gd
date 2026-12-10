@@ -65,6 +65,12 @@ func _how() -> String:
 var _stats: Node = null     # game/match_stats.gd
 var _clock := 0.0
 var page_open := false
+var how_line := ""   # (the checks) the line under the winner: how they won and the match's length
+
+## the match's length, "4:32" (the results page's too)
+static func match_length(secs: float) -> String:
+	var s := int(secs)
+	return "%d:%02d" % [s / 60, s % 60]
 
 func _ready() -> void:
 	layer = 11
@@ -137,7 +143,10 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(rule)
 	_gap(col, 18)
-	_label(col, _how().to_upper() if game else ("Cashed in %d stars" % stars).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
+	# and how long the match took, whatever the mode (Pete, 10 Dec: "The length of the game should always show at the end
+	# of the game (for non timed games) too")
+	how_line = (_how() if game else "Cashed in %d stars" % stars) + "   ·   " + match_length(_clock)
+	_label(col, how_line.to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(fill)
@@ -210,9 +219,8 @@ func _build_results() -> void:
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(rule)
 	_gap(col, 18)
-	var secs := int(_clock)
 	var who := "You" if _winner.is_player else String(_winner.display_name)
-	var bits := ["%d:%02d" % [secs / 60, secs % 60], map_name, "%s %s" % [who, _how()],
+	var bits := [match_length(_clock), map_name, "%s %s" % [who, _how()],
 		"Bots: %s" % String(Settings.bots).capitalize()]
 	if _king():
 		bits.insert(1, "King of the Hill")

@@ -5031,6 +5031,7 @@ func _star_checks() -> void:
 	_log("AUTOTEST podium: shown=%s camera=%s hud=%s, places %s" % [podium != null, podium != null and podium.cam.current, hud.visible, str(podium._stands.map(func(s): return (s.get_child(0) as Node).get("id")) if podium else [])])
 	await _snap("p6_20_podium_you_win.png")
 	# the results screen from the podium's RESULTS (AAA phase 6), and back
+	_log("AUTOTEST win screen length: '%s' after %.0f s (want how they won · %s)" % [win_screen.how_line, float(game.clock), WinScreen.match_length(game.clock)])
 	win_screen.open_results()
 	await _wait(0.6)
 	_log("AUTOTEST results: open=%s, you found %d, lost %d, damage %d, downs %d; top collector %s; shop moved %d" % [win_screen.page_open, stats.of(player).found, stats.of(player).lost, stats.of(player).damage, stats.of(player).downs, str(stats.best("found").map(func(x): return x.display_name if x is Node else x)), stats.shop_moves])
