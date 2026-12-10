@@ -820,7 +820,7 @@ func _refill_trip() -> bool:
 		_refill_left -= THINK
 		return _refill_left > 0.0
 	_refill_t -= THINK
-	if _refill_t > 0.0:
+	if _refill_t > 0.0 or not game.refill_ready(f):   # (one refill every 2 minutes, Pete, 10 Dec: no trip till it's due)
 		return false
 	_refill_t = randf_range(REFILL_EVERY[0], REFILL_EVERY[1])
 	if randf() >= refill_chance:

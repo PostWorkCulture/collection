@@ -1248,6 +1248,29 @@ func _carry_checks() -> void:
 	await _snap("refill.png")
 	game.center_msg.disconnect(on_msg)
 	_log("AUTOTEST shop refill: dry -> %s; at the open shop -> %s %d %s, refills %d, message '%s' (want uzi, [uzi, toxic]; uzi 80 toxic, 1, AMMO REFILLED)" % [dry, player.gun_id, player.ammo, player.gun_skin, game.refills - r0, msg[0]])
+	# (Pete, 10 Dec) a gun that isn't dry is topped up to full too, one refill every 2 minutes; before that the screen
+	# says how long is left
+	var msg2 := [""]
+	var on_msg2 := func(a: String, _b: String, _t: float) -> void: if a.begins_with("NEXT"): msg2[0] = a
+	game.center_msg.connect(on_msg2)
+	var at_open := func() -> void:   # (the shop moves every minute: stand in whichever is open now)
+		game.shop_t = maxf(game.shop_t, 30.0)
+		var s2: Dictionary = level.shop_spots[game.shop_i]
+		player.place(s2.pos + s2.face * ShopCover.CENTRE + Vector3(0, 0.1, 0), 0.0)
+	at_open.call()
+	player.ammo = 30
+	await _wait(0.3)
+	var too_soon: int = player.ammo
+	game._refilled_at[player] = game.clock - game.REFILL_EVERY - 0.1   # (as if 2 minutes had gone by)
+	await _wait(0.3)
+	var due: int = player.ammo
+	game._refilled_at[player] = game.clock - game.REFILL_EVERY - 0.1
+	player.give_gun("rocket", 3, "classic")
+	at_open.call()
+	await _wait(0.3)
+	game.center_msg.disconnect(on_msg2)
+	_log("AUTOTEST shop top-up: uzi on 30 just after a refill -> %d, saying '%s'; 2 minutes on -> %d; launcher on 3 -> %s %d (want 30, NEXT REFILL IN 2:00 or 1:59, 80, rocket %d)" % [too_soon, msg2[0], due, player.gun_id, player.ammo, Weapons.full("rocket")])
+	game._refilled_at.clear()   # (the checks after refill again)
 	player.gun_id = ""
 	player.ammo = 0
 	player.select_slot("melee")
@@ -4403,6 +4426,7 @@ func _king_checks() -> void:
 	player.in_fire = false
 	await _wait(0.3)
 	var kept: bool = player.gun_id == "pistol" and player.ammo <= 0
+	game._refilled_at.clear()   # (a refill due, whatever earlier checks did)
 	var r0: int = game.refills
 	player.place(game.cash_point + Vector3(0, 0.1, 0), 0.0)
 	await _wait(0.5)
@@ -5075,6 +5099,7 @@ func _bot_refill_check() -> void:
 	for p in game.pickups:   # (the gun crates away for a bit: it would take one on the way, as it should)
 		if p.kind == "gun" and p.active and not p.temporary:
 			p.wait(50.0)
+	game._refilled_at.clear()   # (a refill due, whatever earlier checks did)
 	var r0: int = game.refills
 	var t := 0.0
 	var went := false

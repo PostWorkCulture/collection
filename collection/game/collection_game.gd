@@ -749,19 +749,46 @@ func _tick_cash_in(dt: float) -> void:
 
 ## ammo refills (Pete, 5 Dec: "Once you have a weapon and run out of ammo you can refill at the shop which should show
 ## you a refill message"): the gun you emptied comes back with a fresh load when you walk into the open shop's cone
+## Since 10 Dec any gun is topped up to a full load, however much it still holds (Pete: "you should be able to fill up
+## to full from the shop (cone or no cone) no matter how much ammo you have"), one refill every 2 minutes each, an
+## emptied gun or a part-used one alike (Pete, 10 Dec: "Let's do one refill every 2 minutes"); in the shop before it's
+## due, the middle of the screen says how long is left (once a visit)
+const REFILL_EVERY := 120.0
 var refills := 0   # (the checks)
+var _refilled_at := {}   # fighter: the clock at its last refill
+var _wait_told := {}     # fighters told this visit how long the next refill is
+
+func refill_ready(f: Node) -> bool:
+	return not _refilled_at.has(f) or clock - float(_refilled_at[f]) >= REFILL_EVERY
 
 func _tick_refill() -> void:
 	for f in fighters:
-		if f.empty_gun.is_empty() or not f.alive or f.downed:
+		if not f.alive or f.downed or not (in_cone(f) or at_shop(f)):
+			_wait_told.erase(f)
 			continue
-		if f.gun_id != "" and not (f.gun_id == String(f.empty_gun[0]) and f.ammo <= 0):   # (yours kept in hand, empty: 7 Dec)
+		var id := ""
+		var skin := ""
+		var dry: bool = not f.empty_gun.is_empty() and (f.gun_id == "" or (f.gun_id == String(f.empty_gun[0]) and f.ammo <= 0))   # (yours kept in hand, empty: 7 Dec)
+		if dry:
+			id = String(f.empty_gun[0])
+			skin = String(f.empty_gun[1])
+		elif f.gun_id != "" and f.ammo < Weapons.full(f.gun_id):
+			id = f.gun_id
+			skin = f.gun_skin
+		if id == "":
 			continue
-		if not (in_cone(f) or at_shop(f)):
+		if not refill_ready(f):
+			if f.is_player and not _wait_told.has(f):
+				_wait_told[f] = true
+				var left := ceilf(REFILL_EVERY - (clock - float(_refilled_at[f])))
+				center_msg.emit("NEXT REFILL IN %d:%02d" % [int(left) / 60, int(left) % 60], "One refill every 2 minutes", 1.8)
 			continue
-		var id := String(f.empty_gun[0])
 		var n := Weapons.full(id)
-		f.give_gun(id, n, String(f.empty_gun[1]))
+		if dry:
+			f.give_gun(id, n, skin)
+		else:
+			f.ammo = n   # (topped up where it is: in your hands or slung while the bat's out)
+		_refilled_at[f] = clock
 		refills += 1
 		Sfx.play(self, "swap", f.global_position + Vector3.UP, -2.0, 1.0, 14.0)
 		Sfx.play(self, "bing", f.global_position + Vector3.UP, -6.0, 0.8, 14.0)
