@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## The HUD, in the web game's monochrome look: black cards, thin grey edges, white Arial, colour only as a highlight
-## (gold #ffc83a for Collection). Phase 2: health and stamina bottom left, weapon and bullets bottom right, kill feed
+## (gold #ffc83a for Collection). Phase 2: health (and stamina, until 10 Dec) bottom left, weapon and bullets bottom right, kill feed
 ## under the minimap, crosshair that opens with spread, hit marker, damage numbers, red flash when you're hurt, down
 ## and eliminated messages. Phase 3 (DESIGN §8): leaderboard top left (all 8 by stars, then kills: Players · ★ · K ·
 ## D, you in blue, others red, the dead dimmed), count-up clock and goal top centre with the ★ n / 10 counter under it
@@ -36,7 +36,7 @@ const BLUE := UI.BLUE   # (lighter than the web's 0.18, 0.5, 0.88, which was har
 const PLATE := Color(0.03, 0.035, 0.045, 0.82)   # the broadcast plates' dark glass
 const INK := Color(0.07, 0.065, 0.06)            # text on gold
 const SLANT := 0.25                               # how far the plates lean (about 14°)
-const BAR_W := 210.0                              # the health bar
+const BAR_W := 194.0                              # the health bar (210 until 10 Dec: the pill is the ammo pill's size now)
 
 const FACE_SHADER := """
 shader_type canvas_item;
@@ -103,7 +103,6 @@ var _hp_num: Label
 var _hp_bar: Panel
 var _hp_trail: Panel       # the pale part behind the bar that catches up a moment after a hit
 var _hp_back: Panel
-var _st_bar: ColorRect
 var _hp_title: Label
 var _hp_show := 1.0        # what the bar shows (it eases to the real health), and the trail
 var _hp_trail_k := 1.0
@@ -652,7 +651,9 @@ func _chip_on(c: PanelContainer, on: bool) -> void:
 	(c.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GOLD if on else Color(0.085, 0.09, 0.115, 0.88)
 	(c.get_child(0) as Label).add_theme_color_override("font_color", INK if on else Color(1, 1, 1, 0.75))
 
-## health, bottom left: your face, the bar (and the stamina line under it), the number
+## health, bottom left: your face, the bar, the number. (Pete, 10 Dec: "Make health the same size bar as ammo and
+## remove the random grey line under green health") the pill is the ammo pill's height (52 px, was 72) and about its
+## length with a gun in hand; the grey line was the stamina bar (what a double jump spends), gone from the HUD.
 func _build_health() -> void:
 	var hc := _pill()
 	(hc.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 6
@@ -665,7 +666,7 @@ func _build_health() -> void:
 	_face = _make_face()
 	row.add_child(_face)
 	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 5)
+	hv.add_theme_constant_override("separation", 3)
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(hv)
 	_hp_title = _label(9, GREY, "cap")
@@ -686,17 +687,8 @@ func _build_health() -> void:
 	_hp_back.add_child(_hp_trail)
 	_hp_bar = _bar_fill(UI.col("health"))
 	_hp_back.add_child(_hp_bar)
-	var sb := ColorRect.new()
-	sb.color = Color(1, 1, 1, 0.1)
-	sb.custom_minimum_size = Vector2(BAR_W + 4.0, 3)
-	sb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hv.add_child(sb)
-	_st_bar = ColorRect.new()
-	_st_bar.color = Color(1, 1, 1, 0.5)
-	_st_bar.size = Vector2(BAR_W + 4.0, 3)
-	sb.add_child(_st_bar)
-	_hp_num = _label(38, WHITE, "num")
-	_hp_num.custom_minimum_size.x = 52
+	_hp_num = _label(42, WHITE, "num")   # (the ammo count's size)
+	_hp_num.custom_minimum_size.x = 58
 	_hp_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hp_num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_hp_num)
@@ -716,7 +708,7 @@ func _bar_fill(col: Color) -> Panel:
 ## your character's face in a round white-rimmed frame (ui/portrait.gd), or their initial if they have no model
 func _make_face() -> Control:
 	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(62, 62)
+	tr.custom_minimum_size = Vector2(40, 40)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1215,7 +1207,6 @@ func _process(dt: float) -> void:
 	_hp_num.add_theme_color_override("font_color", UI.col("danger") if danger and player.alive else WHITE)
 	if _face.material:   # grey when you're out, reddish when you're down
 		(_face.material as ShaderMaterial).set_shader_parameter("tint", Color(0.35, 0.35, 0.35) if not player.alive else (Color(1.0, 0.55, 0.5) if player.downed else WHITE))
-	_st_bar.size.x = (BAR_W + 4.0) * clampf(player.stamina / 100.0, 0.0, 1.0)
 	# weapon
 	var skin: String = player.bat_skin if id == "bat" else player.gun_skin
 	var sk: String = String(WeaponModel.SKIN_NAMES.get(skin, "")) if id != "fists" else ""
