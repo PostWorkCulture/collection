@@ -936,7 +936,8 @@ func _star_pop() -> void:
 	g.tween_method(glow, 0.0, 1.0, 0.08)
 	g.tween_method(glow, 1.0, 0.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-## a feed line: a slanted chip, edged gold for star news and red for eliminations and lost stars
+## a feed line: a slanted chip, edged gold for star news and red for eliminations and lost stars (since 10 Dec only
+## eliminations reach it: collection_game.gd FEED_KILLS_ONLY)
 func add_feed(text: String, mine: bool) -> void:
 	var low := text.to_lower()
 	var edge := Color(0, 0, 0, 0)

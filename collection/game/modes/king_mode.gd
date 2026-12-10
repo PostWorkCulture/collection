@@ -193,7 +193,7 @@ func _tick_clock() -> void:
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
 		Sfx.play_ui(game, "gong", -6.0)
-		game.feed_msg.emit("1 minute left", false)
+		game.feed("1 minute left", false)
 	if left > 0.0:
 		return
 	var best := -1
@@ -214,7 +214,7 @@ func _tick_clock() -> void:
 		overtime = true
 		Sfx.play_ui(game, "gong", -4.0)
 		game.center_msg.emit("OVERTIME", "A tie at %d · the next point wins" % best, 2.5)
-		game.feed_msg.emit("Time's up: a tie at %d. Overtime" % best, false)
+		game.feed("Time's up: a tie at %d. Overtime" % best, false)
 
 func _tick_king(dt: float) -> void:
 	var f := holder
@@ -234,7 +234,7 @@ func _tick_king(dt: float) -> void:
 			_alarmed[f] = true
 			game.star_alarm.emit("nine")   # the rooms' alarm lights flash
 			Sfx.play_ui(game, game.ALARM_SOUND, -6.0)
-			game.feed_msg.emit("%s %s %d: %d to go" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, WIN - now], f.is_player)
+			game.feed("%s %s %d: %d to go" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, WIN - now], f.is_player)
 		_last_int = now
 	if now >= WIN:
 		_end_reign()
@@ -274,10 +274,10 @@ func _take(f: Node) -> void:
 	# (8 Dec) the new crown_take is short, so it's mixed at +1.5 dB to land about 2.5 dB under the old one (Pete: "slightly quieter")
 	Sfx.play(game, "crown_take", f.global_position + Vector3.UP * 1.6, 1.5, 1.0, 40.0)
 	if f.is_player:
-		game.feed_msg.emit("You took the crown", true)
+		game.feed("You took the crown", true)
 		game.center_msg.emit("YOU HAVE THE CROWN", "Hold it · the gold Hill scores double", 2.2)
 	else:
-		game.feed_msg.emit("%s took the crown" % f.display_name, false)
+		game.feed("%s took the crown" % f.display_name, false)
 
 ## the crown comes off f's head and flies (why: "" a down or a death, "slip" no hiding with it)
 func _knock(f: Node, src: Node, why: String) -> void:
@@ -303,12 +303,12 @@ func _knock(f: Node, src: Node, why: String) -> void:
 	Sfx.play(game, "crown_lost", at, -2.0, 1.0, 32.0)
 	var who: String = "you" if f.is_player else String(f.display_name)
 	if why == "slip":
-		game.feed_msg.emit("The crown slipped off %s (keep moving)" % who, f.is_player)
+		game.feed("The crown slipped off %s (keep moving)" % who, f.is_player)
 	elif src != null and is_instance_valid(src) and src != f and "display_name" in src:
 		knocks[src] = int(knocks.get(src, 0)) + 1
-		game.feed_msg.emit("%s knocked the crown off %s" % ["You" if src.is_player else String(src.display_name), who], src.is_player or f.is_player)
+		game.feed("%s knocked the crown off %s" % ["You" if src.is_player else String(src.display_name), who], src.is_player or f.is_player)
 	else:
-		game.feed_msg.emit("%s lost the crown" % ("You" if f.is_player else String(f.display_name)), f.is_player)
+		game.feed("%s lost the crown" % ("You" if f.is_player else String(f.display_name)), f.is_player)
 	if f.is_player:
 		game.center_msg.emit("CROWN LOST", "Grab it back" if why != "slip" else "Keep moving or lose it", 1.8)
 
@@ -351,7 +351,7 @@ func _go_home() -> void:
 	_chase_t = 0.0
 	homes += 1
 	Sfx.play(game, "crown_home", crown_at, -4.0, 1.0, 30.0)
-	game.feed_msg.emit("The crown went home", false)
+	game.feed("The crown went home", false)
 
 ## on_down / on_died (collection_game.gd): a king going down or dying loses it
 func on_down(f: Node, src: Node) -> void:
@@ -383,7 +383,7 @@ func _move_hill(i: int, say: bool) -> void:
 	if say:
 		hill_moves += 1
 		Sfx.play_ui(game, "gong", -10.0)
-		game.feed_msg.emit("The Hill has moved", false)
+		game.feed("The Hill has moved", false)
 
 func _pick_chasers() -> void:
 	# the same few go after a loose crown (or the one on its stand) as after a king: the nearest, not the whole house,

@@ -4717,6 +4717,18 @@ func _star_checks() -> void:
 	var drops_before: int = game.drops.size()
 	game.lose_stars(dm, dm.stars, game.DIE_DROP)
 	_log("AUTOTEST dying with 8 stars: left %d, dropped %d (want 0 and 5)" % [dm.stars, game.drops.size() - drops_before])
+	# (Pete, 10 Dec: "just announce kills") the feed: a star found, stars lost and a shop move say nothing now; an
+	# elimination still does
+	var shown: Array = []
+	var on_feed := func(text: String, _mine: bool) -> void: shown.append(text)
+	game.feed_msg.connect(on_feed)
+	var dropped0: int = game.feed_dropped
+	game.add_stars(dm, 3)
+	game.lose_stars(dm, 3)
+	game.move_shop("")
+	game._on_died(player, dm)
+	game.feed_msg.disconnect(on_feed)
+	_log("AUTOTEST feed kills only: shown %s, held back %d (want just 'You eliminated %s', held back 2 or more)" % [shown, game.feed_dropped - dropped0, dm.display_name])
 	# the star alarm (Pete, 3 Dec): the rooms flash at 9 and stay on at 10 until nobody has 10; the sound only at 10
 	# (Pete, 4 Dec). The heartbeat (Pete, 4 Dec): silent under 8, quicker at each stage, silent again at 0
 	for o in game.fighters:   # (from 0: some may still hold stars from the checks above)

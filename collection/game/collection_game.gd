@@ -493,7 +493,7 @@ func _take_star(f: Node, s: Node) -> void:
 		Sfx.play(self, "star_b", at, 4.0, 1.0, 14.0, 0.03)   # the pluck (Pete, 6 Dec)
 		Sfx.play(self, "star_ding", at, 3.0, ding_rate(f.stars), 14.0)   # and a ding over it, higher each star (Pete, 10 Dec)
 	if f.is_player:
-		feed_msg.emit("You found a star (%d/%d)" % [f.stars, STARS], true)
+		feed("You found a star (%d/%d)" % [f.stars, STARS], true)
 		if f.stars >= STARS:
 			center_msg.emit("%d STARS" % STARS, "Get outside to the shop and cash them in", 2.6)
 
@@ -511,14 +511,14 @@ func add_stars(f: Node, n: int) -> void:
 	_update_mark(f, before)
 	if not f.is_player and f.stars > before:
 		if f.stars >= STARS:
-			feed_msg.emit("%s has %d stars and is heading for the shop" % [f.display_name, STARS], false)
+			feed("%s has %d stars and is heading for the shop" % [f.display_name, STARS], false)
 
 func _update_mark(f: Node, before: int) -> void:
 	var now: int = f.stars
 	_update_alarm(now, before)
 	f.set_marked(now >= MARK)
 	if now >= MARK and before < MARK:
-		feed_msg.emit("%s %s %d stars: %s marked" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, "you're" if f.is_player else "they're"], f.is_player)
+		feed("%s %s %d stars: %s marked" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, "you're" if f.is_player else "they're"], f.is_player)
 		Sfx.play_ui(self, "gong", -6.0)
 		leader_marked.emit(f)
 
@@ -557,9 +557,9 @@ func lose_stars(f: Node, n: int, drop := -1) -> void:
 	f.stars -= k
 	_update_mark(f, before)
 	if f.is_player:
-		feed_msg.emit("You lost %d star%s (%d/%d)" % [k, "" if k == 1 else "s", f.stars, STARS], true)
+		feed("You lost %d star%s (%d/%d)" % [k, "" if k == 1 else "s", f.stars, STARS], true)
 	else:
-		feed_msg.emit("%s lost %d star%s" % [f.display_name, k, "" if k == 1 else "s"], false)
+		feed("%s lost %d star%s" % [f.display_name, k, "" if k == 1 else "s"], false)
 	if drop >= 0:
 		k = mini(k, drop)
 	var space := get_world_3d().direct_space_state
@@ -641,7 +641,7 @@ func move_shop(why: String) -> void:
 			others.append(i)
 	_open_shop(others.pick_random())
 	# the feed doesn't say where to (Pete, 30 Nov: you find it by going to look)
-	feed_msg.emit("The shop has moved%s" % ((" (%s)" % why) if why != "" else ""), false)
+	feed("The shop has moved%s" % ((" (%s)" % why) if why != "" else ""), false)
 	Sfx.play_ui(self, "gong", -10.0)
 
 func _cashing() -> bool:
@@ -746,7 +746,7 @@ func _win(f: Node) -> void:
 		_cash_sound_stop(g)
 	Sfx.play_ui(self, "crown_take" if king else "cash", 1.5 if king else -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
-	feed_msg.emit("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
+	feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
 
 ## how the match was won, after the winner's name (the feed, the podium, the results)
@@ -1235,9 +1235,9 @@ func feed_pickup(f: Node, p: Node) -> void:
 func feed_out_of_ammo(f: Node) -> void:
 	if f.is_player:
 		if f.gun_id != "":   # kept in hand, empty (Pete, 7 Dec)
-			feed_msg.emit("Out of %s: refill the %s at the shop" % [Weapons.unit(f.gun_id), Weapons.stat(f.gun_id).name], true)
+			feed("Out of %s: refill the %s at the shop" % [Weapons.unit(f.gun_id), Weapons.stat(f.gun_id).name], true)
 		else:
-			feed_msg.emit("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
+			feed("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
 
 # ---------------------------------------------------------------- health events
 
@@ -1307,7 +1307,7 @@ func _on_died(src: Node, f: Node) -> void:
 		return
 	if src and src != f:
 		var victim: String = "you" if f.is_player else f.display_name
-		feed_msg.emit("%s eliminated %s" % [src.display_name, victim], src.is_player or f.is_player)
+		feed("%s eliminated %s" % [src.display_name, victim], src.is_player or f.is_player, true)
 		kill_ammo(src)
 	else:
 		_feed(f, "bled out")
@@ -1327,7 +1327,19 @@ func kill_ammo(src: Node) -> int:
 	return took
 
 func _feed(f: Node, what: String) -> void:
-	feed_msg.emit("%s %s" % [f.display_name, what], f.is_player)
+	feed("%s %s" % [f.display_name, what], f.is_player)
+
+## (Pete, 10 Dec: "There's too many kill feed notifications so just announce kills") the feed shows eliminations only.
+## Every other line (stars found and lost, marked, heading for the shop, the shop moving, pickups and ammo, out of ammo,
+## refills, downed, back up, bled out, fell out, the win, and King of the Hill's crown, points and clock) stops here;
+## the full list is in DESIGN.md's Decision log (10 Dec). False brings them all back.
+const FEED_KILLS_ONLY := true
+var feed_dropped := 0   # (the checks)
+func feed(text: String, mine: bool, kill := false) -> void:
+	if kill or not FEED_KILLS_ONLY:
+		feed_msg.emit(text, mine)
+	else:
+		feed_dropped += 1
 
 # ---------------------------------------------------------------- respawn
 
