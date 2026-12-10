@@ -87,6 +87,7 @@ var _lift := 0.0       # lifted this much so that lying down, no part of her is 
 const LIE_BALLS := [["Head", "Neck", -0.42, 0.45], ["Spine2", "", 0.0, 0.28], ["Spine1", "", 0.0, 0.3], ["Hips", "", 0.0, 0.26],
 	["LeftHand", "", 0.0, 0.17], ["RightHand", "", 0.0, 0.17], ["LeftForeArm", "", 0.0, 0.2], ["RightForeArm", "", 0.0, 0.2],
 	["LeftLeg", "", 0.0, 0.22], ["RightLeg", "", 0.0, 0.22], ["LeftFoot", "", 0.0, 0.12], ["RightFoot", "", 0.0, 0.12]]
+const PRONE_LIFT := 0.08         # the most she's lifted lying flat (Hide & Seek)
 var _climbing := false   # on a ladder's rungs: square to it, chest and head straight
 
 var _state := ""
@@ -206,7 +207,7 @@ static func ease_curve() -> Curve:
 		_ease.add_point(Vector2(1, 1), 0.0, 0.0)
 	return _ease
 
-const STATE_FADE := {"ground": 0.22, "jump": 0.12, "fall": 0.25, "ladder": 0.25, "downed": 0.4, "dead": 0.16, "emote": 0.4}
+const STATE_FADE := {"ground": 0.22, "jump": 0.12, "fall": 0.25, "ladder": 0.25, "downed": 0.4, "dead": 0.16, "emote": 0.4, "prone": 0.45}
 const POSE_FADE := 0.4            # leaving a menu pose, or getting up from the ground
 const ANIM_FOLLOW := 12.0         # how fast the legs' speed follows the body's (1/s): starts, stops and turns ease
 const GAIT_FADE := 0.28           # stand, walk and run cross-fade over this (and a new change waits for the last to end)
@@ -332,6 +333,11 @@ func _build_tree() -> void:
 	bt.add_node("crawl", _anim("downed_crawl"))   # hands and knees: 0.54 m/s of travel, so 1.2 m/s plays it at 2.2x (crawl2 needed 3.9x)
 	bt.add_node("crawl_ts", AnimationNodeTimeScale.new())
 	bt.connect_node("crawl_ts", 0, "crawl")
+	# lying flat on her front (Hide & Seek, 10 Dec): the army crawl, 0.33 m/s of travel, so 0.8 m/s plays it at 2.4x;
+	# held still, she stays flat where the crawl stopped
+	bt.add_node("prone", _anim("crawl2"))
+	bt.add_node("prone_ts", AnimationNodeTimeScale.new())
+	bt.connect_node("prone_ts", 0, "prone")
 	# death: the jolt of the hit, then the collapse (the clip's long stagger between the two is cut out)
 	var dk := AnimationNodeTransition.new()
 	dk.xfade_time = 0.3
@@ -349,7 +355,7 @@ func _build_tree() -> void:
 	st.xfade_time = 0.22
 	st.xfade_curve = ease_curve()
 	_state_node = st
-	var states := ["ground", "jump", "fall", "ladder", "downed", "dead", "emote"]
+	var states := ["ground", "jump", "fall", "ladder", "downed", "dead", "emote", "prone"]
 	for n in states:
 		st.add_input(n)
 	bt.add_node("state", st)
@@ -370,6 +376,7 @@ func _build_tree() -> void:
 		bt.add_node("em_" + EMOTES[i], _anim(EMOTES[i]))
 		bt.connect_node("emote_kind", i, "em_" + EMOTES[i])
 	bt.connect_node("state", 6, "emote_kind")
+	bt.connect_node("state", 7, "prone_ts")
 	# landings: a soft knee bend after a hop, the heavy landing after a long drop
 	var land := AnimationNodeOneShot.new()
 	land.fadein_time = 0.25   # (0.05 s threw the head half a metre forward in three frames; 0.14 s still a metre in nine)
@@ -488,7 +495,7 @@ func _go(s: String) -> void:
 	if s != _state:
 		# how long the change of pose takes: quick into a jump, unhurried into and out of a pose or the ground
 		var fade: float = STATE_FADE.get(s, 0.22)
-		if _state in ["emote", "downed"] and s == "ground":
+		if _state in ["emote", "downed", "prone"] and s == "ground":
 			fade = POSE_FADE
 		_state_node.xfade_time = fade
 		_state = s
@@ -528,7 +535,8 @@ func tick(dt: float, f) -> void:
 	_fire_t = maxf(0.0, _fire_t - dt)
 	var aiming: bool = f.ads or _fire_t > 0.0
 	var fighting := gun or _combat > 0.0 or aiming
-	var alive: bool = f.alive and not f.downed
+	var flat: bool = f.get("lying") == true   # (Hide & Seek: lying flat; posed like a downed body)
+	var alive: bool = f.alive and not f.downed and not flat
 	# which way the body faces
 	var target := yaw
 	if alive and not fighting:
@@ -555,7 +563,7 @@ func tick(dt: float, f) -> void:
 		var want_w := wrapf(target - body_yaw, -PI, PI) * (9.0 if speed > 1.0 else 6.0)
 		_yaw_w = move_toward(_yaw_w, want_w, YAW_ACC * dt)
 		body_yaw = wrapf(body_yaw + _yaw_w * dt, -PI, PI)
-	if f.downed:
+	if f.downed or flat:
 		body_yaw = yaw
 	# and hangs just off the rungs: the body is drawn in (or out) to the ladder, wherever the capsule is in the zone
 	var hang := Vector3.ZERO
@@ -565,7 +573,10 @@ func tick(dt: float, f) -> void:
 	# lying down (dead or downed) she never sinks into the floor: the clips were made on a slimmer body, and her big
 	# head and chunky clothes would go through it, so the whole model is lifted until every part clears the floor
 	var limp: bool = rag != null and rag.on
-	_lift = 0.0 if limp else move_toward(_lift, _floor_clear(f) if (not alive or f.downed) else 0.0, dt * (3.0 if not alive or f.downed else 6.0))
+	var want_lift: float = _floor_clear(f) if (not alive or f.downed) else 0.0
+	if flat:   # (the belly crawl is made lying on the floor: the downed body's big clearance floated her off it)
+		want_lift = minf(want_lift, PRONE_LIFT)
+	_lift = 0.0 if limp else move_toward(_lift, want_lift, dt * (3.0 if not alive or f.downed else 6.0))
 	hang.y += _lift
 	_hang = _hang.lerp(hang, minf(1.0, dt * 10.0))
 	position = _hang + Vector3(0, float(f._step_dy) if "_step_dy" in f else 0.0, 0)   # (and eases up or down a step with the view, not in one frame)
@@ -583,7 +594,7 @@ func tick(dt: float, f) -> void:
 	var rgt := Vector2(-cos(body_yaw), sin(body_yaw))
 	var local := Vector2(_av.dot(rgt), _av.dot(fwd))
 	# state
-	if _emote != "" and (not f.alive or f.downed or hv.length() > 0.8 or not ground):
+	if _emote != "" and (not f.alive or f.downed or flat or hv.length() > 0.8 or not ground):
 		stop_emote()   # moving, falling or getting hurt ends it
 	if _emote != "":
 		_go("emote")
@@ -604,6 +615,9 @@ func tick(dt: float, f) -> void:
 	elif f.downed:
 		_go("downed")
 		tree.set("parameters/crawl_ts/scale", clampf(aspeed / maxf(0.1, _speed("downed_crawl")), 0.0, 3.0) if aspeed > 0.05 else 0.0)
+	elif flat:
+		_go("prone")
+		tree.set("parameters/prone_ts/scale", clampf(aspeed / maxf(0.1, _speed("crawl2")), 0.0, 3.0) if aspeed > 0.05 else 0.0)
 	elif f.on_ladder and not ground:
 		_go("ladder")
 		# the climb covers 0.66 m a second: play it at the speed she's going up or down (paused when she hangs still)
@@ -772,12 +786,12 @@ func tick(dt: float, f) -> void:
 	twist.bank = _bank
 	if _climbing:
 		twist.pitch = 0.0
-	twist.steady = (1.0 if fighting else 0.9) if alive else (0.8 if f.downed and f.alive else 0.0)
+	twist.steady = (1.0 if fighting else 0.9) if alive else (0.8 if (f.downed or flat) and f.alive else 0.0)
 	# the head is only turned so far against the chest (30 Nov): held level over a chest leaning 50-80 degrees (the
 	# sneak, the crawl), collars, long hair and coats between them stretched into slabs and sheets. Crawling she looks
 	# at the floor ahead, crouched a little down.
 	twist.head_up = 0.25 if alive and fighting and not gun else 0.0   # eyes on the target over the guard
-	twist.head_max = HEAD_TURN_CRAWL if f.downed else (HEAD_TURN_CROUCH if f.crouching else (0.8 if fighting else 0.6))
+	twist.head_max = HEAD_TURN_CRAWL if f.downed or flat else (HEAD_TURN_CROUCH if f.crouching else (0.8 if fighting else 0.6))
 	# a glance at whoever's about (Pete, 6 Dec): not while aiming, firing or just after a punch or swing, nor on a ladder,
 	# crawling or in the air (the chest's own turn is taken off, so the head ends up on them)
 	var free_look: bool = alive and not aiming and _combat <= 0.0 and not _climbing and not f.crouching \

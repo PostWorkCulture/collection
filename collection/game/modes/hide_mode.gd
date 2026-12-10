@@ -161,7 +161,7 @@ func _next_round() -> void:
 	phase_t = HIDE_T
 	var p: Node = _player()
 	var you_seek: bool = p != null and seekers.has(p)
-	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % int(HIDE_T)) if you_seek else ("%s is seeking · hide!" % String(first_seeker.display_name)), 2.4)
+	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % int(HIDE_T)) if you_seek else ("%s is seeking · hide! Hold %s to lie flat" % [String(first_seeker.display_name), _key("crouch")]), 2.4)
 	Sfx.play_ui(game, "gong", -8.0)
 
 ## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2)
@@ -195,6 +195,7 @@ func catch(f: Node, by: Node) -> void:
 	pts[by] = points(by) + CATCH_PTS
 	var secs: int = int(float(_round_hidden.get(f, 0.0)))
 	_set_seeker(f, true)
+	f.set_lying(false, true)   # (caught flat: up on your feet for the hunt, where there's room)
 	f.stuns = 0
 	f.slot = "melee"
 	f._refresh_weapon_models()
@@ -286,7 +287,7 @@ func _tick_rings() -> void:
 		if not is_instance_valid(r):
 			continue
 		r.visible = not (f.is_player and f.first_person())   # (your own would sit over your eyes)
-		r.position.y = (1.75 if f.crouching else 2.25) + sin(t * 3.0) * 0.03
+		r.position.y = (0.95 if f.lying else (1.75 if f.crouching else 2.25)) + sin(t * 3.0) * 0.03
 		r.rotation.y = t * 1.5
 
 ## everyone back at fresh spots: the seeker at the pen, the hiders at spawns spread round the map, away from the pen
@@ -316,6 +317,7 @@ func _put(f: Node, p: Vector3, yaw: float) -> void:
 	if not f.alive:
 		f.respawn_at(p, yaw)
 		return
+	f.stop_lying()
 	f.ride = -1
 	f.velocity = Vector3.ZERO
 	f.place(p, yaw)
@@ -345,6 +347,13 @@ func _find_pen() -> void:
 		pen_yaw = PI   # facing out over the lawn (-z)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 4.0, 1))
 	pen = hit.position if not hit.is_empty() else c
+
+## the key bound to an action, for a hint ("crouch" with none)
+static func _key(action: String) -> String:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			return OS.get_keycode_string((ev as InputEventKey).physical_keycode)
+	return action
 
 func _player() -> Node:
 	for f in game.fighters:

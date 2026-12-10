@@ -412,7 +412,7 @@ func apply_camera_mode() -> void:
 	_arm.spring_length = 0.0 if fp else 4.2
 	_arm.position = Vector3.ZERO if fp else Vector3(0.9, 0.55, 0)   # over the right shoulder
 	_body_mesh.visible = (not fp) and alive
-	_view.visible = fp and alive and is_player
+	_view.visible = fp and alive and is_player and not lying   # (flat on the floor: no hands up in front of you)
 	if model:
 		model.set_shadow_only(fp and alive)
 	cam.fov = Settings.fov
@@ -511,7 +511,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		Settings.save()
 		apply_camera_mode()
 	if e.is_action_pressed("crouch") and not downed and not Settings.crouch_hold:
-		_set_crouch(not crouching)
+		_crouch_press()
 	if e.is_action_pressed("aim") and in_fire and _draw_id != "" and _draw_id == current_weapon():
 		# the crossbow, launcher or shotgun drawn: right click calls the shot off and lowers it (Pete, 9 Dec: "like
 		# snipers"); letting go of fire then shoots nothing, and holding aim doesn't raise it again till you let go
@@ -560,8 +560,7 @@ func _read_player_input(dt: float) -> void:
 		in_aim = _aim_on
 	else:
 		in_aim = Input.is_action_pressed("aim") and not _aim_eaten
-	if Settings.crouch_hold and not downed and Input.is_action_pressed("crouch") != crouching:
-		_set_crouch(Input.is_action_pressed("crouch"))
+	_crouch_input(dt)
 	# controller right stick looks around: its own deadzone and a curve (fine aim near the middle, full speed at the
 	# edge), and held right over it turns faster after a moment (controller pass, AAA phase 6)
 	var raw := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)
@@ -732,6 +731,7 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 
 func _go_down(src: Node) -> void:
 	downed = true
+	lying = false
 	dhp = DOWN_HP
 	bleed = BLEED
 	revive = 0.0
@@ -774,6 +774,7 @@ func _die(src: Node) -> void:
 		model.set_push(global_position - from, clampf(2.0 + _last_dmg * 0.09, 2.5, 8.0), velocity)
 	alive = false
 	downed = false
+	lying = false
 	deaths += 1
 	streak = 0
 	if src and src != self and "kills" in src:
@@ -806,6 +807,7 @@ func _die(src: Node) -> void:
 func respawn_at(p: Vector3, y: float) -> void:
 	alive = true
 	downed = false
+	lying = false
 	bat_skin = WeaponModel.SKINS.pick_random()   # a new bat skin every spawn (as on the web)
 	hp = HP_MAX
 	stamina = STAM_MAX
@@ -845,7 +847,7 @@ func _set_pose_downed() -> void:
 func can_attack() -> bool:
 	if game != null and game.get("hide_seek") != null and not game.hide_seek.can_swing(self):
 		return false   # (Hide & Seek: hiders have nothing to swing, and seekers only swing in the hunt)
-	return alive and not downed and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
+	return alive and not downed and not lying and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
 
 ## gadgets: lay your mine / throw your stun grenade (gadgets/gadgets.gd), and what happens when one gets you
 func use_mine() -> bool:
@@ -922,7 +924,7 @@ func _melee(id: String, g: Dictionary) -> void:
 		var ang := absf(wrapf(atan2(d.x, d.z) - yaw, -PI, PI))
 		if ang > arc:
 			continue
-		var chest: Vector3 = foe.global_position + Vector3.UP * (0.4 if foe.downed else 1.2)
+		var chest: Vector3 = foe.global_position + Vector3.UP * (0.4 if foe.downed or foe.lying else 1.2)
 		var q := PhysicsRayQueryParameters3D.create(eye, chest, LAYER_WORLD, [get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(q):
 			continue   # a wall in the way
@@ -1170,6 +1172,8 @@ func _glass_below() -> Array[StaticBody3D]:
 # ---------------------------------------------------------------- crouch
 
 func _set_crouch(on: bool) -> void:
+	if lying:   # (lying flat: set_lying gets you up)
+		return
 	if not on and crouching:   # only stand up if there's room above
 		var t := global_transform
 		if test_move(t, Vector3.UP * (HEIGHT - CROUCH_HEIGHT)):
@@ -1179,6 +1183,129 @@ func _set_crouch(on: bool) -> void:
 	crouching = on
 	_shape.height = CROUCH_HEIGHT if on else HEIGHT
 	_cs.position.y = _shape.height * 0.5
+
+# ---------------------------------------------------------------- lying flat (Hide & Seek)
+## (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to lay down flat too") Crouch held LIE_HOLD
+## lies you flat on your front. Flat you crawl at LIE_CRAWL, can't swing, climb or ride, and your view is a hand off
+## the floor; the body is a capsule along your facing, 0.64 m high, so it fits under what a crouch can't, and seekers
+## (bot_brain.gd) see you from less far. A tap of crouch gets you up to a crouch, jump right up, each only where
+## there's room. With Crouch set to Hold in the settings: a double tap, held, lies you flat; letting go gets you up.
+const LIE_HOLD := 0.4
+const LIE_CRAWL := 0.8
+const EYE_LIE := 0.5
+const LIE_R := 0.32
+var lying := false
+var lies := 0                  # (the checks) times lain flat
+var _crouch_hold_t := -1.0     # (toggle crouch) how long the key's been held; -1 when it isn't being timed
+var _crouch_defer := false     # pressed while crouched or flat: a tap gets up (on letting go), a hold lies flat
+var _crouch_up_t := 9.0        # (hold crouch) since the key was let go, for the double tap
+var _crouch_was := false
+var _room_q: PhysicsShapeQueryParameters3D
+
+func can_lie() -> bool:
+	return game != null and game.get("hide_seek") != null and alive and not downed and not on_ladder \
+			and not zip_ride and ride < 0 and is_on_floor()
+
+## lie flat (true), or get up (false) to a crouch, or right up with stand; false if there isn't the room (or the mode)
+func set_lying(on: bool, stand := false) -> bool:
+	if on == lying:
+		if not on and stand:
+			_set_crouch(false)
+		return true
+	if on:
+		if not can_lie():
+			return false
+		lying = true
+		lies += 1
+		crouching = true
+		_set_pose_lying()
+		_small_sound("crouch", -10.0, 6.0)
+		apply_camera_mode()
+		return true
+	if not _room_for(CROUCH_HEIGHT):
+		return false
+	lying = false
+	crouching = true
+	_set_pose_standing()
+	_small_sound("crouch", -12.0, 6.0)
+	if stand:
+		_set_crouch(false)
+		_low_roof = crouching   # (no room to stand yet: up by itself once there is, _low_roof_step)
+	apply_camera_mode()
+	return true
+
+## up off the floor whatever's above: moved to a new round's spot, or the mode switched off
+func stop_lying() -> void:
+	if lying:
+		lying = false
+		crouching = false
+		_set_pose_standing()
+		apply_camera_mode()
+
+## the toggle crouch key pressed: down to a crouch at once as ever; in Hide & Seek, held on it lies you flat, and
+## pressed crouched or flat it waits to see if it's a tap (up) or a hold (flat)
+func _crouch_press() -> void:
+	if not lying and not can_lie():
+		_set_crouch(not crouching)
+		return
+	_crouch_hold_t = 0.0
+	_crouch_defer = crouching or lying
+	if not _crouch_defer:
+		_set_crouch(true)
+
+func _crouch_input(dt: float) -> void:
+	var held := Input.is_action_pressed("crouch")
+	if Settings.crouch_hold:
+		if not downed:
+			if held and not _crouch_was and _crouch_up_t < 0.3 and can_lie():
+				set_lying(true)
+			if lying and not held:
+				set_lying(false, true)
+			elif not lying and held != crouching:
+				_set_crouch(held)
+		if _crouch_was and not held:
+			_crouch_up_t = 0.0
+		_crouch_up_t += dt
+		_crouch_was = held
+		return
+	if _crouch_hold_t < 0.0:
+		return
+	if held:
+		_crouch_hold_t += dt
+		if _crouch_hold_t >= LIE_HOLD:
+			_crouch_hold_t = -1.0
+			if not lying:
+				set_lying(true)
+	else:
+		_crouch_hold_t = -1.0
+		if _crouch_defer:
+			if lying:
+				set_lying(false)
+			else:
+				_set_crouch(false)
+
+## whether a standing body of height h fits here, 5 cm in from its skin
+func _room_for(h: float) -> bool:
+	if _room_q == null:
+		_room_q = PhysicsShapeQueryParameters3D.new()
+		_room_q.shape = CapsuleShape3D.new()
+		_room_q.collision_mask = LAYER_WORLD
+	var cap := _room_q.shape as CapsuleShape3D
+	cap.radius = RADIUS - 0.05
+	cap.height = h - 0.1
+	_room_q.transform = Transform3D(Basis(), global_position + Vector3.UP * h * 0.5)
+	_room_q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(_room_q, 1).is_empty()
+
+## flat on the front: the collider lies along the facing, a little lower and slimmer than a downed body's
+func _set_pose_lying() -> void:
+	_shape.radius = LIE_R
+	_shape.height = 1.7
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PI * 0.5)
+	_cs.basis = b
+	_cs.position = Vector3(0, LIE_R, 0)
+	_body_mesh.basis = b * Basis.from_scale(Vector3(0.75, 0.75, 0.75))
+	_body_mesh.position = Vector3(0, LIE_R, 0)
 
 # ---------------------------------------------------------------- every physics tick
 
@@ -1278,6 +1405,9 @@ func _physics_process(dt: float) -> void:
 	var jump := in_jump and not downed
 	var jump_press := jump and not _jump_held
 	_jump_held = jump
+	if lying and jump_press:   # jump gets you up off the floor, not into the air
+		set_lying(false, true)
+		jump_press = false
 	var wish := (forward() * mv.y + right() * mv.x)
 	if wish.length() > 1.0:
 		wish = wish.normalized()
@@ -1295,7 +1425,7 @@ func _physics_process(dt: float) -> void:
 		_update_view(dt)
 		return
 	on_ladder = false
-	if not downed and ladder_off_t <= 0.0:   # ladders: inside a ladder zone and pushing forward = climb
+	if not downed and not lying and ladder_off_t <= 0.0:   # ladders: inside a ladder zone and pushing forward = climb
 		var feet := global_position
 		for li in ladders.size():
 			var l: AABB = ladders[li]
@@ -1313,6 +1443,8 @@ func _physics_process(dt: float) -> void:
 		speed *= CROUCH_MUL
 	if downed:
 		speed = CRAWL
+	elif lying:
+		speed = LIE_CRAWL
 	if wading and global_position.y < 0.25:
 		speed *= 0.8
 	if boost_t > 0.0:
@@ -1393,13 +1525,13 @@ func _physics_process(dt: float) -> void:
 		if _climb_help == 1:
 			floor_max_angle = deg_to_rad(VALLEY_SLOPE)
 	# (the Valley) jumping at a ledge just out of reach: pulled up onto it
-	if _climb_help == 1 and not grounded and not downed and not on_ladder and velocity.y < 8.0 and wish.length() > 0.3 and _mantle(wish):
+	if _climb_help == 1 and not grounded and not downed and not lying and not on_ladder and velocity.y < 8.0 and wish.length() > 0.3 and _mantle(wish):
 		velocity.y = 0.0
 		move_and_slide()   # (settles on it)
 		velocity.x = hv.x
 		velocity.z = hv.z
 	# a kerb, sill or ledge in the way: up onto it before moving, so the run carries on at full speed (Pete, 1 Dec)
-	elif not downed and not on_ladder and velocity.y <= 1.0 and _step_ahead(hv * dt):
+	elif not downed and not lying and not on_ladder and velocity.y <= 1.0 and _step_ahead(hv * dt):
 		velocity.x = 0.0
 		velocity.z = 0.0
 		if velocity.y > 0.0:
@@ -1409,7 +1541,7 @@ func _physics_process(dt: float) -> void:
 		velocity.z = hv.z
 	else:
 		move_and_slide()
-		if glide and not downed and not on_ladder:
+		if glide and not downed and not lying and not on_ladder:
 			_glide(before, hv, dt, target)
 		_ease_drop(before, grounded)
 	_perch(before, dt)
@@ -1421,6 +1553,8 @@ func _physics_process(dt: float) -> void:
 	_footsteps(dt, grounded)
 	if downed:
 		_set_pose_downed()
+	elif lying:
+		_set_pose_lying()
 	_low_roof_step()
 	_update_view(dt)
 
@@ -1433,7 +1567,7 @@ var _low_roof := false
 var low_roof_crouches := 0   # (the checks)
 var _jam_q: PhysicsShapeQueryParameters3D
 func _low_roof_step() -> void:
-	if downed or not alive:
+	if downed or lying or not alive:
 		return
 	if not crouching and is_on_floor() and is_on_ceiling() and _squeezed():
 		crouching = true
@@ -1464,7 +1598,7 @@ func _squeezed() -> bool:
 ## lifts and the pole (web ladderStep for `lift` ladders): walk into one (or drop in from the top) and it carries you
 ## 14 m/s to the other end, then steps you out 1.45 m past the top edge; nothing to steer while riding
 func _ride_step(dt: float, wish: Vector3, jump: bool) -> bool:
-	if downed or not alive:
+	if downed or lying or not alive:
 		ride = -1
 		return false
 	if ride >= 0:   # already riding: keep going to the end, whatever the height
@@ -1672,11 +1806,11 @@ func _shoulder_clear(want: Vector3, dt: float) -> Vector3:
 ## camera, aim zoom, first person hands, shield shell
 func _update_view(dt: float) -> void:
 	var g := Weapons.stat(current_weapon())
-	_eye = lerp(_eye, EYE_DOWN if downed else (EYE_CROUCH if crouching else EYE), min(1.0, dt * 12.0))
+	_eye = lerp(_eye, EYE_DOWN if downed else (EYE_LIE if lying else (EYE_CROUCH if crouching else EYE)), min(1.0, dt * 12.0))
 	_step_dy = move_toward(_step_dy, 0.0, dt * 2.0) * maxf(0.0, 1.0 - dt * 9.0)
 	_pivot.position = Vector3(0.0, _eye + _step_dy, 0.0)
 	_pivot.rotation = Vector3(pitch, yaw + PI, 0)
-	if not downed:
+	if not downed and not lying:
 		_body_mesh.rotation.y = yaw
 	var fp := first_person()
 	# aiming eases in and out (weapons.gd ADS: each kind of gun its own time)
@@ -1695,7 +1829,7 @@ func _update_view(dt: float) -> void:
 		_boost_fov = lerpf(_boost_fov, bw, 1.0 - exp(-dt * 8.0))
 		cam.fov += _boost_fov * (1.0 - ae)
 		if not fp:
-			_arm.spring_length = lerpf(4.2, 3.2, ae) if not downed else 3.4
+			_arm.spring_length = lerpf(4.2, 3.2, ae) if not (downed or lying) else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)
 	# the view's jolt springs back; the aim's climb comes 65% of the way back down once you stop firing
@@ -1833,14 +1967,14 @@ func _hold_in_hand() -> void:
 	var lw: Vector3 = model.hand_transform(false).origin   # are turned differently, so they don't)
 	var aim := aim_forward()
 	var raised: bool = ads or kick_t > 0.0 or model._fire_t > 0.0
-	_held.visible = not model._climbing and not zip_ride and not downed   # both hands on the rungs or the handle, or on the
+	_held.visible = not model._climbing and not zip_ride and not downed and not lying   # both hands on the rungs or the handle, or on the
 	                                                                       # ground crawling: put away (Pete, 26 Nov; 27 Nov review)
 	if zip_ride and zip_handle != Vector3.INF:   # both hands up on the zipline's bar
 		var sd := right()
 		model.hik.targets = [zip_handle + Vector3.DOWN * 0.32 + sd * 0.16, zip_handle + Vector3.DOWN * 0.32 - sd * 0.16]
 		model.hik.weights = [1.0, 1.0]
 		return
-	if model._climbing or downed:
+	if model._climbing or downed or lying:
 		return
 	if w == "bat":
 		_hold_bat(r, l, rw, lw)

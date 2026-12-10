@@ -272,9 +272,9 @@ func _perceive() -> void:
 			continue
 		if hs != null and hs.is_seeker(o):
 			continue
-		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else 1.4)
+		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else (0.35 if o.lying else 1.4))
 		var dist := eye.distance_to(top)
-		if dist > see_far:
+		if dist > see_far * (LIE_SEEN if o.lying else 1.0):   # (Hide & Seek: a hider flat on the floor is seen less far)
 			continue
 		if o.marked:   # marked players are always known (§7: "seen" for tracking), but only shot at when really in sight
 			known_foes.append(o)
@@ -550,10 +550,14 @@ func _king_goal(tdist: float, fight_r: float) -> bool:
 ## - a seeker: in the hunt, after a hider it sees (to bat range), then to where it last saw one, to a noise, else
 ##   roaming the map; counting at the pen it does nothing (it's held)
 ## - a hider: off to a spot away from the pen and the other hiders when the round starts, and stays there, moving to
-##   a nearby spot now and then; a seeker in sight within FLEE_R sends it running the other way
+##   a nearby spot now and then; a seeker in sight within FLEE_R sends it running the other way. At a spot it lies
+##   flat half the time (Pete, 10 Dec: hold crouch to lie flat), and gets up to move on or run.
+const LIE_SEEN := 0.6              # a hider lying flat is seen out to this much of a seeker's sight
+const LIE_CHANCE := 0.5
 var _hide_spot := Vector3.INF
 var _hide_round := -1
 var _hide_move_t := 0.0
+var _hide_lie := false
 var hide_flees := 0                # (the checks) times a hider ran from a seeker
 func _hide_goal(hs: Node) -> void:
 	if hs.is_seeker(f):
@@ -582,8 +586,10 @@ func _hide_goal(hs: Node) -> void:
 		_hide_round = int(hs.round_i)
 		_hide_spot = _pick_hide_spot(hs)
 		_hide_move_t = randf_range(30.0, 50.0)
+		_hide_lie = randf() < LIE_CHANCE
 	var threat: Node = _seeker_near(hs)
 	if threat != null:
+		f.set_lying(false, true)
 		if state != "flee":
 			hide_flees += 1
 			_hide_spot = _flee_spot(threat)
@@ -593,7 +599,12 @@ func _hide_goal(hs: Node) -> void:
 	if hs.phase == "seek" and _hide_move_t <= 0.0:
 		_hide_move_t = randf_range(30.0, 50.0)
 		_hide_spot = _spot_near(_hide_spot if _hide_spot != Vector3.INF else f.global_position, 12.0)
+		_hide_lie = randf() < LIE_CHANCE
+		f.set_lying(false, true)
 	_set_state("hide", _hide_spot if _hide_spot != Vector3.INF else f.global_position)
+	if _hide_lie and not f.lying and _hide_spot != Vector3.INF and f.global_position.distance_to(_hide_spot) < 1.2 \
+			and Vector2(f.velocity.x, f.velocity.z).length() < 0.5:
+		f.set_lying(true)
 
 ## a hiding spot for the round: a floor spot (inside 7 times in 10, else the roof or the lawns; the first run, 10 Dec,
 ## had three in four out on the open lawns) at least 15 m from the pen and 8 m from the other hiders' spots, the
@@ -1022,7 +1033,7 @@ func _physics_process(dt: float) -> void:
 	var aim_at := Vector3.INF
 	var tvis: bool = target != null and is_instance_valid(target) and target.alive and visible_foes.has(target)
 	if tvis:
-		aim_at = target.global_position + Vector3.UP * (0.35 if target.downed else (1.95 if _aim_head else 1.3))
+		aim_at = target.global_position + Vector3.UP * (0.35 if target.downed or target.lying else (1.95 if _aim_head else 1.3))
 	var fire := false
 	var aim := false
 	if f.downed:

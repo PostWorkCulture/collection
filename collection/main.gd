@@ -4338,6 +4338,19 @@ func _hide_checks() -> void:
 			found_line = l
 	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (a seeker now with a bat and ring), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
 	var seeker_on_seeker: bool = hs.catchable(player, d0)
+	# a hider lying flat is caught the same (Pete, 10 Dec: hold crouch to lie flat)
+	d0.place(player.global_position - player.forward() * 3.0 + Vector3.UP * 0.05, d0.yaw)
+	var d1: Node = hs.hiders()[0]
+	d1.place(player.global_position + player.forward() * 1.5 + Vector3.UP * 0.05, player.yaw + PI)
+	await _wait(0.4)
+	var d1_flat: bool = d1.set_lying(true)
+	await _wait(0.4)
+	var d1_pose: String = d1.model._state if d1.model else "-"
+	player.in_fire = true
+	await _wait(0.25)
+	player.in_fire = false
+	await _wait(0.3)
+	_log("AUTOTEST hide lying catch: %s lay flat=%s (pose %s), your bat caught them=%s, up again=%s (want true, prone, true, true)" % [d1.display_name, d1_flat, d1_pose, hs.is_seeker(d1), not d1.lying])
 	# points for staying hidden: 1 a 15 s
 	var h1: Node = hs.hiders()[0]
 	var hp1: int = hs.points(h1)
@@ -4363,6 +4376,7 @@ func _hide_checks() -> void:
 	var p2: Vector3 = player.global_position
 	_log("AUTOTEST hide round 2: round %d %s, seeker %s at the pen, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, someone else, true, false, 1, false)" % [hs.round_i, hs.phase, r2_seek.display_name, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
 	_log("AUTOTEST hide round 2 ok=%s" % r2)
+	await _lie_checks()
 	# the clock runs out with hiders left: they win it, +5 each
 	hs.phase_t = 0.02
 	await _wait(0.2)
@@ -4391,6 +4405,67 @@ func _hide_checks() -> void:
 			fell_ok = false
 	_log("AUTOTEST hide match: round 3 seeker new=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 3, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
 	_log("AUTOTEST hide feed: %s" % [str(lines)])
+
+## lying flat yourself, by the real crouch key (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to
+## lay down flat too"): down to a crouch at once, flat after the hold, crawling, no swing; a tap up to a crouch, jump
+## right up; and with Crouch set to Hold, a double tap held lies you flat and letting go gets you up
+func _lie_checks() -> void:
+	var hold_was: bool = Settings.crouch_hold
+	Settings.crouch_hold = false
+	_crouch_key(true)
+	await _wait(0.15)
+	var at_once: bool = player.crouching and not player.lying
+	await _wait(0.45)
+	var flat: bool = player.lying
+	_crouch_key(false)
+	await _wait(0.3)
+	var still_flat: bool = player.lying
+	var swing_flat: bool = player.can_attack()
+	var lp0: Vector3 = player.global_position
+	Input.action_press("move_forward")
+	await _wait(1.5)
+	Input.action_release("move_forward")
+	var crawl_v: float = Vector2(player.global_position.x - lp0.x, player.global_position.z - lp0.z).length() / 1.5
+	var body_top: float = float(player._cs.position.y) + float(player._shape.radius)
+	var eye: float = float(player._eye)
+	var pose: String = (player.model._state + " lifted %.2f m" % float(player.model._lift)) if player.model else "-"
+	await _eye_snap("hide_05_lying.png", player.global_position - player.forward() * 2.4 + player.right() * 1.8 + Vector3.UP * 1.7, player.global_position + Vector3.UP * 0.3)
+	await _eye_snap("hide_06_lying_side.png", player.global_position + player.right() * 2.6 + Vector3.UP * 0.45, player.global_position + Vector3.UP * 0.25)
+	await _eye_snap("hide_07_lying_side2.png", player.global_position - player.right() * 2.6 + Vector3.UP * 0.45, player.global_position + Vector3.UP * 0.25)
+	_crouch_key(true)
+	await _wait(0.1)
+	_crouch_key(false)
+	await _wait(0.2)
+	var tap_up: bool = not player.lying and player.crouching
+	_crouch_key(true)
+	await _wait(0.6)
+	_crouch_key(false)
+	await _wait(0.1)
+	var flat2: bool = player.lying
+	Input.action_press("jump")
+	await _wait(0.1)
+	Input.action_release("jump")
+	await _wait(0.4)
+	var jump_up: bool = not player.lying and not player.crouching
+	Settings.crouch_hold = true
+	_crouch_key(true)
+	await _wait(0.1)
+	_crouch_key(false)
+	await _wait(0.1)
+	_crouch_key(true)
+	await _wait(0.25)
+	var hold_flat: bool = player.lying
+	_crouch_key(false)
+	await _wait(0.25)
+	var hold_up: bool = not player.lying and not player.crouching
+	Settings.crouch_hold = hold_was
+	_log("AUTOTEST hide lie: crouched at once=%s, flat after the hold=%s, still flat let go=%s, can swing=%s, crawl %.2f m/s, eye %.2f m, body %.2f m high, pose %s; a tap: up to a crouch=%s; held again=%s, then jump: right up=%s; Crouch on Hold: a double tap held=%s, let go: up=%s (want true, true, true, false, about 0.8, about 0.5, 0.64, prone, true, true, true, true, true)" % [at_once, flat, still_flat, swing_flat, crawl_v, eye, body_top, pose, tap_up, flat2, jump_up, hold_flat, hold_up])
+
+func _crouch_key(down: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = "crouch"
+	ev.pressed = down
+	Input.parse_input_event(ev)
 
 ## King of the Hill ("king" in the autotest file, with "mode": "king"; plan_modes.md §1): the crown on its stand, taken
 ## by walking into it, scoring 1 a second and 2 in the Hill, knocked off by a down (the knock counted, the one who lost
@@ -5358,6 +5433,15 @@ func _bots_match(cfg: Dictionary) -> void:
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)
 	_log("AUTOTEST bots match: crouched under a low roof %d times (fighter.gd _low_roof_step / _get_up)" % low_roofs)
+	if game.hide_seek != null:
+		var lain := 0
+		var flees := 0
+		for f in game.fighters:
+			lain += int(f.lies)
+			for c in f.get_children():
+				if c.get("hide_flees") != null:
+					flees += int(c.get("hide_flees"))
+		_log("AUTOTEST bots match (Hide & Seek): catches %d, lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took
