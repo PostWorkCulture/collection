@@ -655,6 +655,7 @@ func _furnish(cx: float, cz: float, sx: float, sz: float, y: float, k: int, stor
 			box(sh + Vector3(0, 1.8, bz), Vector3(0.12, 0.34, 0.12), ["sage", "coral", "yellow", "blue"][i % 4], Basis(), false)
 		for x in [-1.4, -0.5]:   # (two barrels by the north wall, clear of the doors)
 			box(Vector3(cx + x, y + 0.5, cz - sz * 0.5 + 0.8), Vector3(0.8, 1.0, 0.8), "wood")
+	_wall_dressing(cx, cz, sx, sz, y, k, stair, pub, openings)
 	# the lamp over the middle, on its cord from the ceiling
 	var lp := Vector3(cx, y + STOREY - 0.85, cz)
 	box(lp + Vector3(0, 0.45, 0), Vector3(0.03, 0.7, 0.03), "wood_dark", Basis(), false)
@@ -672,6 +673,70 @@ func _furnish(cx: float, cz: float, sx: float, sz: float, y: float, k: int, stor
 	li.distance_fade_length = 15.0
 	root.add_child(li)
 	li.position = lp + Vector3.DOWN * 0.3
+## (the second review, 10 Dec: the rooms were a table and two chairs and bare walls) things on the walls, clear of the
+## doors, the windows and the stair's wall: a seascape in a frame, a shelf of jars and a plate, and on a ground floor a
+## fireplace with a mantel (flush to its wall: nothing out in the room, where the bots walk)
+func _wall_dressing(cx: float, cz: float, sx: float, sz: float, y: float, k: int, stair: String, pub: bool, openings: Array) -> void:
+	var sides := {"n": [Vector3(0, 0, cz - sz * 0.5 + WALL), Vector3(1, 0, 0), Vector3(0, 0, 1), sx],
+			"s": [Vector3(0, 0, cz + sz * 0.5 - WALL), Vector3(1, 0, 0), Vector3(0, 0, -1), sx],
+			"w": [Vector3(cx - sx * 0.5 + WALL, 0, 0), Vector3(0, 0, 1), Vector3(1, 0, 0), sz],
+			"e": [Vector3(cx + sx * 0.5 - WALL, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0), sz]}
+	var seed_ := int(absf(cx * 13.0 + cz * 7.0)) + k
+	var order := ["n", "e", "s", "w"]
+	var spots: Array = []   # [where on the wall's face, into the room]
+	for i in 4:
+		var sd: String = order[(i + seed_) % 4]
+		if sd == stair or (pub and k == 0 and sd in ["w", "n"]):
+			continue
+		var sv: Array = sides[sd]
+		var along: Vector3 = sv[1]
+		var inn: Vector3 = sv[2]
+		var half: float = float(sv[3]) * 0.5 - WALL - 0.9
+		for u in [0.0, -half * 0.5, half * 0.5, -half, half]:
+			var p: Vector3 = (Vector3(cx, y, cz) * along.abs() + Vector3(sv[0]) * inn.abs()) + along * u
+			p.y = y
+			var clear := true
+			for o in openings:
+				var at: Vector3 = o.at
+				if Vector3(o.n).dot(inn) > -0.9 or at.y > y + STOREY - 0.2 or at.y < y - 0.2:
+					continue
+				if absf((at - p).dot(along)) < float(o.w) * 0.5 + 0.8:
+					clear = false
+			if clear:
+				spots.append([p, inn, along])
+				break
+	var cols := ["coral", "yellow", "sage", "berry", "blue"]
+	for i in spots.size():
+		var p: Vector3 = spots[i][0]
+		var inn: Vector3 = spots[i][1]
+		var along: Vector3 = spots[i][2]
+		var bs := Basis(along, Vector3.UP, inn)
+		if i == 0:
+			# a seascape: a frame, a blue sky over a navy sea, a little sail
+			var c := p + Vector3.UP * 1.65 + inn * 0.03
+			box(c, Vector3(1.0, 0.74, 0.05), "wood_dark", bs, false)
+			box(c + inn * 0.03 + Vector3.UP * 0.12, Vector3(0.86, 0.36, 0.02), "blue", bs, false)
+			box(c + inn * 0.03 - Vector3.UP * 0.18, Vector3(0.86, 0.24, 0.02), "navy", bs, false)
+			box(c + inn * 0.045 + along * 0.12 + Vector3.UP * 0.02, Vector3(0.1, 0.2, 0.02), "white", bs, false)
+		elif i == 1:
+			# a shelf on two brackets: jars and a plate leaning at the back
+			var c := p + Vector3.UP * 1.5 + inn * 0.14
+			box(c, Vector3(1.3, 0.05, 0.26), "wood", bs, false)
+			for e in [-0.5, 0.5]:
+				box(c + along * e - Vector3.UP * 0.12 - inn * 0.04, Vector3(0.05, 0.2, 0.16), "wood_dark", bs, false)
+			for j in 3:
+				var jp := c + along * (-0.45 + j * 0.22) + Vector3.UP * 0.12
+				lathe(jp - Vector3.UP * 0.1, [Vector2(0.0, 0.0), Vector2(0.07, 0.0), Vector2(0.075, 0.16), Vector2(0.05, 0.19), Vector2(0.0, 0.19)], String(cols[(seed_ + j) % cols.size()]), 10)
+			lathe(c + along * 0.35 + Vector3.UP * 0.2 - inn * 0.08, [Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.18, 0.025), Vector2(0.0, 0.025)], "cream", 14, false, 0.0, TAU, Basis(along, inn, -Vector3.UP).orthonormalized())
+		elif k == 0:
+			# a fireplace: a stone surround, the dark hearth, a mantel with two brass candlesticks
+			var c := p + inn * 0.2
+			box(c + Vector3.UP * 0.6, Vector3(1.7, 1.2, 0.4), "stone", bs)
+			box(c + Vector3.UP * 0.4 + inn * 0.19, Vector3(0.9, 0.7, 0.04), "metal", bs, false)
+			box(c + Vector3.UP * 1.25 + inn * 0.06, Vector3(1.9, 0.1, 0.55), "wood_dark", bs, false)
+			for e in [-0.7, 0.7]:
+				lathe(c + Vector3.UP * 1.3 + along * e + inn * 0.1, [Vector2(0.0, 0.0), Vector2(0.06, 0.0), Vector2(0.025, 0.04), Vector2(0.02, 0.2), Vector2(0.045, 0.22), Vector2(0.0, 0.23)], "brass", 8)
+			box(c + Vector3.UP * 0.05 + inn * 0.32, Vector3(1.4, 0.1, 0.3), "stone", bs, false)
 ## where a floor's table (or bed) goes: of a few places round the room, the one farthest from this floor's doors (a
 ## bot needs a metre to pass: a table across a doorway shut a row of cottages off from them), clear of the stair's hole
 ## and a metre and a half from the star spots
