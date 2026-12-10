@@ -4,7 +4,8 @@ extends Node3D
 ## is "hide" and hands it the fight's ticks; stars, shops and every pickup but the speed boosts are off, and nobody
 ## takes damage (fighter.gd take_damage).
 ## - Each round: one seeker counts at the pen (the Mansion's porch, the Valley's Fort roof) with a black screen while
-##   the other seven hide (30 s), then hunts them (3:00). A seeker's bat hit catches a hider: no damage, no downing;
+##   the other seven hide (30 s; 10 s when you're the seeker, with the bots put straight in their spots), then hunts
+##   them (2:00). A seeker's bat hit catches a hider: no damage, no downing;
 ##   the hider joins the hunt at once where they stand (infection), with a bat and the seekers' red ring.
 ## - All caught: the seekers win the round. The clock runs out with anyone still hidden: they win it. 6 s on the
 ##   round's card, then the next round with everyone at fresh spots. Three rounds; most points wins, a tie to whoever
@@ -20,7 +21,11 @@ const Sfx := preload("res://audio/sfx.gd")
 
 const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
 const HIDE_T := 30.0           # the seekers count this long
-const SEEK_T := 180.0
+# (Pete, 10 Dec: "Hide and seek games feel too long, I think when bots hide we can probably just do a 10 second
+# countdown (and they're all hidden). Maybe 2mins a round?") With you seeking, every hider's a bot: they're put
+# straight in their spots and you count 10 s. With you hiding, it stays 30 s to find a spot.
+const QUICK_HIDE_T := 10.0
+const SEEK_T := 120.0          # (was 180)
 const CARD_T := 6.0            # the round's card, then the next round
 const PER_POINT := 15.0        # a hider's point for every this long still hidden in the hunt
 const END_BONUS := 5           # still hidden when the clock runs out
@@ -158,11 +163,31 @@ func _next_round() -> void:
 		f.hp = f.HP_MAX
 		f._refresh_weapon_models()
 	phase = "hide"
-	phase_t = HIDE_T
+	start_count()
 	var p: Node = _player()
 	var you_seek: bool = p != null and seekers.has(p)
-	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % int(HIDE_T)) if you_seek else ("%s is seeking · hide! Hold %s to lie flat" % [String(first_seeker.display_name), _key("crouch")]), 2.4)
+	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % roundi(phase_t)) if you_seek else ("%s is seeking · hide! Hold %s to lie flat" % [String(first_seeker.display_name), _key("crouch")]), 2.4)
 	Sfx.play_ui(game, "gong", -8.0)
+
+## the count: 10 s with you seeking, the bot hiders put straight in the spots they'd have run to (bot_brain.gd
+## hide_spot_now); else 30 s for you to find one
+var quick_hides := 0   # (the checks) rounds counted the short way
+var quick_placed := 0  # (the checks) bots put straight in their spots
+func start_count() -> void:
+	var p: Node = _player()
+	if p == null or not seekers.has(p):
+		phase_t = HIDE_T
+		return
+	phase_t = QUICK_HIDE_T
+	quick_hides += 1
+	for f in hiders():
+		for c in f.get_children():
+			if c.has_method("hide_spot_now"):
+				var s: Vector3 = c.hide_spot_now(self)
+				if s != Vector3.INF:
+					_put(f, s + Vector3.UP * 0.05, randf() * TAU)
+					quick_placed += 1
+				break
 
 ## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2)
 func _pick_first() -> Node:

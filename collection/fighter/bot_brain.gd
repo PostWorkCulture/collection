@@ -351,8 +351,9 @@ func _think() -> void:
 				_refill_left = 0.0
 			"chase":
 				_chase_foe = null
-			"hide", "flee":   # (Hide & Seek) somewhere else for the round
-				_hide_round = -1
+			"hide", "flee":   # (Hide & Seek) somewhere else for the round (not while flat in its spot: it's there)
+				if not f.lying:
+					_hide_round = -1
 	# a path that starts on another floor: plan again from where it stands (the gym stuck spot, 1 Dec: hopping onto one of
 	# the 1.4 m blocks by the conservatory door, the agent took it to be on the floor above, and back on the ground it
 	# walked at a point 6 m overhead for minutes, hopping back onto the block each time it felt stuck)
@@ -605,6 +606,15 @@ func _hide_goal(hs: Node) -> void:
 	if _hide_lie and not f.lying and _hide_spot != Vector3.INF and f.global_position.distance_to(_hide_spot) < 1.2 \
 			and Vector2(f.velocity.x, f.velocity.z).length() < 0.5:
 		f.set_lying(true)
+
+## (Pete, 10 Dec: with you seeking, "a 10 second countdown (and they're all hidden)") the round's spot picked now, for
+## hide_mode.gd to put the bot straight in it
+func hide_spot_now(hs: Node) -> Vector3:
+	_hide_round = int(hs.round_i)
+	_hide_spot = _pick_hide_spot(hs)
+	_hide_move_t = randf_range(30.0, 50.0)
+	_hide_lie = randf() < LIE_CHANCE
+	return _hide_spot
 
 ## a hiding spot for the round: a floor spot (inside 7 times in 10, else the roof or the lawns; the first run, 10 Dec,
 ## had three in four out on the open lawns) at least 15 m from the pen and 8 m from the other hiders' spots, the
@@ -1125,6 +1135,8 @@ func _physics_process(dt: float) -> void:
 		f.in_move = Vector2(_wiggle_dir.dot(rt), _wiggle_dir.dot(fw))
 		f.in_jump = f.is_on_floor() and randf() < dt * 4.0
 	_unstick(dt, move_dir)
+	if f.lying:   # (Hide & Seek) no hops while flat: a jump stands it up, and getting up is _hide_goal's call
+		f.in_jump = false
 	if game.debug:
 		_draw_debug()
 	elif _label.visible:
@@ -1138,6 +1150,8 @@ func _path_dir() -> Vector3:
 	var to_goal := goal - f.global_position
 	if (state == "shop" or state == "hide") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
 		return Vector3.ZERO   # on the pad: stand still to cash in (or, Hide & Seek, in its hiding spot)
+	if state == "hide" and f.lying:
+		return Vector3.ZERO   # (flat in its spot: it keeps still; it gets up to go anywhere)
 	var nxt := goal
 	if agent.is_inside_tree() and not agent.is_navigation_finished():
 		nxt = agent.get_next_path_position()

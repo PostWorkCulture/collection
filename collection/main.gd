@@ -4283,6 +4283,7 @@ func _hide_checks() -> void:
 		hs._started.append(player)
 		hs._set_seeker(player, true)
 		hs._place_all()
+		hs.start_count()
 		for f in game.fighters:
 			f.stuns = 0 if hs.is_seeker(f) else 1
 	await _wait(0.4)
@@ -4306,7 +4307,7 @@ func _hide_checks() -> void:
 	var counted: int = int(hud.counted)
 	var can_swing: bool = player.can_attack()
 	await _snap("hide_01_counting.png")
-	_log("AUTOTEST hide counting: moved %.2f m, turned %.2f rad, black screen=%s, seconds counted %d, can swing=%s, clock %s (want under 0.2, under 0.05, true, 1+, false, 0:29 or so)" % [moved, turned, veil, counted, can_swing, game.clock_text()])
+	_log("AUTOTEST hide counting: moved %.2f m, turned %.2f rad, black screen=%s, seconds counted %d, can swing=%s, clock %s (want under 0.2, under 0.05, true, 1+, false, 0:09 or so: you seek, so 10 s)" % [moved, turned, veil, counted, can_swing, game.clock_text()])
 	# the hunt
 	hs.phase_t = 0.02
 	await _wait(0.2)
@@ -4317,7 +4318,7 @@ func _hide_checks() -> void:
 	var fin: bool = d0.take_damage(500.0, player)
 	await _wait(0.05)
 	var no_dmg: bool = not fin and d0.hp == hp0 and d0.alive and not d0.downed
-	_log("AUTOTEST hide hunt: started=%s (%s), a 500 hit on a hider hurt=%s (want true, 3:00, false)" % [hunt, game.clock_text(), not no_dmg])
+	_log("AUTOTEST hide hunt: started=%s (%s), a 500 hit on a hider hurt=%s (want true, 2:00, false)" % [hunt, game.clock_text(), not no_dmg])
 	# a hider can't swing, a seeker can
 	var hider_swing: bool = d0.can_attack()
 	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
@@ -5452,7 +5453,7 @@ func _bots_match(cfg: Dictionary) -> void:
 			for c in f.get_children():
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
-		_log("AUTOTEST bots match (Hide & Seek): catches %d, lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
+		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 1 to 3 rounds, 7 each), lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took
