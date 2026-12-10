@@ -245,6 +245,7 @@ var cam: Camera3D
 var _held: Node3D                # weapon in the hand, seen in third person and by everyone else
 var _view: Node3D                # first person hands and weapon, on the camera
 var _view_model: Node3D
+var view_front := 0   # (the checks) the first-person weapon's surfaces drawn in front of the world
 var _held_model: Node3D
 var _bat_ready := 0.0           # 0 = the bat carried on the shoulder, 1 = held up in both hands ready to swing
 var _hands: Array = []           # the first person hands on the bat or the gun (view_hands.gd)
@@ -425,6 +426,8 @@ func _refresh_weapon_models() -> void:
 	_held.add_child(_held_model)
 	_view_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin, true)
 	_view.add_child(_view_model)
+	if is_player:   # drawn in front of the world, so a wall you're up against doesn't swallow it (view_hands.gd in_front)
+		view_front = ViewHands.in_front(_view_model)
 	_bat_marks = []
 	_bat_back = 1.0   # a newly drawn bat is at rest, not part-way back from a swing made before the switch
 	if id == "bat":

@@ -299,6 +299,70 @@ static func _pistol_parts(g: Geo) -> void:
 		tr.append(lerpf(0.0190, 0.0142, u) * (1.0 + 0.07 * exp(-pow((u - 0.55) / 0.12, 2.0))))
 	_tube(g, tp, tr, 16)
 
+## Drawn in front of the world (Pete, 10 Dec: "when you're carrying a bat (possibly other weapons) they appear to
+## disappear through walls, rocks and other solid objects when they shouldn't"). The first-person weapon and hands
+## stand 0.3 to 1.2 m out from your eye, so up against a wall, a rock or a door most of the bat or the barrel was
+## inside it and not drawn. Every material on them is its own copy with Godot's z clip scale on: the model is drawn
+## where it is, in the same light and shadow, but its depth is squeezed to within 17 cm of the eye (the camera's
+## 0.05 m near plane / (1 - FRONT)), nearer than anything solid can come to it (your body is 0.45 m round). One copy
+## is kept per material, so a weapon switch makes none. The weapon other players see in your hand is left as it is.
+const FRONT := 0.7
+static var _front := {}   # a material's instance id -> [the material (held, so its id isn't used again), its copy]
+
+## every mesh under a first-person weapon onto in-front copies of its materials; how many surfaces were set
+static func in_front(root: Node3D) -> int:
+	var n := 0
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.material_override:
+			mi.material_override = _front_of(mi.material_override)
+			n += 1
+		elif mi.mesh:
+			for s in mi.mesh.get_surface_count():
+				var m := mi.get_active_material(s)
+				if m:
+					mi.set_surface_override_material(s, _front_of(m))
+					n += 1
+	return n
+
+static func _front_of(m: Material) -> Material:
+	var id := m.get_instance_id()
+	if _front.has(id):
+		return _front[id][1]
+	var c: Material = m
+	if m is BaseMaterial3D:
+		var bm := m.duplicate() as BaseMaterial3D
+		bm.use_z_clip_scale = true
+		bm.z_clip_scale = FRONT
+		c = bm
+	elif m is ShaderMaterial and (m as ShaderMaterial).shader:
+		# a drawn finish (the Gold skin's glitter): the same two lines Godot writes for its own materials, at the end
+		# of the shader's vertex()
+		var code: String = (m as ShaderMaterial).shader.code
+		var lines := "\n\tPOSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);\n\tPOSITION.z = mix(POSITION.w, POSITION.z, %.2f);\n" % FRONT
+		var at := code.find("void vertex()")
+		if at < 0:
+			code += "\nvoid vertex() {" + lines + "}\n"
+		else:
+			var i := code.find("{", at)
+			var depth := 0
+			while i >= 0 and i < code.length():
+				if code[i] == "{":
+					depth += 1
+				elif code[i] == "}":
+					depth -= 1
+					if depth == 0:
+						break
+				i += 1
+			code = code.substr(0, i) + lines + code.substr(i)
+		var sh := Shader.new()
+		sh.code = code
+		var sm := m.duplicate() as ShaderMaterial
+		sm.shader = sh
+		c = sm
+	_front[id] = [m, c]
+	return c
+
 static func _arm_meshes() -> void:
 	if _meshes.has("cuff"):
 		return
@@ -338,6 +402,8 @@ static func make(cols: Dictionary, elbow: Vector3, shape := {}) -> Node3D:
 		mat.albedo_color = part[3]
 		mat.roughness = part[4]
 		mat.metallic_specular = 0.3
+		mat.use_z_clip_scale = true   # (drawn in front of the world, like the weapon it holds: in_front)
+		mat.z_clip_scale = FRONT
 		var mi := MeshInstance3D.new()
 		mi.name = part[0]
 		mi.mesh = part[1]
