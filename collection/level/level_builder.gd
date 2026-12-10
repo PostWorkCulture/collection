@@ -125,6 +125,8 @@ func build() -> void:
 	# the big windows (4.4 m wide on a 0.45 m sill since 24 Nov): {body, ax (runs along x), at, a, b, s0 (sill), s1 (top)}
 	for w in layout.get("windows", []):
 		var body: Variant = bodies.get(int(w.pane))
+		if body == null:
+			body = _glaze(w)
 		windows.append({"body": body, "ax": bool(w.ax), "at": float(w.at), "a": float(w.a), "b": float(w.b), "s0": float(w.s0), "s1": float(w.s1)})
 	_add_shop()
 	await breathe("boxes, ladders, stairs, windows, shop")
@@ -571,6 +573,69 @@ func _mat(col: String, glass: bool) -> Material:
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats[key] = m
 	return m
+
+## (Pete, 10 Dec: "Make any windows in Manion smashed with single bullet/hit or running through, there's some upstairs I
+## can't even shoot") the eight upstairs windows in the east and west ends had no pane in the web game's layout, only
+## an unseen wall filling them: they looked open but stopped you and every shot. That wall becomes a glass pane, drawn
+## with the other panes' glass, which breaks like them. Returns its body, or null when there's no such wall.
+var glazed := 0   # (the checks)
+func _glaze(w: Dictionary) -> Variant:
+	var ax: bool = w.ax
+	for i in layout.boxes.size():
+		var bx: Dictionary = layout.boxes[i]
+		if int(bx.get("v", 1)) != 0 or not bodies.has(i) or not (bodies[i] is StaticBody3D):
+			continue
+		var a: Array = bx.b
+		var lo := Vector3(a[0], a[1], a[2])
+		var hi := Vector3(a[3], a[4], a[5])
+		var plane_lo: float = lo.z if ax else lo.x
+		var plane_hi: float = hi.z if ax else hi.x
+		var run_lo: float = lo.x if ax else lo.z
+		var run_hi: float = hi.x if ax else hi.z
+		if plane_lo > float(w.at) or plane_hi < float(w.at) or plane_hi - plane_lo > 0.3:
+			continue
+		if absf(lo.y - float(w.s0)) > 0.1 or absf(hi.y - float(w.s1)) > 0.1:
+			continue
+		if run_lo > float(w.a) + 0.2 or run_hi < float(w.b) - 0.2:
+			continue
+		var body := bodies[i] as StaticBody3D
+		body.set_meta("glass", true)
+		body.set_meta("surface", "glass")
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = (hi - lo).abs()
+		mi.mesh = bm
+		mi.material_override = _pane_glass()
+		mi.position = (lo + hi) * 0.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		box_nodes[i] = mi   # (break_glass hides it with the body)
+		glazed += 1
+		return body
+	return null
+
+## the glass the house's own panes are drawn with (the first one found), else a pale blue see-through of its colour
+var _glass_mat: Material
+func _pane_glass() -> Material:
+	if _glass_mat:
+		return _glass_mat
+	for w in layout.get("windows", []):
+		var look: Variant = box_nodes.get(int(w.pane))
+		if look is Node:
+			var m: MeshInstance3D = look if look is MeshInstance3D else null
+			if m == null:
+				var found := (look as Node).find_children("*", "MeshInstance3D", true, false)
+				m = found[0] if not found.is_empty() else null
+			if m and m.mesh:
+				_glass_mat = m.get_active_material(0)
+				if _glass_mat:
+					return _glass_mat
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("#bfe6ff", 0.25)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.roughness = 0.05
+	_glass_mat = sm
+	return sm
 
 func _add_box(b: Dictionary, index: int = -1) -> void:
 	var a: Array = b.b

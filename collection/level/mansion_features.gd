@@ -476,7 +476,8 @@ func _window_step(f: Node) -> void:
 		var into: float = -signf(d) * (wish.z if ax else wish.x)   # pushing towards the pane
 		var v: float = -signf(d) * (f.velocity.z if ax else f.velocity.x)
 		if w.body != null and is_instance_valid(w.body) and not (w.body as Node).is_queued_for_deletion():
-			if not f.is_on_floor() and absf(d) < 0.95 and (into > 0.1 or v > 0.5):
+			# jumped at, or run into on foot (Pete, 10 Dec: "smashed with single bullet/hit or running through")
+			if absf(d) < 0.95 and ((not f.is_on_floor() and (into > 0.1 or v > 0.5)) or (into > 0.3 and absf(d) < 0.75)):
 				game.break_glass(w.body, Vector3(p.x, p.y + 1.2, p.z))
 			continue
 		# open: step up onto the sill when walking into it from below

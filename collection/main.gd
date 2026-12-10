@@ -2686,6 +2686,36 @@ func _mansion_checks() -> void:
 		await get_tree().create_timer(0.3).timeout
 		await _hold("move_forward", 1.0)
 		_log("AUTOTEST window: walked back in without jumping=%s (at %v, wall at %.1f, sill %.2f)" % [(player.global_position.z - at) * inside > 0.0, player.global_position, at, float(win.s0)])
+	# (Pete, 10 Dec) run into a window on foot, no jump, and it smashes; and the upstairs end windows, once an unseen
+	# wall, are glass a shot breaks
+	var win2: Dictionary = {}
+	for w in level.windows:
+		if float(w.s0) < 1.0 and not w.ax and w.body != null and is_instance_valid(w.body):
+			win2 = w
+			break
+	var ran := "no ground window left"
+	if not win2.is_empty():
+		var u2 := (float(win2.a) + float(win2.b)) * 0.5
+		var at2: float = win2.at
+		var in2 := 1.0 if at2 < 0.0 else -1.0
+		player.place(Vector3(at2 + in2 * 2.5, 0.05, u2), -PI * 0.5 if at2 < 0.0 else PI * 0.5)   # (facing the pane: yaw 0 looks along +z)
+		await get_tree().create_timer(0.3).timeout
+		Input.action_press("move_forward")
+		await get_tree().create_timer(0.9).timeout
+		Input.action_release("move_forward")
+		ran = "broken=%s, jumped=false, now %.1f m past the wall" % [not is_instance_valid(win2.body) or (win2.body as Node).is_queued_for_deletion(), (at2 - player.global_position.x) * in2]
+	var shot_ok := 0
+	var side := 0
+	for w in level.windows:
+		if float(w.s0) > 6.0 and not w.ax:
+			side += 1
+			if w.body != null and is_instance_valid(w.body) and (w.body as Node).has_meta("glass"):
+				var bp: Vector3 = (w.body as Node3D).global_position
+				game.hit_world(w.body, bp, Vector3(signf(float(w.at)), 0, 0), Vector3(-signf(float(w.at)), 0, 0), 10.0)
+				await get_tree().process_frame
+				if not is_instance_valid(w.body) or (w.body as Node).is_queued_for_deletion():
+					shot_ok += 1
+	_log("AUTOTEST windows break: run into on foot %s; upstairs end windows glazed %d, broken by one shot %d of %d (want true, past the wall; 8, 8 of 8)" % [ran, level.glazed, shot_ok, side])
 	# hot tub: jump in and it splashes
 	player.place(Vector3(-16, 8.5, 4), 0.0)
 	await get_tree().create_timer(1.0).timeout
