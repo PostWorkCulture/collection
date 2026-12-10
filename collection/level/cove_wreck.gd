@@ -115,6 +115,12 @@ static func make(root: Node3D, w: Vector3, ground: Callable) -> void:
 			# a strake's colour: its old paint, flaked to bare wood in long patches along it; weed low down
 			var bare_here := flake.get_noise_2d(float(k) * 1.1, (pts[j][k] as Vector3).z) > 0.22
 			var c: Color = bare[k % 2] if bare_here else paint[k % 2]
+			# (the second review, 10 Dec: from the bay it read as a pipe) a boat's paint: a cream sheer strake under each
+			# gunwale and red antifouling round the keel, flaked like the rest
+			if not bare_here and (k == 1 or k == STEPS - 2):
+				c = Color("#e8dcc0")
+			elif not bare_here and absi(k - STEPS / 2) <= 3:
+				c = Color("#b0473c") if k % 2 == 0 else Color("#9e3f36")
 			var quad := [pts[j][k], pts[j + 1][k], pts[j + 1][k + 1], pts[j][k + 1]]
 			for qi in [0, 3]:
 				var qp: Vector3 = quad[qi]

@@ -52,7 +52,7 @@ func build(sea_y: float) -> void:
 			bell = n
 
 ## one rock: a lumpy, tapering column (a ring of points at each height, pushed in and out by noise), its top rounded
-func _rock(st: SurfaceTool, base: Vector3, rad: float, h: float, rng: RandomNumberGenerator, noise: FastNoiseLite) -> void:
+func _rock(st: SurfaceTool, base: Vector3, rad: float, h: float, rng: RandomNumberGenerator, noise: FastNoiseLite) -> PackedVector3Array:
 	var seg := 14
 	var rings := maxi(4, int(h / 1.6) + 2)
 	var off := Vector3(rng.randf() * 100.0, rng.randf() * 100.0, rng.randf() * 100.0)
@@ -90,6 +90,11 @@ func _rock(st: SurfaceTool, base: Vector3, rad: float, h: float, rng: RandomNumb
 		st.add_vertex(top[s])
 		st.add_vertex(top[(s + 1) % seg])
 		st.add_vertex(mid)
+	var all := PackedVector3Array([mid])   # (every point of it: a solid one's collider)
+	for ring in pts:
+		for p in ring:
+			all.append(p)
+	return all
 
 static func _mat(c: String, rough := 0.6) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -234,3 +239,39 @@ func rock_pools(spots: Array) -> void:
 	mi.mesh = st.commit()
 	mi.material_override = CoveLook.beach_rock()
 	add_child(mi)
+
+## (the second review, 10 Dec) solid rocks on land and in the shallows, in place of plain blocks: [foot, radius,
+## height] each, lumpy and rounded like the reef's, each with a convex collider
+## round it; returns each one's box (cove.gd counts them as cover and keeps the grass off them)
+func boulders(spots: Array, seed_ := 91) -> Array[AABB]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_
+	noise.frequency = 0.45
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	body.name = "Boulders%d" % seed_
+	body.set_meta("surface", "stone")
+	add_child(body)
+	var out: Array[AABB] = []
+	for b in spots:
+		var foot: Vector3 = b[0]
+		var pts := _rock(st, foot - Vector3(0, 0.5, 0), float(b[1]), float(b[2]) + 0.5, rng, noise)
+		var cs := CollisionShape3D.new()
+		var cv := ConvexPolygonShape3D.new()
+		cv.points = pts
+		cs.shape = cv
+		body.add_child(cs)
+		var ab := AABB(pts[0], Vector3.ZERO)
+		for p in pts:
+			ab = ab.expand(p)
+		out.append(ab)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "BoulderRocks%d" % seed_
+	mi.mesh = st.commit()
+	mi.material_override = CoveLook.beach_rock()
+	add_child(mi)
+	return out

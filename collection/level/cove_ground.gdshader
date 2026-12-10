@@ -148,6 +148,8 @@ void fragment() {
 		rough = mix(rough, mix(0.55, 0.9, foot), steep);
 		h = mix(h, lum * 2.0, steep);
 	}
+	// (the second review, 10 Dec) everything under the water darkens to a blue-green with depth, rock too
+	col *= mix(vec3(1.0), vec3(0.42, 0.6, 0.64), smoothstep(0.2, 5.0, depth));
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, 0.35, (wet * k.y + under * (k.y + k.w)) * 0.8 * (1.0 - steep));
 	SPECULAR = mix(0.3, 0.55, wet * k.y * (1.0 - steep));

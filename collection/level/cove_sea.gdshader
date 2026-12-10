@@ -8,7 +8,9 @@
 // - a moving rippled surface (two drifting layers of noise bent into the normal) with the low gold sun on it
 // The same look as the Valley's water (valley_water.gdshader): bright, cartoony, clear.
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx, shadows_disabled;
+// (shadows_disabled, the second review, 10 Dec: the quay's lamps' and steps' shadows lay on the clear water as dark
+// sawtooth shapes)
 // (no screen-space reflections on it: the water's alpha keeps it out of the SSR pass, and its reflection is the sky colour)
 
 uniform sampler2D ground_map : filter_linear, repeat_disable;   // r: the ground's height (m) at each grid point
@@ -82,6 +84,11 @@ void fragment() {
 
 	vec3 col = mix(shallow, mid, smoothstep(0.05, 0.9, depth));
 	col = mix(col, deep, smoothstep(0.8, 4.5, depth));
+	// (the second review, 10 Dec: the shallows read as glass) the water between the eye and what's under it, along the
+	// line of sight: shallow water seen at a slant fills in with the sea's colour, as real water does
+	float thick = max(gap, 0.0);
+	float fill = 1.0 - exp(-thick * 0.45);
+	col = mix(col, mix(mid, deep, smoothstep(0.5, 3.0, thick)), fill * 0.55);
 	col = mix(col, far_col, smoothstep(140.0, 600.0, dist));
 	col *= 0.94 + 0.1 * a0;
 	// (the review, 10 Dec: the sky's own colour at a glancing angle, not the screen's reflections: no oily blotches)
@@ -91,6 +98,6 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(0.24, 0.36, smoothstep(30.0, 200.0, dist)), 0.6, white);   // (calmer far off: no sea of glints)
 	SPECULAR = 0.25;
-	float body = mix(0.32, 0.95, smoothstep(0.0, 1.6, depth));   // (clear in the shallows: the sand shows through)
+	float body = max(mix(0.32, 0.95, smoothstep(0.0, 1.6, depth)), mix(0.3, 0.97, fill));   // (clear in the shallows looking down: the sand shows through)
 	ALPHA = (on_map ? smoothstep(-0.03, 0.02, depth) : 1.0) * max(body, white * 0.95);
 }

@@ -15,6 +15,10 @@ uniform vec4 colour : source_color = vec4(0.8, 0.8, 0.8, 1.0);
 uniform float rough = 0.85;
 uniform float metal = 0.0;
 uniform int pattern = 0;
+// (the second review, 10 Dec: the tide didn't show) everything below high water is darker and wet, with a band of
+// green weed just under the mark, so the quay, the harbour wall, the pier's legs and the steps show how high it comes
+uniform float high_y = 1.4;
+uniform vec4 dry = vec4(-43.0, -57.0, -11.0, -20.0);   // (x0, z0, x1, z1: the tunnel and the pub's cellar, sealed from the sea)
 uniform float tint = 0.08;      // how much each block, slate or board varies
 
 varying vec3 wpos;
@@ -115,6 +119,13 @@ void fragment() {
 		col *= 0.94 + 0.1 * wash;
 		bump = wash * 0.3;
 	}
+	bool dry_in = wpos.x > dry.x && wpos.z > dry.y && wpos.x < dry.z && wpos.z < dry.w;
+	float mark = high_y + 0.12 * (vnoise(vec2(dot(wpos.xz, vec2(0.7, 0.7)), 0.0) * 1.7) - 0.5);
+	float wet = dry_in ? 0.0 : 1.0 - smoothstep(mark - 0.04, mark + 0.04, wpos.y);
+	float weed = wet * smoothstep(mark - 0.75, mark - 0.12, wpos.y) * (0.55 + 0.45 * vnoise(p * 3.1));
+	col = mix(col, col * vec3(0.56, 0.6, 0.56), wet * 0.8);
+	col = mix(col, vec3(0.24, 0.32, 0.15), weed * 0.6);
+	r = mix(r, 0.32, wet * 0.6);
 	ALBEDO = col;
 	ROUGHNESS = r;
 	METALLIC = metal;

@@ -896,6 +896,7 @@ func _apply_quality() -> void:
 	# the haze (volumetric fog) is the house's, for its light shafts; over the Cove's open bay, lit by a low sun behind it,
 	# the same haze turned every view over the water milky (its own "fog" in maps.gd)
 	_env.volumetric_fog_density = float(lk.get("fog", 0.0012))
+	_env.volumetric_fog_albedo = Color(String(lk.get("fog_colour", "#fff5e6")))
 	# (Lighthouse Cove) the low sky warmed round the sun; none on the others
 	var skm := _env.sky.sky_material as ShaderMaterial
 	if skm:

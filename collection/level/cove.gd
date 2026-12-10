@@ -55,6 +55,12 @@ const PIER_B := Vector2(14.0, 17.0)   # its end: the platform and the shelter
 const PIER_Y := 2.3
 const MOLE_Y := 1.9
 const WRECK := Vector3(35.0, -0.4, -22.0)
+## (the second review, 10 Dec: the bay's middle was open water with one bare crossing) the islet in the west bay: a
+## rocky knoll above the highest tide, joined to the beach's west groyne and to the quay by causeways of shingle that
+## stand out of the water at low tide and lie a metre under it at high (you wade across, slowed)
+const ISLET := Vector2(-9.0, -3.0)
+const CAUSE_Y := 0.35          # the causeways' crest
+const CAUSEWAYS := [[Vector2(-9.5, -26.0), ISLET], [ISLET, Vector2(QX + 3.4, -3.5)]]
 
 var level: Node3D
 var kit                       # cove_kit.gd
@@ -112,9 +118,11 @@ func build(lv: Node3D) -> void:
 	await lv.breathe("ground, water")
 	_village()
 	_harbour()
+	_bay_crossings()
 	await lv.breathe("village, harbour")
 	_beach_and_caves()
 	_headland()
+	_shop_pockets()
 	_lighthouse()
 	await lv.breathe("beach, caves, headland, lighthouse")
 	_ways_up()
@@ -219,7 +227,15 @@ func _raw(x: float, z: float) -> float:
 	var wm := clampf((1.0 - wd) / 0.35, 0.0, 1.0)
 	if wm > 0.0:
 		h = maxf(h, lerpf(-0.25, 0.3, wm * wm * (3.0 - 2.0 * wm)))
-	# (the review, 10 Dec) the land's outer edge: past the playable ground the hills round over and fall into the sea in
+	# the islet: a knoll with a flat top, its foot wandering, and its causeways
+	var iv := Vector2(x, z) - ISLET
+	var idist := iv.length() * (1.0 + 0.09 * sin(atan2(iv.y, iv.x) * 3.0 + 1.0) + 0.05 * sin(atan2(iv.y, iv.x) * 5.0))
+	h = maxf(h, 2.6 - 0.15 * maxf(0.0, idist - 1.5) - 0.7 * maxf(0.0, idist - 3.4) - 1.2 * maxf(0.0, idist - 6.2))   # (a walkable slope down to the causeways, steep under the water)
+	for cw in CAUSEWAYS:
+		var ca: Vector2 = cw[0]
+		var cb: Vector2 = cw[1]
+		var cd := Geometry2D.get_closest_point_to_segment(Vector2(x, z), ca, cb).distance_to(Vector2(x, z))
+		h = maxf(h, CAUSE_Y - 0.06 * sin(x * 0.7 + z * 0.4) - maxf(0.0, cd - 1.6) * 0.9)	# (the review, 10 Dec) the land's outer edge: past the playable ground the hills round over and fall into the sea in
 	# a wandering horseshoe open to the south, short of the grid's edge (they ran on to it and stopped there, a square
 	# block of land standing in the sea)
 	return lerpf(h, -7.0, _shore(x, z))
@@ -349,6 +365,8 @@ func _ground_kind(p: Vector3) -> Color:
 	if absf(p.y - H2) < 0.25 or absf(p.y - H3) < 0.25:
 		if (p.x > T3X + 0.5 and p.x < T3X + 5.0) or (p.x > T2X - 4.5 and p.x < T2X - 0.5) or (p.x > T3X - 4.5 and p.x < T3X - 0.5):
 			return CoveLook.kind(0, 0, 1, 0)   # the lanes
+	if p.y > 1.9 and Vector2(p.x, p.z).distance_to(ISLET) < 4.5:
+		return CoveLook.kind(0.6, 0.4, 0, 0)     # (the islet's grassy top)
 	if p.y < 3.2 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0):
 		return CoveLook.kind(0, 1, 0, 0)       # sand
 	if p.y < 4.5 and p.z > edge_z(p.x) + 1.5 and p.x > QX + 2.0:
@@ -787,6 +805,62 @@ func _harbour() -> void:
 		_pot(p)
 	kit.barrel(Vector3(-31.5, H1, -19.0), 1.2, 0.5)   # (one: the way past it down to the beach stays wide)
 
+## (the second review, 10 Dec) the bay's middle: the islet's rocks (cover on its top), the steps from its causeway up
+## onto the quay, a landing halfway along the old jetty with crates and pots on it (cover on the bay's crossing)
+func _bay_crossings() -> void:
+	var ir: Array = []
+	for q in [[-10.6, -4.2, 1.25, 1.7], [-6.6, -0.5, 1.0, 1.3], [-8.2, -5.3, 0.8, 1.0], [-12.4, -0.2, 0.7, 0.8], [-5.2, -6.6, 1.1, 0.9]]:
+		ir.append([Vector3(q[0], height(q[0], q[1]), q[1]), q[2], q[3]])
+	kit.aabbs.append_array(reef.boulders(ir, 93))
+	places["the islet"] = Vector3(ISLET.x, height(ISLET.x, ISLET.y), ISLET.y)
+	var qz := -3.5
+	kit.stair(Vector3(QX + 3.3, CAUSE_Y, qz), Vector3(QX + 0.2, H1, qz), 2.2, "stone", -2.0)
+	exits.append([Vector3(QX + 3.6, -0.8, qz), Vector3(QX + 0.3, H1, qz), true])
+	for cw in CAUSEWAYS:   # (out of the sea onto a causeway, anywhere along it)
+		var m: Vector2 = ((cw[0] as Vector2) + (cw[1] as Vector2)) * 0.5
+		exits.append([Vector3(m.x, -0.8, m.y), Vector3(m.x, CAUSE_Y, m.y), false])
+	exits.append([Vector3(ISLET.x + 6.0, -0.8, ISLET.y + 3.0), Vector3(ISLET.x + 2.0, height(ISLET.x + 2.0, ISLET.y + 1.0), ISLET.y + 1.0), false])
+	# the jetty's landing, a third of the way out
+	var ja := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)
+	var jb := Vector3(38.6, PIER_Y, 20.0)
+	var jd := Vector3(jb.x - ja.x, 0, jb.z - ja.z)
+	var bs := Basis(Vector3.UP, atan2(jd.x, jd.z))
+	var q := ja.lerp(jb, 0.36)
+	var c := q + bs * Vector3(1.3, 0, 0)
+	kit.box(c + Vector3.DOWN * 0.15, Vector3(4.4, 0.3, 4.6), "wood", bs)
+	kit.flat_tops.append(AABB(c + Vector3(-2.4, -0.3, -2.4), Vector3(4.8, 0.3, 4.8)))
+	for k in [Vector2(-0.9, -2.1), Vector2(3.3, -2.1), Vector2(-0.9, 2.1), Vector2(3.3, 2.1)]:
+		var pp := q + bs * Vector3(k.x, 0, k.y)
+		kit.rod(Vector3(pp.x, -6.0, pp.z), Vector3(pp.x, PIER_Y - 0.25, pp.z), 0.17, "wood_dark", false, 8)
+	_crate(q + bs * Vector3(2.4, 0, -1.1), 1.3, atan2(jd.x, jd.z) + 0.15)
+	_crate(q + bs * Vector3(2.5, 1.3, -1.05), 0.9, atan2(jd.x, jd.z) - 0.3)
+	_crate(q + bs * Vector3(2.6, 0, 1.2), 1.1, atan2(jd.x, jd.z) - 0.1)
+	for k in [Vector3(1.4, 0, 1.6), Vector3(1.4, 0, 0.7), Vector3(1.45, 0.62, 1.15)]:
+		_pot(q + bs * k)
+	places["the jetty's landing"] = c
+
+## (the second review, 10 Dec: the beach huts' and the keeper's cottage's shops stood in the open) cover at two shops:
+## a striped windbreak round the beach huts' shop on its sea side, a dry-stone wall along the cliff's edge by the
+## keeper's cottage's
+func _shop_pockets() -> void:
+	var sp := Vector2(9.0, -34.0)
+	var cols := ["red", "white", "blue", "white", "yellow", "white", "red"]
+	var prev := Vector3.INF
+	for k in 8:
+		var a := deg_to_rad(lerpf(18.0, 150.0, float(k) / 7.0))
+		var p := Vector3(sp.x + cos(a) * 3.6, 0, sp.y + sin(a) * 3.6)
+		p.y = height(p.x, p.z)
+		kit.rod(p + Vector3.DOWN * 0.3, p + Vector3.UP * 1.5, 0.045, "wood_dark", true, 6)
+		if prev != Vector3.INF:
+			var mid := (prev + p) * 0.5
+			var d := p - prev
+			kit.box(mid + Vector3.UP * 0.78, Vector3(0.05, 1.3, Vector2(d.x, d.z).length() - 0.08), String(cols[k - 1]), Basis(Vector3.UP, atan2(d.x, d.z)))
+		prev = p
+	var wx := 56.7
+	for z0 in [7.0, 10.5, 14.0]:
+		var foot := Vector3(wx, height(wx + 0.4, z0 + 1.75), z0 + 1.75)
+		kit.box(foot + Vector3.UP * 0.5, Vector3(0.9, 1.3, 3.5), "stone", Basis(Vector3.UP, 0.04 * sin(z0)))
+		kit.box(foot + Vector3.UP * 1.2, Vector3(1.0, 0.16, 3.4), "stone", Basis(), false)
 ## a wooden crate (its boards drawn by the wood finish) with dark corner battens, size s, turned yaw; solid
 func _crate(foot: Vector3, s: float, yaw: float) -> void:
 	var bs := Basis(Vector3.UP, yaw)
@@ -863,9 +937,19 @@ func _beach_and_caves() -> void:
 	perches["the clifftop lookout"] = lo_at + Vector3(0, 2.1, 0.6)
 	places["the beach"] = Vector3(2.0, height(2.0, -30.0), -30.0)
 	places["the clifftop"] = Vector3(10.0, TOP, -56.0)
+	# (the second review, 10 Dec) fallen rock along the cliff's foot, two tall rocks framing each cave's mouth, and
+	# lanterns along the caves and the tunnel (they were a black slot)
+	var fallen: Array = []
+	for q in [[-26.0, 1.3, 1.6], [-23.2, 0.9, 1.1], [1.8, 1.1, 1.4], [9.8, 1.4, 2.0], [11.2, 0.8, 1.0], [32.0, 1.2, 1.5], [34.6, 0.9, 1.1]]:
+		var fz := edge_z(q[0]) + 3.6
+		fallen.append([Vector3(q[0], height(q[0], fz), fz), q[1], q[2]])
+	for m in [[-8.4, -42.4], [0.4, -42.4], [11.6, -42.4], [20.4, -42.4]]:
+		fallen.append([Vector3(m[0], height(m[0], m[1]), m[1]), 1.25, 2.6])
+	kit.aabbs.append_array(reef.boulders(fallen, 92))
+	_cave_lanterns()
+	_tide_gauges()
 	# the wreck in the cove under the headland: an old boat on its side, its hold open towards the beach
-	_wreck()
-	# (phase 4) rock pools on the beach, between the huts and the water: the tide fills and leaves them
+	_wreck()	# (phase 4) rock pools on the beach, between the huts and the water: the tide fills and leaves them
 	var pools: Array = []
 	for q in [Vector2(-15.0, -30.0), Vector2(10.0, -27.0), Vector2(24.0, -30.0)]:
 		pools.append(Vector3(q.x, height(q.x, q.y), q.y))
@@ -878,6 +962,45 @@ func _beach_and_caves() -> void:
 	for b in [[-4.0, -10.0], [-4.0, 2.0], [16.0, 9.5], [16.0, 22.5], [32.0, 27.0]]:
 		var z_hi := _shore_z(b[1], SEA + TIDE + 0.6)
 		exits.append([Vector3(b[0], -0.8, -21.3 if b[0] < 30.0 else -16.0), Vector3(b[1], height(b[1], z_hi), z_hi), false])
+
+## (the second review, 10 Dec) lanterns on brackets along the caves' and the tunnel's walls, each with its own warm
+## light: [x, z on the wall, out from it x, z]
+func _cave_lanterns() -> void:
+	for w in [[-6.75, -55.0, 1, 0], [-1.25, -48.5, -1, 0], [18.75, -54.0, -1, 0], [13.25, -48.0, 1, 0], [6.0, -55.75, 0, 1],
+			[-10.0, -52.25, 0, -1], [-20.0, -55.75, 0, 1], [-30.0, -52.25, 0, -1], [-35.75, -47.0, -1, 0], [-38.25, -38.0, 1, 0]]:
+		var n := Vector3(w[2], 0, w[3])
+		var fl := _cut_floor(w[0], w[1])
+		var ce := _cut_ceiling(w[0], w[1])
+		var p := Vector3(w[0], minf(fl + 2.15, ce - 0.5), w[1])
+		var hang := p + n * 0.3
+		kit.rod(p - n * 0.3 + Vector3.UP * 0.32, hang + Vector3.UP * 0.32, 0.025, "metal", false, 6)
+		kit.rod(hang + Vector3.UP * 0.32, hang + Vector3.UP * 0.17, 0.015, "metal", false, 5)
+		kit.box(hang, Vector3(0.2, 0.26, 0.2), "lamp", Basis(), false)
+		kit.lathe(hang + Vector3.UP * 0.12, [Vector2(0.16, 0.0), Vector2(0.13, 0.05), Vector2(0.04, 0.12), Vector2(0.0, 0.14)], "metal", 8)
+		kit.lathe(hang - Vector3.UP * 0.17, [Vector2(0.0, 0.0), Vector2(0.13, 0.03), Vector2(0.13, 0.05), Vector2(0.0, 0.05)], "metal", 8)
+		var l := OmniLight3D.new()
+		l.name = "CaveLantern"
+		l.position = hang + n * 0.2
+		l.light_color = Color("#ffb46a")
+		l.light_energy = 1.6
+		l.omni_range = 7.5
+		l.omni_attenuation = 1.3
+		l.shadow_enabled = false
+		l.light_bake_mode = Light3D.BAKE_DISABLED
+		add_child(l)
+
+## (the second review, 10 Dec) a tide gauge: a white post banded red every quarter metre, from the sea floor to over
+## high water, so you can read the tide rising up it (the quay, the beach's gully, the wreck's sandbar)
+func _tide_gauges() -> void:
+	for g in [Vector2(QX + 1.3, -6.0), Vector2(-1.4, -37.5), Vector2(29.0, -18.5)]:
+		var foot := Vector3(g.x, height(g.x, g.y) - 0.3, g.y)
+		var top := SEA + TIDE + 1.1
+		kit.rod(foot, Vector3(g.x, top, g.y), 0.1, "white", true, 10)
+		var y := ceilf((foot.y + 0.3) * 2.0) * 0.5
+		while y < top - 0.3:
+			kit.rod(Vector3(g.x, y, g.y), Vector3(g.x, y + 0.25, g.y), 0.112, "red", false, 10)
+			y += 0.5
+		kit.lathe(Vector3(g.x, top, g.y), [Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.17, 0.06), Vector2(0.0, 0.16)], "yellow", 10)
 
 ## a groyne at x from z0 (up the beach) to z1 (into the sea): planks 1 m over the sand between posts every 2 m
 func _groyne(x: float, z0: float, z1: float) -> void:
@@ -1013,9 +1136,11 @@ func _headland() -> void:
 	_house("the fish cellar", 49.5, 15.0, 6.0, 9.0, {"finish": "stone", "top": false, "doors": [["n", 0.0], ["e", -0.2]], "windows": [["e", 0.25], ["s", 0.0]]})
 	places["the headland"] = Vector3(64.0, 14.0, -6.0)
 	places["the lower rock"] = Vector3(49.0, 6.0, -6.0)
-	# a few big rocks on the top and the lower rock: cover
-	for r in [[48.5, 6.0, 2.0, 1.6, 2.4], [51.0, 6.0, -14.0, 2.0, 2.0], [60.0, 14.0, -2.0, 2.6, 1.8], [70.0, 14.0, 22.0, 2.0, 2.2], [66.0, 14.0, -26.0, 2.4, 1.6]]:
-		kit.box(Vector3(r[0], float(r[1]) + float(r[4]) * 0.45, r[2]), Vector3(r[3], r[4], float(r[3]) * 1.2), "rock", Basis(Vector3.UP, float(r[0]) * 0.7))
+	# a few big rocks on the top and the lower rock: cover (the second review, 10 Dec: real rocks, they were plain blocks)
+	var rocks: Array = []
+	for r in [[48.5, 2.0, 1.6, 2.4], [51.0, -14.0, 2.0, 2.0], [60.0, -2.0, 2.6, 1.8], [70.0, 22.0, 2.0, 2.2], [66.0, -26.0, 2.4, 1.6]]:
+		rocks.append([Vector3(r[0], height(r[0], r[1]), r[1]), float(r[2]) * 0.62, float(r[3])])
+	kit.aabbs.append_array(reef.boulders(rocks, 91))
 	perches["the headland's top"] = Vector3(57.5, 15.8, 8.0)
 
 ## (the review, 10 Dec) the lighthouse is round: a tapered white tower with two red bands and a stone foot, drawn as one
@@ -1254,6 +1379,16 @@ func _ways_up() -> void:
 	for x in [4.7, 7.3]:
 		kit.box(Vector3(x, (2.2 + TOP + 2.6) * 0.5, -43.4), Vector3(0.25, TOP + 2.6 - 2.2, 0.25), "white")
 	kit.box(Vector3(6.0, TOP + 2.6, -43.4), Vector3(3.0, 0.3, 0.4), "white")
+	# (the second review, 10 Dec: a white goalpost with no car) its car rides up and down with whoever rides it (tick),
+	# and a little slate canopy on posts over its top station
+	_lift_car = _make_lift_car()
+	_lift_car.position = Vector3(6.0, 2.2, -44.2)
+	add_child(_lift_car)
+	_lift_box = lift_box
+	kit.box(Vector3(6.0, TOP + 3.0, -44.9), Vector3(3.6, 0.22, 3.4), "slate", Basis(), false)
+	kit.box(Vector3(6.0, TOP + 2.82, -44.9), Vector3(3.3, 0.16, 3.1), "coral", Basis(), false)
+	for c in [Vector2(4.5, -46.4), Vector2(7.5, -46.4)]:
+		kit.rod(Vector3(c.x, TOP, c.y), Vector3(c.x, TOP + 2.9, c.y), 0.09, "white", false, 8)
 	places["the cliff lift"] = Vector3(6.0, 2.2, -43.0)
 	# vertical zips: up the cliff from the beach, from the harbour's lane to the middle terrace, from the lower rock to the
 	# headland's top; and onto the pub's, the net loft's and three cottages' roofs
@@ -1289,6 +1424,42 @@ func _ways_up() -> void:
 	var h1b: Dictionary = _cottages["h1b"]
 	var rr: Vector3 = h1b.ridge
 	_pad(Vector3(-31.0, H1, 0.0), Vector3(rr.x + 1.0, rr.y - 1.0 * tan(deg_to_rad(Kit.ROOF_PITCH)) + 0.05, rr.z - 1.5), "the buoy stack")
+
+var _lift_car: Node3D = null
+var _lift_box := AABB()
+
+## the cliff lift's car: a cream floor, coral corner posts and roof, a rail round three sides (open on the beach's);
+## look only (the ride is fighter.gd's)
+func _make_lift_car() -> Node3D:
+	var car := Node3D.new()
+	car.name = "LiftCar"
+	var parts := [[Vector3(0, 0.05, 0), Vector3(1.8, 0.12, 1.8), "cream"], [Vector3(0, 2.45, 0), Vector3(2.0, 0.14, 2.0), "coral"],
+			[Vector3(0, 2.58, 0), Vector3(1.5, 0.12, 1.5), "coral"], [Vector3(0, 1.0, -0.86), Vector3(1.8, 0.07, 0.07), "brass"],
+			[Vector3(-0.86, 1.0, 0), Vector3(0.07, 0.07, 1.8), "brass"], [Vector3(0.86, 1.0, 0), Vector3(0.07, 0.07, 1.8), "brass"]]
+	for c in [Vector2(-0.86, -0.86), Vector2(0.86, -0.86), Vector2(-0.86, 0.86), Vector2(0.86, 0.86)]:
+		parts.append([Vector3(c.x, 1.25, c.y), Vector3(0.1, 2.4, 0.1), "coral"])
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		mi.mesh = bm
+		mi.position = p[0]
+		mi.material_override = kit.material(String(p[2]))
+		car.add_child(mi)
+	return car
+
+## the car follows whoever is riding the lift (or sinks back to the beach)
+func _lift_tick(dt: float, fighters: Array) -> void:
+	if _lift_car == null:
+		return
+	var y := -INF
+	var c := _lift_box.get_center()
+	for f in fighters:
+		if is_instance_valid(f) and int(f.get("ride")) >= 0 and Vector2(f.global_position.x - c.x, f.global_position.z - c.z).length() < 1.2:
+			y = (f as Node3D).get_global_transform_interpolated().origin.y - 0.1
+			break
+	var lo := _lift_box.position.y
+	_lift_car.position.y = clampf(y, lo, _lift_box.end.y) if y > -INF else maxf(lo, _lift_car.position.y - dt * 10.0)
 
 ## a vertical zip up a face: `foot` (x, z; y found) to the landing `top` on the higher ground
 func _zip(foot: Vector3, top: Vector3) -> void:
@@ -1510,6 +1681,7 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 		crabs.tick(dt, fighters)
 	_tide(dt, game)
 	_deep_water(dt, fighters)
+	_lift_tick(dt, fighters)
 	_star_check -= dt
 	if _star_check <= 0.0:
 		_star_check = 1.0
