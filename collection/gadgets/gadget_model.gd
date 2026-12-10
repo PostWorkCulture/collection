@@ -4,15 +4,19 @@ extends RefCounted
 ## making much more fun and wonder if the others can be improved too"), cartoony toys that read at a glance:
 ## - mine: a squat dark puck ringed with yellow-and-black hazard stripes, stubby spikes round a domed top and a big red
 ##   light (named "Led" so the mine on the floor can blink it)
-## - stun: a round white-and-blue toy grenade with a glowing cyan band, yellow lightning bolts, a blue cap, lever and ring
-## - boost: a yellow energy can with electric-blue bands, glowing rings and a big glowing bolt on four sides
+## - stun: a round electric-blue toy grenade with a navy bottom, cap and lever, a glowing white band and yellow
+##   lightning bolts ("electric blue", Pete, 10 Dec; white and blue before, which washed out on the crates)
+## - boost: a lime-green energy can with black ends, glowing white rings and a big black bolt, edged white, on four
+##   sides ("lime surge", Pete, 10 Dec; yellow and blue before)
 ## The glowing parts pulse (a shader on TIME), so they shimmer on the pickup and stay lit in the crate pictures.
 
 const YELLOW := Color(1.0, 0.8, 0.08)
-const BLUE := Color(0.1, 0.42, 1.0)
-const CYAN := Color(0.35, 0.9, 1.0)
-const NAVY := Color(0.05, 0.1, 0.32)
 const DARK := Color(0.13, 0.14, 0.16)
+const STUN_BLUE := Color("#00a8ff")
+const STUN_NAVY := Color("#0b1a6e")
+const BOLT_YELLOW := Color("#ffe600")
+const LIME := Color("#7dff00")
+const CAN_BLACK := Color("#101114")
 const PULSE := """shader_type spatial;
 // a gadget's glowing part: its colour, lit, with a glow that pulses
 uniform vec4 col : source_color = vec4(1.0);
@@ -170,8 +174,8 @@ static func make(kind: String) -> Node3D:
 			var led := _ball(root, 0.035, 0.05, Vector3(0, 0.155, 0), _mat(Color(1.0, 0.05, 0.03), 0.0, 0.3, 2.2))
 			led.name = "Led"
 		"stun":
-			var white := _mat(Color(0.95, 0.96, 1.0), 0.1, 0.35)
-			var blue := _mat(BLUE, 0.2, 0.4)
+			var body := _mat(STUN_BLUE, 0.0, 0.32, 0.12)   # (a little glow keeps the colour in shade)
+			var blue := _mat(STUN_NAVY, 0.1, 0.4, 0.1)
 			var cap := MeshInstance3D.new()   # a round, toy-like body
 			var cm := CapsuleMesh.new()
 			cm.radius = 0.062
@@ -179,33 +183,33 @@ static func make(kind: String) -> Node3D:
 			cm.radial_segments = 28
 			cap.mesh = cm
 			cap.position = Vector3(0, 0.095, 0)
-			cap.material_override = white
+			cap.material_override = body
 			root.add_child(cap)
-			_ball(root, 0.0645, 0.07, Vector3(0, 0.035, 0), blue)   # a blue bottom
-			_cyl(root, 0.066, 0.024, Vector3(0, 0.072, 0), _pulse(CYAN, 2.4, 7.0))   # the glowing band
-			var yel := _mat(YELLOW, 0.0, 0.4, 0.6)
+			_ball(root, 0.0645, 0.07, Vector3(0, 0.035, 0), blue)   # a navy bottom
+			_cyl(root, 0.066, 0.024, Vector3(0, 0.072, 0), _pulse(Color.WHITE, 2.4, 7.0))   # the glowing band
+			var yel := _mat(BOLT_YELLOW, 0.0, 0.4, 0.9)
 			for k in 4:
 				var a := TAU * k / 4.0 + PI * 0.25
 				var out := Vector3(sin(a), 0, cos(a))
-				_bolt(root, 0.06, out * 0.066 + Vector3(0, 0.128, 0), out, yel, _mat(NAVY, 0.0, 0.5))
+				_bolt(root, 0.075, out * 0.066 + Vector3(0, 0.128, 0), out, yel, _mat(STUN_NAVY, 0.0, 0.5))
 			_cyl(root, 0.032, 0.035, Vector3(0, 0.198, 0), blue)
 			_box(root, Vector3(0.018, 0.1, 0.026), Vector3(0.05, 0.16, 0), blue).rotation.z = -0.15
 			var ring := _ring(root, 0.022, 0.005, Vector3(-0.035, 0.215, 0), _mat(Color(0.8, 0.82, 0.85), 0.9, 0.25))
 			ring.rotation.z = PI * 0.5
 		"boost":
-			var yel := _mat(YELLOW, 0.0, 0.32)
-			var blue := _mat(BLUE, 0.4, 0.3)
+			var can := _mat(LIME, 0.0, 0.3, 0.12)        # the can
+			var ends := _mat(CAN_BLACK, 0.1, 0.3, 0.1)    # its ends
 			var silver := _mat(Color(0.85, 0.87, 0.9), 0.9, 0.2)
-			_cyl(root, 0.07, 0.036, Vector3(0, 0.018, 0), blue, 0.064)   # bottom
-			_cyl(root, 0.07, 0.19, Vector3(0, 0.131, 0), yel)              # body
-			_cyl(root, 0.056, 0.03, Vector3(0, 0.241, 0), blue, 0.07)      # shoulder
+			_cyl(root, 0.07, 0.036, Vector3(0, 0.018, 0), ends, 0.064)   # bottom
+			_cyl(root, 0.07, 0.19, Vector3(0, 0.131, 0), can)              # body
+			_cyl(root, 0.056, 0.03, Vector3(0, 0.241, 0), ends, 0.07)      # shoulder
 			_cyl(root, 0.056, 0.012, Vector3(0, 0.262, 0), silver)         # lid
 			_ring(root, 0.018, 0.004, Vector3(0.012, 0.27, 0), silver)     # ring pull
-			var glow := _pulse(CYAN, 2.6, 8.0)
+			var glow := _pulse(Color.WHITE, 2.6, 8.0)
 			for y in [0.045, 0.218]:
 				_ring(root, 0.071, 0.005, Vector3(0, y, 0), glow)
-			var bolt := _pulse(Color(0.85, 0.97, 1.0), 2.2, 8.0)
-			var edge := _mat(BLUE, 0.2, 0.4, 0.4)
+			var bolt := _mat(CAN_BLACK, 0.1, 0.4)             # a black bolt, edged white
+			var edge := _mat(Color.WHITE, 0.2, 0.4, 0.4)
 			for k in 4:   # a big bolt on every side, so it reads from anywhere
 				var a := TAU * k / 4.0 + PI * 0.5
 				var out := Vector3(sin(a), 0, cos(a))

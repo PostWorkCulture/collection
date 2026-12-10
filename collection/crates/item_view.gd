@@ -52,9 +52,10 @@ func build(kind: String, id: String, skin := "classic", px := 192, spinning := f
 	if big <= 0.0:
 		big = 0.5
 	model.position = -(model.transform * box.get_center())
+	var gadget := kind in ["mine", "stun", "boost"]
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = big * 0.98
+	cam.size = big * (1.1 if gadget else 0.98)   # (seen a touch from above, a tall gadget ran off the picture's foot)
 	cam.near = 0.01
 	cam.far = big * 8.0
 	# guns point down -z: a side view looks along x, a touch from above
@@ -68,16 +69,18 @@ func build(kind: String, id: String, skin := "classic", px := 192, spinning := f
 	env.background_color = Color(0, 0, 0, 0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.8, 0.82, 0.88)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.ambient_light_energy = 0.45 if gadget else 0.55
+	# the gadgets keep their full colour (Pete, 10 Dec: "much brighter/fun/stronger colours that stand out"): AgX
+	# pulled their bright paint towards white, so they looked pastel on the wood
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if gadget else Environment.TONE_MAPPER_AGX
 	cam.environment = env
 	var key := DirectionalLight3D.new()
-	key.light_energy = 1.25
+	key.light_energy = 1.0 if gadget else 1.25
 	key.light_color = Color(1.0, 0.96, 0.9)
 	world.add_child(key)
 	key.look_at_from_position(Vector3(2, 3, 1.5), Vector3.ZERO, Vector3.UP)
 	var rim := DirectionalLight3D.new()
-	rim.light_energy = 0.6
+	rim.light_energy = 0.48 if gadget else 0.6
 	rim.light_color = Color(0.85, 0.9, 1.0)
 	world.add_child(rim)
 	rim.look_at_from_position(Vector3(-2, 1.5, -2), Vector3.ZERO, Vector3.UP)
