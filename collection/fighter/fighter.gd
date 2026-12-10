@@ -1214,6 +1214,10 @@ func _physics_process(dt: float) -> void:
 		_fire_ads_t = AUTO_ADS_HOLD
 	_fire_ads_t -= dt
 	ads = (in_aim or _fire_ads_t > 0.0) and not melee and not downed and daze_t <= 0.0
+	# the crossbow aims only once it's reloaded (Pete, 10 Dec: "when you re aim/ads it only locks in the ads when you've
+	# reloaded"): held aim waits out the reload, then goes in
+	if ads and fire_t > 0.0 and Weapons.ads(id).get("aim_loaded", false):
+		ads = false
 	boost_t = maxf(0.0, boost_t - dt)
 	boost_kick = maxf(0.0, boost_kick - dt * 2.0)
 	daze_t = maxf(0.0, daze_t - dt)

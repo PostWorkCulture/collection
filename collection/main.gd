@@ -3405,6 +3405,14 @@ func _combat_checks() -> void:
 	await _pull_once()   # (7 Dec: two bolts to down, a headshot too)
 	await _wait(0.4)
 	_log("AUTOTEST crossbow two to down: head bolt downed=%s (hp %d), a second head bolt downed=%s (want false, 5, true)" % [head_down, head_hp, xd.downed])
+	# (10 Dec) aim held straight after a bolt only goes in once it's reloaded (1.8 s)
+	Input.action_press("aim")
+	await _wait(0.6)
+	var aim_reloading: bool = player.ads
+	await _wait(1.2)
+	var aim_loaded: bool = player.ads
+	Input.action_release("aim")
+	_log("AUTOTEST crossbow aims when loaded: aimed while reloading=%s, once loaded=%s (want false, true)" % [aim_reloading, aim_loaded])
 	_log("AUTOTEST crossbow: body bolt %d damage, after two head bolts downed=%s (hp %d), bolts left %d, stuck bolts on it %d, daze %.2f" % [body_dmg, xd.downed, xd.hp, player.ammo, xd.find_children("*", "Node3D", false, false).filter(func(n): return n.get_child_count() == 3).size(), player.daze_t])
 	# hold to aim, let go to shoot (Pete, 2 Dec: the crossbow and the launcher): holding fires nothing, letting go one
 	await _wait(1.9)
