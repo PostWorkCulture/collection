@@ -28,7 +28,7 @@ static func random_gun() -> String:
 			return id
 	return CO_GUNS[0]
 
-const BOLTS := 40           # a crossbow pickup holds 40 bolts (the SMGs hold AMMO)
+const BOLTS := 8            # a crossbow pickup holds 8 bolts (Pete, 10 Dec: "maybe just 8 bolts and 8 rockets"; 40 for an hour)
 const FULL := {"crossbow": BOLTS, "shotgun": 32, "rocket": 8, "pistol": 48, "revolver": 24}   # (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec and 10 Dec)
 const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
 
