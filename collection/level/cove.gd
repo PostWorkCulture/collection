@@ -575,16 +575,19 @@ func _village() -> void:
 	# the harbour row: two cottages between the pub and the green, their fronts on the quay, their backs on the lane
 	_cottages["h1a"] = _house("harbour cottage 1", -HARBOUR_ROW, -11.5, 7.0, 9.0, {"finish": "blue", "doors": [["e", -0.25], ["w", 0.25]], "windows": [["e", 0.2], ["s", 0.0]]}, H1)
 	_cottages["h1b"] = _house("harbour cottage 2", -HARBOUR_ROW, 2.5, 7.0, 9.0, {"finish": "coral", "doors": [["e", -0.25], ["w", 0.2]], "windows": [["e", 0.2], ["n", 0.0]]}, H1)
-	# the middle row: five cottages, fronts east onto the lane along the terrace's edge
-	var mids := [[-29.5, "mint"], [-15.5, "yellow"], [0.5, "cream"], [16.5, "blue"], [32.5, "coral"]]
+	# the middle row: four cottages, fronts east onto the lane along the terrace's edge (the fifth went east: Pete, 10 Dec)
+	var mids := [[-29.5, "mint"], [-15.5, "yellow"], [0.5, "cream"], [], [32.5, "coral"]]
 	for k in mids.size():
+		if (mids[k] as Array).is_empty():
+			continue
 		_cottages["m%d" % (k + 1)] = _house("middle cottage %d" % (k + 1), MIDDLE_ROW, float(mids[k][0]), 6.0, 9.0,
 				{"finish": mids[k][1], "doors": [["e", -0.25 if k % 2 == 0 else 0.25]], "windows": [["e", 0.2 if k % 2 == 0 else -0.2], ["n" if k % 2 == 0 else "s", 0.0]]}, H2)
-	# the upper row: five more, with long looks over the bay from their gardens
-	var ups := [[-25.5, "coral"], [-9.5, "blue"], [6.5, "yellow"], [22.5, "mint"], [38.5, "cream"]]
-	for k in ups.size():
-		_cottages["u%d" % (k + 1)] = _house("upper cottage %d" % (k + 1), UPPER_ROW, float(ups[k][0]), 6.0, 9.0,
-				{"finish": ups[k][1], "top": k == 2, "doors": [["e", 0.25 if k % 2 == 0 else -0.25]], "windows": [["e", -0.2 if k % 2 == 0 else 0.2], ["s", 0.0]]}, H3)
+	# the upper row: three more, with long looks over the bay from their gardens (it had five: two went east to the
+	# headland and the clifftop, so the buildings aren't all stacked on the west side; Pete, 10 Dec)
+	var ups := [["u1", -25.5, "coral"], ["u3", 6.5, "yellow"], ["u5", 38.5, "cream"]]
+	for u in ups:
+		_cottages[u[0]] = _house("upper cottage %s" % String(u[0]).substr(1), UPPER_ROW, float(u[1]), 6.0, 9.0,
+				{"finish": u[2], "top": u[0] == "u3", "doors": [["e", 0.25]], "windows": [["e", -0.2], ["s", 0.0]]}, H3)
 	# stairways: up from the quay to the middle terrace (west, in the gaps either side of the harbour row) ...
 	for z in [-18.5, 9.5]:
 		kit.stair(Vector3(QX - 9.0, H1, z), Vector3(T2X - 0.6, H2, z), 2.6, "stone", H1 - 0.3)
@@ -717,6 +720,8 @@ func _beach_and_caves() -> void:
 		_beach_hut(hx, -38.4)
 	# the café on the clifftop, over cave A
 	_house("the café", -8.0, -57.5, 10.0, 6.0, {"finish": "yellow", "top": false, "doors": [["s", -0.25], ["e", 0.0]], "windows": [["s", 0.2], ["w", 0.0]]}, TOP + 0.02)
+	# the chapel on the clifftop's east end, its door towards the sea (Pete, 10 Dec: buildings on the east side too)
+	_house("the chapel", 40.0, -57.0, 7.0, 10.0, {"finish": "white", "top": false, "doors": [["s", 0.0, 0, 2.2, 3.2]], "windows": [["e", 0.0], ["w", 0.0]]}, TOP + 0.02)
 	# the bench lookout on the clifftop's edge: a stone platform with a bench (the village and the bay laid out below)
 	var lo_at := Vector3(-24.0, TOP, edge_z(-24.0) - 1.6)
 	kit.box(lo_at + Vector3(0, 0.2, 0), Vector3(5.0, 0.4, 3.0), "stone")
@@ -841,6 +846,17 @@ func _wreck() -> void:
 func _headland() -> void:
 	# the keeper's cottage on the top (one of the shops stands by it)
 	_house("the keeper's cottage", 65.0, 12.0, 7.0, 6.0, {"finish": "white", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["n", 0.0], ["s", -0.25]]})
+	# the coastguard house on the top, over the cove and the wreck: two floors and a flat roof to watch the bay from (a
+	# zip up its west wall to the hatch); with the fish cellar and the chapel it puts buildings on the east side too
+	var cg := _house("the coastguard house", 67.0, -9.0, 8.0, 10.0, {"storeys": 2, "finish": "blue", "roof": "flat", "hatch": "w",
+			"stair_side": "e", "doors": [["w", 0.25], ["s", 0.0]], "windows": [["w", -0.25, 0], ["w", 0.0, 1], ["n", 0.0, 1], ["s", 0.0, 1]]})
+	_cottages["coastguard"] = cg
+	var cr: Vector3 = cg.ridge
+	_roof_zip(Vector3(63.0 - 0.8, cr.y - 0.3 - 2 * Kit.STOREY, cr.z), cr.y - 0.3, Vector3(63.0 + 1.6, cr.y, cr.z), Vector3(-1, 0, 0))
+	# the old customs house at the headland's north end, over the path up from the beach
+	_house("the customs house", 65.0, -36.0, 8.0, 7.0, {"finish": "coral", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["s", -0.2], ["n", 0.0], ["e", 0.0]]})
+	# the fish cellar on the lower rock: a stone store with its doors onto the rock
+	_house("the fish cellar", 49.5, 15.0, 6.0, 9.0, {"finish": "stone", "top": false, "doors": [["n", 0.0], ["e", -0.2]], "windows": [["e", 0.25], ["s", 0.0]]})
 	places["the headland"] = Vector3(64.0, 14.0, -6.0)
 	places["the lower rock"] = Vector3(49.0, 6.0, -6.0)
 	# a few big rocks on the top and the lower rock: cover
