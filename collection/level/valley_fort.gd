@@ -8,7 +8,8 @@ extends Node3D
 ##   (seen from all over the valley), arrow slits and a stone band. No way in that shows.
 ## - The roof (level 1): a stone deck 6.4 m up, ringed with big rocks to hide behind (gaps between them to jump down
 ##   into the pond) and a few more in the middle. Three launch pads on the banks (west, north, south) land you on it
-##   (valley_dressing.gd PADS).
+##   (valley_dressing.gd PADS), and since 10 Dec there is a way up on foot: five rocks to jump up the south wall
+##   (_climb).
 ## - The cave (level 2, below): the keep's inside, a dark rock cave lit only by a few dim crystals, reached by a narrow
 ##   crack at water level on the east side behind two boulders, up a rock step from the pond. A rock shelf at the back
 ##   is the dragon's lair, a low dais in the middle, two rock pillars to duck behind.
@@ -178,6 +179,7 @@ func build(v: Node3D, look_root: Node3D) -> void:
 	_tower()
 	_roof()
 	_cave()
+	_climb()
 	# (5 Dec) smoke hanging in the cave, thicker on the floor, drifting slowly to the crack: the crystals light it
 	# teal and the dragon's fire orange, and each blast leaves the cave smokier for a while (tick)
 	var hh := CEIL_Y - FLOOR_Y
@@ -473,6 +475,46 @@ func _roof() -> void:
 	for p in [Vector2(6.4, 10.6), Vector2(10.4, 7.2)]:
 		_lump(Vector3(p.x, ROOF_Y + 0.5, p.y), Vector3(1.6, 1.3, 1.3))
 	landings = [Vector3(5.2, ROOF_Y, 9.6), Vector3(8.2, ROOF_Y, 6.6), Vector3(8.8, ROOF_Y, 10.8)]   # (valley_dressing.gd PADS)
+
+## (Pete, 10 Dec: "make at 1 jump up to be able to get on top of the castle with the dragon in, using the same type of
+## rock that's already there") the way up on foot: five rocks climbing the south wall from the pond to the gap in the
+## roof's rim there, each one jump above the last (a jump clears 2.0 m; the steps are 1.15 to 1.5 m): two boulders
+## out in the water, then three piled against the wall. The same rock as the roof's rim and the boulders at the crack.
+## Each is solid as one upright box from under the pond's bed to its flat top (nothing turned to wedge into: the
+## cave's lesson of 9 Dec) and drawn as a flat-topped slab on a pile of lumps. It draws its own random numbers, so the
+## rest of the Fort is rock for rock as it was.
+const CLIMB := [   # each step: [x, z, its top's height, how wide (x), how deep (z)]
+	[13.4, 19.0, -0.15, 2.1, 1.9], [13.9, 17.3, 1.25, 1.9, 1.8], [12.9, 15.4, 2.65, 1.9, 1.8],
+	[11.1, 15.4, 4.0, 1.9, 1.8], [9.3, 15.4, 5.25, 1.9, 1.8]]
+var climb: Array[Vector3] = []      # the middle of each step's top, from the water up (the checks)
+
+func _climb() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 10122026
+	var was := squared
+	for c in CLIMB:
+		var x := float(c[0])
+		var z := float(c[1])
+		var top := float(c[2])
+		var w := float(c[3])
+		var d := float(c[4])
+		var bed: float = minf(valley.height(x, z), top - 1.2) - 0.4
+		_solid(Vector3(x, (top + bed) * 0.5, z), Vector3(w, top - bed, d))
+		var cap := 1.0
+		_b(Vector3(x, top - cap * 0.5, z), Vector3(w + 0.06, cap, d + 0.06), "rock", Vector3(0, rng.randf_range(-9, 9), 0), false)
+		var y := top - cap * 0.55
+		while y > bed + 0.3:
+			var h := rng.randf_range(1.8, 2.4)
+			var s := Vector3(w * rng.randf_range(1.0, 1.12), h, d * rng.randf_range(1.0, 1.12))
+			_b(Vector3(x + rng.randf_range(-0.1, 0.1), y - h * 0.5, z + rng.randf_range(-0.05, 0.12)), s, "rock",
+				Vector3(rng.randf_range(-5, 5), rng.randf_range(-24, 24), rng.randf_range(-5, 5)), false)
+			if y - h * 0.5 > valley.WATER_Y - 0.6:   # a smaller lump through its side, where it shows
+				var side := Vector3(rng.randf_range(-0.45, 0.45) * w, 0, rng.randf_range(0.15, 0.5) * d)
+				_b(Vector3(x, y - h * 0.6, z) + side, s * Vector3(rng.randf_range(0.5, 0.7), rng.randf_range(0.55, 0.75), rng.randf_range(0.5, 0.7)),
+					"rock", Vector3(rng.randf_range(-12, 12), rng.randf() * 360.0, rng.randf_range(-12, 12)), false)
+			y -= h * 0.8
+		climb.append(Vector3(x, top, z))
+	squared = was   # (that count is the cave's wall rocks)
 
 ## (valley.gd, after the dressing) the bots' way down off the roof: from each pad's landing, out through the nearest
 ## gap in the rocks and into the pond below

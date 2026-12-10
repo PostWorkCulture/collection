@@ -1811,6 +1811,16 @@ func _fort_checks() -> void:
 	var vm: Node3D = level.valley_map
 	var fort: Node3D = vm.fort
 	var dragon: Node3D = fort.dragon
+	# (10 Dec) the rocks up the south wall: each top no more than a jump (2.0 m; 1.6 wanted) above the one before, from
+	# the pond's bed to the roof
+	var c0: Vector3 = fort.climb[0]
+	var last: float = vm.height(c0.x, c0.z + 2.0)
+	var rises: Array = []
+	for c: Vector3 in fort.climb:
+		rises.append(snappedf(c.y - last, 0.01))
+		last = c.y
+	rises.append(snappedf(fort.ROOF_Y - last, 0.01))
+	_log("AUTOTEST fort climb: %d rocks up the south wall, each step up %s m: %s" % [fort.climb.size(), str(rises), "PASS" if float(rises.max()) <= 1.6 and float(rises.min()) > 0.3 else "FAIL"])
 	_log("AUTOTEST fort: island faces cut %d, its boxes left out %d; roof at %.2f in the middle (want 6.4), cave floor at %.2f (want -0.2); pads placed %d (want 6), roof landings %s" % [vm.island_faces, vm.island_boxes, vm.floor_at(9.0, 9.0, 100.0), vm.floor_at(9.0, 9.0, 3.0), int(vm.dressing.placed.pads), str(fort.landings)])
 	var was: String = game.state
 	game.state = "fight"
