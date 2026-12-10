@@ -26,6 +26,25 @@ const HOVER_BOB := 0.07     # and bounces up this much (Pete, 4 Dec: "gently, sl
 const LABEL := 0.7         # its picture, as a share of a side
 
 static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, kept in the match)
+## The crate's frame is painted by what is inside (Pete, 10 Dec: "make the box colour an identifier as well"), so you
+## can tell from across a room, where the picture is a speck: lime the SMGs, black the rifles, grey the crossbow, red
+## the rocket launcher; plain wood the gadgets and the rest (pistol, revolver, shotgun, bat: not given a colour yet).
+## crates/crate.gd FINISHES
+const RIFLES := ["aug", "akm", "m4"]
+const CRATE_FINISHES := ["pine", "lime", "black", "grey", "red"]
+
+static func crate_finish(k: String, gid: String) -> String:
+	if k != "gun":
+		return "pine"
+	if gid in Weapons.SMG_IDS:
+		return "lime"
+	if gid in RIFLES:
+		return "black"
+	if gid == "crossbow":
+		return "grey"
+	if gid == "rocket":
+		return "red"
+	return "pine"
 
 const TAKE_R := 1.2
 const TAKE_H := 1.6
@@ -52,6 +71,8 @@ var _t := randf() * 10.0
 var boxed := false          # in its crate (unopened)
 var bursts := 0             # (the checks) crates burst open
 var _box: Node3D
+var _look: MeshInstance3D   # the crate itself
+var finish := ""            # its finish (crate_finish)
 var _pic_mat: StandardMaterial3D
 
 func _ready() -> void:
@@ -108,7 +129,8 @@ func _crate_up() -> void:
 		_box = Node3D.new()
 		_box.name = "Crate"
 		add_child(_box)
-		_box.add_child(Crate.look(BOX))
+		for each: String in CRATE_FINISHES:   # (every finish made now, so a crate changing kind mid-match builds nothing)
+			Crate.look(BOX, each, false).free()
 		_pic_mat = StandardMaterial3D.new()
 		_pic_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_pic_mat.alpha_scissor_threshold = 0.4
@@ -129,6 +151,13 @@ func _crate_up() -> void:
 			mi.basis = Basis(Vector3.UP, yaw)
 			mi.position = out * (BOX * 0.5 + 0.014) + Vector3(0, BOX * 0.5, 0)
 			_box.add_child(mi)
+	var fin := crate_finish(kind, id)
+	if fin != finish:
+		if _look:
+			_look.queue_free()
+		finish = fin
+		_look = Crate.look(BOX, fin, false)   # no braces: they ran across the picture (Pete, 10 Dec)
+		_box.add_child(_look)
 	_box.rotation.y = randf_range(-0.5, 0.5)
 	_box.position.y = HOVER
 	var tex: Texture2D = _icon(kind, id, skin)
@@ -157,7 +186,7 @@ func _burst(f: Node) -> void:
 	_box.visible = false
 	_spin.visible = true
 	_ring.visible = true
-	CrateBurst.at(get_parent(), global_position, BOX, "pine", _box.position.y)
+	CrateBurst.at(get_parent(), global_position, BOX, finish, _box.position.y)
 	Sfx.play(game, "crate", global_position, -2.0, randf_range(0.95, 1.1), 16.0)
 	if game and game.has_signal("item_revealed"):
 		game.item_revealed.emit(f, kind, id, skin)

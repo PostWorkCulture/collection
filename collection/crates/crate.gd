@@ -12,6 +12,12 @@ extends RefCounted
 const FINISHES := {
 	"pine": {"plank": Color("#d39a5c"), "frame": Color("#8c5530"), "groove": Color("#6e3f20")},
 	"weathered": {"plank": Color("#b59a78"), "frame": Color("#6f5a46"), "groove": Color("#4f4033")},
+	# painted frames on pine boards: what kind of thing a pickup's crate holds (pickups/pickup.gd; Pete, 10 Dec).
+	# "edge": the grain in the paint (the planks keep pine's groove)
+	"lime": {"plank": Color("#d39a5c"), "frame": Color("#8fd420"), "groove": Color("#6e3f20"), "edge": Color("#5d8a15")},
+	"black": {"plank": Color("#d39a5c"), "frame": Color("#1d1e22"), "groove": Color("#6e3f20"), "edge": Color("#131316")},
+	"grey": {"plank": Color("#d39a5c"), "frame": Color("#8b9099"), "groove": Color("#6e3f20"), "edge": Color("#5a5e63")},
+	"red": {"plank": Color("#d39a5c"), "frame": Color("#cf2029"), "groove": Color("#6e3f20"), "edge": Color("#87151b")},
 }
 const FRAME := 0.11        # the frame's beams, as a share of the crate's size
 const PLANKS := 4          # planks across a face
@@ -35,11 +41,12 @@ static func make(size := 1.2, finish := "pine") -> StaticBody3D:
 	body.add_child(look(size, finish))
 	return body
 
-## just the crate's look (no collider), its base at its origin
-static func look(size := 1.2, finish := "pine") -> MeshInstance3D:
+## just the crate's look (no collider), its base at its origin. braces: the diagonal brace across each side (a
+## pickup's crate has none: its picture is there)
+static func look(size := 1.2, finish := "pine", braces := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Look"
-	mi.mesh = _mesh(size, finish)
+	mi.mesh = _mesh(size, finish, braces)
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return mi
 
@@ -59,8 +66,8 @@ static func stack(parent: Node3D, at: Vector3, high: int, size := 1.2, turn := 0
 		out.append(c)
 	return out
 
-static func _mesh(size: float, finish: String) -> ArrayMesh:
-	var key := "%.3f/%s" % [size, finish]
+static func _mesh(size: float, finish: String, braces := true) -> ArrayMesh:
+	var key := "%.3f/%s%s" % [size, finish, "" if braces else "/plain"]
 	if _meshes.has(key):
 		return _meshes[key]
 	var m := _materials(finish)
@@ -87,7 +94,7 @@ static func _mesh(size: float, finish: String) -> ArrayMesh:
 	# a diagonal brace across each of the four sides (corner to corner inside the frame)
 	var inner := size - t * 2.0
 	var diag := sqrt(2.0) * inner
-	for side in 4:
+	for side in (4 if braces else 0):
 		var yaw := side * PI * 0.5
 		var out := Vector3(sin(yaw), 0, cos(yaw))
 		var bs := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, PI * 0.25 * (1.0 if side % 2 == 0 else -1.0))
@@ -138,7 +145,7 @@ static func _materials(finish: String) -> Array:
 	plank.roughness = 0.82
 	plank.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var frame := StandardMaterial3D.new()
-	frame.albedo_texture = _wood_tex(f.frame, f.groove, 1, 23)
+	frame.albedo_texture = _wood_tex(f.frame, f.get("edge", f.groove), 1, 23)
 	frame.roughness = 0.78
 	frame.uv1_scale = Vector3(3, 3, 1)
 	frame.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
