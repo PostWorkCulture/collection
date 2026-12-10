@@ -4899,6 +4899,30 @@ func _bots_match(cfg: Dictionary) -> void:
 	if int(Settings.get_meta("hour_n", 1)) == 1:
 		await _bot_refill_check()
 	var t0: float = game.clock
+	# (10 Dec: "measure it", the time to kill) each down's time from the first hit on someone at full health to their
+	# going down (a gap of 3 s with no hit starts it again), by the weapon in the downer's hands then; logged at the end
+	var ttk_on: Dictionary = {}    # victim → {t0, last, hits}
+	var ttk: Dictionary = {}       # weapon → [[secs, hits], ...]
+	for f in game.fighters:
+		f.hurt.connect(func(_amount: int, _src: Node, _head: bool) -> void:
+			if f.downed:
+				return
+			var e: Dictionary = ttk_on.get(f, {})
+			if e.is_empty() or game.clock - float(e.last) > 3.0:
+				# only fights that start on someone at full health count (the hurt signal comes before the damage)
+				e = {"t0": game.clock, "last": game.clock, "hits": 0, "ok": float(f.hp) >= 100.0}
+				ttk_on[f] = e
+			e.last = game.clock
+			e.hits = int(e.hits) + 1)
+		f.went_down.connect(func(src: Node) -> void:
+			var e: Dictionary = ttk_on.get(f, {})
+			ttk_on.erase(f)
+			if e.is_empty() or not bool(e.ok) or src == null or not is_instance_valid(src) or not src.has_method("current_weapon"):
+				return
+			var w: String = src.current_weapon()
+			if not ttk.has(w):
+				ttk[w] = []
+			(ttk[w] as Array).append([game.clock - float(e.t0), int(e.hits)]))
 	var next_report := 15.0
 	var stuck := {}
 	var last_pos := {}
@@ -5108,6 +5132,19 @@ func _bots_match(cfg: Dictionary) -> void:
 			_log("AUTOTEST   %s: %d points (longest reign %.0f s, knocked off %d), %d kills, %d deaths" % [f.display_name, game.score_of(f), float(game.king.reign_best.get(f, 0.0)), int(game.king.knocks.get(f, 0)), f.kills, f.deaths])
 		else:
 			_log("AUTOTEST   %s: %d stars, %d kills, %d deaths" % [f.display_name, f.stars, f.kills, f.deaths])
+	# the time to kill by weapon: downs, then the median and middle half of first hit → down, and the median hits it took
+	var all_t: Array = []
+	for w in ttk:
+		var rows: Array = ttk[w]
+		var ts: Array = rows.map(func(r): return float(r[0]))
+		var hs: Array = rows.map(func(r): return int(r[1]))
+		ts.sort()
+		hs.sort()
+		all_t.append_array(ts)
+		_log("AUTOTEST ttk %s: %d downs, median %.2f s (middle half %.2f-%.2f s), median %d hits" % [w, ts.size(), ts[ts.size() / 2], ts[ts.size() / 4], ts[(ts.size() * 3) / 4], hs[hs.size() / 2]])
+	all_t.sort()
+	if not all_t.is_empty():
+		_log("AUTOTEST ttk all: %d downs, median %.2f s (middle half %.2f-%.2f s)" % [all_t.size(), all_t[all_t.size() / 2], all_t[all_t.size() / 4], all_t[(all_t.size() * 3) / 4]])
 	_log("AUTOTEST props broken in the match: %d" % game.props_broken)
 	_log("AUTOTEST Mansion features used: %s" % str(features.uses) + ", lift and pole rides " + str(game.fighters.reduce(func(a, f): return a + f.rides, 0)) + ", zip rides " + str(ziplines.rides))
 	if game.state == "won" and cfg.has("end_shot"):
