@@ -4,7 +4,7 @@ extends CanvasLayer
 ## under the minimap, crosshair that opens with spread, hit marker, damage numbers, red flash when you're hurt, down
 ## and eliminated messages. Phase 3 (DESIGN §8): leaderboard top left (all 8 by stars, then kills: Players · ★ · K ·
 ## D, you in blue, others red, the dead dimmed), count-up clock and goal top centre with the ★ n / 10 counter under it
-## (gold border at 10), circular minimap top right, the cash-in bar, a gold screen-edge flash when someone is marked,
+## (gold border at 10), circular minimap top right, the cash-in bar (a gold screen-edge flash when someone was marked, until 10 Dec),
 ## the loading card and countdown, and the win screen followed by the results table.
 ## AAA phase 6 (30 Nov): the same layout in the menus' look (ui/ui_style.gd): dark glass cards with a faint top edge
 ## instead of grey outlined boxes, Barlow Condensed for the numbers (clock, health, ammo, stars, the countdown and big
@@ -50,16 +50,6 @@ void fragment() {
 	vec3 c = mix(back.rgb, t.rgb * tint.rgb, t.a);
 	c = mix(c, ring.rgb, smoothstep(0.86 - aa, 0.86, d));
 	COLOR = vec4(c, 1.0 - smoothstep(1.0 - aa, 1.0, d));
-}
-"""
-
-const EDGE_SHADER := """
-shader_type canvas_item;
-uniform vec4 tint : source_color;
-uniform float amount = 0.0;
-void fragment() {
-	float d = length((UV - vec2(0.5)) * vec2(1.6, 1.25));
-	COLOR = vec4(tint.rgb, tint.a * amount * smoothstep(0.45, 0.95, d));
 }
 """
 
@@ -169,8 +159,6 @@ var _lb_t := 0.0
 var _clock: Label
 var _cash_card: PanelContainer
 var _cash_bar: ColorRect
-var _edge_mat: ShaderMaterial
-var _edge_t := 0.0
 var _msg_t := 0.0
 var _msg_title := ""
 var _msg_sub := ""
@@ -195,16 +183,9 @@ func _ready() -> void:
 	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hurt)
-	_edge_mat = ShaderMaterial.new()
-	var esh := Shader.new()
-	esh.code = EDGE_SHADER
-	_edge_mat.shader = esh
-	_edge_mat.set_shader_parameter("tint", GOLD)
-	var edge := ColorRect.new()
-	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
-	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	edge.material = _edge_mat
-	add_child(edge)
+	# (no gold flash round the screen's edge when someone reaches 8 stars: Pete, 10 Dec, "It's annoying ... get rid of
+	# it and just have the red one", the aim warning below. The marked cue's sound, the red X-ray and the map's gold
+	# star still say it)
 	_aim_mat = ShaderMaterial.new()
 	var ash := Shader.new()
 	ash.code = AIM_SHADER
@@ -512,7 +493,6 @@ func _build_phase3() -> void:
 	rv.add_child(_again)
 	if game:
 		game.center_msg.connect(_on_center_msg)
-		game.leader_marked.connect(func(_f): _edge_t = 1.4)
 		game.won.connect(_on_won)
 
 func _on_center_msg(title: String, sub: String, secs: float) -> void:
@@ -1514,8 +1494,6 @@ func _process_phase3(dt: float) -> void:
 	var cp: float = game.cash_progress(player)
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
 	_cash_bar.size.x = 230.0 * cp
-	_edge_t = maxf(0.0, _edge_t - dt)
-	_edge_mat.set_shader_parameter("amount", clampf(_edge_t / 1.4, 0.0, 1.0) * 0.9)
 	_tick_aim(dt)
 	_load_card.visible = game.state == "countdown"
 	_load_bots.text = "Bots: %s" % String(Settings.bots).capitalize()

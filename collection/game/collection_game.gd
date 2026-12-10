@@ -20,7 +20,7 @@ extends Node3D
 
 signal feed_msg(text: String, mine: bool)
 signal center_msg(title: String, sub: String, secs: float)
-signal leader_marked(f: Node)         # someone just reached 8 stars: cue + screen-edge flash
+signal leader_marked(f: Node)         # someone just reached 8 stars: the cue's sound (its screen-edge flash went on 10 Dec)
 signal star_alarm(kind: String)       # "nine" (someone just reached 9), "ten" (someone holds 10), "clear" (nobody does)
 signal state_changed(state: String)
 signal won(f: Node)
