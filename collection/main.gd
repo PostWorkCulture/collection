@@ -1046,6 +1046,11 @@ func _sound_checks() -> void:
 	game.add_stars(player, -2)
 	game._take_star(player, game.stars.filter(func(s): return s.active)[0])
 	var ninth := heard.has("star_b") and not heard.has("star_last")   # (the pluck since 6 Dec; it was "bing")
+	var ding := heard.has("star_ding")   # (10 Dec) and the ding over it, a step higher each star held
+	var rates: Array = []
+	for k in [1, 2, 5, 9]:
+		rates.append("%d: %.2f" % [k, game.ding_rate(k)])
+	_log("AUTOTEST star ding: played=%s, rates by stars held %s (want true, rising from 1.00; the HUD's pop: the star_burst check)" % [ding, ", ".join(rates)])
 	# depositing, then stepping off half way
 	game.add_stars(player, game.STARS - player.stars)
 	var face: Vector3 = level.shop_spots[game.shop_i].face
@@ -1935,15 +1940,18 @@ func _star_burst_check() -> void:
 	player.pitch = atan2(at.y + 1.05 - (player.global_position.y + 1.9), Vector2(d.x, d.z).length())
 	await _wait(0.3)
 	var b0: int = StarBurst.made
+	var p0: int = int(hud.get("star_pops")) if hud else 0
 	game._take_star(player, s)
 	var nodes := 0
-	for t in [0.04, 0.12, 0.2, 0.3, 0.42, 0.6, 0.85]:
-		await _wait(0.04 if t == 0.04 else 0.08 if t < 0.25 else 0.12 if t < 0.5 else 0.2)
+	var prev := 0.0
+	for t in [0.04, 0.12, 0.2, 0.3, 0.42, 0.6, 0.85, 1.2, 1.5]:   # (10 Dec: it lasts about 1.5 s now)
+		await _wait(t - prev)
+		prev = t
 		nodes = maxi(nodes, _bursts(StarBurst))
 		await _snap("star_burst_%03d.png" % int(t * 100))
-	await _wait(1.2)
+	await _wait(1.0)
 	var left := _bursts(StarBurst)
-	_log("AUTOTEST star burst: bursts made %d, on show %d, left after 2 s %d (want 1, 1, 0)" % [StarBurst.made - b0, nodes, left])
+	_log("AUTOTEST star burst: bursts made %d, on show %d, left after 2.5 s %d, the HUD's star plate popped %d (want 1, 1, 0, 1)" % [StarBurst.made - b0, nodes, left, (int(hud.get("star_pops")) if hud else 0) - p0])
 	game.state = was
 var cfg_star_yaw := 0.0
 

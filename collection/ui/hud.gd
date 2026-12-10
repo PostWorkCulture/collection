@@ -917,6 +917,25 @@ func _pop(c: Control) -> void:
 	tw.tween_property(c, "scale", Vector2(1.14, 1.14), 0.08)
 	tw.tween_property(c, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+## (Pete, 10 Dec: taking a star should feel bigger) the star plate pops further than _pop, its face flashes near white
+## and a gold glow swells round it and fades, about 0.7 s in all
+var star_pops := 0   # (the checks)
+func _star_pop() -> void:
+	star_pops += 1
+	var c := _star_plate
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(1.3, 1.3), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var s := c.get_theme_stylebox("panel") as StyleBoxFlat
+	var glow := func(k: float) -> void:
+		s.shadow_size = roundi(24.0 * k)
+		s.shadow_color = Color(1.0, 0.86, 0.32, 0.8 * k)
+		s.bg_color = GOLD.lerp(WHITE, 0.55 * k)
+	var g := c.create_tween()
+	g.tween_method(glow, 0.0, 1.0, 0.08)
+	g.tween_method(glow, 1.0, 0.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
 ## a feed line: a slanted chip, edged gold for star news and red for eliminations and lost stars
 func add_feed(text: String, mine: bool) -> void:
 	var low := text.to_lower()
@@ -1320,7 +1339,7 @@ func _process_phase3(dt: float) -> void:
 					_pop(_star_plate)
 			elif dn > 0:
 				_show_banner("+%d STAR%s" % [dn, "" if dn == 1 else "S"], ("·  %d TO GO" % (game.STARS - n)) if n < game.STARS else "·  10 OF 10", GOLD)
-				_pop(_star_plate)
+				_star_pop()
 			else:
 				_show_banner("−%d STAR%s" % [-dn, "" if dn == -1 else "S"], "·  DROPPED", UI.col("danger"))
 		for i in _pips.size():   # the pips fill; a new one flashes white

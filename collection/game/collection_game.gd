@@ -486,14 +486,23 @@ func _take_star(f: Node, s: Node) -> void:
 		_star_wait[s] = randf_range(star_wait.x, star_wait.y)
 	add_stars(f, 1)
 	StarBurst.spawn(self, at + Vector3.UP * 1.05, f.stars >= STARS)   # it breaks into tiny sparkly stars (Pete, 9 Dec)
+	# (Pete, 10 Dec: "I can barely hear it") all three louder: the pluck +5 dB (was -1), the chime +3 (was 0)
 	if f.stars >= STARS:   # the 10th: brighter (Pete, 3 Dec), and heard a little further
-		Sfx.play(self, "star_last", at, 0.0, 1.0, 20.0)
+		Sfx.play(self, "star_last", at, 3.0, 1.0, 20.0)
 	else:
-		Sfx.play(self, "star_b", at, -1.0, 1.0, 14.0, 0.03)   # the pluck (Pete, 6 Dec)
+		Sfx.play(self, "star_b", at, 4.0, 1.0, 14.0, 0.03)   # the pluck (Pete, 6 Dec)
+		Sfx.play(self, "star_ding", at, 3.0, ding_rate(f.stars), 14.0)   # and a ding over it, higher each star (Pete, 10 Dec)
 	if f.is_player:
 		feed_msg.emit("You found a star (%d/%d)" % [f.stars, STARS], true)
 		if f.stars >= STARS:
 			center_msg.emit("%d STARS" % STARS, "Get outside to the shop and cash them in", 2.6)
+
+## (Pete, 10 Dec: "rising a little in pitch with each star you hold") the ding's playback rate for the nth star held:
+## up the C major scale from its E (audio/sfx/star_ding.mp3), in key with the pluck's C E G; the 9th is an octave and
+## a step above the 1st (the 10th has its own chime)
+const DING_STEPS := [0, 1, 3, 5, 7, 8, 10, 12, 13]
+static func ding_rate(n: int) -> float:
+	return pow(2.0, float(DING_STEPS[clampi(n - 1, 0, DING_STEPS.size() - 1)]) / 12.0)
 
 ## change someone's stars, with the feed lines and the marking that come with it
 func add_stars(f: Node, n: int) -> void:
@@ -1447,6 +1456,8 @@ func warm_up() -> void:
 	Effects.tracer(self, at - fwd * 1.0, at + fwd * 4.0)
 	Effects.muzzle_flash(self, at, fwd)
 	Effects.shell(self, at, Vector3.RIGHT)
+	StarBurst.spawn(self, at)   # (10 Dec) a star's burst, its look made now and not at the first star taken
+	StarBurst.made -= 1   # (not one the checks count)
 	for s in Effects.SURF:
 		Effects.impact_on(self, at, -fwd, s)
 	bullet_hole(null, at + fwd * 0.5, -fwd, "plaster")

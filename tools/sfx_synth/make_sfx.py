@@ -23,6 +23,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the match countdown (8 Dec): count_beat (3, 2, 1), count_go
 - wildlife (8 Dec): wings, birds flapping off a roof
 - the rest of the life review (8 Dec): fire_crackle, clock_tick, vacuum_hum and fountain (loops, as .ogg), vacuum_bump
+- taking a star, bigger (10 Dec): star_ding, a bright ding over the pluck, played higher for each star you hold
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -988,6 +989,22 @@ AMBIENCE = (fire_crackle, clock_tick, vacuum_hum, vacuum_bump, fountain)
 AMBIENT_LOOPS = (fire_crackle, clock_tick, vacuum_hum, fountain)   # (as .ogg, like LOOPS)
 
 
+# ---------------------------------------------------------------- 10 Dec: taking a star, bigger (Pete: "Yes, all three")
+
+def star_ding():
+    """a short bright ding over the pluck (star_b): E6 with glassy overtones and a breath of sparkle. The game plays it
+    a step up the scale for each star you hold (collection_game.gd DING_STEPS), so a run of stars climbs"""
+    out = np.zeros(int(SR * 0.65))
+    place(out, bell(1318.5, 0.6, 7.5, ((1, 1.0), (2.0, 0.28), (2.76, 0.22), (5.4, 0.08))), 0.0)
+    t = t_of(0.3)
+    sh = highpass(noise(0.3), 7000) * env_ad(t, 0.005, 14.0)
+    place(out, sh * 0.06, 0.0)
+    return finish(out, 0.8, 0.08)
+
+
+DING = (star_ding,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1007,7 +1024,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS else "mp3")
