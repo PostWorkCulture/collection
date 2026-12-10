@@ -6,7 +6,7 @@
 // - grass: a wild meadow, not a lawn: big soft patches of lighter and darker green, clumps, a fine speckle of blades
 // - sand: warm, wind ripples, darker and glossy where the tide has just left it (a wet band that follows the water
 //   down the beach) and a pale line of dry sand and shells at its top
-// - stone: rounded cobbles with dark joints
+// - stone: tight-packed rounded setts, each its own shade, with dark gritty joints
 // - the sea floor: sand, darker and greener the deeper it lies
 // - rock: the Valley's cartoon rock drawing (its cracks and specks) laid on from three sides, in a warm sandstone,
 //   lighter on its upward faces, dark and wet up to the high-tide line, with soft bands
@@ -59,24 +59,29 @@ float fbm(vec2 p) {
 	return vnoise(p) * 0.55 + vnoise(p * 2.03 + 7.1) * 0.3 + vnoise(p * 4.1 + 13.7) * 0.15;
 }
 
-// rounded cobbles: distance to the nearest stone's middle on a jittered grid, and which stone it is
-vec2 cobble(vec2 p) {
+// tight-packed setts: how far to the joint with the next stone (the gap between the nearest two middles on a jittered
+// grid), which stone it is, and how far from its middle (its rounded top)
+vec3 cobble(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	float best = 9.0;
+	float second = 9.0;
 	float id = 0.0;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 g = vec2(float(x), float(y));
-			vec2 o = vec2(hash(i + g), hash(i + g + 31.7)) * 0.6 + 0.2;
+			vec2 o = vec2(hash(i + g), hash(i + g + 31.7)) * 0.5 + 0.25;
 			float d = length(g + o - f);
 			if (d < best) {
+				second = best;
 				best = d;
 				id = hash(i + g + 5.3);
+			} else if (d < second) {
+				second = d;
 			}
 		}
 	}
-	return vec2(best, id);
+	return vec3(second - best, id, best);
 }
 
 // the rock drawing from three sides
@@ -113,9 +118,13 @@ void fragment() {
 	// (a pale line of washed-up shells and dry sand at the top of the wet)
 	s *= 1.0 + 0.12 * smoothstep(0.06, 0.0, abs(wpos.y - wet_to - 0.3 - n * 0.15));
 	// stone: cobbles
-	vec2 cb = cobble(wpos.xz * 2.2);
-	float joint = smoothstep(0.36, 0.5, cb.x);
-	vec3 st = stone_col.rgb * (0.82 + 0.3 * cb.y) * (1.0 - 0.55 * joint * near) * (0.92 + 0.12 * n);
+	vec3 cb = cobble(wpos.xz * 3.2);
+	float joint = 1.0 - smoothstep(0.05, 0.16, cb.x);
+	// (each stone its own shade, some warmer, some cooler; the joints dark with grit; tops rubbed a little lighter)
+	vec3 tone = mix(vec3(1.05, 0.98, 0.9), vec3(0.92, 0.95, 1.0), hash(vec2(cb.y * 91.0, 3.0)));
+	vec3 st = stone_col.rgb * tone * (0.8 + 0.32 * cb.y) * (1.0 + 0.1 * (0.5 - cb.z));
+	st = mix(st, stone_col.rgb * vec3(0.42, 0.4, 0.36), joint * (0.35 + 0.5 * near));
+	st *= 0.92 + 0.12 * n;
 	// the sea floor: sand, darker and greener with depth
 	float depth = clamp(tide_y - wpos.y, 0.0, 6.0);
 	vec3 fl = mix(floor_col.rgb, floor_col.rgb * vec3(0.55, 0.72, 0.7), smoothstep(0.0, 4.0, depth)) * (0.92 + 0.1 * rip);

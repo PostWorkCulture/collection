@@ -15,6 +15,7 @@ const Sfx := preload("res://audio/sfx.gd")
 const CoveLook := preload("res://level/cove_look.gd")
 const CoveReef := preload("res://level/cove_reef.gd")
 const CoveWreck := preload("res://level/cove_wreck.gd")
+const Boat := preload("res://boats/boat.gd")
 
 const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
@@ -588,7 +589,7 @@ func _village() -> void:
 	for u in ups:
 		_cottages[u[0]] = _house("upper cottage %s" % String(u[0]).substr(1), UPPER_ROW, float(u[1]), 6.0, 9.0,
 				{"finish": u[2], "top": u[0] == "u3", "doors": [["e", 0.25]], "windows": [["e", -0.2], ["s", 0.0]]}, H3)
-	# stairways: up from the quay to the middle terrace (west, in the gaps either side of the harbour row) ...
+	_quay_dressing()	# stairways: up from the quay to the middle terrace (west, in the gaps either side of the harbour row) ...
 	for z in [-18.5, 9.5]:
 		kit.stair(Vector3(QX - 9.0, H1, z), Vector3(T2X - 0.6, H2, z), 2.6, "stone", H1 - 0.3)
 		_rails_along(Vector3(QX - 9.0, H1, z), Vector3(T2X - 0.6, H2, z), 1.3)
@@ -610,6 +611,41 @@ func _village() -> void:
 		places["bridge to " + k] = (a + b) * 0.5
 	places["the middle terrace"] = Vector3(-48.0, H2, -4.5)
 	places["the upper terrace"] = Vector3(-60.0, H3, -2.0)
+
+## (phase 5) the quay's dressing: painted iron lamp posts along its edge with lit lanterns, and bunting strung between
+## them (the flags look only; the posts are solid)
+func _quay_dressing() -> void:
+	var posts: Array[Vector3] = []
+	for z in [-24.0, -12.0, -1.0, 15.0, 26.0]:
+		posts.append(Vector3(QX - 1.1, H1, z))
+	for p in posts:
+		kit.box(p + Vector3(0, 0.2, 0), Vector3(0.45, 0.4, 0.45), "navy", Basis(), false)
+		kit.box(p + Vector3(0, 1.9, 0), Vector3(0.16, 3.4, 0.16), "navy")
+		kit.box(p + Vector3(0.3, 3.5, 0), Vector3(0.7, 0.08, 0.08), "navy", Basis(), false)
+		kit.box(p + Vector3(0.55, 3.2, 0), Vector3(0.34, 0.42, 0.34), "lamp", Basis(), false)
+		kit.box(p + Vector3(0.55, 3.46, 0), Vector3(0.44, 0.1, 0.44), "navy", Basis(), false)
+	var cols := ["coral", "yellow", "blue", "mint", "bloom", "white"]
+	var k := 0
+	for i in posts.size() - 1:
+		var a: Vector3 = posts[i] + Vector3(0, 3.6, 0)
+		var b: Vector3 = posts[i + 1] + Vector3(0, 3.6, 0)
+		var d := b - a
+		var n := int(d.length() / 0.7)
+		var along := d.normalized()
+		var side := along.cross(Vector3.UP).normalized()
+		var prev := a
+		for j in range(1, n + 1):
+			var u := float(j) / n
+			var q := a + d * u + Vector3.DOWN * 0.9 * 4.0 * u * (1.0 - u)   # (it sags in the middle)
+			var mid := (prev + q) * 0.5
+			kit.box(mid, Vector3(0.03, 0.03, prev.distance_to(q)), "wood_dark", Basis(Vector3.UP, atan2(d.x, d.z)), false)
+			if j < n:
+				var c: String = cols[k % cols.size()]
+				k += 1
+				var tri := [q - along * 0.22, q + along * 0.22, q + Vector3.DOWN * 0.42]
+				kit.face(tri, side, c, false)
+				kit.face(tri, -side, c, false)
+			prev = q
 
 ## low walls along both sides of a stairway (so it reads as one, and nobody walks off its edge by accident)
 func _rails_along(a: Vector3, b: Vector3, half: float) -> void:
@@ -721,8 +757,16 @@ func _beach_and_caves() -> void:
 	# the café on the clifftop, over cave A
 	_house("the café", -8.0, -57.5, 10.0, 6.0, {"finish": "yellow", "top": false, "doors": [["s", -0.25], ["e", 0.0]], "windows": [["s", 0.2], ["w", 0.0]]}, TOP + 0.02)
 	# the chapel on the clifftop's east end, its door towards the sea (Pete, 10 Dec: buildings on the east side too)
-	_house("the chapel", 40.0, -57.0, 7.0, 10.0, {"finish": "white", "top": false, "doors": [["s", 0.0, 0, 2.2, 3.2]], "windows": [["e", 0.0], ["w", 0.0]]}, TOP + 0.02)
-	# the bench lookout on the clifftop's edge: a stone platform with a bench (the village and the bay laid out below)
+	var chapel := _house("the chapel", 40.0, -57.0, 7.0, 10.0, {"finish": "white", "top": false, "doors": [["s", 0.0, 0, 2.2, 3.2]], "windows": [["e", 0.0], ["w", 0.0]]}, TOP + 0.02)
+	# its bell-cote on the south gable: two white piers, a little slate roof, the bell between
+	var bc := Vector3(40.0, (chapel.ridge as Vector3).y, -52.35)
+	kit.box(bc + Vector3(0, 0.1, 0), Vector3(1.7, 0.3, 0.8), "white", Basis(), false)
+	for e in [-0.65, 0.65]:
+		kit.box(bc + Vector3(e, 0.85, 0), Vector3(0.32, 1.2, 0.62), "white", Basis(), false)
+	kit.box(bc + Vector3(0, 1.6, 0), Vector3(1.75, 0.3, 0.82), "white", Basis(), false)
+	kit.box(bc + Vector3(0, 1.85, 0), Vector3(2.0, 0.16, 1.05), "slate", Basis(), false)
+	kit.box(bc + Vector3(0, 1.0, 0), Vector3(0.5, 0.55, 0.5), "brass", Basis(), false)
+	kit.box(bc + Vector3(0, 1.0, 0), Vector3(0.5, 0.55, 0.5), "brass", Basis(Vector3.UP, PI / 4.0), false)	# the bench lookout on the clifftop's edge: a stone platform with a bench (the village and the bay laid out below)
 	var lo_at := Vector3(-24.0, TOP, edge_z(-24.0) - 1.6)
 	kit.box(lo_at + Vector3(0, 0.2, 0), Vector3(5.0, 0.4, 3.0), "stone")
 	kit.box(lo_at + Vector3(0, 0.75, -0.9), Vector3(3.0, 0.7, 0.5), "wood")
@@ -909,21 +953,87 @@ func _lighthouse() -> void:
 	for s in [[Vector3(c.x, top - 0.15, c.z - TOWER - g * 0.5), Vector3(ins + g * 2, 0.3, g)], [Vector3(c.x, top - 0.15, c.z + TOWER + g * 0.5), Vector3(ins + g * 2, 0.3, g)],
 			[Vector3(c.x - TOWER - g * 0.5, top - 0.15, c.z), Vector3(g, 0.3, ins)], [Vector3(c.x + TOWER + g * 0.5, top - 0.15, c.z), Vector3(g, 0.3, ins)]]:
 		kit.box(s[0], s[1], "metal")
-	var o := TOWER + g
+	# (phase 5) the gallery's rail: white posts and two rails you see through (it was a solid wall, which hid the bay from
+	# anyone crouched up there), solid so nobody falls between them; open on the west side where the zip leaves
+	var o := TOWER + g - 0.06
+	var base := c + Vector3(0, TOWER_H, 0)
 	for s in [[Vector3(-o, 0, -o), Vector3(o, 0, -o)], [Vector3(-o, 0, o), Vector3(o, 0, o)], [Vector3(-o, 0, -o), Vector3(-o, 0, o)], [Vector3(o, 0, -o), Vector3(o, 0, o)]]:
-		var gap: Array = []
+		var a0: Vector3 = base + s[0]
+		var a1: Vector3 = base + s[1]
+		var runs: Array = [[0.0, 1.0]]
 		if (s[0] as Vector3).x == -o and (s[1] as Vector3).x == -o:
-			gap = [[o - 1.6, o + 1.6, -1.0, 2.0]]   # (where the zip down to the pier leaves, on the west side)
-		kit.wall(c + Vector3(0, TOWER_H, 0) + s[0], c + Vector3(0, TOWER_H, 0) + s[1], 1.1, gap, "metal", 0.12)
-	kit.box(Vector3(c.x, top + 4.6, c.z), Vector3(5.2, 2.4, 5.2), "metal", Basis(), true)   # the lamp room (glass, phase 5)
+			runs = [[0.0, 0.5 - 1.6 / (2.0 * o)], [0.5 + 1.6 / (2.0 * o), 1.0]]   # (where the zip down to the pier leaves)
+		for rn in runs:
+			var p0 := a0.lerp(a1, float(rn[0]))
+			var p1 := a0.lerp(a1, float(rn[1]))
+			var d := p1 - p0
+			var bs := Basis(Vector3.UP, atan2(d.x, d.z))
+			for y in [0.5, 1.05]:
+				kit.box((p0 + p1) * 0.5 + Vector3.UP * y, Vector3(0.08, 0.08, d.length() + 0.08), "trim", bs)
+			var nposts := maxi(1, int(d.length() / 1.25))
+			for k in nposts + 1:
+				kit.box(p0 + d * (float(k) / nposts) + Vector3.UP * 0.55, Vector3(0.1, 1.1, 0.1), "trim", Basis(), false)
+	# the lamp room: a white base, glass all round between four posts, the lamp inside, a red cap and its vent
+	var lr := top + 3.4
+	kit.box(Vector3(c.x, lr + 0.35, c.z), Vector3(5.2, 0.7, 5.2), "white")
+	kit.box(Vector3(c.x, lr + 1.45, c.z), Vector3(4.8, 1.5, 4.8), "glass")
+	for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		kit.box(Vector3(c.x + q.x * 2.4, lr + 1.45, c.z + q.y * 2.4), Vector3(0.2, 1.5, 0.2), "metal", Basis(), false)
+	kit.box(Vector3(c.x, lr + 1.4, c.z), Vector3(1.2, 1.1, 1.2), "lamp", Basis(), false)
+	kit.box(Vector3(c.x, lr + 1.4, c.z), Vector3(1.2, 1.1, 1.2), "lamp", Basis(Vector3.UP, PI / 4.0), false)
 	kit.box(Vector3(c.x, top + 6.3, c.z), Vector3(6.0, 1.0, 6.0), "red")
+	kit.box(Vector3(c.x, top + 7.1, c.z), Vector3(3.4, 0.6, 3.4), "red", Basis(), false)
+	kit.box(Vector3(c.x, top + 7.65, c.z), Vector3(0.7, 0.5, 0.7), "metal", Basis(), false)
+	kit.box(Vector3(c.x, top + 8.3, c.z), Vector3(0.12, 0.9, 0.12), "metal", Basis(), false)
+	_beam_at(Vector3(c.x, lr + 1.4, c.z))
 	inside_spots.append(Vector3(c.x + 1.0, c.y, c.z + 1.0))   # (the foot of the well; not the landings, off the bots' map)
 	top_spots.append(Vector3(c.x - TOWER - g * 0.5, top, c.z + 1.5))
 	top_spots.append(Vector3(c.x + 1.5, top, c.z + TOWER + g * 0.5))
 	places["the lighthouse's foot"] = Vector3(c.x, c.y, c.z - TOWER - 2.0)
 	places["the lighthouse gallery"] = Vector3(c.x - TOWER - g * 0.5, top, c.z)
-	perches["the lighthouse gallery"] = Vector3(c.x - TOWER - g * 0.5, top + 1.7, c.z)
+	perches["the lighthouse gallery"] = Vector3(c.x - TOWER - g + 0.5, top + 1.7, c.z + 2.5)   # (at the rail, by the zip's gap)
 
+## (phase 5) the lighthouse's beam: two long soft shafts of light either side of the lamp, turning slowly (tick); faint by
+## day, look only
+var _beam: Node3D = null
+var boats: Array = []
+## kind, one shore, the other, where in its crossing it starts
+const BOAT_ROUTES := [["rowboat", Vector3(-3.0, 0, -12.0), Vector3(19.5, 0, 14.5), 0.0],
+		["fishing", Vector3(-19.5, 0, 9.0), Vector3(8.0, 0, 9.0), 0.35]]
+const BEAM_SHADER := "shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+void fragment() {
+	float v = UV.y;   // 0 at the lamp, 1 at the far end
+	float face = abs(dot(normalize(NORMAL), normalize(VIEW)));   // (soft edges, seen from any side)
+	ALBEDO = vec3(1.0, 0.9, 0.65);
+	ALPHA = 0.3 * pow(1.0 - v, 1.6) * face * face * smoothstep(0.0, 0.03, v);
+}"
+func _beam_at(at: Vector3) -> void:
+	_beam = Node3D.new()
+	_beam.name = "LighthouseBeam"
+	add_child(_beam)
+	_beam.position = at
+	var sh := Shader.new()
+	sh.code = BEAM_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	for side in [1.0, -1.0]:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.45
+		cyl.bottom_radius = 5.0
+		cyl.height = 60.0
+		cyl.radial_segments = 16
+		cyl.rings = 1
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+		var mi := MeshInstance3D.new()
+		mi.mesh = cyl
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# (the cylinder stands along y, its narrow end up: laid flat, its narrow end at the lamp, pointing out to `side`)
+		mi.rotation = Vector3(0, 0, PI / 2.0 * side)
+		mi.position = Vector3(30.0 * side, 0, 0)
+		_beam.add_child(mi)
 # ---------------------------------------------------------------- every way up
 
 func _ways_up() -> void:
@@ -1179,6 +1289,21 @@ func _tide(dt: float, game: Node) -> void:
 		_ground_mat.set_shader_parameter("wet_to", _wet_to)
 	if reef:
 		reef.update(level_y, _now)
+	if _beam != null:
+		_beam.rotation.y = fmod(_now * 0.45, TAU)
+	# (phase 5) the two boats (boats/boat.gd), put in once the bots' map is baked (a moving floor baked in where it
+	# started would leave a ghost of it on their map): the rowing boat across from the beach to the pier's end, the
+	# fishing boat across the bay from the quay to the pier's end; they ride the tide
+	if boats.is_empty() and String(game.get("state")) != "loading":
+		for r in BOAT_ROUTES:
+			var bt: AnimatableBody3D = Boat.make(r[0])
+			add_child(bt)
+			bt.set_route(r[1], r[2])
+			bt.phase = float(r[3])
+			bt.water_y = level_y
+			boats.append(bt)
+	for bt in boats:
+		bt.water_y = level_y
 	for p in _surf:
 		(p as Node3D).position = Vector3((p as Node3D).position.x, level_y + 0.3, _shore_z((p as Node3D).position.x, level_y))
 	var cyc := fmod(tide_t, T_LOW + T_RISE + T_HIGH + T_FALL)

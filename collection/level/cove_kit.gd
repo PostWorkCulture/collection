@@ -33,6 +33,16 @@ const FINISH := {
 	"sand": ["#e4cf9f", 0.95, "grass"],
 	"turf": ["#7fa55a", 0.95, "grass"],      # the clifftop over the caves (the ground's own grass: cove.gd looks)
 	"metal": ["#6f7780", 0.5, "stone"],
+	"trim": ["#f7f3ea", 0.6, "wood"],      # (phase 5) window and door frames, fascias, brackets
+	"navy": ["#3f5f80", 0.6, "wood"],      # shutters and doors
+	"sage": ["#6e9479", 0.6, "wood"],
+	"berry": ["#b4505a", 0.6, "wood"],
+	"leaf": ["#5d8c45", 0.9, "grass"],     # window boxes' plants
+	"bloom": ["#f2a0b8", 0.8, "grass"],
+	"bloom2": ["#f6d25c", 0.8, "grass"],
+	"glass": ["#cfeaf2", 0.04, "stone"],    # the lighthouse's lamp room (see-through)
+	"lamp": ["#fff0b8", 0.3, "stone"],     # its lamp (lit), the quay's lanterns
+	"brass": ["#d9a441", 0.35, "stone"],    # the chapel's bell
 }
 
 var root: Node3D
@@ -49,12 +59,34 @@ var tris := 0
 func _init(r: Node3D) -> void:
 	root = r
 
-func material(finish: String) -> StandardMaterial3D:
+## how each finish is drawn (cove_build.gdshader): 0 limewash, 1 cut stone, 2 slates, 3 boards, 4 cobbles, 5 plain
+const PATTERN := {"stone": 1, "cobble": 4, "wood": 3, "wood_dark": 3, "slate": 2, "metal": 5, "sand": 5, "rock": 1, "navy": 3, "sage": 3, "berry": 3, "leaf": 5, "bloom": 5, "bloom2": 5, "trim": 5, "brass": 5}
+const BUILD := preload("res://level/cove_build.gdshader")
+
+func material(finish: String) -> Material:
+	if not _mat.has(finish) and finish in ["glass", "lamp"]:
+		var g := StandardMaterial3D.new()
+		g.albedo_color = Color(String(FINISH[finish][0]))
+		if finish == "glass":
+			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.albedo_color.a = 0.22
+			g.roughness = 0.04
+			g.metallic = 0.3
+			g.cull_mode = BaseMaterial3D.CULL_DISABLED
+		else:
+			g.emission_enabled = true
+			g.emission = Color(1.0, 0.86, 0.5)
+			g.emission_energy_multiplier = 3.0
+		_mat[finish] = g
 	if not _mat.has(finish):
 		var f: Array = FINISH[finish]
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(String(f[0]))
-		m.roughness = float(f[1])
+		var m := ShaderMaterial.new()
+		m.shader = BUILD
+		m.set_shader_parameter("colour", Color(String(f[0])))
+		m.set_shader_parameter("rough", float(f[1]))
+		m.set_shader_parameter("pattern", int(PATTERN.get(finish, 0)))
+		m.set_shader_parameter("metal", 0.6 if finish in ["metal", "brass"] else 0.0)
+		m.set_shader_parameter("tint", 0.12 if finish in ["slate", "wood", "wood_dark"] else 0.08)
 		_mat[finish] = m
 	return _mat[finish]
 
@@ -139,7 +171,7 @@ func gable(base_mid: Vector3, along: Vector3, width: float, rise: float, t: floa
 			var p2: Vector3 = tr[1] if flip else tr[2]
 			var n := (p1 - p0).cross(p2 - p0).normalized()
 			for p in [p0, p2, p1]:
-				st.set_normal(-n)
+				st.set_normal(n)   # (as _quad: this winding shows the side n points to)
 				st.set_uv(Vector2(p.x + p.z, p.y))
 				st.add_vertex(p)
 			tris += 1
@@ -344,6 +376,8 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 			var mid: Vector3 = (sides[sd][0] as Vector3) + (d[0] as Vector3) * (float(o[0]) + float(o[1])) * 0.5 + Vector3.UP * float(o[2])
 			out.openings.append({"at": mid, "n": d[1], "along": d[0], "w": float(o[1]) - float(o[0]), "h": float(o[3]) - float(o[2]),
 					"door": float(o[2]) < 0.05 or fmod(float(o[2]), STOREY) < 0.05})
+	if spec.get("dress", true):
+		_dress(sides, open, dirs, fin, sx, sz, h, spec)
 	# floors: the ground floor slab (over a cellar, or just a thin floor), then each storey's, with the stair's hole
 	var stair: String = spec.get("stair_side", "w")
 	var hole := Rect2()
@@ -402,8 +436,116 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 		out.ridge = ridge
 		out.top.append(ridge + Vector3.UP * 0.12)
 		box(ridge + Vector3.UP * 0.02, Vector3(length if along_x else 0.3, 0.2, 0.3 if along_x else length), "slate")   # the ridge's cap
+		if spec.get("dress", true):
+			_roof_dress(cx, cz, sx, sz, roof_y, ridge, along_x, half, over, length, tn, fin, spec)
 	out.roof_y = roof_y
 	return out
+
+## (phase 5) a building's dressing, all look only (nothing to stand on or bump into): white frames round every door
+## and window, a sill under each window, shutters beside them where the wall has room, window boxes of flowers, a little
+## slate hood on brackets over each ground-floor door, and stone quoins up the corners
+const SHUTTERS := {"blue": "navy", "coral": "sage", "cream": "navy", "mint": "berry", "yellow": "sage", "white": "navy",
+		"wood_dark": "trim", "wood": "trim", "stone": "navy", "red": "trim"}
+func _dress(sides: Dictionary, open: Dictionary, dirs: Dictionary, fin: String, sx: float, sz: float, h: float, spec: Dictionary) -> void:
+	var shut: String = SHUTTERS.get(fin, "navy")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(absf(sides["n"][0].x * 13.0 + sides["n"][0].z * 7.0))
+	for sd in open:
+		var d: Array = dirs[sd]
+		var along: Vector3 = d[0]
+		var n: Vector3 = d[1]
+		var bs := Basis(along, Vector3.UP, n)   # (x along the wall, z out of it)
+		var base: Vector3 = sides[sd][0]
+		var len_s: float = sx if sd in ["n", "s"] else sz
+		var ops: Array = open[sd]
+		for o in ops:
+			var u0: float = o[0]
+			var u1: float = o[1]
+			var y0: float = o[2]
+			var y1: float = o[3]
+			var w := u1 - u0
+			var hh := y1 - y0
+			var um := (u0 + u1) * 0.5
+			var foot := base + along * um + Vector3.UP * y0
+			var door := y0 < 0.05 or fmod(y0, STOREY) < 0.05
+			var fr := 0.16
+			# the frame: two jambs and a head, standing a little proud of the wall
+			for e in [-1.0, 1.0]:
+				box(foot + along * e * (w * 0.5 + fr * 0.5) + Vector3.UP * hh * 0.5 + n * 0.04, Vector3(fr, hh, 0.1), "trim", bs, false)
+			box(foot + Vector3.UP * (hh + fr * 0.5) + n * 0.04, Vector3(w + fr * 2.0, fr, 0.1), "trim", bs, false)
+			if door:
+				if y0 < 0.05:
+					# a slate hood on two white brackets
+					var top := foot + Vector3.UP * (hh + 0.55)
+					ramp(top + n * 0.05, top + n * 0.85 + Vector3.DOWN * 0.3, w + 0.8, 0.1, "slate", false)
+					for e in [-1.0, 1.0]:
+						box(foot + along * e * (w * 0.5 + 0.2) + Vector3.UP * (hh + 0.25) + n * 0.3, Vector3(0.12, 0.4, 0.55), "trim", bs, false)
+				continue
+			# a sill
+			box(foot + Vector3.DOWN * 0.06 + n * 0.1, Vector3(w + 0.4, 0.12, 0.26), "trim", bs, false)
+			# shutters, where there's wall for them (clear of the corners and the other openings)
+			var sw := minf(1.0, w * 0.28)
+			var room := true
+			for e in [-1.0, 1.0]:
+				var a0: float = um + w * 0.5 + fr if e > 0.0 else um - w * 0.5 - fr - sw
+				var a1: float = a0 + sw
+				if a0 < 0.45 or a1 > len_s - 0.45:
+					room = false
+				for o2 in ops:
+					if o2 != o and a1 > float(o2[0]) - fr and a0 < float(o2[1]) + fr and y1 > float(o2[2]) and y0 < float(o2[3]):
+						room = false
+			if room:
+				for e in [-1.0, 1.0]:
+					var c: float = um + e * (w * 0.5 + fr + sw * 0.5)
+					var sc := base + along * c + Vector3.UP * (y0 + hh * 0.5) + n * 0.05
+					box(sc, Vector3(sw, hh, 0.07), shut, bs, false)
+					# (louvres: three darker rails across)
+					for k in 3:
+						box(sc + Vector3.UP * (hh * (0.25 * (k + 1)) - hh * 0.5) + n * 0.04, Vector3(sw * 0.86, 0.06, 0.03), "trim", bs, false)
+			# a window box of flowers on most windows
+			if rng.randf() < 0.75:
+				var bc := foot + Vector3.DOWN * 0.3 + n * 0.24
+				box(bc, Vector3(w * 0.8, 0.28, 0.3), "wood_dark", bs, false)
+				box(bc + Vector3.UP * 0.2, Vector3(w * 0.76, 0.14, 0.26), "leaf", bs, false)
+				var nf := int(w * 2.2)
+				for k in nf:
+					var fx := (float(k) + 0.5) / nf - 0.5
+					box(bc + along * fx * w * 0.74 + Vector3.UP * (0.3 + rng.randf() * 0.08) + n * rng.randf_range(-0.08, 0.08),
+							Vector3(0.13, 0.13, 0.13), "bloom" if k % 2 == 0 else "bloom2", bs, false)
+	# quoins: stone blocks up each corner, long and short by turns
+	var corners := [sides["n"][0], sides["n"][1], sides["s"][0], sides["s"][1]]
+	for c in corners:
+		var cc: Vector3 = c
+		var sxn := signf(cc.x - (sides["n"][0].x + sides["n"][1].x) * 0.5)
+		var szn := signf(cc.z - (sides["n"][0].z + sides["s"][0].z) * 0.5)
+		var y := 0.0
+		var k := 0
+		while y < h - 0.1:
+			var hb := minf(0.42, h - y)
+			var long_x := k % 2 == 0
+			var size := Vector3(0.75 if long_x else 0.42, hb - 0.03, 0.42 if long_x else 0.75)
+			box(cc + Vector3(-sxn * (size.x * 0.5 - 0.04), y + hb * 0.5, -szn * (size.z * 0.5 - 0.04)), size, "stone", Basis(), false)
+			y += hb
+			k += 1
+
+## (phase 5) a gable roof's dressing: white fascia boards along the eaves and the gable ends, and a chimney stack on one
+## gable with two pots (the stack is solid: it stands on the roof)
+func _roof_dress(cx: float, cz: float, sx: float, sz: float, roof_y: float, ridge: Vector3, along_x: bool, half: float,
+		over: float, length: float, tn: float, fin: String, spec: Dictionary) -> void:
+	var ax := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+	var bs := Basis(ax, Vector3.UP, ax.cross(Vector3.UP))
+	for s in [-1.0, 1.0]:
+		var across: Vector3 = Vector3(0, 0, s) if along_x else Vector3(s, 0, 0)
+		var eave: Vector3 = Vector3(cx, roof_y - over * tn - 0.16, cz) + across * (half + over + 0.02)
+		box(eave, Vector3(length + 0.04, 0.22, 0.06), "trim", bs, false)
+	var e := 1.0 if int(absf(cx * 3.0 + cz)) % 2 == 0 else -1.0
+	var lx := (sx if along_x else sz) * 0.5 - 0.7
+	var cp := ridge + ax * e * lx
+	var stack_h := 1.5
+	box(Vector3(cp.x, (roof_y + cp.y + stack_h) * 0.5, cp.z), Vector3(0.95, cp.y + stack_h - roof_y, 0.75) if along_x else Vector3(0.75, cp.y + stack_h - roof_y, 0.95), fin)
+	box(Vector3(cp.x, cp.y + stack_h + 0.06, cp.z), Vector3(1.1, 0.12, 0.9) if along_x else Vector3(0.9, 0.12, 1.1), "stone", Basis(), false)
+	for k in [-1.0, 1.0]:
+		box(Vector3(cp.x, cp.y + stack_h + 0.3, cp.z) + ax * k * 0.22, Vector3(0.2, 0.36, 0.2), "berry", Basis(), false)
 
 ## where the stairs go up inside, the hole above them: along the side's wall, 1.4 m wide, the whole run
 func _stair_hole(x0: float, z0: float, sx: float, sz: float, side: String) -> Rect2:
