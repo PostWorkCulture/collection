@@ -49,7 +49,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            (made by tools/shop_export/extract_kiosk.gd)
 /collection/stars/         the gold star (mesh, hum, dropped stars) and star_burst.gd (it breaks into tiny sparkly stars when taken)
 /collection/crown/         the gold crown that floats over whoever has the most stars
-/collection/paint/         Splat Snipers' paint (paint.gd: the balls, splats on the map, paint on bodies, footprints, goggle splat,
+/collection/paint/         Splat Snipers' paint (paint.gd: the balls and their trails of drops, splats on the map, paint on bodies, footprints, goggle splat,
                            scope glint; made by game/modes/splat_mode.gd) and its pictures, tex/ (made by /tools/paint_tex/make_paint.gd)
 /collection/covers/        Hide & Seek's cloth covers: covers.gd places them (drapes on the Mansion's windows, lean-tos against walls),
                            sheet.gd + sheet.gdshader build one (soft cloth that bulges round whoever presses on it)

@@ -30,6 +30,16 @@ const STRIDE := 0.72              # a print every this far
 const PRINTS := 72
 const PRINT_LIFE := 10.0
 const GLINT_DEG := 25.0
+## (Pete, 11 Dec: "Add a visual trail of tiny paint specs as you fire the sniper in Sniper Splat!") tiny round drops of
+## the shot's paint left hanging behind the ball as it passes; they drift on a little, fall and shrink away. All shots'
+## drops are one MultiMesh, so a match full of snipers costs one draw.
+const SPECKS := 900               # drops in the air at once, every shot together
+const SPECK_GAP := 0.3            # a drop every this far along the shot ...
+const SPECK_MAX := 44             # ... up to this many a shot
+const SPECK_NEAR := 4.0           # about half of them in this first stretch from the muzzle, where the shooter sees them
+const SPECK_LIFE := Vector2(0.6, 1.2)     # seconds each hangs in the air
+const SPECK_SIZE := Vector2(0.026, 0.05)  # across, in metres (a little bigger further down the line, to still read)
+const SPECK_FALL := 5.5           # m/s²: lighter than real, they drift down
 
 var game: Node = null
 var on := false
@@ -40,6 +50,18 @@ var body_splats := 0
 var prints_made := 0
 var goggles := 0
 var glints_seen := 0
+var specks := 0       # drops left along shots
+
+var _speck_mm: MultiMesh
+var _sp_pos := PackedVector3Array()
+var _sp_vel := PackedVector3Array()
+var _sp_t := PackedFloat32Array()      # seconds out (below 0: the ball hasn't passed it yet)
+var _sp_life := PackedFloat32Array()
+var _sp_size := PackedFloat32Array()
+var _sp_on := PackedByteArray()
+var _sp_live: Array[int] = []
+var _sp_i := -1
+var _hidden := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 
 var _splat: Array[Texture2D] = []
 var _splat_n: Array[Texture2D] = []
@@ -90,6 +112,7 @@ func setup(g: Node) -> void:
 	_glint_mat.albedo_texture = load(TEX + "glint.png")
 	_glint_mat.albedo_color = Color(2.4, 2.3, 2.0)   # (over 1: it blooms, bright even against the sky)
 	_glint_mat.disable_receive_shadows = true
+	_setup_specks()
 	_goggle_layer = CanvasLayer.new()
 	_goggle_layer.layer = 3
 	add_child(_goggle_layer)
@@ -162,6 +185,10 @@ func clear() -> void:
 	_print_t.fill(0.0)
 	for gl in _glints.values():
 		(gl as Node3D).visible = false
+	for i in _sp_live:
+		_sp_on[i] = 0
+		_speck_mm.set_instance_transform(i, _hidden)
+	_sp_live.clear()
 
 func _people_layer(f: Node, add: bool) -> void:
 	var m: Node = f.get("model")
@@ -197,9 +224,100 @@ func shot(f: Node, from: Vector3, to: Vector3, normal: Vector3, foe: Node, head:
 	var L := from.distance_to(to)
 	var dir := (to - from) / L if L > 0.01 else Vector3.FORWARD
 	Effects.tracer(self, from, to, Color(col.r, col.g, col.b, 0.8), 0.011)
+	_trail(from, dir, L, col)
 	var tw := ball.create_tween()
 	tw.tween_property(ball, "global_position", to, clampf(L / BALL_SPEED, 0.02, 0.4))
 	tw.tween_callback(_land.bind(ball, to, normal, foe, head, col, dir))
+
+# ---------------------------------------------------------------- the trail of specks
+
+func _setup_specks() -> void:
+	var sm := SphereMesh.new()   # (round drops: never square)
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 8
+	sm.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # (bright pops of paint, even in the shade)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true   # (the players' own colours, not washed out)
+	mat.disable_receive_shadows = true
+	sm.material = mat
+	_speck_mm = MultiMesh.new()
+	_speck_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_speck_mm.use_colors = true
+	_speck_mm.mesh = sm
+	_speck_mm.instance_count = SPECKS
+	_sp_pos.resize(SPECKS)   # (one by one: a packed array in a loop is a copy)
+	_sp_vel.resize(SPECKS)
+	_sp_t.resize(SPECKS)
+	_sp_life.resize(SPECKS)
+	_sp_size.resize(SPECKS)
+	_sp_on.resize(SPECKS)
+	for i in SPECKS:
+		_speck_mm.set_instance_transform(i, _hidden)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "PaintSpecks"
+	mmi.multimesh = _speck_mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-2000, -500, -2000), Vector3(4000, 1500, 4000))   # (never culled: they're everywhere)
+	add_child(mmi)
+
+## the drops along one shot, from the muzzle down `dir` for L metres, each let out as the ball passes it
+func _trail(from: Vector3, dir: Vector3, L: float, col: Color) -> void:
+	var n := clampi(int(L / SPECK_GAP), 4, SPECK_MAX)
+	var side := dir.cross(Vector3.UP)
+	if side.length() < 0.1:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := side.cross(dir).normalized()
+	var near := minf(SPECK_NEAR, L)
+	for k in n:
+		var d: float
+		if k % 2 == 0 or L <= near:   # (half in the first few metres, the rest spread down the line)
+			d = randf_range(minf(0.25, near), near)
+		else:
+			d = randf_range(near, L)
+		_sp_i = (_sp_i + 1) % SPECKS
+		var i := _sp_i
+		var spray := 1.0 if d < near else 0.6   # (the near ones spray out more: you see them fan from the barrel)
+		_sp_pos[i] = from + dir * d + (side * randf_range(-1.0, 1.0) + up * randf_range(-1.0, 1.0)) * 0.03
+		_sp_vel[i] = dir * randf_range(0.8, 3.5) + (side * randf_range(-1.0, 1.0) + up * randf_range(-0.4, 1.0)) * randf_range(0.3, 1.1) * spray
+		_sp_t[i] = -d / BALL_SPEED
+		_sp_life[i] = randf_range(SPECK_LIFE.x, SPECK_LIFE.y)
+		_sp_size[i] = randf_range(SPECK_SIZE.x, SPECK_SIZE.y) * (1.0 + minf(d, 40.0) * 0.025)
+		_speck_mm.set_instance_color(i, col.lightened(randf_range(0.0, 0.2)))
+		_speck_mm.set_instance_transform(i, _hidden)   # (till the ball passes; a reused drop mustn't hang where it was)
+		if _sp_on[i] == 0:
+			_sp_on[i] = 1
+			_sp_live.append(i)
+		specks += 1
+
+func _specks_step(dt: float) -> void:
+	if _sp_live.is_empty():
+		return
+	var keep: Array[int] = []
+	for i in _sp_live:
+		var t := _sp_t[i] + dt
+		_sp_t[i] = t
+		if t < 0.0:
+			keep.append(i)
+			continue
+		var life := _sp_life[i]
+		if t >= life:
+			_sp_on[i] = 0
+			_speck_mm.set_instance_transform(i, _hidden)
+			continue
+		var v := _sp_vel[i]
+		v.y -= SPECK_FALL * dt
+		v *= 1.0 - minf(2.4 * dt, 0.5)   # (air: they slow quickly)
+		_sp_vel[i] = v
+		_sp_pos[i] += v * dt
+		var k := t / life
+		var s := _sp_size[i] * minf(1.0, 0.35 + t * 25.0) * (1.0 if k < 0.55 else 1.0 - (k - 0.55) / 0.45)
+		_speck_mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, s, s)), _sp_pos[i]))
+		keep.append(i)
+	_sp_live = keep
 
 func _ball_mat(col: Color) -> StandardMaterial3D:
 	var key := col.to_html(false)
@@ -460,7 +578,8 @@ func goggle_splat(col: Color, head := false) -> void:
 
 # ---------------------------------------------------------------- scope glint
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_specks_step(dt)
 	if game == null:
 		return
 	var cam := get_viewport().get_camera_3d()
