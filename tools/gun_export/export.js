@@ -6,15 +6,28 @@
 //   - the gun's own colour named "accent" (a skin replaces it), the crossbow's loaded bolt named "bolt_loaded"
 //   - effects that only work in the web game left out: muzzle heat glows, sprites, the fired-state duplicates
 (async()=>{const X=__X,T=X.THREE; const {GLTFExporter}=await import('/__export/gltf_exporter.js');
-const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket',akm:'ar',m4:'gar',sniper:'sniper'};
+const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket',akm:'ar',m4:'gar',sniper:'sniper',
+  scout:'scout',reaper:'reaper',titan:'titan',vanguard:'vanguard',phantom:'phantom'};
 // metres per 1v1 unit: the SMGs and crossbow share one, so they keep 1v1's sizes against each other (MP5 0.59 m,
 // crossbow 0.97 m). SCALE and GRIP: a gun that needs its own (the rifles, 10 Dec: at S0 they were 1.25 and 1.17 m,
-// now 0.80 and 0.78; the HDR sniper, 11 Dec, at the AKM's scale: 1.12 m)
-const SCALE={akm:0.308,m4:0.32,sniper:0.308}, S0=0.48;
+// now 0.80 and 0.78; the HDR sniper, 11 Dec, at the AKM's scale: 1.12 m). The other five snipers (11 Dec) keep the
+// order and spacing 1v1 holds them at (model length x HOLD's s, the HDR at 1.12 m), lifted a tenth so the Kar98 and
+// the DMR sit as much longer than the AKM and M4 as the real ones do, all shorter than the HDR:
+// Titan 1.06 m, Reaper 1.00, Kar98 0.97, Vanguard 0.955, Phantom 0.94
+const SCALE={akm:0.308,m4:0.32,sniper:0.308,titan:0.329,reaper:0.3446,scout:0.433,vanguard:0.374,phantom:0.375}, S0=0.48;
 const GRIP={}, GRIP0=[0,-0.08,0.03];
 // markers 1v1 only sets on a gun's first-person build, given here for the ones whose loadout model has none (the HDR:
-// the muzzle brake's tip, the scope's line and eyepiece, and its hands from 1v1's HOLD table)
-const MARKS={sniper:{muzZ:2.33,muzY:.08,sightY:.34,rearZ:-.33,hands:{r:[0,-.2,-.36],l:[.02,-.04,.5]}}};
+// the muzzle brake's tip, the scope's line and eyepiece, and its hands from 1v1's HOLD table). The other snipers the
+// same way: Muzzle on the brake's or suppressor's tip, Sight on the scope's line at the back of its tube, the hands
+// from HOLD, except where HOLD's (copied from the HDR in 1v1) misses the gun: the right hand on the middle of the
+// Titan's, Reaper's and Kar98's grips, and the Reaper's left under the front of its stock (HOLD had it under the
+// folded bipod's feet, past the stock)
+const MARKS={sniper:{muzZ:2.33,muzY:.08,sightY:.34,rearZ:-.33,hands:{r:[0,-.2,-.36],l:[.02,-.04,.5]}},
+  titan:{muzZ:2.04,muzY:.09,sightY:.36,rearZ:-.31,hands:{r:[0,-.2,-.29],l:[.02,-.06,.46]}},
+  reaper:{muzZ:1.70,muzY:.085,sightY:.3,rearZ:-.38,hands:{r:[0,-.15,-.18],l:[.02,-.08,.32]}},
+  scout:{muzZ:1.22,muzY:.1,sightY:.28,rearZ:-.2,hands:{r:[0,-.1,-.3],l:[.02,-.04,.42]}},
+  vanguard:{muzZ:1.66,muzY:.072,sightY:.285,rearZ:-.26,hands:{r:[0,-.2,-.3],l:[.02,-.05,.42]}},
+  phantom:{muzZ:1.41,muzY:.08,sightY:.29,rearZ:-.33,hands:{r:[0,-.2,-.3],l:[.02,-.05,.4]}}};
 const out={};
 for(const [ours,web] of Object.entries(IDS)){
   const g=X.heroModel(web,X.B.roundedBox,true); const U=g.userData; if(MARKS[ours]) Object.assign(U,MARKS[ours]);

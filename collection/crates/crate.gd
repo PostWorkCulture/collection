@@ -20,6 +20,8 @@ const FINISHES := {
 	"red": {"plank": Color("#d39a5c"), "frame": Color("#cf2029"), "groove": Color("#6e3f20"), "edge": Color("#87151b")},
 	# the sniper's own (Pete, 11 Dec: "Yes, own colour"): purple, a hue no other crate or pickup picture uses
 	"purple": {"plank": Color("#d39a5c"), "frame": Color("#7a3fd6"), "groove": Color("#6e3f20"), "edge": Color("#4e2391")},
+	# Splat Snipers' rainbow sniper (Pete, 11 Dec: "one golden crate")
+	"gold": {"plank": Color("#e8b860"), "frame": Color("#ffc83a"), "groove": Color("#8a5a1c"), "edge": Color("#c8901a")},
 }
 const FRAME := 0.11        # the frame's beams, as a share of the crate's size
 const PLANKS := 4          # planks across a face

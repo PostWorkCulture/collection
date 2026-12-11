@@ -536,7 +536,7 @@ func _switch_mode(m: String) -> void:
 
 ## whether a mode's first-run tips are still to show (each mode has its own, once: plan_modes.md phase 5)
 func _tips_on(m: String) -> bool:
-	if m == "hide":   # (Hide & Seek's own tips come with plan_modes.md phase 5; Collection's would talk about stars)
+	if m == "hide" or m == "splat":   # (Hide & Seek's and Splat Snipers' own tips aren't made; Collection's would talk about stars)
 		return false
 	return Settings.tips_king if m == "king" else Settings.tips
 
@@ -698,7 +698,7 @@ static func random_map() -> String:
 
 ## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
 ## else the start screen's choice (DESIGN §13)
-const MODES := ["collection", "hide", "king"]
+const MODES := ["collection", "hide", "king", "splat"]
 func _mode_choice() -> String:
 	if Settings.mode_next != "":   # (Random's draw, or Play again's mode: it wins, as map_next does)
 		return Settings.mode_next
@@ -5251,7 +5251,7 @@ func _mode_switch_checks() -> void:
 	# (Hide & Seek sits between Collection and King of the Hill on the row since 10 Dec: press on till it's the other)
 	var t0 := Time.get_ticks_usec()
 	var ms1 := 0.0
-	for k in 4:
+	for k in MODES.size() + 1:   # (every mode, then Random, since 11 Dec)
 		t0 = Time.get_ticks_usec()
 		menu.mode_row.pressed.emit()
 		ms1 =(Time.get_ticks_usec() - t0) / 1000.0
@@ -5264,7 +5264,7 @@ func _mode_switch_checks() -> void:
 	var parts1: float = game.mode_ms
 	await _snap("p5_01_start_mode_%s.png" % other)
 	var ms2 := 0.0
-	for k in 4:   # (round the row and back to where it started; Random last since 11 Dec)
+	for k in MODES.size() + 1:   # (round the row and back to where it started; Random last since 11 Dec)
 		t0 = Time.get_ticks_usec()
 		menu.mode_row.pressed.emit()
 		ms2 = (Time.get_ticks_usec() - t0) / 1000.0
@@ -6106,6 +6106,21 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
+	if game.splat:   # (Splat Snipers, 11 Dec) the eliminations, the paint and the golden crate
+		var sp: Node = game.splat
+		var pt: Node = sp.paint
+		var el: Array[String] = []
+		var runs := 0
+		for f in game.standings():
+			el.append("%s %d" % [f.display_name, sp.points(f)])
+			for c in f.get_children():
+				if c.get("rainbow_runs") != null:
+					runs += int(c.rainbow_runs)
+		var guns := {}
+		for p in game.pickups:
+			if String(p.kind) == "gun" and p.active:
+				guns[String(p.id)] = int(guns.get(String(p.id), 0)) + 1
+		_log("AUTOTEST splat: clock %.0f s, overtime %s; eliminations %s; paint balls %d, splats on the map %d, on people %d, footprints %d, goggle splats %d, glint frames %d; rainbow crate out %s, its holder's hits %s, bot runs at it %d; gun crates out now %s (want only snipers)" % [game.clock, sp.overtime, ", ".join(el), pt.balls, pt.world_splats, pt.body_splats, pt.prints_made, pt.goggles, pt.glints_seen, sp.rainbow_out, sp.rainbow_taken_by.display_name if sp.rainbow_taken_by else "none", runs, str(guns)])
 	var low_roofs := 0
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)

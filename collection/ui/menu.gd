@@ -620,7 +620,8 @@ const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 
 const BLURB_SIZE := 22
 const BLURB_W := 720
 const HIDE_BLURB := "One seeker counts while everyone else hides. A hit with the bat catches you, and anyone caught joins the hunt. Stay hidden for points. Most points after three rounds wins."
-const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Collection, Hide & Seek or King of the Hill. The countdown tells you which, and what it takes to win."
+const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
+const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Collection, Hide & Seek, King of the Hill or Splat Snipers. The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:
 	if String(Settings.mode) == "random":
 		return RANDOM_MODE_BLURB
@@ -628,6 +629,8 @@ func _mode_blurb() -> String:
 		return KING_BLURB
 	if game and game.get("mode") == "hide":
 		return HIDE_BLURB
+	if game and game.get("mode") == "splat":
+		return SPLAT_BLURB
 	return LevelBuilder.map_text(_start_map(), "blurb")
 
 ## the blurb's room: as tall as the longest of every mode's and map's (Pete, 8 Dec: "always allow for the same vertical
@@ -635,7 +638,7 @@ func _mode_blurb() -> String:
 ## (centred on the screen) keeps its height and the options stay put whatever is chosen
 func _blurb_room(l: Label) -> float:
 	var font: Font = l.get_theme_font("font")
-	var all := [KING_BLURB, HIDE_BLURB, RANDOM_MODE_BLURB]
+	var all := [KING_BLURB, HIDE_BLURB, SPLAT_BLURB, RANDOM_MODE_BLURB]
 	for m in LevelBuilder.Maps.ORDER + ["random"]:
 		all.append(LevelBuilder.map_text(m, "blurb"))
 	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
@@ -707,8 +710,8 @@ func show_start() -> void:
 	_gap(items, 8)
 	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
 	# once; Map is chosen at once and built when you press Play (main.gd)
-	# (Pete, 11 Dec) Random last: one of the three drawn when Play is pressed (main.gd _build_first), named in the countdown
-	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["random", "Random"]], "mode", "mode", 46)
+	# (Pete, 11 Dec) Random last: one of the modes drawn when Play is pressed (main.gd _build_first), named in the countdown
+	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Splat Snipers"], ["random", "Random"]], "mode", "mode", 46)
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
@@ -1138,6 +1141,10 @@ func _pause_meta() -> String:
 		bits[1] = "Round %d / %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
 		bits.append("Seeker" if hs.is_seeker(player) else "Hider")
 		bits.append("%d pts" % game.score_of(player))
+	if game.splat:   # Splat Snipers: your eliminations and the leader's
+		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
+		bits[1] = "%d eliminations" % game.score_of(player)
+		bits.append("Top: " + ("you" if top == player else (String(top.display_name) if top else "nobody")) + " %d" % (game.score_of(top) if top else 0))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
 
@@ -1150,14 +1157,17 @@ func _score_card(parent: Node) -> void:
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 5)
 	var hs: Node = game.hide_seek   # (Hide & Seek: found and caught in place of K and D)
-	for t in (["Player", "Pts", "Found", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]):
+	var heads := ["Player", "Pts", "Found", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]
+	if game.splat:   # (Splat Snipers: the eliminations are the score; K would say it twice, so the paint landed)
+		heads = ["Player", "Elims", "Hits", "D"]
+	for t in heads:
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
 		var col: Color = UI.col("you") if f == player else (Color(1, 1, 1, 0.4) if not f.alive else Color(1, 1, 1, 0.9))
 		var n := _label(g, String(f.display_name), 14, col, UI.text(600 if f == player else 400))
 		n.custom_minimum_size.x = 250
 		_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
-		_label(g, str(hs.found.get(f, 0)) if hs else str(f.kills), 14, col, UI.text(400))
+		_label(g, str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if game.splat else str(f.kills)), 14, col, UI.text(400))
 		_label(g, str(hs.caught.get(f, 0)) if hs else str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)
 

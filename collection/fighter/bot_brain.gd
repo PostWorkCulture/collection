@@ -346,7 +346,7 @@ func _pick_target() -> void:
 		if f.last_by == o and _now() - f.last_hurt < 4.0:
 			sc += 12.0
 		if o.downed:   # worth finishing only if they carry stars (AAA phase 7, kill pace: they finished everyone)
-			sc += 6.0 if int(o.stars) >= 3 else -30.0
+			sc += 6.0 if (int(o.stars) >= 3 or game.splat != null) else -30.0   # (Splat Snipers: eliminations are the score)
 		if o == target:
 			sc += 4.0
 		if bool(_d.revenge) and o == killer:
@@ -421,6 +421,8 @@ func _think() -> void:
 		_set_state("flee", flee)   # (the Valley fort's cave) the dragon is up: into cover, whatever it was doing
 	elif game.king != null and _king_goal(tdist, fight_r):
 		pass   # (King of the Hill: the crown, the Hill or the king came first)
+	elif game.splat != null and _splat_goal(tdist, fight_r):
+		pass   # (Splat Snipers: the golden crate came first, for the nearest few)
 	elif f.stars >= game.STARS:
 		# the cash-in run (AAA phase 7): heal in cover first if it's badly hurt and being shot at; at the shop, fight off
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
@@ -528,6 +530,27 @@ var king_hunts := 0                # (the checks) times it set off after a king
 var hill_guards := 0               # (the checks) times it went to wait at the Hill's next spot (Hard)
 var _guard_hill := Vector3.INF
 var _guard_hill_t := 0.0
+## (Splat Snipers, 11 Dec) the golden crate with a minute left: the nearest few go for it (splat_mode.gd chasing),
+## fighting only what's right in their face, and take it even with a sniper in hand (a swap)
+var rainbow_runs := 0   # (the checks)
+func _splat_goal(tdist: float, fight_r: float) -> bool:
+	var sp: Node = game.splat
+	if not sp.on or not sp.chasing(f):
+		return false
+	var at: Vector3 = sp.rainbow_pos()
+	if at == Vector3.INF:
+		return false
+	if target and visible_foes.has(target) and tdist < minf(fight_r, 9.0) and not target.downed:
+		_set_state("fight", target.global_position)
+		return true
+	if state != "rainbow":
+		rainbow_runs += 1
+	_set_state("rainbow", at)
+	var pk: Node = sp.rainbow_pick
+	if pk and is_instance_valid(pk) and pk.active and f.global_position.distance_to(at) < 1.6 and f.gun_id != Weapons.RAINBOW:
+		pk.swap(f)
+	return true
+
 func _king_goal(tdist: float, fight_r: float) -> bool:
 	var k: Node = game.king
 	if not k.on:
@@ -824,7 +847,7 @@ func _dragon_flee() -> Vector3:
 ## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,
 ## just hit it, are downed (to finish), are marked or carry far more stars, or when it has nothing else to do
 func _worth_fighting(tdist: float, fight_r: float) -> bool:
-	if target.downed and int(target.stars) < 3:
+	if target.downed and int(target.stars) < 3 and game.splat == null:
 		return false
 	if _shop_fight(target):   # at the shop with 10 stars: the guards have a go (shop fights)
 		return true
@@ -963,7 +986,7 @@ func _roof_trip() -> bool:
 ## whether it's on a refill trip (see REFILL_CHANCE): only with a dry gun waiting (f.empty_gun) and nothing in hand;
 ## weighed every 15–25 s from when it runs dry, kept up till the shop refills it or 40 s pass
 func _refill_trip() -> bool:
-	if f.empty_gun.is_empty() or f.gun_id != "":   # (King of the Hill too: its shop refills, 8 Dec)
+	if f.empty_gun.is_empty() or f.gun_id != "" or game.splat != null:   # (King of the Hill too: its shop refills, 8 Dec; Splat Snipers has no shop)
 		_refill_left = 0.0
 		_refill_t = 0.0   # (the next time it runs dry it weighs a trip at once)
 		return false
@@ -1141,7 +1164,7 @@ func _chase_spot() -> Vector3:
 	if _chase_foe == null or not is_instance_valid(_chase_foe) or not _chase_foe.alive or not _last_seen.has(_chase_foe):
 		_chase_foe = null
 		return Vector3.INF
-	if _chase_foe.downed and int(_chase_foe.stars) < 3:
+	if _chase_foe.downed and int(_chase_foe.stars) < 3 and game.splat == null:
 		return Vector3.INF
 	var e: Array = _last_seen[_chase_foe]
 	if _now() - float(e[1]) > CHASE * (2.0 if style == "hunter" else 1.0) or f.global_position.distance_to(e[0]) < 2.5:
@@ -1285,7 +1308,7 @@ func _physics_process(dt: float) -> void:
 				if (gid == "rocket" and tdist < 7.5) or (gid == "shotgun" and tdist > 18.0):
 					fire = false
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
-				if gid == "sniper" and tdist > 5.0:   # (the HDR, 11 Dec) it scopes in, and shoots once it's through the scope
+				if Weapons.is_sniper(gid) and tdist > 5.0:   # (the snipers, 11 Dec) it scopes in, and shoots once it's through the scope
 					aim = true
 					fire = fire and f.ads_k > 0.9
 	# face the target when fighting it, otherwise the way it's going

@@ -715,6 +715,10 @@ func roll(game: Node, force := "") -> void:
 
 func _goodies(game: Node, with_star: bool) -> void:
 	var gun := String(CAVE_GUNS[_rng.randi() % CAVE_GUNS.size()])
+	var splat: bool = game.get("splat") != null   # (Splat Snipers: a sniper, and no star, DESIGN §13)
+	if splat:
+		gun = Weapons.random_sniper()
+		with_star = false
 	var gad := "mine" if _rng.randf() < 0.5 else "stun"
 	var spots := [Vector3(DAIS.x - 2.3, FLOOR_Y, DAIS.z + 1.4), Vector3(DAIS.x + 1.6, FLOOR_Y, DAIS.z - 2.0)]
 	for k in 2:
@@ -731,7 +735,7 @@ func _goodies(game: Node, with_star: bool) -> void:
 		p.show_at(spots[k], gun if k == 0 else "")
 		p.life = 1.0e9
 		goodies.append(p)
-	if with_star or _rng.randf() < STAR_CHANCE:
+	if with_star or (not splat and _rng.randf() < STAR_CHANCE):
 		var s := Star.new()
 		s.bonus = true
 		game.add_child(s)

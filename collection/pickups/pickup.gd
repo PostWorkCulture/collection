@@ -31,7 +31,7 @@ static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, ke
 ## the rocket launcher, purple the sniper (Pete, 11 Dec: "Yes, own colour"); plain wood the gadgets and the rest
 ## (pistol, revolver, shotgun, bat: Pete, leave them plain). crates/crate.gd FINISHES
 const RIFLES := ["aug", "akm", "m4"]
-const CRATE_FINISHES := ["pine", "lime", "black", "grey", "red", "purple"]
+const CRATE_FINISHES := ["pine", "lime", "black", "grey", "red", "purple", "gold"]
 
 static func crate_finish(k: String, gid: String) -> String:
 	if k != "gun":
@@ -44,7 +44,9 @@ static func crate_finish(k: String, gid: String) -> String:
 		return "grey"
 	if gid == "rocket":
 		return "red"
-	if gid == "sniper":
+	if gid == Weapons.RAINBOW:   # (Splat Snipers' rainbow sniper: gold)
+		return "gold"
+	if Weapons.is_sniper(gid):   # (all six: Splat Snipers, 11 Dec)
 		return "purple"
 	return "pine"
 

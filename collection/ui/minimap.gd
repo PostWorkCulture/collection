@@ -204,6 +204,17 @@ func _draw() -> void:
 				sc = sc.normalized() * (rad - 9.0)
 			draw_circle(c + sc, 5.5, GOLD)
 			draw_arc(c + sc, 5.5, 0, TAU, 16, Color(0.15, 0.1, 0.0), 1.5, true)
+	# (Splat Snipers) the rainbow sniper's golden crate: a gold diamond, pinned to the rim when far (DESIGN §13)
+	var spl: Node = game.get("splat") if game else null
+	if spl and spl.on and spl.rainbow_pos() != Vector3.INF:
+		var dr: Vector3 = spl.rainbow_pos() - me
+		var sr := Vector2(dr.x * r.x + dr.z * r.z, -(dr.x * f.x + dr.z * f.z)) * k
+		if sr.length() > rad - 9.0:
+			sr = sr.normalized() * (rad - 9.0)
+		var dm := PackedVector2Array([c + sr + Vector2(0, -7), c + sr + Vector2(7, 0), c + sr + Vector2(0, 7), c + sr + Vector2(-7, 0)])
+		draw_colored_polygon(dm, GOLD)
+		dm.append(dm[0])
+		draw_polyline(dm, Color(0.15, 0.1, 0.0), 1.5, true)
 	# (no shop marker most of the time: which shop is open only shows close up, at the shop itself; Pete, 30 Nov; but
 	# with 10 stars it pings every 10 s, Pete, 10 Dec)
 	var ping := shop_ping()

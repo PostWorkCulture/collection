@@ -42,14 +42,19 @@ const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const KingMode := preload("res://game/modes/king_mode.gd")
 const HideMode := preload("res://game/modes/hide_mode.gd")
+const SplatMode := preload("res://game/modes/splat_mode.gd")
 
 ## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), "king" (King of
 ## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, the shop for refills only), or
-## "hide" (Hide & Seek: game/modes/hide_mode.gd runs the rounds; no stars, shops or damage, only the speed boosts out).
+## "hide" (Hide & Seek: game/modes/hide_mode.gd runs the rounds; no stars, shops or damage, only the speed boosts out),
+## or "splat" (Splat Snipers, 11 Dec: game/modes/splat_mode.gd keeps the 5-minute clock and the eliminations; no stars
+## or shops, every gun crate a paint sniper).
 ## main.gd sets it before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
 var mode := "collection"
 var king: Node = null                 # game/modes/king_mode.gd in King of the Hill
 var hide_seek: Node = null            # game/modes/hide_mode.gd in Hide & Seek (not "hide": Node3D's own hide())
+var splat: Node = null                # game/modes/splat_mode.gd in Splat Snipers
+var paint: Node = null                # and its paint (paint/paint.gd), which fighter.gd hands each shot
 
 const STARS := 10             # to win
 const LOSE := 2               # lost when you go down
@@ -183,6 +188,7 @@ func start(begin := true) -> void:
 			place_pickup(p)
 	_king_make()
 	_hide_make()
+	_splat_make()
 	ready_done = true
 	_add_room_echo()
 	if begin:
@@ -308,6 +314,29 @@ func _hide_on(on: bool) -> void:
 			pickups.append(p)
 	_parked_picks.clear()
 
+## Splat Snipers' clock and paint; and its crates: every gun crate out holds a sniper while it's on (and a random gun
+## again when it's turned off before a match)
+var _splat_node: Node
+func _splat_make() -> void:
+	_splat_node = SplatMode.new()
+	_splat_node.name = "Splat"
+	add_child(_splat_node)
+	_splat_node.setup(self)
+	_splat_on(mode == "splat")
+
+func _splat_on(on: bool) -> void:
+	var was: bool = splat != null
+	splat = _splat_node if on else null
+	paint = _splat_node.paint if on else null
+	_splat_node.set_on(on)
+	if on == was:
+		return
+	for p in pickups:
+		if String(p.kind) == "gun" and p.active and not p.temporary:
+			var gid: String = Weapons.random_sniper() if on else Weapons.random_gun()
+			p.ammo = Weapons.full(gid)
+			p.show_at(p.global_position, gid)
+
 ## another mode on the start screen, at once: the old mode's things parked, the new one's out. Only before a match.
 var mode_switches := 0   # (the checks)
 var mode_ms := 0.0       # (the checks) how long the last switch took
@@ -320,6 +349,7 @@ func set_mode(m: String) -> void:
 	_stars_on(m == "collection")
 	_king_on(m == "king")
 	_hide_on(m == "hide")
+	_splat_on(m == "splat")   # (after Hide & Seek's: the crates it hands back are made snipers)
 	mode_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	mode_switches += 1
 
@@ -338,6 +368,7 @@ func mode_name() -> String:
 	match mode:
 		"king": return "King of the Hill"
 		"hide": return "Hide & Seek"
+		"splat": return "Splat Snipers"
 	return "Collection"
 
 ## the match's goal in a line (the countdown, the HUD's loading card)
@@ -346,28 +377,35 @@ func goal_text() -> String:
 		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]
 	if mode == "hide":   # (plan_modes.md §3's line)
 		return "Hide, or seek · anyone caught joins the hunt · %d rounds of %d minutes · most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]
+	if mode == "splat":
+		return "Start with a bat · find a paint sniper in a purple crate · most eliminations in %d minutes · the rainbow sniper at 1:00" % int(SplatMode.TIME / 60.0)
 	return level.text("goal")
 
 ## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill, and in Hide &
 ## Seek the hiding time, then the hunt's
 func clock_text() -> String:
-	if king and king.overtime:
+	if (king and king.overtime) or (splat and splat.overtime):
 		return "OT"
 	if hide_seek:
 		return hide_seek.clock_text()
-	var secs: int = ceili(king.time_left()) if king else int(clock)
+	var secs: int = ceili(king.time_left()) if king else (ceili(splat.time_left()) if splat else int(clock))
 	return "%d:%02d" % [secs / 60, secs % 60]
 
-## what the standings count: stars, the crown's points, or Hide & Seek's
+## what the standings count: stars, the crown's points, Hide & Seek's, or Splat Snipers' eliminations
 func score_of(f: Node) -> int:
 	if hide_seek:
 		return hide_seek.points(f)
+	if splat:
+		return splat.points(f)
 	return king.points(f) if king else int(f.stars)
 
-## and the most there is (the HUD's plate): 10 stars, or 100 points (Hide & Seek has no goal: its plate shows the round)
+## and the most there is (the HUD's plate): 10 stars, or 100 points (Hide & Seek has no goal: its plate shows the round;
+## Splat Snipers none: the most when the clock runs out)
 func score_goal() -> int:
 	if mode == "hide":
 		return HideMode.ROUNDS
+	if mode == "splat":
+		return 0
 	return KingMode.WIN if mode == "king" else STARS
 
 func _set_state(s: String) -> void:
@@ -393,15 +431,22 @@ func _physics_process(dt: float) -> void:
 				Sfx.play_ui(self, "count_go", -8.0)
 				if hide_seek:   # (Hide & Seek: round 1's own message)
 					hide_seek.begin()
+				elif splat:
+					center_msg.emit("GO", "Find a sniper", 1.0)
 				else:
 					center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
 				if king:
 					king.begin()
+				if splat:
+					splat.begin()
 		"fight":
 			clock += dt
 			_tick_bounds(dt)
 			if hide_seek:   # (no stars, shops or refills)
 				hide_seek.tick(dt)
+				return
+			if splat:   # (no stars, shops or refills: a sniper's crate tops it up)
+				splat.tick(dt)
 				return
 			if king:   # (the shop stands open for refills only, and moves as in Collection: Pete, 8 Dec)
 				king.tick(dt)
@@ -842,7 +887,7 @@ func _win(f: Node) -> void:
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
 	if not hide_seek:
-		Sfx.play_ui(self, "crown_take" if king else "cash", 1.5 if king else -2.0)
+		Sfx.play_ui(self, "crown_take" if (king or splat) else "cash", 1.5 if (king or splat) else -2.0)
 	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
 	feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
@@ -853,6 +898,8 @@ func how_won() -> String:
 		return "had the most points after %d rounds, %d" % [HideMode.ROUNDS, hide_seek.points(winner) if winner else 0]
 	if king:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
+	if splat:
+		return "splatted the most, %d" % (splat.points(winner) if winner else 0)
 	return "cashed in %d stars" % STARS
 
 # ---------------------------------------------------------------- room echo
@@ -1553,7 +1600,7 @@ func place_pickup(p: Node) -> void:
 		return
 	var id := ""
 	if p.kind == "gun":
-		id = Weapons.random_gun()
+		id = Weapons.random_sniper() if splat else Weapons.random_gun()   # (Splat Snipers: a sniper in every gun crate)
 		p.skin = WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin)
 		p.ammo = Weapons.full(id)
 	p.show_at(spot, id)
@@ -1619,6 +1666,8 @@ func _on_down(src: Node, f: Node) -> void:
 	if king:
 		king.on_down(f, src)
 		return
+	if splat:
+		return
 	lose_stars(f, LOSE)
 
 func _on_up(f: Node) -> void:
@@ -1662,12 +1711,17 @@ func _on_died(src: Node, f: Node) -> void:
 	# (Pete, 4 Dec: "If a player with a weapon dies their weapon should appear on the ground for 5 seconds which can
 	# collect/swap") their gun, with the bullets it had left, lies where they fell
 	var dg: Array = f.death_gun
+	if not dg.is_empty() and splat and String(dg[0]) == Weapons.RAINBOW:   # (the rainbow sniper is lost on elimination)
+		f.death_gun = []
+		dg = []
 	if not dg.is_empty():
 		var dropped := drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
 		dropped.by_choice = true   # you take it only if you choose to (Pete, 7 Dec)
 		f.death_gun = []
 	if king:
 		king.on_died(f, src)
+	if splat:
+		splat.on_died(f, src)
 	if gadgets:
 		gadgets.owner_died(f)   # (Pete, 8 Dec) your mines go 3 s after you die
 	if _fell.has(f):
@@ -1742,15 +1796,19 @@ func respawn(f: Node) -> void:
 
 ## a bullet or punch hitting the level: upright glass and roof skylights break in one hit; everything else gets dust
 func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: float = 10.0, melee := false) -> void:
+	# (Splat Snipers) a paintball leaves its splat (paint/paint.gd), not chips, dust or a hole
+	var marks := melee or paint == null
 	if col is RigidBody3D:
 		knock(col, dir * clampf(dmg, 5.0, 60.0) * 0.12, pos)
 	if col is CollisionObject3D and col.has_meta("prop"):
 		damage_prop(int(col.get_meta("prop")), dmg, pos, dir)
-		Effects.impact_on(self, pos, normal, surface_of(col, normal))
+		if marks:
+			Effects.impact_on(self, pos, normal, surface_of(col, normal))
 		return
 	if level and level.site and level.site.hit(col, dmg, dir, self):   # (the Valley) a tree trunk: it falls at 320
-		Effects.impact_on(self, pos, normal, "wood")
-		bullet_hole(col, pos, normal, "wood")
+		if marks:
+			Effects.impact_on(self, pos, normal, "wood")
+			bullet_hole(col, pos, normal, "wood")
 		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
@@ -1761,6 +1819,8 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		if upright or skylight:
 			break_glass(body, pos)
 			return
+	if not marks:
+		return
 	var surf := surface_of(col, normal)
 	Effects.impact_on(self, pos, normal, surf)
 	if not melee:   # (fists and the bat don't leave holes)
@@ -1855,7 +1915,7 @@ func warm_up() -> void:
 	rack.global_position = at
 	rack.scale = Vector3.ONE * 0.2
 	var n := 0
-	for id in WeaponModel.GUN_IDS + ["bat"]:
+	for id in WeaponModel.GUN_IDS + ["bat", "rainbow"]:
 		for view in [false, true]:
 			rack.add_child(WeaponModel.make(id, WeaponModel.SKINS[n % WeaponModel.SKINS.size()], view))
 			n += 1

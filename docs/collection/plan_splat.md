@@ -1,6 +1,6 @@
 # Splat Snipers: plan
 
-**Status:** started 11 Dec 2026 at Pete's request. Rules agreed the same day (DESIGN.md §13, Splat Snipers). Phase 0 done (rules written down). Phases 1 to 5 not started.
+**Status:** started 11 Dec 2026 at Pete's request. Rules agreed the same day (DESIGN.md §13, Splat Snipers). Phases 0 to 5 done 11 Dec, and phase 6's captions; checked on all three maps and played live on the Valley. Left: phase 6's own loading-screen frames and first-run tips (the map's Collection pictures stand in; no tips yet).
 
 Pete, 11 Dec: "develop a fun, timed, snipers only mode where you have to find a sniper (bring snipers over from 1v1). Other lethals collectable still and open to some other fun suggestions to make it a truely unique mode. Maybe snipers could be paintball sniper so each fires tiny colourful balls that splat everywhere and if you hit someone it oozes all over them and they stay painted until death."
 
@@ -34,6 +34,12 @@ His answers the same day:
    - Go for a sniper crate when they have none.
    - Use each sniper's range.
    - The nearest few go for the rainbow crate.
-6. **Loading screen and tips**: its own captions now, its own frames and first-run tips later.
+6. **Loading screen and tips**: its own captions now, its own frames and first-run tips later. *Captions done 11 Dec; frames and tips not started.*
+
+Phases 1 to 5 *done 11 Dec*:
+- `weapons/weapons.gd` (the five's stats, `SNIPER_IDS`, `random_sniper()`, the rainbow sniper), `weapons/guns/` (their models, by the export agent's `tools/gun_export/` run), `audio/sfx/kar.mp3` (1v1's own).
+- `game/modes/splat_mode.gd` (clock, overtime, eliminations, the awards' counts, the rainbow crate and which bots go for it), hooked into `game/collection_game.gd`, `main.gd`, the HUD, minimap, pause standings, loading, death and results screens.
+- `paint/paint.gd` (balls, splats, body paint, footprints, goggle splat, glint) and its pictures, `paint/tex/`, made by `tools/paint_tex/make_paint.gd`.
+- Bots: `fighter/bot_brain.gd` finishes downed players in this mode (eliminations are the score), makes no shop trips, and the nearest few go for the rainbow crate.
 
 Each phase is checked on all three maps (Mansion, Valley, Lighthouse Cove) and played live before it's pushed.

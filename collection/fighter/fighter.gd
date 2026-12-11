@@ -1013,12 +1013,18 @@ func _shoot(id: String, g: Dictionary) -> void:
 	var on_foe := {}    # foe -> [damage, head, where]
 	var end := origin + dir * 180.0
 	var ends: Array[Vector3] = []
+	# (Splat Snipers, 11 Dec) the paint takes the place of the red spray and the streak: each shot's ball, where it
+	# ends, the surface it struck and whoever it hit
+	var paint: Node = game.paint if game and game.get("paint") != null and game.paint.on else null
+	var balls: Array = []
 	for i in pellets:
 		if i > 0:
 			dir = Weapons.spread_dir(aim, current_spread())
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * 250.0, SHOT_MASK, [get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		end = origin + dir * 180.0
+		var struck: Node = null
+		var struck_head := false
 		if hit:
 			end = hit.position
 			var col: Object = hit.collider
@@ -1032,19 +1038,27 @@ func _shoot(id: String, g: Dictionary) -> void:
 					on_foe[foe] = [0.0, false, end]
 				on_foe[foe][0] = float(on_foe[foe][0]) + dmg
 				on_foe[foe][1] = bool(on_foe[foe][1]) or head
+				struck = foe
+				struck_head = head
 			elif game:
 				game.hit_world(col, end, hit.normal, dir, float(g.dmg) * Weapons.falloff(id, origin.distance_to(end)) * dmg_mul)
 		ends.append(end)
+		if paint and balls.size() < 3:
+			balls.append([end, hit.normal if hit else Vector3.ZERO, struck, struck_head])
 	for foe in on_foe:
 		var h: Array = on_foe[foe]
-		Effects.hit_spray(world, h[2], dir, pellets > 1)
+		if paint == null:
+			Effects.hit_spray(world, h[2], dir, pellets > 1)
 		var fin: bool = foe.take_damage(float(h[0]), self, bool(h[1]), id)
 		dealt_hit.emit(foe, roundi(float(h[0])), bool(h[1]), fin)
 	var mz := muzzle_pos()
-	if pellets > 1:   # a few streaks from the pellets
+	if paint:
+		for b: Array in balls:
+			paint.shot(self, mz, b[0], b[1], b[2], b[3], id == Weapons.RAINBOW)
+	elif pellets > 1:   # a few streaks from the pellets
 		for i in mini(3, ends.size()):
 			Effects.tracer(world, mz, ends[i])
-	elif shots % 2 == 1 or id == "sniper":   # a thin streak on every other bullet (every HDR round)
+	elif shots % 2 == 1 or Weapons.is_sniper(id):   # a thin streak on every other bullet (every sniper round)
 		Effects.tracer(world, mz, end)
 	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
 	# (your own flash is drawn at half size while you aim through a reflex sight: it sits in the bottom of the window)
@@ -1059,7 +1073,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 	var snd: Array = g.sound
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
-	if game and (shots % 3 == 1 or id == "sniper"):   # (every HDR shot is heard)
+	if game and (shots % 3 == 1 or Weapons.is_sniper(id)):   # (every sniper shot is heard)
 		game.make_noise(global_position, 40.0, self)
 	_recoil(id, g)
 	_after_shot(world)
@@ -1102,8 +1116,8 @@ func _flinch(dmg: int, src: Node) -> void:
 ## shop and refill ammo"): pulling the trigger clicks, 1 takes out the bat, the open shop fills it, and walking over a
 ## gun takes that one instead. In King of the Hill too, where a shop stands open for refills only (Pete, 8 Dec: "We are
 ## still not keeping the guns after they go empty"). Bots go back to the bat as before (and now and then go to refill).
-func keeps_empty_gun() -> bool:
-	return is_player
+func keeps_empty_gun() -> bool:   # (Splat Snipers has no shop to fill it: back to the bat, as bots)
+	return is_player and not (game != null and game.get("splat") != null)
 
 ## an empty gun's trigger: a dry click, and a reminder where to fill it
 func _dry_pull() -> void:

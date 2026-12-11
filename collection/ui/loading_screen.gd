@@ -88,6 +88,12 @@ func _ready() -> void:
 			[map + "_hide_2", "Seek", "Then the hunt is on: 2 minutes. Seekers wear a red ring. Crouch to sneak, and keep still.", "SHHH…", true, 1.2, 12.0],
 			[map + "_hide_3", "Caught!", "A hit with the seeker's bat catches you, and you join the hunt. No damage, nobody's out.", "FOUND YOU!", false, -0.8, 0.0],
 			["podium", "Last one hidden", "Points for every 15 s hidden and for lasting the round; 3 a catch. Most after 3 rounds wins.", "", false, 1.8, 8.0]]
+	if mode == "splat":   # (Splat Snipers, DESIGN §13: its words over the map's Collection pictures till its own are taken)
+		panels = [
+			[map + "_splat_1", "Find a sniper", "You start with a bat. Every gun crate is purple and holds one of six paint snipers.", "MINE!", true, -1.6, 0.0],
+			[map + "_splat_2", "Splat them", "Hold to scope, let go to fire. Your paint stays on whoever you hit, and they leave footprints.", "SPLAT!", true, 1.2, 12.0],
+			[map + "_splat_3", "Rainbow sniper", "With 1:00 left a golden crate drops. Its rainbow paint downs in one hit.", "GOLD!", false, -0.8, 0.0],
+			["podium", "Most eliminations", "The most eliminations when the 5 minutes run out wins. A tie plays on.", "", false, 1.8, 8.0]]
 	for i in panels.size():
 		if not quick:
 			strip.add_child(_panel(i + 1, panels[i]))
@@ -113,7 +119,7 @@ func _ready() -> void:
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	tv.add_child(r)
 	_gap(tv, 12)
-	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + Maps.text(map, "label"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
+	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · ", "splat": "SPLAT SNIPERS · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + Maps.text(map, "label"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -159,6 +165,8 @@ func _panel(n: int, p: Array) -> Control:
 	var path := "res://ui/loading/%s.jpg" % p[0]
 	if not ResourceLoader.exists(path) and String(p[0]).contains("_hide_"):   # (Hide & Seek: Collection's till its own are taken)
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_hide_", "_")
+	if not ResourceLoader.exists(path) and String(p[0]).contains("_splat_"):   # (Splat Snipers: the same)
+		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_splat_", "_")
 	if ResourceLoader.exists(path):
 		pic.texture = load(path)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -293,7 +301,7 @@ func _draw_track() -> void:
 			var outline := pts.duplicate()
 			outline.append(pts[0])
 			_track.draw_polyline(outline, Color(1, 1, 1, 0.35), 2.0, true)
-		if (i == 7 or i == 9) and mode != "hide":   # (Hide & Seek: the stars just count the load)
+		if (i == 7 or i == 9) and mode != "hide" and mode != "splat":   # (Hide & Seek, Splat Snipers: the stars just count the load)
 			var word := ("MARKED" if i == 7 else "CASH IN") if mode != "king" else ("HEARTBEAT" if i == 7 else "100")
 			var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			_track.draw_string(font, Vector2(c.x - w * 0.5, 10), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UI.col("danger") if i == 7 else UI.GOLD)

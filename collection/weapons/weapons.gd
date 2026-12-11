@@ -30,10 +30,29 @@ static func random_gun() -> String:
 			return id
 	return CO_GUNS[0]
 
+## 1v1's six snipers (Pete, 11 Dec: Splat Snipers, "bring snipers over from 1v1"): the HDR, the Kar98 ("scout" in 1v1)
+## and the four made for 1v1's own Snipers only (Reaper, Titan .50, Vanguard, Phantom). Only the HDR is in Collection's
+## pool; in Splat Snipers every gun crate holds one of the six, each as likely (random_sniper). "rainbow" is that mode's
+## rainbow sniper, from the golden crate at 1:00 (game/modes/splat_mode.gd).
+const SNIPER_IDS: Array[String] = ["sniper", "scout", "reaper", "titan", "vanguard", "phantom"]
+const RAINBOW := "rainbow"
+
+static func random_sniper() -> String:
+	return SNIPER_IDS.pick_random()
+
+## anything that scopes and fires like a sniper (the six and the rainbow one)
+static func is_sniper(id: String) -> bool:
+	return id == RAINBOW or SNIPER_IDS.has(id)
+
 const BOLTS := 8            # a crossbow pickup holds 8 bolts (Pete, 10 Dec: "maybe just 8 bolts and 8 rockets"; 40 for an hour)
-const FULL := {"crossbow": BOLTS, "shotgun": 32, "rocket": 8, "pistol": 48, "revolver": 24, "sniper": 10}   # (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec and 10 Dec)
-# (the HDR, 11 Dec: 10 rounds, near the bow's and the launcher's 8; ours, 1v1's magazine is 3 with reloads)
-const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets", "sniper": "rounds"}
+# (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec and 10 Dec)
+# (the HDR, 11 Dec: 10 rounds, near the bow's and the launcher's 8; ours, 1v1's magazine is 3 with reloads. The other
+# snipers' (11 Dec) are ours too, about three of 1v1's magazines: Kar98 12, Reaper 8, Titan 12, Vanguard 20, Phantom 12;
+# the rainbow sniper 5)
+const FULL := {"crossbow": BOLTS, "shotgun": 32, "rocket": 8, "pistol": 48, "revolver": 24, "sniper": 10,
+	"scout": 12, "reaper": 8, "titan": 12, "vanguard": 20, "phantom": 12, "rainbow": 5}
+const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets", "sniper": "rounds",
+	"scout": "rounds", "reaper": "rounds", "titan": "rounds", "vanguard": "rounds", "phantom": "rounds", "rainbow": "rounds"}
 
 ## what a fresh pickup of this gun holds
 static func full(id: String) -> int:
@@ -79,6 +98,14 @@ const ADS := {
 	# 11 Dec: "There should be no hip shot only hold and release to shoot for snipers"): let go before it's up and
 	# nothing is fired
 	"sniper": {"time": 0.1, "move": 0.6, "look": 0.35, "sight": "scope", "zoom_x": 4.0, "raise": 0.03, "release": true, "scoped_only": true},
+	# the other snipers (11 Dec): the same scope and rule, each magnified as 1v1 zooms it against the HDR's 20° (Kar98
+	# 34°, Reaper 18, Titan 22, Vanguard 44, Phantom 30); the light ones quicker to the eye and on the move
+	"scout": {"time": 0.08, "move": 0.7, "look": 0.45, "sight": "scope", "zoom_x": 2.5, "raise": 0.03, "release": true, "scoped_only": true},
+	"reaper": {"time": 0.12, "move": 0.55, "look": 0.3, "sight": "scope", "zoom_x": 4.5, "raise": 0.03, "release": true, "scoped_only": true},
+	"titan": {"time": 0.11, "move": 0.55, "look": 0.35, "sight": "scope", "zoom_x": 3.5, "raise": 0.035, "release": true, "scoped_only": true},
+	"vanguard": {"time": 0.07, "move": 0.75, "look": 0.5, "sight": "scope", "zoom_x": 2.0, "raise": 0.028, "release": true, "scoped_only": true},
+	"phantom": {"time": 0.08, "move": 0.7, "look": 0.42, "sight": "scope", "zoom_x": 3.0, "raise": 0.03, "release": true, "scoped_only": true},
+	"rainbow": {"time": 0.1, "move": 0.6, "look": 0.35, "sight": "scope", "zoom_x": 4.0, "raise": 0.03, "release": true, "scoped_only": true},
 }
 
 static func ads(id: String) -> Dictionary:
@@ -139,6 +166,18 @@ const STATS := {
 	# to the head, so two body shots down and one to the head does; no falloff; one shot a pull, 1.3 s between (its
 	# bolt); 5 degrees from the hip, dead on through the scope. Its own shot sound (audio/sfx/hdr.mp3)
 	"sniper": {"name": "HDR", "semi": true, "dmg": 90.0, "head": 2.0, "rate": 1.3, "spread": 5.0, "ads_spread": 0.0, "zoom": 20.0, "kick": 0.06, "bloom": 0.0, "weight": 1.05, "sound": ["hdr", 1.0], "color": "#3d6b46"},
+	# 1v1's other five snipers (Pete, 11 Dec, for Splat Snipers): collection-v1's numbers and shot sounds (its "hdr" and
+	# "kar" at its pitches). The Kar98: a quick light bolt, 2 body or 1 head. The Reaper: one body shot downs, 1.6 s
+	# between. The Titan .50: semi-auto, two quick body shots, a huge kick. The Vanguard: a marksman rifle, fast
+	# follow-ups, 3 body or 1 head. The Phantom: suppressed, quiet, 2 body or 1 head.
+	"scout": {"name": "Kar98", "semi": true, "dmg": 68.0, "head": 2.2, "rate": 0.7, "spread": 3.5, "ads_spread": 0.15, "fall": [30.0, 80.0], "zoom": 34.0, "kick": 0.04, "bloom": 0.0, "weight": 1.03, "sound": ["kar", 1.0], "color": "#f2f4f7"},
+	"reaper": {"name": "Reaper", "semi": true, "dmg": 100.0, "head": 2.0, "rate": 1.6, "spread": 6.0, "ads_spread": 0.0, "zoom": 18.0, "kick": 0.07, "bloom": 0.0, "weight": 1.06, "sound": ["hdr", 0.86], "color": "#3e4a3a"},
+	"titan": {"name": "Titan .50", "semi": true, "dmg": 70.0, "head": 2.0, "rate": 0.55, "spread": 6.0, "ads_spread": 0.1, "zoom": 22.0, "kick": 0.12, "bloom": 0.0, "weight": 1.08, "sound": ["hdr", 1.12], "color": "#4a4e56"},
+	"vanguard": {"name": "Vanguard", "semi": true, "dmg": 45.0, "head": 2.3, "rate": 0.28, "spread": 3.0, "ads_spread": 0.2, "fall": [45.0, 110.0], "zoom": 44.0, "kick": 0.035, "bloom": 0.0, "weight": 1.04, "sound": ["kar", 1.18], "color": "#c49a3e"},
+	"phantom": {"name": "Phantom", "semi": true, "silent": true, "dmg": 58.0, "head": 2.2, "rate": 0.75, "spread": 4.0, "ads_spread": 0.1, "fall": [40.0, 100.0], "zoom": 30.0, "kick": 0.04, "bloom": 0.0, "weight": 1.03, "sound": ["kar", 1.45], "color": "#1b1c22"},
+	# Splat Snipers' rainbow sniper (Pete, 11 Dec): one body hit downs, a quicker bolt than the Reaper's, 5 rounds; the
+	# HDR's model in gold, its paint a new colour every shot
+	"rainbow": {"name": "Rainbow Sniper", "semi": true, "dmg": 100.0, "head": 2.0, "rate": 0.9, "spread": 5.0, "ads_spread": 0.0, "zoom": 20.0, "kick": 0.06, "bloom": 0.0, "weight": 1.05, "sound": ["hdr", 1.25], "color": "#ffd23f"},
 }
 
 ## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
@@ -164,6 +203,12 @@ const RECOIL := {
 	"akm": {"side": 0.0008, "jit": 0.002, "punch": 0.012, "back": 0.045, "rise": 0.08},
 	"m4": {"side": 0.0005, "jit": 0.0014, "punch": 0.008, "back": 0.035, "rise": 0.05},
 	"sniper": {"side": 0.0, "jit": 0.002, "punch": 0.035, "back": 0.09, "rise": 0.22},   # one hard shove, like the bow
+	"scout": {"side": 0.0, "jit": 0.002, "punch": 0.026, "back": 0.07, "rise": 0.17},
+	"reaper": {"side": 0.0, "jit": 0.002, "punch": 0.042, "back": 0.1, "rise": 0.25},
+	"titan": {"side": 0.0, "jit": 0.004, "punch": 0.06, "back": 0.13, "rise": 0.32},   # 1v1: "huge kick"
+	"vanguard": {"side": 0.0, "jit": 0.0016, "punch": 0.018, "back": 0.05, "rise": 0.12},
+	"phantom": {"side": 0.0, "jit": 0.0016, "punch": 0.022, "back": 0.06, "rise": 0.15},
+	"rainbow": {"side": 0.0, "jit": 0.002, "punch": 0.035, "back": 0.09, "rise": 0.22},
 }
 
 static func recoil(id: String) -> Dictionary:
