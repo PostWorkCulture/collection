@@ -61,6 +61,8 @@ const PIER_B := Vector2(14.0, 17.0)   # its end: the platform and the shelter
 const PIER_Y := 2.3
 const JETTY_W := 4.2     # (Pete, 11 Dec: "not too thin with ample room for multiple people"; it was 1.8)
 const PIER_W := 4.0      # (the pier's deck: it was 3.2)
+const JETTY_A := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)   # the old jetty: from the pier's end platform
+const JETTY_B := Vector3(38.6, PIER_Y, 20.0)                        # to the headland's rock steps
 const MOLE_Y := 1.9
 const WRECK := Vector3(35.0, -0.4, -22.0)
 ## (the second review, 10 Dec: the bay's middle was open water with one bare crossing) the islet in the west bay: a
@@ -135,6 +137,7 @@ func build(lv: Node3D) -> void:
 	await lv.breathe("beach, caves, headland, lighthouse")
 	_ways_up()
 	_edge_hedges()
+	_field_hedges()
 	# (phase 4) the rock and the clifftop over the caves in the ground's looks, not plain colours
 	kit.looks["rock"] = CoveLook.turf()   # (grass on its flat tops, rock on its faces and under the caves' roofs)
 	kit.looks["turf"] = CoveLook.turf()
@@ -238,6 +241,12 @@ func _raw(x: float, z: float) -> float:
 	var wm := clampf((1.0 - wd) / 0.35, 0.0, 1.0)
 	if wm > 0.0:
 		h = maxf(h, lerpf(-0.25, 0.3, wm * wm * (3.0 - 2.0 * wm)))
+	# (the fourth review, 11 Dec: at high water the beach huts' shop stood in wading water) a rise in the sand under it,
+	# its top half a metre over high water, its sides a gentle slope
+	var sd := Vector2(x - 9.0, z + 34.0).length()
+	var sv := SEA + TIDE + 0.5 - 0.2 * maxf(0.0, sd - 3.5)
+	if sv > h and sd < 12.0:
+		h = lerpf(h, sv, clampf((12.0 - sd) / 3.0, 0.0, 1.0))
 	# the islet: a knoll with a flat top, its foot wandering, and its causeways
 	var iv := Vector2(x, z) - ISLET
 	var idist := iv.length() * (1.0 + 0.09 * sin(atan2(iv.y, iv.x) * 3.0 + 1.0) + 0.05 * sin(atan2(iv.y, iv.x) * 5.0))
@@ -849,8 +858,8 @@ func _harbour() -> void:
 	exits.append([Vector3(-20.0, -0.8, 53.4), Vector3(-20.0, MOLE_Y, 48.8), true])
 	# the old jetty: planks on posts from the pier's end across to the headland, and steps up its rock to the lower rock
 	# (the bay's crossing: the village, the harbour wall, the pier and the headland make a ring, 7 Dec... the Cove's own)
-	var ja := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)
-	var jb := Vector3(38.6, PIER_Y, 20.0)
+	var ja := JETTY_A
+	var jb := JETTY_B
 	kit.ramp(ja, jb, JETTY_W, 0.3, "wood")
 	var jd := Vector3(jb.x - ja.x, 0, jb.z - ja.z)
 	var jn := int(jd.length() / 3.5)
@@ -934,8 +943,8 @@ func _bay_crossings() -> void:
 	# the jetty's middle bay, a third of the way out: a wide deck to fight from (Pete, 11 Dec: "cover in the middle section
 	# to fight from"; and "remove some of the boxes ... add occasional fencing instead"): plank fences in the jetty's own
 	# timber along both its sides and one down its middle, so the bay is two lanes with cover from the beach and the bay
-	var ja := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)
-	var jb := Vector3(38.6, PIER_Y, 20.0)
+	var ja := JETTY_A
+	var jb := JETTY_B
 	var jd := Vector3(jb.x - ja.x, 0, jb.z - ja.z)
 	var jl := jd.length()
 	var jdir := jd / jl
@@ -953,7 +962,11 @@ func _bay_crossings() -> void:
 	for k in [Vector3(-3.0, 0, 2.5), Vector3(-2.95, 0.62, 2.5)]:   # (a couple of lobster pots in a corner, out of the way)
 		_pot(q + bs * k)
 	places["the jetty's landing"] = q
-	# and now and then along the jetty, a fence on one side or the other (low cover, the walk past stays wide)
+	# (the fourth review, 11 Dec: the crossings were open to the gallery) a trawler moored along the bay's south side, its
+	# deck level with the jetty's, a gangplank across through the fences' gap: more deck to fight on, and its wheelhouse
+	# tall cover from the lighthouse and the harbour wall
+	_trawler(q + bs * Vector3(-5.75, 0, 0.4), bs)
+	kit.box(q + bs * Vector3(-3.95, 0.02, 0.15), Vector3(1.2, 0.1, 1.3), "wood_dark", bs)	# and now and then along the jetty, a fence on one side or the other (low cover, the walk past stays wide)
 	for e in [[0.14, -1.0], [0.62, 1.0], [0.82, -1.0]]:
 		var fq := ja.lerp(jb, e[0])
 		var side := bs * Vector3((JETTY_W * 0.5 - 0.2) * float(e[1]), 0, 0)
@@ -967,6 +980,81 @@ func _bay_crossings() -> void:
 		var pq := PIER_A.lerp(PIER_B, e[0])
 		var base := Vector3(pq.x, PIER_Y, pq.y) + pbs * Vector3((PIER_W * 0.5 - 0.35) * float(e[1]), 0, 0)
 		_fence(base - pdir * 1.3, base + pdir * 1.3)
+
+## the moored trawler: a red hull with a white sheer, a pointed bow, a plank deck at the jetty's height, a white
+## wheelhouse with a blue roof and windows aft, a mast with its boom forward; solid (the mast and rigging look only)
+func _trawler(c: Vector3, bs: Basis) -> void:
+	c.y = 0.0   # (heights below are from the sea's low water)
+	var top := PIER_Y + 0.05
+	var hb := 1.0 - 6.0   # (its keel, under the water at any tide)
+	kit.box(c + Vector3.UP * (top + hb) * 0.5 + bs * Vector3(0, 0, -0.6), Vector3(3.6, top - hb, 7.2), "red", bs)
+	for e in [-1.0, 1.0]:   # the bow: two sides meeting in a point, raked forward
+		var bb := bs * Basis(Vector3.UP, -0.42 * e)
+		kit.box(c + Vector3.UP * (top + hb) * 0.5 + bs * Vector3(0.82 * e, 0, 3.55), Vector3(0.6, top - hb, 3.2), "red", bb)
+		kit.box(c + Vector3.UP * (top + 0.35) + bs * Vector3(0.82 * e, 0, 3.55), Vector3(0.62, 0.3, 3.24), "white", bb)
+	kit.box(c + Vector3.UP * (top + 0.25) + bs * Vector3(0, 0, 2.6), Vector3(1.4, 0.5, 2.4), "red", bs)   # (its bow's deck, a step up)
+	for e in [-1.0, 1.0]:   # its bulwarks: a white sheer strake along each side, low (you step aboard over it)
+		kit.box(c + Vector3.UP * (top + 0.3) + bs * Vector3(1.72 * e, 0, -0.6), Vector3(0.16, 0.6, 7.2), "white", bs)
+	kit.box(c + Vector3.UP * (top + 0.3) + bs * Vector3(0, 0, -4.15), Vector3(3.6, 0.6, 0.16), "white", bs)
+	kit.box(c + Vector3.UP * (top - 0.05) + bs * Vector3(0, 0, -0.6), Vector3(3.3, 0.1, 7.0), "wood", bs, false)
+	# the wheelhouse aft: 2.6 m tall, windows all round
+	var wh := c + bs * Vector3(0, 0, -2.6)
+	kit.box(wh + Vector3.UP * (top + 1.3), Vector3(2.4, 2.6, 2.2), "white", bs)
+	kit.box(wh + Vector3.UP * (top + 2.68), Vector3(2.8, 0.16, 2.6), "blue", bs)
+	for w in [[Vector3(0, 0, 1.11), Vector3(1.8, 0.7, 0.04)], [Vector3(1.21, 0, 0), Vector3(0.04, 0.7, 1.4)], [Vector3(-1.21, 0, 0), Vector3(0.04, 0.7, 1.4)]]:
+		kit.box(wh + Vector3.UP * (top + 1.9) + bs * (w[0] as Vector3), w[1], "navy", bs, false)
+	kit.rod(wh + Vector3.UP * (top + 2.76) + bs * Vector3(0.6, 0, 0.3), wh + Vector3.UP * (top + 3.5) + bs * Vector3(0.6, 0, 0.3), 0.05, "metal", false, 6)
+	kit.rod(wh + Vector3.UP * (top + 2.76) + bs * Vector3(-0.5, 0, -0.4), wh + Vector3.UP * (top + 3.2) + bs * Vector3(-0.5, 0, -0.4), 0.11, "red", false, 10)   # (its funnel)
+	# the mast forward, its boom swung out over the deck, a net hung from it
+	var mf := c + bs * Vector3(0, 0, 1.1)
+	kit.rod(mf + Vector3.UP * top, mf + Vector3.UP * (top + 6.5), 0.09, "wood_dark", true, 8)
+	kit.rod(mf + Vector3.UP * (top + 1.6), mf + Vector3.UP * (top + 3.6) + bs * Vector3(1.3, 0, 2.2), 0.06, "wood_dark", false, 6)
+	kit.rod(mf + Vector3.UP * (top + 6.3), wh + Vector3.UP * (top + 2.76), 0.015, "wood_dark", false, 4)
+	kit.rod(mf + Vector3.UP * (top + 6.3), c + Vector3.UP * (top + 0.6) + bs * Vector3(0, 0, 5.1), 0.015, "wood_dark", false, 4)
+
+## (the fourth review, 11 Dec: the clifftop and the headland's top were open grass) field hedges across them: a stone
+## bank a metre high (cover to crouch behind, jumped over) with gorse on top, a gap through each, never on a building,
+## a spawn or a way up
+func _field_hedges() -> void:
+	var others: Array = kit.aabbs.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for ln in [[Vector3(-22.0, 0, -63.5), Vector3(-22.0, 0, -48.5), 0.42, 0.6], [Vector3(28.0, 0, -63.5), Vector3(28.0, 0, -48.0), 0.45, 0.62],   # (clear of the caves under the clifftop)
+			[Vector3(58.5, 0, -23.0), Vector3(73.5, 0, -23.0), 0.4, 0.58], [Vector3(-60.0, 0, -61.0), Vector3(-46.0, 0, -61.0), 0.4, 0.6]]:
+		var a: Vector3 = ln[0]
+		var b: Vector3 = ln[1]
+		var d := (b - a).normalized()
+		var n := int(a.distance_to(b) / 2.0)
+		var bsis := Basis(Vector3.UP, atan2(d.x, d.z))
+		for k in n:
+			var u := (k + 0.5) / n
+			if u > float(ln[2]) and u < float(ln[3]):
+				continue
+			var p := a.lerp(b, u)
+			var g := height_raw(p.x, p.z)   # (the ground's top: some of these run over the caves)
+			if g < TOP - 3.0 and g < H3 + 1.0:
+				continue
+			var me := AABB(Vector3(p.x - 1.3, g + 0.3, p.z - 1.3), Vector3(2.6, 2.0, 2.6))   # (above the ground: not the caves' boxes under it)
+			var hit := false
+			for ab in others:
+				if (ab as AABB).intersects(me):
+					hit = true
+					break
+			for sp in SPAWN_SPOTS:
+				if Vector2(float(sp[0]) - p.x, float(sp[1]) - p.z).length() < 3.0:
+					hit = true
+			if hit:
+				continue
+			var lo := minf(height_raw(p.x - d.x, p.z - d.z), height_raw(p.x + d.x, p.z + d.z))
+			var hi := maxf(height_raw(p.x - d.x, p.z - d.z), height_raw(p.x + d.x, p.z + d.z)) + 1.0
+			kit.box(Vector3(p.x, (lo - 0.5 + hi) * 0.5, p.z), Vector3(1.1, hi - lo + 0.5, 2.04), "stone", bsis)
+			kit.box(Vector3(p.x, hi + 0.06, p.z), Vector3(0.9, 0.14, 2.04), "leaf", bsis, false)
+			var r := rng.randf_range(0.35, 0.5)
+			var gp := Vector3(p.x, hi + 0.05, p.z) + d * rng.randf_range(-0.4, 0.4)
+			kit.lathe(gp, [Vector2(r * 0.8, 0.0), Vector2(r, r * 0.45), Vector2(r * 0.7, r * 1.05), Vector2(0.0, r * 1.25)], "leaf", 7)
+			for j in 2:
+				var fa := rng.randf() * TAU
+				kit.box(gp + Vector3(cos(fa) * r * 0.75, r * rng.randf_range(0.5, 1.0), sin(fa) * r * 0.75), Vector3(0.12, 0.12, 0.12), "yellow", Basis(Vector3.UP, fa), false)
 
 ## a plank fence from a to b (feet on the deck): dark posts, three planks and a capping rail, the walkways' own timber;
 ## solid, chest high (cover to crouch behind, and to shoot over standing)
@@ -1266,7 +1354,7 @@ func _wreck() -> void:
 # ---------------------------------------------------------------- the headland and the lighthouse (east)
 
 func _headland() -> void:
-	# the keeper's cottage on the top (one of the shops stands by it)
+	# the keeper's cottage on the top (one of the shops stood by it until 11 Dec: now it's at the fish cellar below)
 	_house("the keeper's cottage", 65.0, 12.0, 7.0, 6.0, {"finish": "white", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["n", 0.0], ["s", -0.25]]})
 	# the coastguard house on the top, over the cove and the wreck: two floors and a flat roof to watch the bay from (a
 	# zip up its west wall to the hatch); with the fish cellar and the chapel it puts buildings on the east side too
@@ -1660,16 +1748,22 @@ func _pad(at: Vector3, land: Vector3, nm: String) -> void:
 
 # ---------------------------------------------------------------- spawns, shops, spots
 
+const SPAWN_SPOTS := [[-26.0, -56.0], [24.0, -60.0], [32.0, -52.0], [66.0, -18.0], [73.5, 1.0], [69.0, 36.0], [-72.0, -14.0],
+		[-72.0, 18.0], [-48.5, -40.0], [-51.0, 24.0], [-9.5, 46.6], [-17.0, -33.0]]
+
 func _spawns_and_shops() -> void:
 	var mid := Vector2(-2.0, 6.0)   # (facing the bay)
-	for s in [[-20.0, -52.0], [6.0, -54.0], [32.0, -52.0], [66.0, -18.0], [70.0, 4.0], [69.0, 36.0], [-72.0, -14.0],
-			[-72.0, 18.0], [-48.5, -40.0], [-40.0, 15.0], [-9.5, 46.6], [-11.0, -35.0]]:
+	# (the fourth review, 11 Dec: four spawns were 7–15 m from a shop; all are 24 m or more from every shop now)
+	for s in SPAWN_SPOTS:
 		var x: float = s[0]
 		var z: float = s[1]
 		var y := floor_at(x, z, maxf(height_raw(x, z), 2.0) + 3.0)   # (over the harbour wall: its top)
 		spawns.append({"x": x, "y": y, "z": z, "yaw": atan2(-(mid.x - x), -(mid.y - z))})
-	# the four shops (§9c): the ice-cream kiosk on the quay, the clifftop café, the beach huts, the keeper's cottage
-	for s in [[-29.5, 10.5, "the quay"], [-8.0, -51.5, "the café"], [9.0, -34.0, "the beach huts"], [57.5, 12.0, "the keeper's cottage"]]:
+	# the four shops (§9c): the ice-cream kiosk on the quay, the clifftop café, the beach huts, the fish cellar. (The fourth
+	# review, 11 Dec: they stood at the four far ends of the map, so a carrier toured 90–160 m in the open and half the
+	# bots' matches had no winner. The café's moved to the top of the cliff lift, on the edge over the beach; the
+	# keeper's cottage's came down off the headland's top to the fish cellar on the lower rock, by the jetty's end)
+	for s in [[-29.5, 10.5, "the quay"], [0.5, -49.0, "the café"], [9.0, -34.0, "the beach huts"], [48.5, 7.5, "the fish cellar"]]:
 		var p := Vector3(s[0], 0, s[1])
 		p.y = floor_at(p.x, p.z, height_raw(p.x, p.z) + 1.0)
 		shops.append([p, String(s[2])])
