@@ -9,6 +9,9 @@ extends CanvasLayer
 
 const UI := preload("res://ui/ui_style.gd")
 const Maps := preload("res://level/maps.gd")
+const Marks := preload("res://ui/mode_marks.gd")
+const MARK_H := 140.0       # the mode's mark over the first panel, at this size
+const MODE_NAMES := {"collection": "STAR HUNT", "king": "KING OF THE HILL", "hide": "HIDE & SEEK", "splat": "SNIPER SPLAT!"}
 const MIN_SHOW := 7.0       # seconds on screen at least, so the panels can be read (skippable once loaded)
 const DEAL_AT := 0.25       # the first panel lands this long after the screen goes up, then one every DEAL_GAP
 const DEAL_GAP := 0.6
@@ -65,11 +68,25 @@ func _ready() -> void:
 	top.size_flags_stretch_ratio = 0.6
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(top)
+	# (Pete, 11 Dec: "It should say the name of the mode it's talking about above the first card of info in the loadup
+	# screen so it's super obvious") the mode's own mark (ui/mode_marks.gd, as on the start screen's Mode row) over the
+	# first panel, its left edge on the panels' left edge
+	var board := VBoxContainer.new()
+	board.add_theme_constant_override("separation", 22)
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(board)
+	if not quick:
+		var mark := Marks.make(mode, MARK_H)
+		if mark == null:
+			mark = Marks.make("collection", MARK_H)
+		mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		board.add_child(mark)
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 26)
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(strip)
+	board.add_child(strip)
 	var panels := [
 		[map + "_1", "Find 10 stars", "You start with a bat. The stars are hidden " + Maps.text(map, "stars_where") + ": they hum, so follow the sound.", "HMMMM…", true, -1.6, 0.0],
 		[map + "_2", "Hang on to them", "Go down and you drop 2. Get eliminated and you lose them all: 5 drop for others.", "DROP 'EM!", false, 1.2, 12.0],
@@ -110,16 +127,12 @@ func _ready() -> void:
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.size_flags_vertical = Control.SIZE_SHRINK_END
 	row.add_child(tv)
-	_label(tv, "IMOK", 13, UI.GOLD, UI.spaced(UI.text(600), 3))
-	_label(tv, "COLLECTION", 96, UI.WHITE, UI.tight(UI.title(), -18, -10))
-	_gap(tv, 8)
-	var r := ColorRect.new()
-	r.color = UI.GOLD
-	r.custom_minimum_size = Vector2(64, 3)
-	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	tv.add_child(r)
-	_gap(tv, 12)
-	_label(tv, ({"king": "KING OF THE HILL · ", "hide": "HIDE & SEEK · ", "splat": "SPLAT SNIPERS · "} as Dictionary).get(mode, "") + "8 PLAYERS · " + Maps.text(map, "label"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
+	# the game's title (Pete, 11 Dec: FunTazeeYah, "remove imok completely"), then the mode in words, players and map
+	var name_mark := Marks.title(84)
+	name_mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	tv.add_child(name_mark)
+	_gap(tv, 14)
+	_label(tv, String(MODE_NAMES.get(mode, "STAR HUNT")) + " · 8 PLAYERS · " + Maps.text(map, "label"), 14, UI.GREY, UI.spaced(UI.text(500), 2))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_END

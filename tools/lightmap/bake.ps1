@@ -9,7 +9,7 @@ $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $proj = Join-Path $repo 'collection'
 $godot = (Get-Command Godot_v4.7.2-stable_win64.exe).Source
 $console = (Get-Command Godot_v4.7.2-stable_win64_console.exe).Source
-if (Get-Process | Where-Object { $_.ProcessName -like 'Godot*' -and $_.MainWindowTitle -like '*imok Collection*' }) {
+if (Get-Process | Where-Object { $_.ProcessName -like 'Godot*' -and ($_.MainWindowTitle -like '*FunTazeeYah*' -or $_.MainWindowTitle -like '*imok Collection*') }) {
   throw 'The Collection project is open in the Godot editor: close it first.'
 }
 $log = Join-Path $proj 'level\lightmap\bake.log'

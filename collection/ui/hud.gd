@@ -1213,9 +1213,9 @@ func refresh_mode() -> void:
 		for l in [_head_k, _head_d]:
 			l.custom_minimum_size.x = HIDE_COL_W if hm else 18.0
 	if _goal_lbl:
-		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SPLAT SNIPERS" if sm else "CASH IN 10 STARS"))
+		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SNIPER SPLAT!" if sm else "CASH IN 10 STARS"))
 	if _load_l1:
-		_load_l1.text = (String(game.mode_name()).to_upper() if game else "COLLECTION") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
+		_load_l1.text = (String(game.mode_name()).to_upper() if game else "STAR HUNT") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
 	if _load_l2:
 		_load_l2.text = String(game.goal_text()) if _king_mode() or hm or sm else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
 	_last_stars = -1   # (the plate's pips are redrawn)
@@ -1506,7 +1506,7 @@ func _process_phase3(dt: float) -> void:
 	var lead: Node = game.standings()[0] if sp and not game.standings().is_empty() else null
 	if sp:   # (a white edge while you lead)
 		st.set_border_width_all(2 if lead == player and n > 0 else 0)
-		_goal_lbl.text = "SPLAT SNIPERS" if lead == null or game.score_of(lead) == 0 else ("YOU LEAD" if lead == player else "%s LEADS · %d" % [String(lead.display_name).to_upper(), game.score_of(lead)])
+		_goal_lbl.text = "SNIPER SPLAT!" if lead == null or game.score_of(lead) == 0 else ("YOU LEAD" if lead == player else "%s LEADS · %d" % [String(lead.display_name).to_upper(), game.score_of(lead)])
 	else:
 		st.set_border_width_all(2 if (kg.holder == player if kg else (n >= game.STARS and not hs)) else 0)
 	if kg:

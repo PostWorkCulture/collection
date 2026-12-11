@@ -4,6 +4,7 @@ Read this file and `DESIGN.md` before doing anything. If a request conflicts wit
 
 ## What this repo is
 - **Collection** (`PostWorkCulture/collection`): one Godot game — the Collection mode from imok 1v1 (8 players, The Mansion, find 10 stars, cash in at the shop) rebuilt as a standalone game. Spec: DESIGN.md.
+  Players see it as **FunTazeeYah**, with Collection called Star Hunt and Splat Snipers called Sniper Splat! **(Pete, 11 Dec 2026)**; nothing a player sees says "imok". The code, folders and docs keep "collection".
 - Engine: **Godot 4.7.x stable**, GDScript only (no C#) unless DESIGN.md says otherwise.
 - Reference for porting: `PostWorkCulture/1v1`, branch `collection-v1`, commit `76738cc`, `index.html` (port the logic, don't copy three.js code). The 1v1 README has the full Mansion layout.
 - Values in DESIGN.md marked **(Pete)** are locked. Other numbers are the browser build's and may be tuned, but record any change in the Decision log.
@@ -53,7 +54,8 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/covers/        Hide & Seek's cloth covers: covers.gd places them (drapes on the Mansion's windows, lean-tos against walls),
                            sheet.gd + sheet.gdshader build one (soft cloth that bulges round whoever presses on it)
 /collection/dragon/        dragon.gd: the Valley fort cave's dragon (Pete's Tripo model, props/valley/red_dragon.glb), its fire and the jet out of the crack
-/collection/ui/            HUD, minimap and menus (start, pause, settings, keys)
+/collection/ui/            HUD, minimap and menus (start, pause, settings, keys); mode_marks.gd (the game's title and each mode's mark),
+                           play_button.gd (the gold PLAY); fonts/ (Barlow Condensed, Inter, Lilita One, Bungee, Rubik Wet Paint, Chewy, with their licences)
 /collection/audio/         sfx.gd (buses, wall muffling) + sfx/ and music/ (1v1's own sound and music files; the menu's four songs, music/menu1-4.mp3, are Pixabay's (DESIGN.md §8); plus the cues made by
                            /tools/sfx_synth/make_sfx.py: star_last, cash_in, cash_fail, aim_a-d, dragon_roar, dragon_fire, dragon_snore, star_a-d, star_ding, the pick_* pickups, jump, jump_air, land_soft, ladder1-2, crouch, boost_hum, boost_end, plank1-3, rope_creak, ui_move, ui_ok, ui_back, pole_slide, lift_ride, zip_run, zip_end, pistol_shot, revolver_shot, hit_soft, the footsteps step_wood/carpet/tile/stone/grass 1-4, the countdown's count_beat and count_go, the birds' wings, vacuum_bump, pad_boing (the jump pads), crate_open (a pickup's crate bursting), the Cove's foghorn, gull1-2, bell_buoy and step_sand1-4, and the .ogg loops waterfall, mill_wheel, fire_crackle, clock_tick, vacuum_hum and fountain); surfaces.gd (which footstep kind is underfoot); aim_warning.gd (the aim warning's sound); heartbeat.gd (the endgame
                            heartbeat from 8 stars, music/heartbeat.mp3)
@@ -151,4 +153,4 @@ editor and the game running from it. Its tools show up as `mcp__godot-ai__*` onc
   went up.
 - Other sessions share this checkout: before pushing, check `git log origin/main..main` and push only up to your own commit (`git push origin <sha>:main`).
 - End every reply with one of: "Published" (this reply pushed to `main`), "Unpublished" (this reply changed files that aren't pushed yet) or "Nothing to publish" (this reply changed no files).
-- Builds **(Pete, 9 Dec 2026: "let's start with Windows")**: the Windows build is set up. `.\tools\export\windows.ps1` makes `build\imok-collection-windows-<commit>.zip` (see `tools/export/README.md`); `build\` is gitignored, never commit it. Builds are published on itch.io **(Pete, 10 Dec 2026)** with `.\tools\export\windows.ps1 -Push` (butler; see `tools/export/README.md`), to the page in `tools/export/itch.txt`. When builds go up: see "Auto local and itch" above. Don't change the page's visibility, price or text without his say-so, and don't upload builds anywhere else. Mobile is parked (DESIGN.md → "Parking lot"); don't set up other exports until Pete asks.
+- Builds **(Pete, 9 Dec 2026: "let's start with Windows")**: the Windows build is set up. `.\tools\export\windows.ps1` makes `build\funtazeeyah-windows-<commit>.zip` (see `tools/export/README.md`); `build\` is gitignored, never commit it. Builds are published on itch.io **(Pete, 10 Dec 2026)** with `.\tools\export\windows.ps1 -Push` (butler; see `tools/export/README.md`), to the page in `tools/export/itch.txt`. When builds go up: see "Auto local and itch" above. Don't change the page's visibility, price or text without his say-so, and don't upload builds anywhere else. Mobile is parked (DESIGN.md → "Parking lot"); don't set up other exports until Pete asks.

@@ -368,8 +368,8 @@ func mode_name() -> String:
 	match mode:
 		"king": return "King of the Hill"
 		"hide": return "Hide & Seek"
-		"splat": return "Splat Snipers"
-	return "Collection"
+		"splat": return "Sniper Splat!"
+	return "Star Hunt"   # (Pete, 11 Dec: Collection renamed Star Hunt; the code still calls the mode "collection")
 
 ## the match's goal in a line (the countdown, the HUD's loading card)
 func goal_text() -> String:

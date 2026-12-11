@@ -1,4 +1,4 @@
-# Builds the Windows release of imok Collection (Pete, 9 Dec 2026: "let's start with Windows").
+# Builds the Windows release of FunTazeeYah (Pete, 9 Dec 2026: "let's start with Windows"; the game's name since 11 Dec).
 #
 #   .\tools\export\windows.ps1             export, then zip
 #   .\tools\export\windows.ps1 -NoZip      export only
@@ -12,7 +12,7 @@
 # Uses the "Windows Desktop" preset in collection/export_presets.cfg and Godot 4.7.2's export templates, which live
 # outside the repo in %APPDATA%\Godot\export_templates\4.7.2.stable (Godot's own download, see README.md here).
 # Output: build\windows\ (the .exe and its .pck, which must stay side by side) and
-# build\imok-collection-windows-<commit>.zip. build\ is gitignored.
+# build\funtazeeyah-windows-<commit>.zip. build\ is gitignored.
 #
 # Godot's shader baker (the preset's shader_baker/enabled) only runs in a windowed export: a headless one skips it,
 # and then a player's first launch spends about 80 s more compiling shaders (106 s to playable against 27.5 s).
@@ -63,8 +63,8 @@ $text = [regex]::Replace($text, '(?m)^enabled=PackedStringArray\(.*godot_ai.*\)\
 $out = Join-Path $root "build\windows"
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
-$exe = Join-Path $out "imok Collection.exe"
-$pck = Join-Path $out "imok Collection.pck"
+$exe = Join-Path $out "FunTazeeYah.exe"
+$pck = Join-Path $out "FunTazeeYah.pck"
 $log = Join-Path $root "build\export_windows.log"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 & $Godot --path $copy --export-release "Windows Desktop" $exe *> $log
@@ -90,12 +90,12 @@ Push-Location $root
 $sha = (git rev-parse --short HEAD).Trim()
 $dirty = $null -ne (git status --porcelain --untracked-files=no -- collection)
 Pop-Location
-$name = "imok-collection-windows-$sha" + $(if ($dirty) { "-dirty" } else { "" })
+$name = "funtazeeyah-windows-$sha" + $(if ($dirty) { "-dirty" } else { "" })
 $zip = Join-Path $root "build\$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 $stageRoot = Join-Path $root "build\zip"
 if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
-$stage = Join-Path $stageRoot "imok Collection"
+$stage = Join-Path $stageRoot "FunTazeeYah"
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe, $pck $stage
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal

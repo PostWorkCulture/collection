@@ -251,7 +251,7 @@ func _build_results() -> void:
 		bits.insert(1, "Hide & Seek")
 		bits.append("%d found in %d rounds" % [int(_hs().catches), int(_hs().ROUNDS)])
 	elif _sp():
-		bits.insert(1, "Splat Snipers")
+		bits.insert(1, "Sniper Splat!")
 		var shots := 0
 		for f in _sp().hits:
 			shots += int(_sp().hits[f])

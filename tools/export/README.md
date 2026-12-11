@@ -6,9 +6,9 @@
 .\tools\export\windows.ps1
 ```
 
-- **Output:** `build\windows\imok Collection.exe` and `imok Collection.pck`, plus
-  `build\imok-collection-windows-<commit>.zip` with both in an `imok Collection` folder. The .exe and the .pck must
-  stay side by side. `build\` is gitignored.
+- **Output:** `build\windows\FunTazeeYah.exe` and `FunTazeeYah.pck`, plus
+  `build\funtazeeyah-windows-<commit>.zip` with both in a `FunTazeeYah` folder. The .exe and the .pck must
+  stay side by side. `build\` is gitignored. (Until 11 Dec 2026 the game was "imok Collection" and so were its files.)
 - **What goes in:** every resource the game uses, plus `level/valley/valley_flow.bin`, the Valley's flow map, which
   is read as a plain file. **What stays out:** the godot-ai and lightmap_bake add-ons, `tests/`, `autotest*.json`,
   `shots/`, the two character review scenes and the lightmap's bake scene.
@@ -42,22 +42,23 @@ Once per PC: install butler (itch's own download, https://itch.io/docs/butler/in
 `butler status <user/game>:windows` after a push: it shows the build being processed, then live.
 
 ## Testing a build like a new player's PC
-The build keeps its settings, logs and shader cache in `%APPDATA%\Godot\app_userdata\imok Collection\`, the same
-folder as the game run from the editor. To start it as on a fresh PC, point `APPDATA` at an empty folder for that one
-run:
+The build keeps its settings, logs and shader cache in `%APPDATA%\Godot\app_userdata\FunTazeeYah\`, the same
+folder as the game run from the editor (it was `imok Collection\` before the rename; the first start under the new
+name copies the old folder's `settings.cfg` across, `autoload/settings.gd`). To start it as on a fresh PC, point
+`APPDATA` at an empty folder for that one run:
 
 ```powershell
-$env:APPDATA = "C:\some\empty\folder"; & ".\build\windows\imok Collection.exe"
+$env:APPDATA = "C:\some\empty\folder"; & ".\build\windows\FunTazeeYah.exe"
 ```
 
-Its log is then in that folder's `Godot\app_userdata\imok Collection\logs\godot.log`. A checks file runs in the
-build too (`& ".\build\windows\imok Collection.exe" -- --autotest=C:\full\path\checks.json`); it writes its log and
+Its log is then in that folder's `Godot\app_userdata\FunTazeeYah\logs\godot.log`. A checks file runs in the
+build too (`& ".\build\windows\FunTazeeYah.exe" -- --autotest=C:\full\path\checks.json`); it writes its log and
 pictures to a `shots\` folder next to the .exe, so delete that before zipping by hand (`windows.ps1` starts clean).
 
 ## If the build loads slowly
 About 11 s to playable is normal on the "bakes" laptop; the game run from the editor is about 12 s. If the build takes
 40 s or more every launch (Quit to menu a minute), Godot's pipeline cache has probably gone stale: it stops being used
 and is never written again (9 Dec 2026, DESIGN.md Known issues "The Windows build"). Delete
-`%APPDATA%\Godot\app_userdata\imok Collection\vulkan\pipelines.forward_plus.*.cache` (not the `.editor.cache`, the
+`%APPDATA%\Godot\app_userdata\FunTazeeYah\vulkan\pipelines.forward_plus.*.cache` (not the `.editor.cache`, the
 editor's own); the next launch is slow while it makes a new one, and the ones after are quick. To time it, the checks'
 `"quit_menu": true` logs the load and a Quit to menu (`autotest.json` in CLAUDE.md).

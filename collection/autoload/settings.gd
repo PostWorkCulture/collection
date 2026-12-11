@@ -109,6 +109,7 @@ func _ready() -> void:
 	for s in SAVED:
 		var v: Variant = get(s[2])
 		_defaults[s[2]] = v.duplicate() if v is Dictionary else v
+	_carry_over()
 	var c := ConfigFile.new()
 	if c.load(PATH) == OK:
 		for s in SAVED:
@@ -123,6 +124,18 @@ func _ready() -> void:
 			if aa_was != aa:
 				aa = aa_was
 				preset = "custom"
+
+## (Pete, 11 Dec: the game renamed FunTazeeYah, "remove imok completely") the user folder is named after the game, so
+## it moved from app_userdata\imok Collection to app_userdata\FunTazeeYah: the first start under the new name copies
+## the old folder's settings across, so nobody loses theirs
+const OLD_DIR := "imok Collection"
+func _carry_over() -> void:
+	var here := OS.get_user_data_dir()
+	if FileAccess.file_exists(PATH) or here.get_file() == OLD_DIR:
+		return
+	var old := here.get_base_dir().path_join(OLD_DIR).path_join("settings.cfg")
+	if FileAccess.file_exists(old):
+		DirAccess.copy_absolute(old, ProjectSettings.globalize_path(PATH))
 
 ## developer tools (F3's bot view, which names the open shop): run from the editor, or a build started with --dev
 ## (review, 2 Dec: it was open to every player and listed on the controls line)

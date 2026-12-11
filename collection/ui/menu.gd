@@ -31,6 +31,9 @@ const UI := preload("res://ui/ui_style.gd")
 const BLUR := preload("res://ui/menu_blur.gdshader")
 const LevelBuilder := preload("res://level/level_builder.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Marks := preload("res://ui/mode_marks.gd")
+const PlayButton := preload("res://ui/play_button.gd")
+const MODE_MARK_H := 116.0  # the Mode row's marks, at this size (Pete, 11 Dec: the modes' marks on the mode selector)
 
 const WHITE := UI.WHITE
 const GREY := UI.GREY
@@ -292,6 +295,17 @@ func _item(parent: Node, text: String, cb: Callable, size := 34) -> Button:
 		_first = b
 	return b
 
+## PLAY, the big gold button (ui/play_button.gd; Pete, 11 Dec: "a lot more special and enticing", no gold bar)
+func _play_button(parent: Node, cb: Callable) -> Button:
+	var b: Button = PlayButton.new()
+	b.mouse_entered.connect(b.grab_focus)
+	b.pressed.connect(func(): _ui_press(b, "Play"))
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	if _first == null:
+		_first = b
+	return b
+
 ## the menus' sounds (Pete, 7 Dec: "sound effects missing"): a soft tick as the highlight moves (ui_move), a click as
 ## you choose (ui_ok), a lower one going back (ui_back). Not the tick a new screen makes putting its first item in focus.
 var _quiet_until := 0
@@ -330,7 +344,8 @@ func _glide(b: Button, sb: StyleBoxFlat, to: float) -> void:
 		b.update_minimum_size(), from, to, 0.16)
 
 ## an item that picks one of a few values: BOTS  ‹ NORMAL ›; Enter or a click moves on, left and right step through
-func _choice(parent: Node, title: String, options: Array, prop: String, what: String, size := 34) -> Button:
+## mark: a value's own picture in place of its name (the Mode row: each mode's mark, Pete 11 Dec), or null for its name
+func _choice(parent: Node, title: String, options: Array, prop: String, what: String, size := 34, mark := Callable()) -> Button:
 	var vs := roundi(size * 30.0 / 34.0)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -340,9 +355,19 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 		if str(options[i][0]) == str(Settings.get(prop)):
 			at[0] = i
 	var val := Label.new()
+	var holder: CenterContainer = CenterContainer.new() if mark.is_valid() else null
+	var paint := func(i: int) -> void:
+		val.text = String(options[i][1]).to_upper()
+		if holder == null:
+			return
+		for c in holder.get_children():
+			holder.remove_child(c)
+			c.queue_free()
+		var m: Control = mark.call(str(options[i][0]))
+		holder.add_child(m if m else val.duplicate())
 	var setv := func(i: int) -> void:
 		at[0] = wrapi(i, 0, options.size())
-		val.text = String(options[at[0]][1]).to_upper()
+		paint.call(at[0])
 		_ui_sound("ui_ok")
 		_changed(prop, options[at[0]][0], what)
 	var b := _item(row, title, func(): setv.call(at[0] + 1), size)
@@ -381,7 +406,21 @@ func _choice(parent: Node, title: String, options: Array, prop: String, what: St
 	val.custom_minimum_size.x = ceilf(widest)
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(val)
+	if holder:   # (the marks in a box as big as the biggest of them, so the row and its arrows stay put as they change)
+		var most := Vector2(ceilf(widest), 0.0)
+		for o in options:
+			var m: Control = mark.call(str(o[0]))
+			if m:
+				most = most.max(m.get_combined_minimum_size())
+				m.free()
+		holder.custom_minimum_size = most.ceil()
+		holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # (its name and gold bar stay a line high beside the taller marks)
+		row.add_child(holder)
+		paint.call(at[0])
+	else:
+		row.add_child(val)
 	row.add_child(arrow.call("›", 1))
 	return b
 
@@ -621,7 +660,7 @@ const BLURB_SIZE := 22
 const BLURB_W := 720
 const HIDE_BLURB := "One seeker counts while everyone else hides. A hit with the bat catches you, and anyone caught joins the hunt. Stay hidden for points. Most points after three rounds wins."
 const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
-const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Collection, Hide & Seek, King of the Hill or Splat Snipers. The countdown tells you which, and what it takes to win."
+const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Star Hunt, Hide & Seek, King of the Hill or Sniper Splat! The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:
 	if String(Settings.mode) == "random":
 		return RANDOM_MODE_BLURB
@@ -680,12 +719,8 @@ func show_start() -> void:
 	h.add_child(col)
 	var mid := func(l: Label) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mid.call(_eyebrow(col, "imok", GOLD))
-	_gap(col, 8)
-	mid.call(_title(col, "Collection", 190))
-	_gap(col, 6)
-	_rule(col)
-	(col.get_child(col.get_child_count() - 1) as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	# the game's own title, FunTazeeYah, with its three colour bars (Pete, 11 Dec: B3; "remove imok completely")
+	col.add_child(Marks.title(160))
 	_gap(col, 22)
 	_start_sub = _label(col, "", 19, GREY, UI.spaced(UI.text(500), 2))
 	mid.call(_start_sub)
@@ -695,23 +730,25 @@ func show_start() -> void:
 	_start_blurb.vertical_alignment = VERTICAL_ALIGNMENT_TOP   # (a shorter one leaves its spare room under it)
 	mid.call(_start_blurb)
 	refresh_start()
-	_gap(col, 56)
+	_gap(col, 40)
 	var items := _vbox(6)
 	col.add_child(items)
 	_first = null
-	var p := _item(items, "Play", func():
+	var p := _play_button(items, func():
 		if build_first.is_valid() and build_first.call():
 			return   # (another map chosen: main.gd builds it, then opens character select)
 		if cast.is_empty():
 			hide_menu()
 			play.emit()
 		else:
-			show_select(), 84)
-	_gap(items, 8)
+			show_select())
+	_gap(items, 12)
 	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
 	# once; Map is chosen at once and built when you press Play (main.gd)
-	# (Pete, 11 Dec) Random last: one of the modes drawn when Play is pressed (main.gd _build_first), named in the countdown
-	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Splat Snipers"], ["random", "Random"]], "mode", "mode", 46)
+	# (Pete, 11 Dec) Random last: one of the modes drawn when Play is pressed (main.gd _build_first), named in the countdown;
+	# each mode shows its own mark (ui/mode_marks.gd), Random its name
+	mode_row = _choice(items, "Mode", [["collection", "Star Hunt"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Sniper Splat!"], ["random", "Random"]], "mode", "mode", 46,
+		func(m: String) -> Control: return Marks.make(m, MODE_MARK_H))
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
@@ -800,8 +837,9 @@ func show_select() -> void:
 	var items := _vbox(4)
 	left.add_child(items)
 	_first = null
-	var p := _item(items, "Play", _select_play, 60)
-	_gap(items, 6)
+	var p := _play_button(items, _select_play)   # (the same gold PLAY as the start screen's)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_gap(items, 14)
 	_item(items, "Back", _select_back)
 	_first = p
 	var spare := Control.new()
@@ -1099,7 +1137,7 @@ func show_pause() -> void:
 	var left := _vbox(0)
 	left.custom_minimum_size.x = 520
 	h.add_child(left)
-	_eyebrow(left, (game.mode_name() if game else "Collection") + " · " + _map_text("name"), GOLD)
+	_eyebrow(left, (game.mode_name() if game else "Star Hunt") + " · " + _map_text("name"), GOLD)
 	_gap(left, 10)
 	_title(left, "Paused", 112)
 	_gap(left, 6)
@@ -1205,7 +1243,7 @@ func show_settings(back: String, which := "") -> void:
 	var rail := _vbox(2)
 	rail.custom_minimum_size.x = 300
 	h.add_child(rail)
-	_eyebrow(rail, "Paused" if in_game else "imok · Collection", GOLD)
+	_eyebrow(rail, "Paused" if in_game else "FunTazeeYah", GOLD)
 	_gap(rail, 10)
 	_title(rail, "Settings", 76)
 	_gap(rail, 6)
@@ -1432,7 +1470,7 @@ func show_keys(back := "") -> void:
 	var tv := _vbox(0)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tv)
-	_eyebrow(tv, "Paused" if in_game else "imok · Collection", GOLD)
+	_eyebrow(tv, "Paused" if in_game else "FunTazeeYah", GOLD)
 	_gap(tv, 10)
 	_title(tv, "Controls", 76)
 	_gap(tv, 6)
