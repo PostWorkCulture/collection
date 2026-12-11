@@ -45,6 +45,12 @@ const TOP := 16.0            # the clifftop meadow
 const QX := -26.0            # the quay's edge over the water
 const T2X := -46.0           # the harbour's back wall up to the middle terrace
 const T3X := -58.0           # the middle terrace's back wall up to the upper
+## (the third review, 11 Dec: the quay and the terraces were ruled lines) where each wall bends out or in from its line:
+## [z of the middle, half its length, metres out (+x, towards the bay) or in]. Each is a smooth swell, nothing at its
+## ends, so every stair, bridge, zip and door step on these walls stays where it was (they're all in the straight runs)
+const QUAY_BUMPS := [[-15.0, 5.5, 3.2], [13.5, 5.0, 2.6], [31.0, 3.0, 1.6]]   # bastions out into the harbour
+const T2_BUMPS := [[-31.0, 4.0, -1.5], [18.5, 7.0, -3.0], [34.0, 6.0, 2.0]]
+const T3_BUMPS := [[-42.0, 5.0, -2.5], [19.0, 6.0, 3.0], [44.0, 4.0, 2.5]]
 const LIGHT := Vector3(62.0, 8.0, 44.0)   # the lighthouse: the middle of its foot
 const TOWER := 4.6           # (its gallery's reach, as when it was square: the zip and the checks round it)
 const TOWER_H := 22.0        # its foot to the gallery (§9c: the gallery at about 30 m)
@@ -53,6 +59,8 @@ const BANDSTAND := Vector3(-36.0, H1, 21.0)
 const PIER_A := Vector2(4.0, 40.0)    # where the pier leaves the harbour wall
 const PIER_B := Vector2(14.0, 17.0)   # its end: the platform and the shelter
 const PIER_Y := 2.3
+const JETTY_W := 4.2     # (Pete, 11 Dec: "not too thin with ample room for multiple people"; it was 1.8)
+const PIER_W := 4.0      # (the pier's deck: it was 3.2)
 const MOLE_Y := 1.9
 const WRECK := Vector3(35.0, -0.4, -22.0)
 ## (the second review, 10 Dec: the bay's middle was open water with one bare crossing) the islet in the west bay: a
@@ -173,23 +181,25 @@ func _raw(x: float, z: float) -> float:
 			north = minf(north, lerpf(0.2, -0.6, (z + 43.0) / 29.0) + maxf(0.0, absf(x - cx) - 3.0) * 0.9)
 	h = maxf(h, north)
 	# west: the village's three levels, with the quay's wall into the harbour
-	if x < QX + 1.0:
-		var v: float
-		if x > QX:
-			v = lerpf(H1, -4.0, x - QX)
-		elif x > T2X:
-			v = H1
-		elif x > T3X:
-			v = H2
-		else:
-			v = H3 + maxf(0.0, -x - 82.0) * 0.5
+	var qx := quay_x(z)
+	var t2 := t2_x(z)
+	var t3 := t3_x(z)
+	if x < qx + 1.0:
+		# (each wall a metre's face from its top edge down, so where it bends the ground's grid follows it smoothly; on a
+		# straight run the same heights as the old cut at whole metres)
+		var up2 := clampf(t2 + 1.0 - x, 0.0, 1.0)
+		var up3 := clampf(t3 + 1.0 - x, 0.0, 1.0)
+		var v := H1 + (H2 - H1) * up2 + (H3 - H2) * up3 + maxf(0.0, -x - 82.0) * 0.5 * up3
+		if x > qx:
+			v = lerpf(H1, -4.0, x - qx)
 		# its south end: a cliff down to the sea, its line wandering out past the village's end (so the coast isn't ruled)
 		var cw := ((1.0 + sin(x * 0.17)) * 1.2 + (1.0 + sin(x * 0.067 + 1.0)) * 1.3) * clampf((-36.0 - x) / 10.0, 0.0, 1.0)
 		if z > 50.0 + cw:
 			v = maxf(-5.0, v - (z - 50.0 - cw) * 3.0)
 		h = maxf(h, v)
 	# the harbour basin, inside the harbour wall (eased in over 5 m: through the clear water its edge showed as a ruled line)
-	var hb := clampf(minf(minf(x - QX, 4.0 - x), minf(z - 30.0, 50.0 - z)) / 5.0, 0.0, 1.0)
+	var br := pow(pow(absf(x + 11.0) / 15.0, 4.0) + pow(absf(z - 40.0) / 10.0, 4.0), 0.25)   # (round-cornered: it was a rectangle)
+	var hb := clampf(minf(x - qx, (1.0 - br) * 12.0) / 5.0, 0.0, 1.0)
 	if hb > 0.0:
 		h = maxf(h, lerpf(-6.0, -3.0, hb * hb * (3.0 - 2.0 * hb)))
 	# east: the headland, from the cove under it up to the top, the lighthouse's shelf on its point
@@ -241,6 +251,24 @@ func _raw(x: float, z: float) -> float:
 	# a wandering horseshoe open to the south, short of the grid's edge (they ran on to it and stopped there, a square
 	# block of land standing in the sea)
 	return lerpf(h, -7.0, _shore(x, z))
+
+static func _bumps(z: float, b: Array) -> float:
+	var o := 0.0
+	for e in b:
+		var d := absf(z - float(e[0]))
+		if d < float(e[1]):
+			o += float(e[2]) * 0.5 * (1.0 + cos(PI * d / float(e[1])))
+	return o
+
+## the quay's edge over the water (x) at z, and the two terrace walls' top edges
+static func quay_x(z: float) -> float:
+	return QX + _bumps(z, QUAY_BUMPS)
+
+static func t2_x(z: float) -> float:
+	return T2X + _bumps(z, T2_BUMPS)
+
+static func t3_x(z: float) -> float:
+	return T3X + _bumps(z, T3_BUMPS)
 
 ## 0 inside the land's outer edge, rising to 1 where it has fallen into the sea (_raw); the playable ground is all 0
 static func _shore(x: float, z: float) -> float:
@@ -362,16 +390,18 @@ func _ground_kind(p: Vector3) -> Color:
 		return CoveLook.kind(0, 0.25, 1, 0)      # the tunnel's floor: worn stone, a little sand
 	if p.y < SEA - 0.05:
 		return CoveLook.kind(0, 0.25, 0, 1)    # the sea floor (seen through the water)
-	if p.x < QX + 0.5 and p.x > T2X - 0.5 and absf(p.y - H1) < 0.25 and p.z > -36.0:
+	if p.x < quay_x(p.z) + 0.5 and p.x > t2_x(p.z) - 0.5 and absf(p.y - H1) < 0.25 and p.z > -36.0:
 		return CoveLook.kind(0, 0, 1, 0)       # the quay's cobbles
 	if absf(p.y - H2) < 0.25 or absf(p.y - H3) < 0.25:
-		if (p.x > T3X + 0.5 and p.x < T3X + 5.0) or (p.x > T2X - 4.5 and p.x < T2X - 0.5) or (p.x > T3X - 4.5 and p.x < T3X - 0.5):
+		var a2 := t2_x(p.z)
+		var a3 := t3_x(p.z)
+		if (p.x > a3 + 0.5 and p.x < a3 + 5.0) or (p.x > a2 - 4.5 and p.x < a2 - 0.5) or (p.x > a3 - 4.5 and p.x < a3 - 0.5):
 			return CoveLook.kind(0, 0, 1, 0)   # the lanes
 	if p.y > 1.9 and Vector2(p.x, p.z).distance_to(ISLET) < 4.5:
 		return CoveLook.kind(0.6, 0.4, 0, 0)     # (the islet's grassy top)
 	if p.y < 3.2 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0):
 		return CoveLook.kind(0, 1, 0, 0)       # sand
-	if p.y < 4.5 and p.z > edge_z(p.x) + 1.5 and p.x > QX + 2.0:
+	if p.y < 4.5 and p.z > edge_z(p.x) + 1.5 and p.x > quay_x(p.z) + 2.0:
 		return CoveLook.kind(0.55, 0.45, 0, 0)   # (the dunes' grassy tops)
 	return CoveLook.kind(1, 0, 0, 0)           # grass
 
@@ -681,6 +711,7 @@ func _village() -> void:
 		_cottages[u[0]] = _house("upper cottage %s" % String(u[0]).substr(1), UPPER_ROW, float(u[1]), 6.0, 9.0,
 				{"finish": u[2], "top": u[0] == "u3", "doors": [["e", 0.25]], "windows": [["e", -0.2], ["s", 0.0]]}, H3)
 	_quay_dressing()
+	_copings()
 	# stairways: up from the quay to the middle terrace (west, in the gaps either side of the harbour row) ...
 	for z in [-18.5, 9.5]:
 		kit.stair(Vector3(QX - 9.0, H1, z), Vector3(T2X - 0.6, H2, z), 2.6, "stone", H1 - 0.3)
@@ -758,6 +789,38 @@ func _quay_dressing() -> void:
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mi)
+## (the third review, 11 Dec) capping stones along the quay's edge and the terrace walls' tops, following their bends:
+## a crisp line over the ground's metre grid (flush, look only); iron bollards on the quay's bastions (solid: cover)
+func _copings() -> void:
+	for w in [[0, H1, -36.0, 45.0, [-3.5, 1.4, 24.0, 1.5, 38.0, 2.3]], [1, H2, -45.0, 50.0, [-38.5, 1.5, -18.5, 1.6, -11.5, 1.0, -4.5, 0.7, 2.5, 1.0, 9.5, 1.6]],
+			[2, H3, -50.0, 50.0, [-22.5, 1.6, 8.5, 1.6]]]:
+		var lo: float = float(w[1]) - 2.0
+		var z := float(w[2])
+		var skips: Array = w[4]
+		while z < float(w[3]):
+			var dz := 1.0
+			var z1 := z + dz
+			var x0 := _wall_at(int(w[0]), z)
+			var x1 := _wall_at(int(w[0]), z1)
+			var mid := Vector2((x0 + x1) * 0.5, (z + z1) * 0.5)
+			var skip := false
+			for k in range(0, skips.size(), 2):
+				if absf(mid.y - float(skips[k])) < float(skips[k + 1]):
+					skip = true
+			var top: float = w[1]
+			if not skip and absf(height(mid.x - 0.5, mid.y) - top) < 0.2 and height(mid.x + 1.5, mid.y) < lo:
+				var d := Vector2(x1 - x0, dz)
+				kit.box(Vector3(mid.x - 0.12, top - 0.13, mid.y), Vector3(0.62, 0.34, d.length() + 0.04), "stone", Basis(Vector3.UP, atan2(d.x, d.y)), false)
+			z = z1
+	for b in QUAY_BUMPS:
+		for e in [-0.35, 0.35]:
+			var bz: float = float(b[0]) + float(b[1]) * e
+			var bp := Vector3(quay_x(bz) - 0.75, H1, bz)
+			kit.lathe(bp, [Vector2(0.24, 0.0), Vector2(0.2, 0.12), Vector2(0.17, 0.55), Vector2(0.26, 0.66), Vector2(0.24, 0.76), Vector2(0.0, 0.8)], "navy", 12, true)
+
+func _wall_at(k: int, z: float) -> float:
+	return quay_x(z) if k == 0 else (t2_x(z) if k == 1 else t3_x(z))
+
 ## low walls along both sides of a stairway (so it reads as one, and nobody walks off its edge by accident)
 func _rails_along(a: Vector3, b: Vector3, half: float) -> void:
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
@@ -788,17 +851,17 @@ func _harbour() -> void:
 	# (the bay's crossing: the village, the harbour wall, the pier and the headland make a ring, 7 Dec... the Cove's own)
 	var ja := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)
 	var jb := Vector3(38.6, PIER_Y, 20.0)
-	kit.ramp(ja, jb, 1.8, 0.3, "wood")
+	kit.ramp(ja, jb, JETTY_W, 0.3, "wood")
 	var jd := Vector3(jb.x - ja.x, 0, jb.z - ja.z)
 	var jn := int(jd.length() / 3.5)
 	var jbasis := Basis(Vector3.UP, atan2(jd.x, jd.z))
 	for k in jn + 1:
 		var q := ja.lerp(jb, float(k) / jn)
 		for s in [-1.0, 1.0]:
-			kit.box(Vector3(q.x, (PIER_Y - 0.3 - 6.0) * 0.5, q.z) + jbasis * Vector3(0.8 * s, 0, 0), Vector3(0.25, PIER_Y - 0.3 + 6.0, 0.25), "wood_dark", jbasis)
-	kit.stair(Vector3(jb.x - 0.3, PIER_Y, jb.z), Vector3(45.8, 6.0, jb.z), 2.4, "rock", -3.0)
-	kit.ramp(Vector3(30.0, PIER_Y, 18.9), Vector3(30.0, -1.4, 24.6), 1.6, 0.4, "wood")   # (steps down off its side into the water)
-	exits.append([Vector3(30.0, -0.8, 23.7), Vector3(30.0, PIER_Y, 19.0), true])
+			kit.box(Vector3(q.x, (PIER_Y - 0.3 - 6.0) * 0.5, q.z) + jbasis * Vector3((JETTY_W * 0.5 - 0.15) * s, 0, 0), Vector3(0.25, PIER_Y - 0.3 + 6.0, 0.25), "wood_dark", jbasis)
+	kit.stair(Vector3(jb.x - 0.3, PIER_Y, jb.z), Vector3(45.8, 6.0, jb.z), JETTY_W - 0.4, "rock", -3.0)
+	kit.ramp(Vector3(30.0, PIER_Y, 20.1), Vector3(30.0, -1.4, 25.8), 1.6, 0.4, "wood")   # (steps down off its side into the water)
+	exits.append([Vector3(30.0, -0.8, 24.9), Vector3(30.0, PIER_Y, 20.2), true])
 	places["the old jetty"] = (ja + jb) * 0.5
 	# steps down into the water: off the quay, off the wall's harbour side and off the pier's end (the ways out of the sea)
 	kit.stair(Vector3(QX + 0.2, H1, 24.0), Vector3(QX + 7.5, -1.4, 24.0), 2.4, "stone", -4.0)
@@ -809,12 +872,12 @@ func _harbour() -> void:
 	var pd := PIER_B - PIER_A
 	var pb := Basis(Vector3.UP, atan2(pd.x, pd.y))
 	var pm := (PIER_A + PIER_B) * 0.5
-	kit.box(Vector3(pm.x, PIER_Y - 0.2, pm.y), Vector3(3.2, 0.4, pd.length() + 1.0), "wood", pb)
+	kit.box(Vector3(pm.x, PIER_Y - 0.2, pm.y), Vector3(PIER_W, 0.4, pd.length() + 1.0), "wood", pb)
 	var posts := int(pd.length() / 4.0)
 	for k in posts + 1:
 		var q := PIER_A.lerp(PIER_B, float(k) / posts)
 		for s in [-1.0, 1.0]:
-			var o: Vector3 = pb * Vector3(1.4 * s, 0, 0)
+			var o: Vector3 = pb * Vector3((PIER_W * 0.5 - 0.2) * s, 0, 0)
 			kit.box(Vector3(q.x, (PIER_Y - 0.4 - 6.5) * 0.5, q.y) + o, Vector3(0.35, PIER_Y - 0.4 + 6.5, 0.35), "wood_dark", pb)
 			kit.box(Vector3(q.x, PIER_Y + 0.5, q.y) + o * 1.07, Vector3(0.14, 1.0, 0.14), "wood_dark", pb)   # (its rail posts)
 	# the platform at its end and the little shelter on it
@@ -868,36 +931,57 @@ func _bay_crossings() -> void:
 		var m: Vector2 = ((cw[0] as Vector2) + (cw[1] as Vector2)) * 0.5
 		exits.append([Vector3(m.x, -0.8, m.y), Vector3(m.x, CAUSE_Y, m.y), false])
 	exits.append([Vector3(ISLET.x + 6.0, -0.8, ISLET.y + 3.0), Vector3(ISLET.x + 2.0, height(ISLET.x + 2.0, ISLET.y + 1.0), ISLET.y + 1.0), false])
-	# the jetty's landing, a third of the way out
+	# the jetty's middle bay, a third of the way out: a wide deck to fight from (Pete, 11 Dec: "cover in the middle section
+	# to fight from"; and "remove some of the boxes ... add occasional fencing instead"): plank fences in the jetty's own
+	# timber along both its sides and one down its middle, so the bay is two lanes with cover from the beach and the bay
 	var ja := Vector3(PIER_B.x + 4.0, PIER_Y, PIER_B.y - 1.5)
 	var jb := Vector3(38.6, PIER_Y, 20.0)
 	var jd := Vector3(jb.x - ja.x, 0, jb.z - ja.z)
+	var jl := jd.length()
+	var jdir := jd / jl
 	var bs := Basis(Vector3.UP, atan2(jd.x, jd.z))
 	var q := ja.lerp(jb, 0.36)
-	var c := q + bs * Vector3(1.3, 0, 0)
-	kit.box(c + Vector3.DOWN * 0.15, Vector3(4.4, 0.3, 4.6), "wood", bs)
-	kit.flat_tops.append(AABB(c + Vector3(-2.4, -0.3, -2.4), Vector3(4.8, 0.3, 4.8)))
-	for k in [Vector2(-0.9, -2.1), Vector2(3.3, -2.1), Vector2(-0.9, 2.1), Vector2(3.3, 2.1)]:
+	kit.box(q + Vector3.DOWN * 0.15, Vector3(7.0, 0.3, 6.0), "wood", bs)
+	kit.flat_tops.append(AABB(q + Vector3(-3.6, -0.3, -3.6), Vector3(7.2, 0.3, 7.2)))
+	for k in [Vector2(-3.3, -2.8), Vector2(3.3, -2.8), Vector2(-3.3, 2.8), Vector2(3.3, 2.8)]:
 		var pp := q + bs * Vector3(k.x, 0, k.y)
 		kit.rod(Vector3(pp.x, -6.0, pp.z), Vector3(pp.x, PIER_Y - 0.25, pp.z), 0.17, "wood_dark", false, 8)
-	_crate(q + bs * Vector3(2.4, 0, -1.1), 1.3, atan2(jd.x, jd.z) + 0.15)
-	_crate(q + bs * Vector3(2.5, 1.3, -1.05), 0.9, atan2(jd.x, jd.z) - 0.3)
-	_crate(q + bs * Vector3(2.6, 0, 1.2), 1.1, atan2(jd.x, jd.z) - 0.1)
-	for k in [Vector3(1.4, 0, 1.6), Vector3(1.4, 0, 0.7), Vector3(1.45, 0.62, 1.15)]:
+	_fence(q + bs * Vector3(0, 0, -1.3), q + bs * Vector3(0, 0, 1.3))   # (down the middle: two lanes)
+	for sd in [-1.0, 1.0]:
+		_fence(q + bs * Vector3(3.3 * sd, 0, -2.7), q + bs * Vector3(3.3 * sd, 0, -0.6))
+		_fence(q + bs * Vector3(3.3 * sd, 0, 0.9), q + bs * Vector3(3.3 * sd, 0, 2.7))
+	for k in [Vector3(-3.0, 0, 2.5), Vector3(-2.95, 0.62, 2.5)]:   # (a couple of lobster pots in a corner, out of the way)
 		_pot(q + bs * k)
-	places["the jetty's landing"] = c
-	# (the third review, 11 Dec: the pier was an open lane) stacks of crates and pots against its rails, a third and two
-	# thirds of the way out, on alternate sides (the walk past them stays 2 m wide)
+	places["the jetty's landing"] = q
+	# and now and then along the jetty, a fence on one side or the other (low cover, the walk past stays wide)
+	for e in [[0.14, -1.0], [0.62, 1.0], [0.82, -1.0]]:
+		var fq := ja.lerp(jb, e[0])
+		var side := bs * Vector3((JETTY_W * 0.5 - 0.2) * float(e[1]), 0, 0)
+		_fence(fq + side - jdir * 1.2, fq + side + jdir * 1.2)
+	# the pier: no crates now (they were in the way), the same fences a third and two thirds of the way out, on
+	# alternate sides
 	var pd := PIER_B - PIER_A
-	var pyaw := atan2(pd.x, pd.y)
-	var pbs := Basis(Vector3.UP, pyaw)
+	var pbs := Basis(Vector3.UP, atan2(pd.x, pd.y))
+	var pdir := Vector3(pd.x, 0, pd.y).normalized()
 	for e in [[0.3, 1.0], [0.64, -1.0]]:
 		var pq := PIER_A.lerp(PIER_B, e[0])
-		var base := Vector3(pq.x, PIER_Y, pq.y) + pbs * Vector3(0.85 * float(e[1]), 0, 0)
-		_crate(base, 1.1, pyaw + 0.1)
-		_crate(base + pbs * Vector3(0, 0, 1.2), 1.0, pyaw - 0.2)
-		_crate(base + Vector3.UP * 1.1 + pbs * Vector3(0, 0, 0.5), 0.85, pyaw + 0.35)
-		_pot(base + pbs * Vector3(0, 0, -1.1))
+		var base := Vector3(pq.x, PIER_Y, pq.y) + pbs * Vector3((PIER_W * 0.5 - 0.35) * float(e[1]), 0, 0)
+		_fence(base - pdir * 1.3, base + pdir * 1.3)
+
+## a plank fence from a to b (feet on the deck): dark posts, three planks and a capping rail, the walkways' own timber;
+## solid, chest high (cover to crouch behind, and to shoot over standing)
+func _fence(a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var ln := Vector2(d.x, d.z).length()
+	var fb := Basis(Vector3.UP, atan2(d.x, d.z))
+	var m := (a + b) * 0.5
+	var n := maxi(1, int(ceil(ln / 1.4)))
+	for k in n + 1:
+		var p := a.lerp(b, float(k) / n)
+		kit.box(p + Vector3.UP * 0.62, Vector3(0.14, 1.24, 0.14), "wood_dark", fb)
+	for y in [0.3, 0.63, 0.96]:
+		kit.box(m + Vector3.UP * y, Vector3(0.07, 0.27, ln), "wood", fb)
+	kit.box(m + Vector3.UP * 1.17, Vector3(0.16, 0.08, ln + 0.1), "wood_dark", fb, false)
 ## (the second review, 10 Dec: the beach huts' and the keeper's cottage's shops stood in the open) cover at two shops:
 ## a striped windbreak round the beach huts' shop on its sea side, a dry-stone wall along the cliff's edge by the
 ## keeper's cottage's
@@ -1216,6 +1300,7 @@ const LH_HW := 2.85       # the stairs' square, half its width (inside the wall 
 const LH_BAND := 1.4      # the flights' and landings' width
 const LH_FLIGHTS := 15    # (15: the last landing in the north-west corner, by the gallery door)
 const LH_COLS := 40
+const LH_ZIP2 := PI * 7.0 / 9.0   # (Pete, 11 Dec: "a zipline to the top of the lighthouse that spans across the water") the gallery's side the long zip to the quay leaves from: south-west
 const LH_OUT := -PI * 0.5   # (the third review, 11 Dec) the side of the outside rope up to the gallery: north, over the keeper's yard
 
 func _lh_r(y: float) -> float:   # (y over the tower's foot)
@@ -1343,14 +1428,14 @@ func _lighthouse() -> void:
 	for j in LH_COLS:
 		var t0 := -PI + j * da
 		var t1 := t0 + da
-		if absf(wrapf((t0 + t1) * 0.5 - PI, -PI, PI)) < gap or absf(wrapf((t0 + t1) * 0.5 - LH_OUT, -PI, PI)) < gap:
+		if absf(wrapf((t0 + t1) * 0.5 - PI, -PI, PI)) < gap or absf(wrapf((t0 + t1) * 0.5 - LH_OUT, -PI, PI)) < gap or absf(wrapf((t0 + t1) * 0.5 - LH_ZIP2, -PI, PI)) < gap:
 			continue
 		var q0 := c + Vector3(cos(t0), 0, sin(t0)) * orr + Vector3.UP * TOWER_H
 		var q1 := c + Vector3(cos(t1), 0, sin(t1)) * orr + Vector3.UP * TOWER_H
 		for y in [0.55, 1.1]:
 			kit.rod(q0 + Vector3.UP * y, q1 + Vector3.UP * y, 0.045, "trim")
 		kit.rod(q0, q0 + Vector3.UP * 1.15, 0.055, "trim")
-		if absf(wrapf(t1 - PI, -PI, PI)) < gap or absf(wrapf(t1 - LH_OUT, -PI, PI)) < gap or absf(wrapf(t0 - LH_OUT, -PI, PI)) < gap:
+		if absf(wrapf(t1 - PI, -PI, PI)) < gap or absf(wrapf(t1 - LH_OUT, -PI, PI)) < gap or absf(wrapf(t1 - LH_ZIP2, -PI, PI)) < gap:
 			kit.rod(q1, q1 + Vector3.UP * 1.15, 0.055, "trim")
 		var dq := q1 - q0
 		kit.solid_box((q0 + q1) * 0.5 + Vector3.UP * 0.575, Vector3(0.12, 1.15, dq.length() + 0.06), "trim", Basis(Vector3.UP, atan2(dq.x, dq.z)))
@@ -1392,7 +1477,7 @@ var crabs: CoveLife = null
 var _bell_t := 2.0
 var boats: Array = []
 ## kind, one shore, the other, where in its crossing it starts
-const BOAT_ROUTES := [["rowboat", Vector3(-3.0, 0, -12.0), Vector3(19.5, 0, 14.5), 0.0],
+const BOAT_ROUTES := [["rowboat", Vector3(-3.0, 0, -12.0), Vector3(20.5, 0, 10.8), 0.0],   # (its far stop clear of the widened jetty)
 		["fishing", Vector3(-19.5, 0, 9.0), Vector3(8.0, 0, 9.0), 0.35]]
 const BEAM_SHADER := "shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
@@ -1473,6 +1558,13 @@ func _ways_up() -> void:
 	var from := Vector3(lh.x - TOWER - GALLERY * 0.5, lh.y, lh.z)
 	var to := Vector3(PIER_B.x + 2.0, PIER_Y, PIER_B.y - 1.0)
 	level.cross_zips.append({"pad": from, "to": to, "sag": 2.0, "kit": true})
+	# (Pete, 11 Dec) the long zip: from the gallery's south-west side right across the bay, over the pier, onto the quay's
+	# middle bastion by the bandstand (about 90 m, the gallery straight back into the village's fight)
+	var zr := _lh_r(TOWER_H) + GALLERY * 0.5
+	var from2 := Vector3(LIGHT.x + cos(LH_ZIP2) * zr, lh.y, LIGHT.z + sin(LH_ZIP2) * zr)
+	var to2 := Vector3(quay_x(13.5) - 1.6, H1, 13.5)
+	level.cross_zips.append({"pad": from2, "to": to2, "sag": 3.0, "kit": true})
+	places["the long zip's landing"] = to2
 	# the rope up the lighthouse's open stairwell, from its floor to the top landing: the quick way up, and the bots' only
 	# one (its flights wind over one another, which their map can't follow: nav_carve takes them out of it)
 	var cm := LH_HW - LH_BAND * 0.5
@@ -1964,9 +2056,9 @@ func gull_flocks() -> Array:
 			{"c": Vector3(60, 34, 40), "r": 10.0, "w": 0.24, "drift": 3.0, "n": 4}]
 ## a footstep's kind on the open ground (audio/surfaces.gd): sand by the sea, stone on the quay and lanes, grass on top
 func step_at(p: Vector3) -> String:
-	if p.y < SEA + 3.0 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0) and not (p.x < QX + 0.5 and p.z > -36.0):
+	if p.y < SEA + 3.0 and (p.z > edge_z(p.x) + 3.0 or p.x > 30.0) and not (p.x < quay_x(p.z) + 0.5 and p.z > -36.0):
 		return "sand"
-	if p.x < QX + 0.5 and absf(p.y - H1) < 0.3:
+	if p.x < quay_x(p.z) + 0.5 and absf(p.y - H1) < 0.3:
 		return "stone"
 	return "grass"
 
@@ -2016,7 +2108,7 @@ func area_of(p: Vector3) -> String:
 		return "pier"
 	if p.z > 12.0 and p.x < -10.0 and p.y < 5.0:
 		return "harbour"
-	if p.x < QX + 1.0:
+	if p.x < quay_x(p.z) + 1.0:
 		return "village"
 	if p.z < -14.0:
 		return "beach"

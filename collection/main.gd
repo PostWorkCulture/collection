@@ -1434,6 +1434,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _star_checks()
 	if cfg.get("valley_zips", false):
 		await _valley_zip_checks()
+	if cfg.get("cove_zips", false):   # (Lighthouse Cove: every zip ridden, as the Valley's are)
+		await _valley_zip_checks()
 	if cfg.get("valley_detail", false) and level.valley_map:
 		await _valley_detail_checks()
 	if cfg.get("valley_ways", false) and level.valley_map:
@@ -2454,7 +2456,7 @@ func _valley_zip_checks() -> void:
 		Input.action_release("jump")
 		var rode: bool = player.zip_ride
 		var t0 := Time.get_ticks_msec()
-		while player.zip_ride and Time.get_ticks_msec() - t0 < 9000:
+		while player.zip_ride and Time.get_ticks_msec() - t0 < 14000:   # (the Cove's long zip: about 90 m)
 			await get_tree().physics_frame
 		var secs := (Time.get_ticks_msec() - t0) / 1000.0
 		await _wait(1.0)
