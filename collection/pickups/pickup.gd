@@ -28,10 +28,10 @@ const LABEL := 0.7         # its picture, as a share of a side
 static var _icons := {}     # "kind/id/skin" -> the item's picture (ItemView, kept in the match)
 ## The crate's frame is painted by what is inside (Pete, 10 Dec: "make the box colour an identifier as well"), so you
 ## can tell from across a room, where the picture is a speck: lime the SMGs, black the rifles, grey the crossbow, red
-## the rocket launcher; plain wood the gadgets and the rest (pistol, revolver, shotgun, bat: Pete, leave them plain).
-## crates/crate.gd FINISHES
+## the rocket launcher, purple the sniper (Pete, 11 Dec: "Yes, own colour"); plain wood the gadgets and the rest
+## (pistol, revolver, shotgun, bat: Pete, leave them plain). crates/crate.gd FINISHES
 const RIFLES := ["aug", "akm", "m4"]
-const CRATE_FINISHES := ["pine", "lime", "black", "grey", "red"]
+const CRATE_FINISHES := ["pine", "lime", "black", "grey", "red", "purple"]
 
 static func crate_finish(k: String, gid: String) -> String:
 	if k != "gun":
@@ -44,6 +44,8 @@ static func crate_finish(k: String, gid: String) -> String:
 		return "grey"
 	if gid == "rocket":
 		return "red"
+	if gid == "sniper":
+		return "purple"
 	return "pine"
 
 const TAKE_R := 1.2
