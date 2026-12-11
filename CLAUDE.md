@@ -18,6 +18,7 @@ Read this file and `DESIGN.md` before doing anything. If a request conflicts wit
    The active plan is `docs/collection/plan_aaa.md` (the finished one is `docs/collection/plan.md`); read its Status line and the phase you're working on.
    The new game modes (Hide & Seek, King of the Hill) have their own plan, `docs/collection/plan_modes.md` (6 Dec): read its Status line before working on them.
    The third map, Lighthouse Cove, has its own plan, `docs/collection/plan_lighthouse_cove.md` (10 Dec): read its Status line before working on it.
+   The fourth mode, Splat Snipers, has its own plan, `docs/collection/plan_splat.md` (11 Dec): read its Status line before working on it.
    **After a context compaction** (or when unsure what was agreed), do the same before carrying on: re-read DESIGN.md (Build status, Known issues, latest Decision log entries) and the plan's Status line, and run `git status` and `git log --oneline -10`. Chat history before the compaction is not a source of truth.
    **Keep the logs current as you go:** anything agreed with Pete, tried and rejected, or left half done goes into DESIGN.md (Decision log / Known issues / Build status) in the same commit, and the plan's Status line moves when a phase does. Before a long task or a natural break, write down where things stand so nothing lives only in the chat.
 5. **One task per commit.** Don't bundle unrelated fixes.

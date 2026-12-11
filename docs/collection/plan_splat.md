@@ -1,0 +1,39 @@
+# Splat Snipers: plan
+
+**Status:** started 11 Dec 2026 at Pete's request. Rules agreed the same day (DESIGN.md §13, Splat Snipers). Phase 0 done (rules written down). Phases 1 to 5 not started.
+
+Pete, 11 Dec: "develop a fun, timed, snipers only mode where you have to find a sniper (bring snipers over from 1v1). Other lethals collectable still and open to some other fun suggestions to make it a truely unique mode. Maybe snipers could be paintball sniper so each fires tiny colourful balls that splat everywhere and if you hit someone it oozes all over them and they stay painted until death."
+
+His answers the same day:
+- Winning: most eliminations in 5 minutes.
+- Extras: all four offered (painted footprints, goggle splat, scope glint, a rainbow sniper at 1:00).
+- Paint colour: each player's own.
+- Name: Splat Snipers.
+
+## Phases
+0. **Rules** into DESIGN.md §13 and this plan. *Done 11 Dec.*
+1. **1v1's other five snipers**: Kar98, Reaper, Titan .50, Vanguard and Phantom.
+   - Models: `tools/gun_export/` from collection-v1, as the HDR was.
+   - Numbers: collection-v1's, with rounds a pickup in place of 1v1's magazines and reloads.
+   - Sounds: 1v1's `hdr` and `kar` shots at its pitches.
+   - The HDR's scope, and its hold-and-release with no hip shots.
+   - They appear only in this mode.
+2. **The mode** (`game/modes/splat_mode.gd`, hooked in as King of the Hill is):
+   - A 5:00 clock with overtime on a tie at the top.
+   - A point an elimination.
+   - Every gun crate holds a sniper, in its purple crate; the gadgets stay; no stars or shops.
+   - Its HUD plate, leaderboard, pause standings, results and awards.
+   - The start screen's Mode row and `--mode=splat`.
+3. **Paint**:
+   - Each player's colour.
+   - A ball seen flying along each shot.
+   - Splats where it lands that stay for the match.
+   - A hit oozes paint over whoever it hits, there until they're eliminated, and the paint replaces the red spray in this mode.
+4. **The extras**: painted footprints, goggle splat, scope glint, and the rainbow sniper at 1:00.
+5. **Bots**:
+   - Go for a sniper crate when they have none.
+   - Use each sniper's range.
+   - The nearest few go for the rainbow crate.
+6. **Loading screen and tips**: its own captions now, its own frames and first-run tips later.
+
+Each phase is checked on all three maps (Mansion, Valley, Lighthouse Cove) and played live before it's pushed.
