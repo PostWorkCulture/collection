@@ -142,6 +142,13 @@ editor and the game running from it. Its tools show up as `mcp__godot-ai__*` onc
 
 ## Publishing
 - Auto publish **(Pete, 30 Nov 2026)**: once the checks pass, commit and push (or merge) to `main` without waiting for his approval. Anything new that Pete will see (models, rooms, effects, UI) still gets preview images sent to him. Say what was pushed and the commit hash.
+- Auto local and itch **(Pete, 11 Dec 2026: "From now on we should auto push to local and itch unless stated otherwise")**:
+  after every push to `main`, bring Pete's folder up to it (`git merge --ff-only origin/main` there; `git reset --keep origin/main`
+  if his `main` holds a commit of yours that went up rebased). If the push changed the game (`collection/`), push a new build to
+  itch.io too (`.\tools\export\windows.ps1 -Push`). Make it from a clean worktree at the pushed commit, because the script won't build
+  a `collection\` with uncommitted changes and Pete's folder often has other sessions' files. Only checked commits go up: every
+  player's copy updates. Docs-only pushes make no build. Skip either step when Pete says so for that change. Say which commit
+  went up.
 - Other sessions share this checkout: before pushing, check `git log origin/main..main` and push only up to your own commit (`git push origin <sha>:main`).
 - End every reply with one of: "Published" (this reply pushed to `main`), "Unpublished" (this reply changed files that aren't pushed yet) or "Nothing to publish" (this reply changed no files).
-- Builds **(Pete, 9 Dec 2026: "let's start with Windows")**: the Windows build is set up. `.\tools\export\windows.ps1` makes `build\imok-collection-windows-<commit>.zip` (see `tools/export/README.md`); `build\` is gitignored, never commit it. Builds are published on itch.io **(Pete, 10 Dec 2026)** with `.\tools\export\windows.ps1 -Push` (butler; see `tools/export/README.md`), to the page in `tools/export/itch.txt`. Push a build only when Pete asks for one: pushing updates every player's copy. Don't change the page's visibility, price or text without his say-so, and don't upload builds anywhere else. Mobile is parked (DESIGN.md → "Parking lot"); don't set up other exports until Pete asks.
+- Builds **(Pete, 9 Dec 2026: "let's start with Windows")**: the Windows build is set up. `.\tools\export\windows.ps1` makes `build\imok-collection-windows-<commit>.zip` (see `tools/export/README.md`); `build\` is gitignored, never commit it. Builds are published on itch.io **(Pete, 10 Dec 2026)** with `.\tools\export\windows.ps1 -Push` (butler; see `tools/export/README.md`), to the page in `tools/export/itch.txt`. When builds go up: see "Auto local and itch" above. Don't change the page's visibility, price or text without his say-so, and don't upload builds anywhere else. Mobile is parked (DESIGN.md → "Parking lot"); don't set up other exports until Pete asks.
