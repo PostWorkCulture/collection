@@ -565,11 +565,11 @@ func _read_player_input(dt: float) -> void:
 func _ads_look() -> float:
 	return float(Weapons.ads(current_weapon()).look)
 
-## aimed through the launcher's optic in first person: the gun gives way to it (the HUD draws it)
+## aimed through the launcher's optic or the HDR's scope in first person: the gun gives way to it (the HUD draws it)
 func scoped() -> bool:
 	if not is_player or not alive or downed or not first_person() or ads_k < 0.9:
 		return false
-	return slot == "gun" and String(Weapons.ads(current_weapon()).sight) == "rpg"
+	return slot == "gun" and String(Weapons.ads(current_weapon()).sight) in ["rpg", "scope"]
 
 ## the look stick after its deadzone (0.12, measured round the middle) and a curve (power 1.6)
 static func pad_look(raw: Vector2) -> Vector2:
@@ -961,6 +961,8 @@ func current_spread() -> float:
 		s *= 1.45
 	if not is_on_floor() and not on_ladder:
 		s *= 2.2
+	if ads_k > 0.5 and Weapons.ads(current_weapon()).get("sight", "") == "scope" and Vector2(velocity.x, velocity.z).length() > 2.0:
+		s += 1.2   # (1v1's: the HDR scoped on the move)
 	if crouching:
 		s *= 0.65
 	return s + bloom * (0.3 if ads_k > 0.9 else 1.0)
@@ -1032,7 +1034,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 	if pellets > 1:   # a few streaks from the pellets
 		for i in mini(3, ends.size()):
 			Effects.tracer(world, mz, ends[i])
-	elif shots % 2 == 1:   # a thin streak on every other bullet
+	elif shots % 2 == 1 or id == "sniper":   # a thin streak on every other bullet (every HDR round)
 		Effects.tracer(world, mz, end)
 	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
 	# (your own flash is drawn at half size while you aim through a reflex sight: it sits in the bottom of the window)
@@ -1047,7 +1049,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 	var snd: Array = g.sound
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
-	if game and shots % 3 == 1:
+	if game and (shots % 3 == 1 or id == "sniper"):   # (every HDR shot is heard)
 		game.make_noise(global_position, 40.0, self)
 	_recoil(id, g)
 	_after_shot(world)
@@ -1351,7 +1353,7 @@ func _physics_process(dt: float) -> void:
 	# firing a gun aims down the sights by itself (Pete, 26 Nov), and stays aimed a moment after you let go
 	if not in_fire:
 		_draw_cancel = false
-	if in_fire and not melee and not _draw_cancel:
+	if in_fire and not melee and not _draw_cancel and Weapons.ads(id).get("fire_aims", true):   # (not the HDR: from the hip)
 		_fire_ads_t = AUTO_ADS_HOLD
 	_fire_ads_t -= dt
 	ads = (in_aim or _fire_ads_t > 0.0) and not melee and not downed and daze_t <= 0.0

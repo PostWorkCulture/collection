@@ -1,7 +1,7 @@
 # Gun export
 
 Makes `collection/weapons/guns/<id>.glb` (the MP5, Uzi, Vector, P90, UMP, Sting, Crossbow, SPAS-12
-`shotgun`, Rocket Launcher `rocket`, and since 10 Dec the AKM `akm` and M4 `m4`, 1v1's `ar` and `gar`) from the detailed gun models in imok 1v1 at `collection-v1` (76738cc): its
+`shotgun`, Rocket Launcher `rocket`, and since 10 Dec the AKM `akm` and M4 `m4`, 1v1's `ar` and `gar`; since 11 Dec the HDR `sniper`) from the detailed gun models in imok 1v1 at `collection-v1` (76738cc): its
 `heroModel`, the one 1v1 draws in first person and in the characters' hands. 1v1 has since dropped the Uzi, P90 and
 Sting, so this commit is the source for all ten. To make only some, cut `IDS` in `export.js` down to them first.
 

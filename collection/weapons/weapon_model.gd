@@ -201,7 +201,8 @@ static func _bat(root: Node3D, skin: String) -> void:
 ## The AUG, the Pistol and the Revolver are Pete's Tripo models (4 Dec), baked down to the same set-up by
 ## tools/gun_bake/: one mesh and one set of textures each; the AUG's body is its "accent", the pistols keep their paint.
 ## The AKM and the M4 are 1v1's ("ar" and "gar" there; Pete, 10 Dec), exported the same way, at rifle size (0.80, 0.78 m).
-const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4"]
+## The HDR sniper is 1v1's "sniper" (Pete, 11 Dec), at the AKM's scale: 1.12 m, its scope and bipod on.
+const GUN_IDS := ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4", "sniper"]
 static var _guns := {}   # id -> {"mesh": ArrayMesh, "accent": [surface indices], "marks": {name: Vector3}}
 
 static func _mat_key(m: Material) -> String:

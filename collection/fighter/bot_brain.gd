@@ -1087,6 +1087,9 @@ func _physics_process(dt: float) -> void:
 				if (gid == "rocket" and tdist < 7.5) or (gid == "shotgun" and tdist > 18.0):
 					fire = false
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
+				if gid == "sniper" and tdist > 5.0:   # (the HDR, 11 Dec) it scopes in, and shoots once it's through the scope
+					aim = true
+					fire = fire and f.ads_k > 0.9
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw
 	var want_pitch := 0.0

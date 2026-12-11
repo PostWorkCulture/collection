@@ -13,7 +13,9 @@ const AMMO := 80            # every gun pickup holds 80 bullets, no reload (was 
 const KEEP_AT := 10         # can't swap guns while the current one still has this many
 const ADS_SPEED := 5.6 * 1.125   # walking speed while aiming (web: 5.6 x MOVE_MUL)
 # the guns placed as pickups
-const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4"]
+# (Pete, 11 Dec: "Add a sniper from the 1v1 roster into the game as a pickup (same likelyhoood as an AR)": the HDR, as
+# likely as the AKM or the M4, as every gun but the SMGs is)
+const CO_GUNS: Array[String] = ["mp5", "uzi", "vector", "p90", "ump", "sting", "crossbow", "shotgun", "rocket", "aug", "pistol", "revolver", "akm", "m4", "sniper"]
 const SMG_WEIGHT := 2.0     # each SMG is twice as likely as any other gun to be placed (Pete, 3 Dec): 75% SMGs, was 60%
 
 ## a gun for a pickup, SMGs weighted SMG_WEIGHT
@@ -29,8 +31,9 @@ static func random_gun() -> String:
 	return CO_GUNS[0]
 
 const BOLTS := 8            # a crossbow pickup holds 8 bolts (Pete, 10 Dec: "maybe just 8 bolts and 8 rockets"; 40 for an hour)
-const FULL := {"crossbow": BOLTS, "shotgun": 32, "rocket": 8, "pistol": 48, "revolver": 24}   # (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec and 10 Dec)
-const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets"}
+const FULL := {"crossbow": BOLTS, "shotgun": 32, "rocket": 8, "pistol": 48, "revolver": 24, "sniper": 10}   # (Pete, 2 Dec: the launcher with 2 rockets; doubled 5 Dec and 10 Dec)
+# (the HDR, 11 Dec: 10 rounds, near the bow's and the launcher's 8; ours, 1v1's magazine is 3 with reloads)
+const UNIT := {"crossbow": "bolts", "shotgun": "shells", "rocket": "rockets", "sniper": "rounds"}
 
 ## what a fresh pickup of this gun holds
 static func full(id: String) -> int:
@@ -61,6 +64,8 @@ static func unit(id: String) -> String:
 ## hip_only: never aims; it fires the moment you pull (Pete, 10 Dec: "Shotguns should also be hipfire only, aiming is a
 ## nightmare!"; its ADS numbers are kept in case it comes back).
 ## aim_loaded: it only aims once reloaded (Pete, 10 Dec: the crossbow, its 1.8 s between bolts).
+## fire_aims: false: firing doesn't bring it up to the eye by itself (every other gun's does, Pete, 26 Nov): the HDR
+## shoots from the hip on left click and scopes on right click, as in 1v1.
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"; 9 Dec: "ultra quick", a touch
 ## quicker again); the heavier ones a touch slower. Coming down takes 60% of it (fighter.gd ADS_OUT).
 const ADS := {
@@ -70,6 +75,9 @@ const ADS := {
 	"shotgun": {"time": 0.06, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "eye": 0.15, "hip_only": true},
 	"crossbow": {"time": 0.06, "move": 0.85, "look": 0.7, "sight": "optic", "reticle": "ring", "zoom_x": 2.0, "raise": 0.015, "release": true, "aim_loaded": true},
 	"rocket": {"time": 0.09, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
+	# the HDR (11 Dec): right click scopes, left click fires, from the hip too (as in 1v1); "scope" is 1v1's sniper
+	# scope over the whole screen (the gun gives way to it, hud.gd _draw_optic), 4x, the look slowed to match
+	"sniper": {"time": 0.1, "move": 0.6, "look": 0.35, "sight": "scope", "zoom_x": 4.0, "raise": 0.03, "fire_aims": false},
 }
 
 static func ads(id: String) -> Dictionary:
@@ -126,6 +134,10 @@ const STATS := {
 	# blast up to 68 over 6 m (yourself included; Pete, 8 Dec: "increase ... the blast from rockets", was 4.5 m);
 	# 1.6 s between the two
 	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 6.0, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.12, "sound": ["rpg", 1.0], "color": "#3bb54a"},
+	# 1v1's sniper, the HDR (Pete, 11 Dec: "Add a sniper from the 1v1 roster"): collection-v1's numbers. 90 a hit and x2
+	# to the head, so two body shots down and one to the head does; no falloff; one shot a pull, 1.3 s between (its
+	# bolt); 5 degrees from the hip, dead on through the scope. Its own shot sound (audio/sfx/hdr.mp3)
+	"sniper": {"name": "HDR", "semi": true, "dmg": 90.0, "head": 2.0, "rate": 1.3, "spread": 5.0, "ads_spread": 0.0, "zoom": 20.0, "kick": 0.06, "bloom": 0.0, "weight": 1.05, "sound": ["hdr", 1.0], "color": "#3d6b46"},
 }
 
 ## How each gun kicks (AAA phase 2), on top of its web stats. All angles in radians, per shot, for you (bots aim their
@@ -150,6 +162,7 @@ const RECOIL := {
 	"revolver": {"side": 0.0, "jit": 0.003, "punch": 0.03, "back": 0.07, "rise": 0.3},
 	"akm": {"side": 0.0008, "jit": 0.002, "punch": 0.012, "back": 0.045, "rise": 0.08},
 	"m4": {"side": 0.0005, "jit": 0.0014, "punch": 0.008, "back": 0.035, "rise": 0.05},
+	"sniper": {"side": 0.0, "jit": 0.002, "punch": 0.035, "back": 0.09, "rise": 0.22},   # one hard shove, like the bow
 }
 
 static func recoil(id: String) -> Dictionary:

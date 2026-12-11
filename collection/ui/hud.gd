@@ -1594,10 +1594,22 @@ func _draw_pellet_ring(c: Vector2, r: float) -> void:
 ## someone's under it (the crossbow had a lens like it with four fine hairs till 9 Dec, now the SMGs' reflex sight)
 func _draw_optic(c: Vector2, kind: String, k: float) -> void:
 	var sz := _optic.size
-	var r := minf(sz.x, sz.y) * 0.38 * lerpf(1.35, 1.0, k * k * (3.0 - 2.0 * k))
+	var scope := kind == "scope"
+	var r := minf(sz.x, sz.y) * (0.34 if scope else 0.38) * lerpf(1.35, 1.0, k * k * (3.0 - 2.0 * k))
 	var w := sz.length() * 1.2
 	var u := minf(sz.x, sz.y) / 1080.0
 	_optic.draw_arc(c, r + w * 0.5, 0.0, TAU, 128, Color(LENS_DARK, k), w)   # outside the lens
+	if scope:   # the HDR's (1v1's sniper scope): fine dark hairs right across the lens, a white rim glowing in, the red dot
+		var hair := Color(LENS_DARK, 0.85 * k)
+		_optic.draw_line(c - Vector2(r, 0), c + Vector2(r, 0), hair, 1.5 * u, true)
+		_optic.draw_line(c - Vector2(0, r), c + Vector2(0, r), hair, 1.5 * u, true)
+		_optic.draw_arc(c, r - 6.0 * u, 0.0, TAU, 128, Color(1, 1, 1, 0.14 * k), 12.0 * u, true)
+		_optic.draw_arc(c, r, 0.0, TAU, 128, Color(1, 1, 1, k), 3.0 * u, true)
+		# (Pete, 11 Dec: "Add tiny red circle to the sniper scope") a thin red ring round the dot, softly glowing
+		_optic.draw_arc(c, 9.0 * u, 0.0, TAU, 48, Color(RED_DOT, 0.18 * k), 4.5 * u, true)
+		_optic.draw_arc(c, 9.0 * u, 0.0, TAU, 48, Color(RED_DOT, k), 1.6 * u, true)
+		_red_dot(c, 1.8 * u, _optic)
+		return
 	_optic.draw_arc(c, r - 5.0 * u, 0.0, TAU, 128, Color(0, 0, 0, 0.3 * k), 10.0 * u, true)   # the lens edge shading in
 	_optic.draw_arc(c, r, 0.0, TAU, 128, Color(0.16, 0.17, 0.2, k), 3.0 * u, true)   # and its rim
 	var on := _on_target

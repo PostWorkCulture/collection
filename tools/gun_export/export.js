@@ -6,15 +6,18 @@
 //   - the gun's own colour named "accent" (a skin replaces it), the crossbow's loaded bolt named "bolt_loaded"
 //   - effects that only work in the web game left out: muzzle heat glows, sprites, the fired-state duplicates
 (async()=>{const X=__X,T=X.THREE; const {GLTFExporter}=await import('/__export/gltf_exporter.js');
-const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket',akm:'ar',m4:'gar'};
+const IDS={mp5:'smg',uzi:'hornet',vector:'vector',p90:'p90',ump:'ump',sting:'sting',crossbow:'crossbow',shotgun:'shotgun',rocket:'rocket',akm:'ar',m4:'gar',sniper:'sniper'};
 // metres per 1v1 unit: the SMGs and crossbow share one, so they keep 1v1's sizes against each other (MP5 0.59 m,
 // crossbow 0.97 m). SCALE and GRIP: a gun that needs its own (the rifles, 10 Dec: at S0 they were 1.25 and 1.17 m,
-// now 0.80 and 0.78)
-const SCALE={akm:0.308,m4:0.32}, S0=0.48;
+// now 0.80 and 0.78; the HDR sniper, 11 Dec, at the AKM's scale: 1.12 m)
+const SCALE={akm:0.308,m4:0.32,sniper:0.308}, S0=0.48;
 const GRIP={}, GRIP0=[0,-0.08,0.03];
+// markers 1v1 only sets on a gun's first-person build, given here for the ones whose loadout model has none (the HDR:
+// the muzzle brake's tip, the scope's line and eyepiece, and its hands from 1v1's HOLD table)
+const MARKS={sniper:{muzZ:2.33,muzY:.08,sightY:.34,rearZ:-.33,hands:{r:[0,-.2,-.36],l:[.02,-.04,.5]}}};
 const out={};
 for(const [ours,web] of Object.entries(IDS)){
-  const g=X.heroModel(web,X.B.roundedBox,true); const U=g.userData;
+  const g=X.heroModel(web,X.B.roundedBox,true); const U=g.userData; if(MARKS[ours]) Object.assign(U,MARKS[ours]);
   // drop what the exporter can't carry or the game draws itself
   const rm=[]; g.traverse(o=>{ if(o.isSprite||o.isLine||o.isLineSegments||o.isPoints||o.isLight) rm.push(o);
     else if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material];

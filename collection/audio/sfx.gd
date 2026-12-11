@@ -10,7 +10,7 @@ extends RefCounted
 ##   outside is dry.
 
 const DIR := "res://audio/sfx/"
-const WEAPON_SOUNDS := ["smgnova", "pistol", "pistol_shot", "revolver_shot", "akm", "m4", "fistwhoosh", "fisthit", "batswing", "swordhit", "dry", "swap"]
+const WEAPON_SOUNDS := ["smgnova", "pistol", "pistol_shot", "revolver_shot", "akm", "m4", "hdr", "fistwhoosh", "fisthit", "batswing", "swordhit", "dry", "swap"]
 const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
 
