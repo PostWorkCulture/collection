@@ -60,12 +60,11 @@ static func unit(id: String) -> String:
 ## sits once aimed (fighter.gd SIGHT_EYE unless given: the pistols and the shotgun are held out further, so they're
 ## small on the screen and the view round the sights is clear; Pete, 6 Dec: "clean ads for the other weapons").
 ## release: hold fire to aim, let go to shoot (Pete, 2 Dec: the crossbow and the rocket launcher; 6 Dec: "Shotguns and
-## crossbow and rocket should be hold then release to shoot"; the shotgun too until 10 Dec).
+## crossbow and rocket should be hold then release to shoot"; the shotgun too until 10 Dec; the HDR, 11 Dec).
 ## hip_only: never aims; it fires the moment you pull (Pete, 10 Dec: "Shotguns should also be hipfire only, aiming is a
 ## nightmare!"; its ADS numbers are kept in case it comes back).
 ## aim_loaded: it only aims once reloaded (Pete, 10 Dec: the crossbow, its 1.8 s between bolts).
-## fire_aims: false: firing doesn't bring it up to the eye by itself (every other gun's does, Pete, 26 Nov): the HDR
-## shoots from the hip on left click and scopes on right click, as in 1v1.
+## scoped_only: (with release) letting go fires only once it's all the way up to the eye (the HDR: no hip shots).
 ## Every gun aims ultra fast (Pete, 3 Dec: "All ADSs should be ultra snappy/fast"; 9 Dec: "ultra quick", a touch
 ## quicker again); the heavier ones a touch slower. Coming down takes 60% of it (fighter.gd ADS_OUT).
 const ADS := {
@@ -75,9 +74,11 @@ const ADS := {
 	"shotgun": {"time": 0.06, "move": 1.25, "look": 1.0, "sight": "ring", "raise": 0.018, "eye": 0.15, "hip_only": true},
 	"crossbow": {"time": 0.06, "move": 0.85, "look": 0.7, "sight": "optic", "reticle": "ring", "zoom_x": 2.0, "raise": 0.015, "release": true, "aim_loaded": true},
 	"rocket": {"time": 0.09, "move": 0.7, "look": 0.5, "sight": "rpg", "raise": 0.035, "release": true},
-	# the HDR (11 Dec): right click scopes, left click fires, from the hip too (as in 1v1); "scope" is 1v1's sniper
-	# scope over the whole screen (the gun gives way to it, hud.gd _draw_optic), 4x, the look slowed to match
-	"sniper": {"time": 0.1, "move": 0.6, "look": 0.35, "sight": "scope", "zoom_x": 4.0, "raise": 0.03, "fire_aims": false},
+	# the HDR (11 Dec): "scope" is 1v1's sniper scope over the whole screen (the gun gives way to it, hud.gd
+	# _draw_optic), 4x, the look slowed to match. Hold fire to scope in, let go to shoot, and never from the hip (Pete,
+	# 11 Dec: "There should be no hip shot only hold and release to shoot for snipers"): let go before it's up and
+	# nothing is fired
+	"sniper": {"time": 0.1, "move": 0.6, "look": 0.35, "sight": "scope", "zoom_x": 4.0, "raise": 0.03, "release": true, "scoped_only": true},
 }
 
 static func ads(id: String) -> Dictionary:

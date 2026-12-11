@@ -3422,9 +3422,10 @@ func _attack_until(target: Node, done: Callable, secs: float, snap_at_hit := -1,
 	Input.action_release("fire")
 	player.dealt_hit.disconnect(cb)
 
-## the HDR (Pete, 11 Dec: "Add a sniper from the 1v1 roster"): a pull from the hip fires at once and doesn't bring it
-## up to the eye; held, it fires once a pull; scoped (right click) the view is 4x and the scope is drawn; through it a
-## body shot takes 90 and a second downs, one to the head downs; a pickup's 10 rounds
+## the HDR (Pete, 11 Dec: "Add a sniper from the 1v1 roster"; "There should be no hip shot only hold and release to
+## shoot for snipers"): a quick tap fires nothing (it isn't up to the eye yet); held, it scopes in and fires nothing
+## till it's let go, then one shot; scoped the view is 4x and the scope is drawn; through it a body shot takes 90 and a
+## second downs, one to the head downs; a pickup's 10 rounds
 func _sniper_checks() -> void:
 	var d: Node = dummies[0]
 	Settings.camera_mode = "first"
@@ -3433,41 +3434,50 @@ func _sniper_checks() -> void:
 	player.give_gun("sniper", Weapons.full("sniper"))
 	var full: int = player.ammo
 	await _wait(0.6)
-	# from the hip, aimed away from everyone (up at the sky): one pull, then fire held down for 1.6 s
+	# aimed away from everyone (up at the sky): a quick tap, then fire held down for 1.6 s and let go
 	player.pitch = 1.2
 	Input.action_press("fire")
-	await _wait(0.15)
-	var hip_k: float = player.ads_k
+	for i in 3:
+		await get_tree().physics_frame
 	Input.action_release("fire")
-	var hip_n: int = full - player.ammo
-	await _wait(1.4)
+	await _wait(0.2)
+	var tap_n: int = full - player.ammo
 	Input.action_press("fire")
 	await _wait(1.6)
+	var held_n: int = full - player.ammo - tap_n
+	var held_k: float = player.ads_k
 	Input.action_release("fire")
-	var held_n: int = full - player.ammo - hip_n
-	# scoped at a fresh dummy 10 m away
+	await _wait(0.2)
+	var let_n: int = full - player.ammo - tap_n - held_n
+	await _wait(1.4)
+	# at a fresh dummy 10 m away: held (it scopes in) on the spot a moment, the last shot's climb still coming back
+	# down, then let go
 	var dealt: Array = []
 	var cb := func(_t, amt, head, _f): dealt.append([amt, head])
 	player.dealt_hit.connect(cb)
 	var shoot := func(at: Vector3) -> void:
-		# held on the spot a moment (the last shot's climb is still coming back down) and through the pull
-		for i in 40:
+		Input.action_press("fire")
+		for i in 50:
 			_face(player, at)
-			if i == 36:
-				Input.action_press("fire")
 			await get_tree().physics_frame
 		Input.action_release("fire")
+		await get_tree().physics_frame
 		await _wait(1.4)   # (its bolt: 1.3 s)
 	d.respawn_at(d.global_position, d.yaw)
 	d.shield_t = 0.0
 	await _wait(0.3)
-	_face(player, d.global_position + Vector3.UP * 1.3)
-	Input.action_press("aim")
-	await _wait(0.4)
+	var body: Vector3 = d.global_position + Vector3.UP * 1.3
+	Input.action_press("fire")
+	for i in 50:
+		_face(player, body)
+		await get_tree().physics_frame
 	var scoped: bool = player.scoped()
 	var fov: float = player.cam.fov
 	await _snap("p2_03b_sniper_scoped_first.png")
-	await shoot.call(d.global_position + Vector3.UP * 1.3)
+	_face(player, body)
+	Input.action_release("fire")
+	await get_tree().physics_frame
+	await _wait(1.4)
 	var hp1: float = d.hp
 	await shoot.call(d.global_position + Vector3.UP * 1.3)
 	var down2: bool = d.downed
@@ -3478,9 +3488,8 @@ func _sniper_checks() -> void:
 	var eye_h: float = d.eye_pos().y - d.global_position.y
 	await shoot.call(d.global_position + Vector3.UP * 1.95)   # (where the bots aim for a head)
 	var head_hit: Array = dealt[0] if not dealt.is_empty() else [0, false]
-	Input.action_release("aim")
 	player.dealt_hit.disconnect(cb)
-	_log("AUTOTEST sniper: a pull from the hip fired %d and came up to the eye %.2f (want 1, 0.00); held 1.6 s fired %d (want 1: one a pull); scoped=%s, view %.0f deg (want true, about 28: 4x of %.0f); a body shot left hp %d (want 10), the second downed=%s; a head shot dealt %d head=%s downed=%s (want 180, true, true; its eye %.2f m up); a pickup holds %d %s (want 10 rounds)" % [hip_n, hip_k, held_n, scoped, fov, Settings.fov, roundi(hp1), down2, int(head_hit[0]), head_hit[1], d.downed, eye_h, Weapons.full("sniper"), Weapons.unit("sniper")])
+	_log("AUTOTEST sniper: a quick tap fired %d (want 0: no hip shots); held 1.6 s fired %d, up to the eye %.2f, let go fired %d (want 0, 1.00, 1); held on a dummy: scoped=%s, view %.0f deg (want true, about 28: 4x of %.0f); a body shot left hp %d (want 10), the second downed=%s; a head shot dealt %d head=%s downed=%s (want 180, true, true; its eye %.2f m up); a pickup holds %d %s (want 10 rounds)" % [tap_n, held_n, held_k, let_n, scoped, fov, Settings.fov, roundi(hp1), down2, int(head_hit[0]), head_hit[1], d.downed, eye_h, Weapons.full("sniper"), Weapons.unit("sniper")])
 	d.respawn_at(d.global_position, d.yaw)
 
 ## glancing heads (Pete, 6 Dec): a dummy looks round at you when you come up beside it, and its chest stays put
@@ -3627,7 +3636,7 @@ func _combat_checks() -> void:
 				Input.action_release("fire")
 				await _wait(0.05)
 				Input.action_press("fire")
-				await _wait(0.05)
+				await _wait(0.2 if Weapons.ads(id).get("scoped_only", false) else 0.05)   # (the HDR: held till it's up)
 		Input.action_release("fire")
 		_log("AUTOTEST %s: emptied in %.2f s, still holding %s (want %s)" % [id, (Time.get_ticks_msec() - t1) / 1000.0, player.current_weapon(), id])
 		if player.ammo <= 0:

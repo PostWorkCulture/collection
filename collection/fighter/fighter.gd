@@ -1353,7 +1353,7 @@ func _physics_process(dt: float) -> void:
 	# firing a gun aims down the sights by itself (Pete, 26 Nov), and stays aimed a moment after you let go
 	if not in_fire:
 		_draw_cancel = false
-	if in_fire and not melee and not _draw_cancel and Weapons.ads(id).get("fire_aims", true):   # (not the HDR: from the hip)
+	if in_fire and not melee and not _draw_cancel:
 		_fire_ads_t = AUTO_ADS_HOLD
 	_fire_ads_t -= dt
 	ads = (in_aim or _fire_ads_t > 0.0) and not melee and not downed and daze_t <= 0.0
@@ -1376,7 +1376,9 @@ func _physics_process(dt: float) -> void:
 		if in_fire and not _fire_was:
 			_draw_id = id
 		var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input
-		if _fire_was and not in_fire and _draw_id == id and live and fire_t <= 0.0 and can_attack() and (game == null or game.fighting()):
+		# (the HDR: only once it's scoped all the way in; let go sooner and nothing is fired, Pete, 11 Dec: no hip shots)
+		var up: bool = ads_k >= 0.9 or not Weapons.ads(id).get("scoped_only", false)
+		if _fire_was and not in_fire and _draw_id == id and live and fire_t <= 0.0 and up and can_attack() and (game == null or game.fighting()):
 			_attack()
 			id = current_weapon()
 			melee = Weapons.is_melee(id)
