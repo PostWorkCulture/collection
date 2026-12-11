@@ -1164,9 +1164,21 @@ func _physics_process(dt: float) -> void:
 	# ladders: climb while the goal is above, otherwise come down; never hang on one for long
 	if f.on_ladder and not f.is_on_floor():
 		_ladder_t += dt
-		var up: bool = goal != Vector3.INF and goal.y > f.global_position.y + 1.0 and _ladder_t < 6.0
-		f.in_move = Vector2(0, 1 if up else -1)
 		var lad: Variant = _ladder_here()
+		# (11 Dec) up while the goal is at this ladder's top or above it, to the top: by the goal being a metre over
+		# its feet, it stopped a metre short of a goal on the top itself and hung there till the 6 s were up, then
+		# climbed down again (the Valley loft ladder's "stuck at its top", 4 Dec). It gives up after the time the whole
+		# ladder takes and 4 s more (it was 6 s, a 12 m ladder's worth)
+		var top_y: float = (lad[0] as AABB).end.y if lad != null else f.global_position.y + 1.0
+		var long: float = 4.0 + ((lad[0] as AABB).size.y / f.LADDER_SPEED if lad != null else 2.0)
+		var up: bool = goal != Vector3.INF and goal.y > minf(f.global_position.y + 1.0, top_y - 1.0)
+		# and by its route where it has one, not the goal's height: coming down a 9.5 m ladder to a goal on higher ground
+		# somewhere else, it climbed again whenever its feet were under the goal's height and hung half way for 11 s
+		var way: int = _ladder_way(lad[0] as AABB) if lad != null and goal != Vector3.INF else 0
+		if way != 0:
+			up = way > 0
+		up = up and _ladder_t < long
+		f.in_move = Vector2(0, 1 if up else -1)
 		if up and lad != null:
 			# stay over the ladder until the top (so it doesn't drift under the floor above), then step off
 			var box: AABB = lad[0]
@@ -1269,8 +1281,10 @@ func _path_dir() -> Vector3:
 			return tc.normalized()
 	# (the Valley) the route climbs a ledge (collection_game._ledge_links): jump at it; the pull-up (fighter._mantle) does
 	# the rest while it keeps going at it
+	# (not when the route's next point is the top of a ladder: it walks onto the rungs; a jump there pushes it off them)
 	var rise := nxt.y - f.global_position.y
-	if rise > 0.6 and f.is_on_floor() and game.level.site and game.level.site.climb_help and Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() < 3.0:
+	if rise > 0.6 and f.is_on_floor() and game.level.site and game.level.site.climb_help and Vector2(nxt.x - f.global_position.x, nxt.z - f.global_position.z).length() < 3.0 \
+			and not _ladder_up_to(nxt):
 		var feet := f.global_position + Vector3.UP * 0.3
 		if not _clear_line(feet, Vector3(nxt.x, feet.y, nxt.z)):
 			f.in_jump = true
@@ -1390,6 +1404,35 @@ func _unstick(dt: float, move_dir: Vector3) -> void:
 		_chase_foe = null
 		state = "stuck"
 		goal = Vector3.INF
+
+## whether p is the top of a ladder (where its link sets the route down: collection_game.gd)
+func _ladder_up_to(p: Vector3) -> bool:
+	for l in game.level.layout.get("ladders", []):
+		if l.get("lift", false):
+			continue
+		var a: Array = l.b
+		if absf(p.y - float(a[4])) < 1.0 and Vector2(p.x - (float(a[0]) + float(a[3])) * 0.5, p.z - (float(a[2]) + float(a[5])) * 0.5).length() < 2.0:
+			return true
+	return false
+
+## which end of a ladder its route leaves by: 1 the top, -1 the foot, 0 when the route doesn't say (no route yet, or
+## what's left of it isn't by the ladder). The last point of the route that is still by the ladder (within 3 m across)
+## is where it leaves: nearer the top or the foot
+func _ladder_way(box: AABB) -> int:
+	if not agent.is_inside_tree():
+		return 0
+	var pts := agent.get_current_navigation_path()
+	var mid := box.get_center()
+	var got := false
+	var y := 0.0
+	for i in range(maxi(agent.get_current_navigation_path_index(), 0), pts.size()):
+		if Vector2(pts[i].x - mid.x, pts[i].z - mid.z).length() > 3.0:
+			break
+		got = true
+		y = pts[i].y
+	if not got:
+		return 0
+	return 1 if y > mid.y else -1
 
 func _ladder_here() -> Variant:
 	for l in game.level.layout.get("ladders", []):

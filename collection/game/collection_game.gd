@@ -467,8 +467,10 @@ func _star_spot(s: Node, far_from := Vector3.INF, far_d := 0.0) -> Variant:
 	return best
 
 ## (double stars) maybe a bonus star beside a map star just placed at p: only in a hard spot, PAIR_CHANCE of the time,
-## and no more than PAIR_MAX out
+## and no more than PAIR_MAX out; always at one of a map's twin spots (the Valley's perches: Pete, 11 Dec)
 func _maybe_pair(p: Vector3, force := false) -> bool:
+	if not force and level.site and level.site.has_method("twin_spots") and (level.site.twin_spots() as Array).has(p):
+		force = true
 	if not force and (bonus.size() >= PAIR_MAX or randf() >= pair_chance or not hard_spot(p)):
 		return false
 	var q := _beside(p)

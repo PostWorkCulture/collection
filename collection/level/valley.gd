@@ -20,6 +20,7 @@ const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Buildings := preload("res://level/valley_buildings.gd")
 const MillChute := preload("res://level/mill_chute.gd")
 const Fort := preload("res://level/valley_fort.gd")
+const Perches := preload("res://level/valley_perches.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
 const RockLook := preload("res://level/rock_look.gd")
@@ -69,6 +70,7 @@ var decor: Node3D                # valley_decor.gd: the three huts' shelves, pic
 var bridges: Node3D              # rope_bridges.gd: the planks give under your feet
 var barn_pad: Node3D             # jump_pad.gd: up to the barn's loft
 var fort: Node3D                 # valley_fort.gd: the Fort in the pond, its roof and its cave (and dragon)
+var perches: Node3D              # valley_perches.gd: a rock ledge high on each end wall, up a rope ladder
 var island_faces := 0            # (the checks) faces of 1v1's pond island cut out of the look for it
 var island_boxes := 0            # (the checks) and its collider boxes left out
 var ladder_hidden := 0           # the loft ladder's look, taken out (the checks)
@@ -124,6 +126,9 @@ func build(lv: Node3D) -> void:
 	fort = Fort.new()   # (before the dressing: its pads land on the Fort's roof)
 	add_child(fort)
 	fort.build(self, _look_root)
+	perches = Perches.new()   # (after the Fort: its rock; before the star spots: theirs are two of the tops)
+	add_child(perches)
+	perches.build(self)
 	dressing = ValleyDressing.new()   # (before the star spots, so none lands in a crate)
 	add_child(dressing)
 	dressing.build(self)
@@ -825,6 +830,14 @@ func bounds() -> Dictionary:
 ## one-way bot links: the launch pads (valley_dressing.gd)
 func warps() -> Array:
 	return dressing.warps
+
+## the climbs the bots' map joins foot to top, as the Mansion's layout lists a ladder: the perches' rope ladders
+func lift_links() -> Array:
+	return perches.links()
+
+## where a star always comes as two: the perches (valley_perches.gd)
+func twin_spots() -> Array[Vector3]:
+	return perches.twin_spots
 
 ## one-way bot links up stepping rocks, a jump each: the Fort's climb (valley_fort.gd)
 func step_links() -> Array:

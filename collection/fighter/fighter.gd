@@ -134,6 +134,7 @@ var ladder_off_t := 0.0           # just jumped off a ladder: don't grab it agai
 var wish_dir := Vector3.ZERO      # where the stick or keys push you this tick (flat; the roof zips take you when it's into the wall)
 var _climb_dir := 1              # on the rungs with no key held you keep going this way (1 up, -1 down)
 var _was_latched := false
+var _climb_held := 0   # the up/down key that was down as you stepped onto the rungs (it doesn't turn you round)
 var lifts: Array = []            # lifts and the fireman's pole (level.lifts): ride at 14 m/s, can't steer
 var ride := -1                   # the lift being ridden, or -1
 var ride_dir := 1
@@ -1469,12 +1470,18 @@ func _physics_process(dt: float) -> void:
 			if into:
 				climb = 1
 		else:
+			# (11 Dec) the key held as you step on isn't a turn round: walking forward off a ledge's lip onto its ladder
+			# takes you down it (it used to carry you straight back up onto the ledge); let go, or press the other
+			# way, and the keys turn you as before. (You only: a bot's "keys" are its brain's choice of up or down each
+			# frame, and one knocked onto the rungs at the top while it wanted the top went all the way down first)
+			var key := 0 if absf(mv.y) <= 0.1 else (1 if mv.y > 0.0 else -1)
 			if not _was_latched:
 				_climb_dir = -1 if global_position.y > ladder_top - 1.2 and velocity.y <= 0.0 else 1
-			if mv.y > 0.1:
-				_climb_dir = 1
-			elif mv.y < -0.1:
-				_climb_dir = -1
+				_climb_held = key if is_player else 0
+			if key != _climb_held:
+				_climb_held = 0
+			if key != 0 and _climb_held == 0:
+				_climb_dir = key
 			climb = _climb_dir
 	_was_latched = latched
 	if latched and jump_press:

@@ -1854,6 +1854,69 @@ func _held_wall_check(at: Vector3, yaw: float) -> void:
 		player.gun_id = ""
 		player.select_slot("melee")
 
+## (11 Dec) the perches (level/valley_perches.gd): a rope ladder up each end wall to a rock top. Walked at and let go,
+## the ladder takes you up and sets you on the top; stepped off backwards, it takes you down; the bots' map joins the
+## grass to the top; and a star put there comes as two
+func _perch_checks() -> void:
+	var pc: Node3D = level.valley_map.perches
+	var nmap := get_world_3d().navigation_map
+	var said := []
+	var ok := true
+	var was_chance: float = game.pair_chance
+	game.pair_chance = 0.0   # (a twin spot doesn't need the dice)
+	var was_auto: bool = player.autopilot
+	player.autopilot = false   # (the keys move you)
+	for q in pc.perches:
+		var o: Vector3 = q.out
+		var foot: Vector3 = q.foot
+		var at: Vector3 = q.at
+		var top: float = q.top
+		player.place(foot + o * 3.0, atan2(-o.x, -o.z))
+		await _wait(0.4)
+		player.on_ladder = false
+		Input.action_press("move_forward")
+		var t := 0.0
+		var on_t := -1.0
+		while t < 9.0 and not (player.is_on_floor() and player.global_position.y > top - 0.05):
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			if on_t < 0.0 and player.on_ladder and not player.is_on_floor():
+				on_t = t
+				Input.action_release("move_forward")
+		Input.action_release("move_forward")
+		await _wait(0.3)
+		var up: Vector3 = player.global_position
+		var up_ok := on_t >= 0.0 and player.is_on_floor() and absf(up.y - top) < 0.1
+		# down: step back off the lip onto the rungs and let go
+		player.place(at, atan2(-o.x, -o.z))
+		await _wait(0.3)
+		player.on_ladder = false
+		Input.action_press("move_back")
+		var d := 0.0
+		var took := false
+		while d < 9.0 and not (player.is_on_floor() and player.global_position.y < foot.y + 0.6):
+			await get_tree().physics_frame
+			d += get_physics_process_delta_time()
+			if not took and player.on_ladder and not player.is_on_floor():
+				took = true
+				Input.action_release("move_back")
+		Input.action_release("move_back")
+		var down_ok := took and player.is_on_floor() and player.global_position.y < foot.y + 0.6
+		# the bots' way: from the grass 6 m out to the star's spot
+		var way := NavigationServer3D.map_get_path(nmap, foot + o * 6.0, at, true)
+		var way_ok: bool = way.size() > 1 and way[way.size() - 1].distance_to(at) < 0.6
+		var had: int = game.bonus.size()
+		var twin: bool = game._maybe_pair(at)
+		for nb in game.bonus.slice(had):
+			nb.queue_free()
+		game.bonus.resize(had)
+		ok = ok and up_ok and down_ok and way_ok and twin
+		said.append("%s end: up %.1f m in %.1f s (on the rungs at %.1f s), stood on top=%s; down by the ladder=%s in %.1f s; bots' way to the top=%s; a star there comes as two=%s" % [
+			"east" if o.x < 0.0 else "west", top - foot.y, t, on_t, up_ok, down_ok, d, way_ok, twin])
+	game.pair_chance = was_chance
+	player.autopilot = was_auto
+	_log("AUTOTEST perches: %d rope ladders (%d rungs), %d ladder links for the bots; %s: %s" % [pc.perches.size(), pc.rungs, game.ladder_links, "; ".join(said), "PASS" if ok and pc.perches.size() == 2 else "FAIL"])
+
 func _fort_checks() -> void:
 	var vm: Node3D = level.valley_map
 	var fort: Node3D = vm.fort
@@ -1886,6 +1949,7 @@ func _fort_checks() -> void:
 	player.shield_t = 0.0
 	var west := atan2(-1.0, 0.0)
 	await _held_wall_check(Vector3(6.5, fort.ROOF_Y + 0.05, 9.0), atan2(-1.0, -1.0))
+	await _perch_checks()
 	# (5 Dec) walk in: from the pond in front of the crack, straight west, into the cave on foot (Pete: "The entrance to
 	# the dragon cave is blocked")
 	player.place(fort.exit_out + Vector3(2.0, 0.3, 0), west)
