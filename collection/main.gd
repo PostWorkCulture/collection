@@ -1815,6 +1815,45 @@ func _movement_checks(cfg: Dictionary) -> void:
 ## and asleep, even with you in the cave; woken all of a sudden: its fire hurting you in the open but not behind a pillar,
 ## and out of the crack; asleep again after), where the bots hide from it. Pictures of the cave from a fixed eye
 ## ("valley_fort": true, with "map": "valley").
+## (11 Dec) a weapon in a hand keeps out of a wall its owner stands against (fighter._gun_clear, _hold_bat): run at
+## the Fort tower's wall with a gun, then side on to it with the bat (its tip is out past the right shoulder), and
+## the line from the body's middle to the weapon's tip has nothing in it
+func _held_wall_check(at: Vector3, yaw: float) -> void:
+	var gun0: String = player.gun_id
+	var said := []
+	var ok := true
+	for w in ["akm", "bat"]:
+		if w == "bat":
+			player.select_slot("melee")
+		else:
+			player.give_gun(w, 30, "classic")
+			player.select_slot("gun")
+		player.place(at, yaw if w != "bat" else yaw + PI * 0.5)
+		await _wait(0.3)
+		player.in_move = Vector2(0, 1) if w != "bat" else Vector2(1, 0)
+		await _wait(2.5)
+		var inside := 0
+		var turned := 0.0
+		for i in 30:
+			await get_tree().physics_frame
+			var hm: Node3D = player._held_model
+			var tn := hm.find_child("Muzzle", true, false) as Node3D
+			if tn == null:
+				tn = hm.find_child("Tip", true, false) as Node3D
+			var tip := tn.global_position
+			var q: Vector3 = player.global_position
+			var a := Vector3(q.x, clampf(tip.y, q.y + 0.4, q.y + 1.9), q.z)
+			if not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, tip, 1)).is_empty():
+				inside += 1
+			turned = maxf(turned, float(player._held_lift))
+		player.in_move = Vector2.ZERO
+		ok = ok and inside == 0 and turned > 0.3
+		said.append("%s turned up %.2f, its tip in the wall %d of 30 frames" % [w, turned, inside])
+	_log("AUTOTEST held weapon at a wall: %s (want turned up, 0 frames): %s" % ["; ".join(said), "PASS" if ok else "FAIL"])
+	if gun0 == "":
+		player.gun_id = ""
+		player.select_slot("melee")
+
 func _fort_checks() -> void:
 	var vm: Node3D = level.valley_map
 	var fort: Node3D = vm.fort
@@ -1846,6 +1885,7 @@ func _fort_checks() -> void:
 	player.invulnerable = false
 	player.shield_t = 0.0
 	var west := atan2(-1.0, 0.0)
+	await _held_wall_check(Vector3(6.5, fort.ROOF_Y + 0.05, 9.0), atan2(-1.0, -1.0))
 	# (5 Dec) walk in: from the pond in front of the crack, straight west, into the cave on foot (Pete: "The entrance to
 	# the dragon cave is blocked")
 	player.place(fort.exit_out + Vector3(2.0, 0.3, 0), west)

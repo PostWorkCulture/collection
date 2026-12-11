@@ -247,6 +247,9 @@ var _view: Node3D                # first person hands and weapon, on the camera
 var _view_model: Node3D
 var view_front := 0   # (the checks) the first-person weapon's surfaces drawn in front of the world
 var _held_model: Node3D
+var _held_lift := 0.0           # the weapon in the hand turned up out of a wall's way: radians for a gun, 0..1 for the bat
+var _held_pull := 0.0           # and a gun drawn back towards her (m), when the wall is nearer than its grip
+var _held_shift := Vector3.ZERO # that, as the move made this frame (the hands go with it)
 var _bat_ready := 0.0           # 0 = the bat carried on the shoulder, 1 = held up in both hands ready to swing
 var _hands: Array = []           # the first person hands on the bat or the gun (view_hands.gd)
 var _bat_back := 1.0             # first person: the bat coming back to rest after a swing (0..1)
@@ -429,6 +432,9 @@ func _refresh_weapon_models() -> void:
 	if is_player:   # drawn in front of the world, so a wall you're up against doesn't swallow it (view_hands.gd in_front)
 		view_front = ViewHands.in_front(_view_model)
 	_bat_marks = []
+	_held_lift = 0.0
+	_held_pull = 0.0
+	_held_shift = Vector3.ZERO
 	_bat_back = 1.0   # a newly drawn bat is at rest, not part-way back from a swing made before the switch
 	if id == "bat":
 		for m in [_view_model, _held_model]:
@@ -1969,13 +1975,20 @@ func _hold_in_hand() -> void:
 		# left hand brought across to steady it under the right
 		var pb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 		_held.global_transform = Transform3D(pb, r - pb * PISTOL_GRIP)
-		var ob := pb.orthonormalized()
-		model.hik.targets = [rw, rw + ob.x * -0.07 + ob.y * -0.035 + ob.z * 0.02]
-		model.hik.weights = [0.0, 1.0]
+		_gun_clear(r)
+		var ob := _held.global_transform.basis.orthonormalized()
+		var rw2 := rw + _held_shift
+		model.hik.targets = [rw2, rw2 + ob.x * -0.07 + ob.y * -0.035 + ob.z * 0.02]
+		model.hik.weights = [clampf(_held_pull / 0.04, 0.0, 1.0), 1.0]
 		return
 	if raised:   # aiming: the gun along the hands (the aim clip has them on it), turned onto the aim
 		var gb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 		_held.global_transform = Transform3D(gb, r - gb * GUN_GRIP)
+		if _gun_clear(r) > 0.02:   # turned up off the clip's hands: the left one is put back on the handguard
+			var fm0 := _held_model.get_node_or_null("Fore") as Node3D
+			var fore0 := _held.global_transform * (fm0.position if fm0 else Vector3(0.0, -0.035, -0.24))
+			model.hik.targets = [rw + _held_shift, fore0 - (model.hand_dir(false) as Vector3) * 0.07]
+			model.hik.weights = [clampf(_held_pull / 0.04, 0.0, 1.0), clampf(_held_lift / 0.3, 0.0, 1.0)]
 		return
 	# carried at the low ready: the gun sits steady in front of the chest, muzzle forward and a little down, and the
 	# hands are put on its grip and handguard (two-bone IK), so it doesn't swing with the arms
@@ -1985,10 +1998,60 @@ func _hold_in_hand() -> void:
 	var gb2 := _aim_basis((fw + Vector3.DOWN * 0.3).normalized(), Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
 	var grip_at: Vector3 = model.bone_world("Spine2") - lf * 0.14 + fw * 0.3 + Vector3.DOWN * 0.24
 	_held.global_transform = Transform3D(gb2, grip_at - gb2 * GUN_GRIP)
+	_gun_clear(grip_at)
+	grip_at += _held_shift
 	var fm := _held_model.get_node_or_null("Fore") as Node3D   # the gun's handguard (weapon_model.gd)
 	var fore := _held.global_transform * (fm.position if fm else Vector3(0.0, -0.035, -0.24))
 	model.hik.targets = [grip_at - (model.hand_dir(true) as Vector3) * 0.07, fore - (model.hand_dir(false) as Vector3) * 0.07]
 	model.hik.weights = [1.0, 1.0]
+
+## (Pete, 11 Dec: the weapon in a hand went into a wall you stood against, in third person and on everyone else) how
+## much of the way from her middle out to a weapon's tip is clear of the world: 1 when nothing is in the way
+const HELD_GAP := 0.07
+func _held_room(tip: Vector3) -> float:
+	var a := Vector3(global_position.x, clampf(tip.y, global_position.y + 0.4, global_position.y + 1.9), global_position.z)
+	var full := a.distance_to(tip)
+	if full < 0.05:
+		return 1.0
+	var q := PhysicsRayQueryParameters3D.create(a, tip + (tip - a) / full * HELD_GAP, LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return 1.0
+	return clampf((a.distance_to(hit.position) - HELD_GAP) / full, 0.0, 1.0)
+
+## a gun whose muzzle would be in a wall is turned up about its grip, as far as it takes to bring the muzzle back
+## this side of the wall (up against one, the gun stands upright in front of her: the high ready), and drawn back
+## towards her when the wall is nearer than the grip itself; it comes down and out again as she steps away. Returns
+## how far it's turned (radians); _held_shift is how far it was moved.
+const HELD_BODY := 0.13   # room a gun stood upright needs in front of its grip (its own depth)
+func _gun_clear(grip: Vector3) -> float:
+	var mz := _held_model.find_child("Muzzle", true, false) as Node3D if _held_model else null
+	var want := 0.0
+	var pull := 0.0
+	var mid := Vector3(global_position.x, 0.0, global_position.z)
+	var out := Vector3(grip.x - mid.x, 0.0, grip.z - mid.z)
+	var near := out.length()
+	out = out / near if near > 0.01 else forward()
+	if mz and _held.visible:
+		var tip := mz.global_position
+		var room := _held_room(tip)
+		if room < 1.0:
+			var reach := Vector2(tip.x - mid.x, tip.z - mid.z).length() * room   # how far out the muzzle may be
+			var gun_len := maxf(0.1, grip.distance_to(tip))
+			pull = clampf(near + HELD_BODY - reach, 0.0, maxf(0.0, near - 0.12))
+			# the gun's own tilt counts: carried, it points a little down, and so has further to turn
+			var lie := tip - grip
+			var tilt := atan2(lie.y, Vector2(lie.x, lie.z).length())
+			want = maxf(0.0, acos(clampf((reach - (near - pull)) / gun_len, 0.0, 1.0)) - tilt)
+	var dt := get_process_delta_time()
+	_held_lift = move_toward(_held_lift, want, dt * (18.0 if want > _held_lift else 4.0))   # (up at once: you run at a wall at 8 m/s)
+	_held_pull = move_toward(_held_pull, pull, dt * (5.0 if pull > _held_pull else 1.2))
+	_held_shift = -out * _held_pull
+	if _held_lift > 0.001 or _held_pull > 0.001:
+		var tr := _held.global_transform
+		var turn := Basis(tr.basis.x.normalized(), _held_lift)
+		_held.global_transform = Transform3D(turn * tr.basis, grip + _held_shift + turn * (tr.origin - grip))
+	return _held_lift
 
 ## The bat (30 Nov; Pete, 29 Nov: "running with the bat looks terrible"). The skeleton has no fingers, so the hand is
 ## turned onto the handle (HandIK grips): the handle runs through the palm and leaves the fist on the thumb side.
@@ -2013,6 +2076,20 @@ func _hold_bat(r: Vector3, l: Vector3, rw: Vector3, lw: Vector3) -> void:
 	var rd := _bat_ready
 	var grip := sh + fw * lerpf(0.2, 0.24, rd) - up * lerpf(0.2, 0.12, rd) + lf * lerpf(0.04, -0.02, rd)
 	var hd := (up * lerpf(0.8, 0.85, rd) - fw * lerpf(0.45, 0.35, rd) - lf * lerpf(0.5, 0.6, rd)).normalized()
+	# (11 Dec) its tip in a wall beside or behind her: the bat is stood up straighter, as far as it takes (the swing
+	# itself still goes where the arms take it)
+	var need := 0.0
+	if hold > 0.5 and _held.visible:
+		for k in [0.0, 0.35, 0.7, 1.0]:
+			need = k
+			var hk := hd.lerp(Vector3.UP, k).normalized()
+			if _held_room(grip + hk * (WeaponModel.BAT_LEN - BAT_GRIP)) >= 1.0:
+				break
+	_held_lift = move_toward(_held_lift, need, get_process_delta_time() * (10.0 if need > _held_lift else 3.0))
+	hd = hd.lerp(Vector3.UP, _held_lift).normalized()
+	var side_out := Vector3(grip.x - global_position.x, 0.0, grip.z - global_position.z)
+	if side_out.length() > 0.12:   # and drawn in a hand's width towards her, for the bat's own thickness
+		grip -= side_out.normalized() * 0.1 * _held_lift
 	# the swing: along the fists (both, while they're together on it)
 	var sd: Vector3 = model.fist_dir(true)
 	if rw.distance_to(lw) < 0.32:
