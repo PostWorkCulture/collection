@@ -1829,6 +1829,16 @@ func _fort_checks() -> void:
 		last = c.y
 	rises.append(snappedf(fort.ROOF_Y - last, 0.01))
 	_log("AUTOTEST fort climb: %d rocks up the south wall, each step up %s m: %s" % [fort.climb.size(), str(rises), "PASS" if float(rises.max()) <= 1.6 and float(rises.min()) > 0.3 else "FAIL"])
+	# (11 Dec) and the bots' way up them: a link a jump, so from the pond beside the first rock their route to the roof
+	# goes up the rocks (17 m), not round to a launch pad (37 m)
+	var nmap := get_world_3d().navigation_map
+	var way := NavigationServer3D.map_get_path(nmap, Vector3(c0.x, vm.height(c0.x, c0.z + 2.3), c0.z + 2.3), Vector3(9.3, fort.ROOF_Y, 12.0), true)
+	var way_len := 0.0
+	for i in range(1, way.size()):
+		way_len += way[i].distance_to(way[i - 1])
+	var way_up: bool = way.size() > 1 and way[way.size() - 1].y > fort.ROOF_Y - 0.3
+	_log("AUTOTEST fort climb, bots: %d links up the rocks (want 6); their way from the pond beside them to the roof %.1f m, ends on the roof=%s (want under 25 m: up the rocks): %s" % [
+		game.step_links, way_len, way_up, "PASS" if game.step_links == 6 and way_up and way_len < 25.0 else "FAIL"])
 	_log("AUTOTEST fort: island faces cut %d, its boxes left out %d; roof at %.2f in the middle (want 6.4), cave floor at %.2f (want -0.2); pads placed %d (want 6), roof landings %s" % [vm.island_faces, vm.island_boxes, vm.floor_at(9.0, 9.0, 100.0), vm.floor_at(9.0, 9.0, 3.0), int(vm.dressing.placed.pads), str(fort.landings)])
 	var was: String = game.state
 	game.state = "fight"

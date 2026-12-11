@@ -5,7 +5,8 @@ extends RefCounted
 ## `build(level)` on, and then sets as `level.site`. The game asks a site for:
 ##   spawns [{x, y, z, yaw}], shops [[Vector3, name]], ground_spots / inside_spots / top_spots (Array[Vector3]: where
 ##   stars and weapons go; top_spots are the roofs' and rock tops' share), zips (vertical zips: {box, n, over}),
-##   bounds() {x0, x1, z0, z1}, warps() (one-way bot links: {a, b, t, c}), height(x, z), floor_at(x, z, below),
+##   bounds() {x0, x1, z0, z1}, warps() (one-way bot links: {a, b, t, c}), step_links() (if it has stepping rocks: one-way
+##   bot links up them, [from, to, cost]), height(x, z), floor_at(x, z, below),
 ##   nav_y() Vector2(lowest, height) for the bots' navmesh, slope (degrees you walk up), climb_help (pull-up onto
 ##   ledges, and the bots' ledge links), minimap_image(px_per_m), backdrop_shots(), crown_home(space) (King of the
 ##   Hill's stand), pen_at() ([spot, yaw]: Hide & Seek's pen), tick(dt, fighters, game), reset_match(), hit(col, dmg, dir, game) -> bool (a shot hit something of
