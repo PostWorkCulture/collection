@@ -843,6 +843,15 @@ func twin_spots() -> Array[Vector3]:
 func step_links() -> Array:
 	return fort.step_links()
 
+## one-way bot links by way of a perch their map has no floor on: [take-off, perch, landing, cost]. The boathouse
+## roof (Pete, 11 Dec: "Ensure that bots climb/jump and scale all areas a human can"): you get onto it from the top of
+## the pine at its south end (up the pine with a jump, a second and the pull-up; from its top a jump, a second and the
+## pull-up onto the eaves), and nothing else reaches it
+const VIA_LINKS := [[Vector3(68.0, 0.3, 5.0), Vector3(68.0, 4.14, 6.0), Vector3(68.0, 9.0, 13.2), 6.0]]
+
+func via_links() -> Array:
+	return VIA_LINKS
+
 ## the bots' navmesh, lowest y and height: from the river beds to the tops of the rocks
 func nav_y() -> Vector2:
 	return Vector2(-2.5, 22.0)

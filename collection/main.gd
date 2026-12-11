@@ -1941,6 +1941,23 @@ func _fort_checks() -> void:
 	var way_up: bool = way.size() > 1 and way[way.size() - 1].y > fort.ROOF_Y - 0.3
 	_log("AUTOTEST fort climb, bots: %d links up the rocks (want 6); their way from the pond beside them to the roof %.1f m, ends on the roof=%s (want under 25 m: up the rocks): %s" % [
 		game.step_links, way_len, way_up, "PASS" if game.step_links == 6 and way_up and way_len < 25.0 else "FAIL"])
+	# (11 Dec: bots jump where a person does) the boathouse roof, which you reach from the top of the pine at its south
+	# end and no other way: the pine's top is where the bots' link says, and their way from the ground ends on the roof
+	var via: Array = level.site.via_links()[0]
+	var perch: Vector3 = via[1]
+	var ph := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(perch + Vector3(0, 1.0, 0), perch - Vector3(0, 0.8, 0), 1))
+	var perch_y: float = (ph.position as Vector3).y if not ph.is_empty() else -99.0
+	var rq := NavigationPathQueryParameters3D.new()
+	rq.map = nmap
+	rq.start_position = NavigationServer3D.map_get_closest_point(nmap, (via[0] as Vector3) + Vector3(0, 0, -3.0))
+	rq.target_position = Vector3(66.0, 9.5, 19.0)
+	rq.path_search_max_polygons = 0
+	var rr := NavigationPathQueryResult3D.new()
+	NavigationServer3D.query_path(rq, rr)
+	var roof_end: Vector3 = rr.path[rr.path.size() - 1] if rr.path.size() > 0 else Vector3.ZERO
+	var on_roof := roof_end.y > 7.5 and absf(roof_end.x - 66.0) < 1.0 and absf(roof_end.z - 19.0) < 1.0
+	_log("AUTOTEST boathouse roof, bots: %d link by the pine (want 1); the pine's top at %.2f m (want %.2f); their way from the ground ends on the roof=%s at %.1f m up: %s" % [
+		game.via_links, perch_y, perch.y, on_roof, roof_end.y, "PASS" if game.via_links == 1 and absf(perch_y - perch.y) < 0.3 and on_roof else "FAIL"])
 	_log("AUTOTEST fort: island faces cut %d, its boxes left out %d; roof at %.2f in the middle (want 6.4), cave floor at %.2f (want -0.2); pads placed %d (want 6), roof landings %s" % [vm.island_faces, vm.island_boxes, vm.floor_at(9.0, 9.0, 100.0), vm.floor_at(9.0, 9.0, 3.0), int(vm.dressing.placed.pads), str(fort.landings)])
 	var was: String = game.state
 	game.state = "fight"
@@ -5572,6 +5589,8 @@ func _bots_match(cfg: Dictionary) -> void:
 	var limit: float = cfg.get("match_secs", 300.0)
 	Engine.time_scale = float(cfg.get("speed", 1.0))
 	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d, %d window links" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size(), game.window_links])
+	# (11 Dec: bots jump where a person does) the links that take a jump, by the move each asks for
+	_log("AUTOTEST jump links: up %d, up by two jumps %d, down %d, a step across %d, a hop %d, a leap %d, by a perch %d; made in %d ms" % [game.ledge_up, game.ledge_up2, game.ledge_down, game.ledge_step, game.ledge_hop, game.ledge_leap, game.via_links, game.ledge_ms])
 	_log("AUTOTEST bots: difficulty %s, styles %s" % [Settings.bots, ", ".join(game.fighters.map(func(f): return "%s=%s" % [f.display_name, _brain(f).style]))])
 	if cfg.has("sight"):   # try another star-spotting distance for this difficulty (tuning the match length)
 		for f in game.fighters:
@@ -5847,6 +5866,8 @@ func _bots_match(cfg: Dictionary) -> void:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took
 		_log("AUTOTEST valley movement: ledge links %d up / %d down, ledge jumps %d, pull-ups %d, chases %d, pads thrown the way run %d, tyre throws onto roofs %d, zip jump-offs %d" % [game.ledge_up, game.ledge_down, game.fighters.reduce(func(a, f): return a + (_brain(f).ledge_jumps if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + int(f.mantles), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).chases if _brain(f) else 0), 0), level.valley_map.dressing.free_launches, level.valley_map.dressing.roof_throws, ziplines.jump_offs])
+	_log("AUTOTEST jump links, the match: jumps they asked for %d, second jumps %d, links given up on %d %s" % [game.fighters.reduce(func(a, f): return a + (_brain(f).link_jumps if _brain(f) else 0), 0),
+			game.fighters.reduce(func(a, f): return a + (_brain(f).double_jumps if _brain(f) else 0), 0), game.dead_links.size(), str(game.dead_links.slice(0, 6))])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	_log("AUTOTEST cash-in runs (11 Dec): %d, heals before the run %d, shop pings heard %d; %s" % [carrier_ends.size() + carrying.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).heals if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).pings if _brain(f) else 0), 0), "; ".join(carrier_ends)])
 	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])

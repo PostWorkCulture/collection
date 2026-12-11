@@ -127,7 +127,13 @@ var cross_links := 0                 # (the Valley) nav links along the rock-to-
 var warp_links := 0
 var ledge_up := 0                    # (the Valley) nav links up onto a ledge (a jump and a pull-up)
 var ledge_down := 0                  # (the Valley) nav links down off one
-var ledge_ms := 0
+var ledge_up2 := 0                   # nav links up a higher ledge: a double jump (11 Dec)
+var ledge_step := 0                  # nav links across to ground the mesh doesn't join, walked
+var ledge_hop := 0                   # the same over a hole or a low thing: a jump
+var ledge_leap := 0                  # nav links over a wider gap: a running jump
+var via_links := 0                   # (a map's own: site.via_links) nav links by way of a perch with no floor of the bots' on it
+var dead_links: Array[String] = []   # links bots gave up on (bot_brain._link_try, _shut_link), shut for the match
+var ledge_ms := 0                    # how long finding the ledge links took
 var step_links := 0                  # (a map's own stepping rocks: site.step_links) nav links up them, one jump each
 var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
@@ -1016,11 +1022,13 @@ func _bake_nav() -> void:
 		wl.start_position = a
 		wl.end_position = b
 		warp_links += 1
-	if level.site and level.site.climb_help:
-		var t_l := Time.get_ticks_msec()
-		clear_links = level.site.get("clear_links") == true
-		_ledge_links(nm)
-		ledge_ms = Time.get_ticks_msec() - t_l
+	# (every map since 11 Dec, Pete: "Ensure that bots climb/jump and scale all areas a human can"; it was the maps with
+	# the pull-up only, so on the Mansion bots never jumped onto anything. There every link is checked for a clear way)
+	var t_l := Time.get_ticks_msec()
+	clear_links = level.site == null or level.site.get("clear_links") == true
+	pull_up = level.site != null and level.site.climb_help == true
+	_ledge_links(nm)
+	ledge_ms = Time.get_ticks_msec() - t_l
 	# (a map's own stepping rocks, the Valley Fort's climb: Pete, 11 Dec) a cheap one-way link up each jump, so a bot
 	# near them goes up them (the ledge links join them too, but at 3.0 a jump the launch pads always won)
 	if level.site and level.site.has_method("step_links"):
@@ -1036,6 +1044,24 @@ func _bake_nav() -> void:
 			sl.start_position = sa
 			sl.end_position = sb
 			step_links += 1
+	# (a map's own ways by a perch the mesh has nothing on, a tree's top: the Valley's boathouse roof, 11 Dec) one link
+	# from the ground by the take-off to the landing; bot_brain._path_dir does the two jumps between
+	if level.site and level.site.has_method("via_links"):
+		for v in level.site.via_links():
+			var va := NavigationServer3D.map_get_closest_point(map, v[0])
+			var vb := _nav_floor(map, v[2], Vector3.ZERO)
+			if va.distance_to(v[0]) > 4.0 or vb == Vector3.INF:
+				continue
+			var vl := NavigationLink3D.new()
+			vl.bidirectional = false
+			vl.enter_cost = float(v[3])
+			vl.set_meta("jump", "via")
+			vl.set_meta("foot", v[0])
+			vl.set_meta("via", v[1])
+			add_child(vl)
+			vl.start_position = va
+			vl.end_position = vb
+			via_links += 1
 	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
 	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage), and back in through the
 	# ground-floor ones (Pete, 1 Dec: "ensure bots also jump in and out of windows"; in was by the doors only before,
@@ -1076,7 +1102,29 @@ func _bake_nav() -> void:
 const LEDGE_UP := 2.9          # the most a jump (2 m) and a pull-up (1.25) climb, less a margin
 const LEDGE_DROP := 0.9        # a smaller drop is a step the mesh already walks
 const LEDGE_CELL := 4.0
+## (Pete, 11 Dec: "Ensure that bots climb/jump and scale all areas a human can") and the rest of what a person does at
+## an edge, each link marked with its move (meta "jump": bot_brain._path_dir reads it off its route):
+## - "up2": a ledge too high for one jump, up to what a double jump adds: jump, and again at the top of it;
+## - "step" / "hop": ground about level with this (0.9 down to 0.6 up) that the mesh doesn't join: walked across if
+##   nothing is in the way and there's floor all the way, else jumped (a hole between, or something low to clear);
+## - "leap": the same further off (2.7 to 4.3 m past the edge, up to 3 m lower): run at it and jump, twice if short.
+## The new kinds only join pieces of the mesh that aren't joined edge to edge already (a roof and the rock beside it),
+## and each is tested for a clear way: up over the edge, across, down. On a map without the pull-up (the Mansion) a
+## ledge up is one jump high at most, a drop over a parapet is a hop, and every link is tested.
+const LEDGE_LOOK: Array[float] = [0.7, 1.3, 1.9, 2.7, 3.5, 4.3]
+const LEDGE_UP_BARE := 1.7     # what a jump alone climbs (2 m), less a margin
+const LEDGE_UP2 := 2.2         # what a double jump adds
+const LEAP_DOWN := 3.0
+const LEDGE_COST := {"up": 3.0, "up2": 5.0, "drop": 1.0, "step": 1.0, "hop": 2.5, "leap": 4.0}
 var clear_links := false        # (the map asks for it) a link only where nothing solid stands between its two ends
+var pull_up := false            # the map has the pull-up (level.site.climb_help)
+var _isl := PackedInt32Array()  # which piece of the mesh each polygon is in (_ledge_links)
+
+func _root(i: int) -> int:
+	while _isl[i] != i:
+		_isl[i] = _isl[_isl[i]]
+		i = _isl[i]
+	return i
 func _ledge_links(nm: NavigationMesh) -> void:
 	var vs := nm.get_vertices()
 	var polys: Array[PackedInt32Array] = []
@@ -1097,8 +1145,12 @@ func _ledge_links(nm: NavigationMesh) -> void:
 				if not cells.has(key):
 					cells[key] = []
 				(cells[key] as Array).append(pi)
-	# the outline: edges used by one polygon only
+	# the outline: edges used by one polygon only; and the pieces the mesh is in: polygons joined edge to edge
 	var uses := {}
+	var first := {}
+	_isl.resize(polys.size())
+	for pi in polys.size():
+		_isl[pi] = pi
 	for pi in polys.size():
 		var p := polys[pi]
 		for k in p.size():
@@ -1106,6 +1158,12 @@ func _ledge_links(nm: NavigationMesh) -> void:
 			var b := p[(k + 1) % p.size()]
 			var key := Vector2i(mini(a, b), maxi(a, b))
 			uses[key] = int(uses.get(key, 0)) + 1
+			if first.has(key):
+				_isl[_root(pi)] = _root(int(first[key]))
+			else:
+				first[key] = pi
+	var up_max := LEDGE_UP if pull_up else LEDGE_UP_BARE
+	var leap_up := 1.2 if pull_up else 0.5
 	var done := {}
 	for pi in polys.size():
 		var p := polys[pi]
@@ -1126,38 +1184,125 @@ func _ledge_links(nm: NavigationMesh) -> void:
 			if out.dot(Vector2(m.x - mid.x, m.z - mid.z)) < 0.0:
 				out = -out
 			var steps := maxi(1, int(along.length() / 2.0))
+			var mine := _root(pi)
 			for s in steps:
 				var e := a.lerp(b, (s + 0.5) / float(steps))
-				for d in [0.7, 1.3, 1.9]:
+				var first_done := false   # (the nearest ledge up or drop down: one for this bit of edge, as before)
+				var linked := {}          # the heights this bit of edge is joined to by now
+				for d: float in LEDGE_LOOK:
 					var q := Vector2(e.x + out.x * d, e.z + out.y * d)
-					var h := _poly_height(vs, polys, cells, q, e.y)
-					if is_nan(h):
+					var hs := _poly_heights(vs, polys, cells, q)
+					if hs.is_empty():
 						continue
-					var dy := h - e.y
-					var kind := 0
-					if dy > 0.6 and dy <= LEDGE_UP:
-						kind = 1
-					elif dy < -LEDGE_DROP:
-						kind = -1
-					if kind == 0:
-						continue
-					if clear_links and not _link_clear(e, Vector3(q.x, h, q.y), kind == 1):
-						continue   # (rock or a roof between the two: Lighthouse Cove's cliff over its cave mouths)
-					var key := Vector3i(floori(e.x / LEDGE_CELL), floori(e.z / LEDGE_CELL), kind * 100 + roundi(h))
-					if done.has(key):
-						break
-					done[key] = true
-					var lk := NavigationLink3D.new()
-					lk.bidirectional = false
-					lk.enter_cost = 3.0 if kind == 1 else 1.0
-					add_child(lk)
-					lk.start_position = e - Vector3(out.x, 0, out.y) * 0.3
-					lk.end_position = Vector3(q.x + out.x * 0.4, h, q.y + out.y * 0.4)
-					if kind == 1:
-						ledge_up += 1
-					else:
-						ledge_down += 1
-					break
+					var nearest := 0
+					for i in hs.size():
+						if absf(hs[i].x - e.y) < absf(hs[nearest].x - e.y):
+							nearest = i
+					for i in hs.size():
+						var h: float = hs[i].x
+						var dy := h - e.y
+						var to := Vector3(q.x, h, q.y)
+						var other := _root(int(hs[i].y)) != mine
+						# (the mesh nearest in height past the edge is taken as it always was: tested only where the map
+						# asks; another floor over or under it always is)
+						var strict := clear_links or i != nearest
+						var kind := ""
+						if d < 2.0:
+							if dy > 0.6 and dy <= up_max:
+								kind = "up"
+							elif dy > up_max and dy <= up_max + LEDGE_UP2:
+								kind = "up2" if other else ""
+							elif dy < -LEDGE_DROP:
+								kind = "drop"
+							elif other and dy <= 0.6:
+								kind = "across"   # (a step or a hop: _across says which)
+						elif other and dy >= -LEAP_DOWN and dy <= leap_up and not linked.has(roundi(h)):
+							kind = "leap"
+						if kind == "":
+							continue
+						var old := (kind == "up" or kind == "drop") and i == nearest
+						if old and first_done:
+							continue
+						var key := "%d,%d,%s,%d" % [floori(e.x / LEDGE_CELL), floori(e.z / LEDGE_CELL), kind, roundi(h)]
+						if done.has(key):
+							linked[roundi(h)] = true
+							first_done = first_done or old
+							continue
+						match kind:
+							"up", "up2":
+								if (strict or kind == "up2") and not _link_clear(e, to, true):
+									continue   # (rock or a roof between the two: Lighthouse Cove's cliff over its cave mouths)
+							"drop":
+								# (always tested since 11 Dec: the Valley's lofts gave drops out through their walls, and
+								# bots that now get up there stood at the wall; and at shin height too: a balcony's rail
+								# is under the line _link_clear looks along, and bots walked at it)
+								if not _link_clear(e, to, false) or not _ray_clear(e + Vector3(0, 0.35, 0), Vector3(to.x, e.y + 0.35, to.z)):
+									if not _over(e, to, 1.6):
+										continue
+									kind = "hop"   # (over a parapet or a rail, then down)
+							"across":
+								kind = _across(e, to)
+								if kind == "":
+									continue
+							"leap":
+								if not _over(e, to, 1.5):
+									continue
+						done[key] = true
+						linked[roundi(h)] = true
+						first_done = first_done or old
+						var lk := NavigationLink3D.new()
+						lk.bidirectional = false
+						lk.enter_cost = float(LEDGE_COST[kind])
+						lk.set_meta("jump", kind)
+						add_child(lk)
+						lk.start_position = e - Vector3(out.x, 0, out.y) * 0.3
+						lk.end_position = Vector3(q.x + out.x * 0.4, h, q.y + out.y * 0.4)
+						# (the new kinds land on the mesh itself: 0.4 m on, a narrow top has none, and the link joins nothing)
+						if not old and not _mesh_at(vs, polys, cells, Vector2(lk.end_position.x, lk.end_position.z), h):
+							lk.end_position = to
+						match kind:
+							"up": ledge_up += 1
+							"up2": ledge_up2 += 1
+							"drop": ledge_down += 1
+							"step": ledge_step += 1
+							"hop": ledge_hop += 1
+							"leap": ledge_leap += 1
+
+## nothing solid (the world's layer) between two points
+func _ray_clear(a: Vector3, b: Vector3) -> bool:
+	if a.distance_squared_to(b) < 0.0001:
+		return true
+	var rq := PhysicsRayQueryParameters3D.create(a, b, 1)
+	rq.hit_back_faces = true
+	return get_world_3d().direct_space_state.intersect_ray(rq).is_empty()
+
+## how a body gets from a to b, two bits of floor about level with each other: "step" walked (nothing in the way at
+## shin and head height, floor all the way), "hop" jumped (a hole on the way, or something low to clear), "" no way
+func _across(a: Vector3, b: Vector3) -> String:
+	var y := maxf(a.y, b.y)
+	if _ray_clear(Vector3(a.x, y + 0.6, a.z), Vector3(b.x, y + 0.6, b.z)) and _ray_clear(Vector3(a.x, y + 1.5, a.z), Vector3(b.x, y + 1.5, b.z)):
+		for t: float in [0.25, 0.5, 0.75]:
+			var p := a.lerp(b, t)
+			if _ray_clear(p + Vector3(0, 0.6, 0), p - Vector3(0, 0.75, 0)):
+				return "hop"
+		return "step"
+	return "hop" if _over(a, b, 1.6) else ""
+
+## a clear way from a over to b for a jumping body: up over a to `lift` above the higher of the two, across (at the
+## feet and at the chest, down the middle and a body's half width to each side: one line down the middle passed a
+## chimney's corner and a branch, and bots jumped into them), and down onto b
+func _over(a: Vector3, b: Vector3, lift: float) -> bool:
+	var y := maxf(a.y, b.y) + lift
+	var a1 := Vector3(a.x, y, a.z)
+	var b1 := Vector3(b.x, y, b.z)
+	var chest := Vector3(0, 0.9, 0)
+	if not (_ray_clear(a + chest, a1 + chest) and _ray_clear(b1, b + Vector3(0, 0.5, 0))):
+		return false
+	var side := Vector3(b.z - a.z, 0, a.x - b.x).normalized() * 0.4
+	for s: Vector3 in [Vector3.ZERO, side, -side]:
+		if not (_ray_clear(a1 + s, b1 + s) and _ray_clear(a1 + chest + s, b1 + chest + s)):
+			return false
+	return true
 
 ## (maps that ask for it: level.site.clear_links) nothing solid on the way from a ledge's edge a to the floor b below
 ## or above it: out level from the higher, then straight down to the lower; and, a way up, room over the lower end to
@@ -1178,6 +1323,42 @@ func _link_clear(a: Vector3, b: Vector3, up := false) -> bool:
 		if not sp.intersect_ray(rq).is_empty():
 			return false
 	return true
+
+## every height of the walkable mesh at q (x, z), each with its polygon: Vector2(height, polygon)
+func _poly_heights(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells: Dictionary, q: Vector2) -> Array[Vector2]:
+	var found: Array[Vector2] = []
+	for pi in cells.get(Vector2i(floori(q.x / 2.0), floori(q.y / 2.0)), []):
+		var p: PackedInt32Array = polys[pi]
+		for k in range(1, p.size() - 1):   # its fan of triangles
+			var a := vs[p[0]]
+			var b := vs[p[k]]
+			var c := vs[p[k + 1]]
+			var v0 := Vector2(b.x - a.x, b.z - a.z)
+			var v1 := Vector2(c.x - a.x, c.z - a.z)
+			var v2 := q - Vector2(a.x, a.z)
+			var den := v0.x * v1.y - v1.x * v0.y
+			if absf(den) < 1e-8:
+				continue
+			var u := (v2.x * v1.y - v1.x * v2.y) / den
+			var w := (v0.x * v2.y - v2.x * v0.y) / den
+			if u < -0.001 or w < -0.001 or u + w > 1.001:
+				continue
+			var h := a.y + (b.y - a.y) * u + (c.y - a.y) * w
+			var dup := false
+			for f in found:
+				if absf(f.x - h) < 0.3:
+					dup = true
+			if not dup:
+				found.append(Vector2(h, pi))
+			break
+	return found
+
+## whether there's walkable mesh at q (x, z) within 0.4 m of height h
+func _mesh_at(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells: Dictionary, q: Vector2, h: float) -> bool:
+	for m in _poly_heights(vs, polys, cells, q):
+		if absf(m.x - h) < 0.4:
+			return true
+	return false
 
 ## the height of the walkable mesh at q (x, z) nearest `near` in height, or NAN if there is none there
 func _poly_height(vs: PackedVector3Array, polys: Array[PackedInt32Array], cells: Dictionary, q: Vector2, near: float) -> float:

@@ -181,6 +181,18 @@ const CHASE := 5.0
 var _chase_foe: Node = null
 var chases := 0                    # (the checks) chases started
 var ledge_jumps := 0               # (the checks) jumps at a ledge on its route
+var link_jumps := 0                # (the checks) jumps a link on its route asked for (11 Dec: collection_game._ledge_links' kinds)
+var double_jumps := 0              # (the checks) second jumps in the air on one
+var _try_link: NavigationLink3D    # the jump link it last took off on, how many times, since when (_link_try)
+var _try_n := 0
+var _try_t := 0.0
+var _jump_was := false             # it pressed jump last tick (a press only counts when it wasn't held)
+var _walk_lk: NavigationLink3D     # the walked link (a drop, a step across) it's on, and for how long on its feet
+var _walk_t := 0.0
+var _replan_t := 0.0               # when to plan its route again after shutting a link (the map takes a tick to drop it)
+var _via_leap := false             # (a "via" link) it has jumped off the perch for the landing
+var _via_lk: NavigationLink3D      # the "via" link it's part way along, and since when: its route is planned afresh
+var _via_t := 0.0                  # when it lands on the perch (a new floor), from ground the perch isn't part of
 
 func _ready() -> void:
 	f = get_parent()
@@ -1179,10 +1191,16 @@ func _physics_process(dt: float) -> void:
 		f.in_aim = false
 		f.in_jump = false
 		return
+	_jump_was = f.in_jump
 	f.in_jump = false
 	_count_shots()
 	if agent.is_inside_tree() and goal != Vector3.INF and agent.target_position.distance_to(goal) > 0.5:
 		agent.target_position = goal
+	if _replan_t > 0.0 and _now() >= _replan_t:
+		_replan_t = 0.0
+		if agent.is_inside_tree() and goal != Vector3.INF:
+			agent.target_position = goal + Vector3(0.001, 0, 0)
+			agent.target_position = goal
 	# after a drop (off the roof through a zip's gap) or a ride up, plan the path again from where it landed: the agent
 	# still points at the far end of the link it left early, and walking back to it means riding the same zip up again
 	if f.is_on_floor() and not f.zip_ride:
@@ -1388,6 +1406,140 @@ func _path_dir() -> Vector3:
 				f.in_jump = f.is_on_floor()
 				return Vector3.ZERO
 			return tc.normalized()
+	# (11 Dec, Pete: "Ensure that bots climb/jump and scale all areas a human can") the route is crossing a link that
+	# takes a jump (collection_game._ledge_links marks each with its move), and it makes the move a person would:
+	# - "up2", a ledge over one jump's height: it stands on the take-off spot, jumps straight up, jumps again at the
+	#   top, and only then goes in over the edge (run at the wall, it ends up under whatever overhangs the ledge: the
+	#   first try, bots at a hut's eaves jumped into them 12 times in 37);
+	# - "hop" and "leap", over a hole or a gap: a jump from the take-off end; in the air a second jump if it's coming
+	#   down short, and it holds back if it's going to fly past (a 4 m leap down 2.4 m at a run carries 6.7 m);
+	# - "up": a jump from the take-off end (and the rule below, as ever, where the map has the pull-up: that one
+	#   wants something solid at foot height, and a ledge that overhangs has none: bots stood under those). One it
+	#   jumps at five times in 15 s without getting up is shut for the match: a few have something overhead;
+	# - "drop" and "step" are walked. One it has stood on for 3 s is shut: some drops are a gap a body doesn't fit
+	#   down, which bots only reach now that the tops they're on are joined up;
+	# - "via", by way of a perch its map has no floor on (a tree's top; the map lists them): onto the perch as up a
+	#   high ledge, from the take-off spot the map gives; from the perch a jump at the landing and a second at the top.
+	var lk := _route_link()
+	if lk == null and _via_lk != null:
+		if is_instance_valid(_via_lk) and _via_lk.enabled and _now() - _via_t < 8.0:
+			lk = _via_lk
+		else:
+			_via_lk = null
+	if lk != null and lk.has_meta("jump") and not f.on_ladder and not f.zip_ride and not f.downed:
+		var kind: String = lk.get_meta("jump")
+		var le := lk.get_global_end_position()
+		var ls := lk.get_global_start_position()
+		var here: Vector3 = f.global_position
+		var off := Vector2(le.x - here.x, le.z - here.z).length()
+		var span := Vector2(le.x - ls.x, le.z - ls.z)
+		var from := Vector2(here.x - ls.x, here.z - ls.z)
+		var grounded: bool = f.is_on_floor()
+		var can_double: bool = f.air_jumps > 0 and f.stamina >= f.DJ_COST
+		if kind == "via":
+			var perch: Vector3 = lk.get_meta("via")
+			var foot: Vector3 = lk.get_meta("foot")
+			var to_perch := Vector3(perch.x - here.x, 0, perch.z - here.z)
+			var to_foot := Vector3(foot.x - here.x, 0, foot.z - here.z)
+			var to_land := Vector3(le.x - here.x, 0, le.z - here.z)
+			if grounded and here.y > le.y - 1.0:
+				_via_lk = null   # (up)
+			elif grounded and absf(here.y - perch.y) < 0.7 and to_perch.length() < 1.3:
+				# on the perch: the jump across, once it has the breath for the second
+				_via_leap = false
+				_via_lk = lk
+				_via_t = _now()
+				if f.stamina < f.DJ_COST:
+					return Vector3.ZERO
+				if not _jump_was:
+					f.in_jump = true
+					link_jumps += 1
+					_via_leap = true
+				return to_land.normalized()
+			if _via_leap:
+				if grounded:
+					_via_leap = false
+				else:
+					if can_double and not _jump_was and f.velocity.y < 0.5 and here.y < le.y - 1.0:
+						f.in_jump = true
+						double_jumps += 1
+					return to_land.normalized()
+			if here.y < le.y - 1.0:
+				if grounded:
+					if absf(here.y - foot.y) < 0.8 and to_foot.length() < 10.0:
+						if to_foot.length() < 0.3 and Vector2(f.velocity.x, f.velocity.z).length() < 2.5:
+							# (the perch gone, a felled tree: the link is shut)
+							if _clear_line(perch + Vector3(0, 0.6, 0), perch - Vector3(0, 0.5, 0)):
+								lk.enabled = false
+								game.dead_links.append("via %s: its perch is gone" % str(perch.snapped(Vector3.ONE * 0.1)))
+							elif f.stamina >= f.DJ_COST and not _jump_was and _link_try(lk, kind):
+								f.in_jump = true
+								link_jumps += 1
+								_via_lk = lk
+								_via_t = _now()
+							return Vector3.ZERO
+						return to_foot.normalized() * clampf(to_foot.length() * 1.5, 0.25, 1.0)
+				elif can_double:
+					if f.velocity.y < 0.5 and not _jump_was:
+						f.in_jump = true
+						double_jumps += 1
+					return to_foot.normalized() * clampf(to_foot.length() * 2.0, 0.0, 1.0)
+				else:
+					return to_perch.normalized() * clampf(to_perch.length() * 2.0, 0.0, 1.0)
+		elif kind == "up2":
+			if here.y < le.y - 0.5:
+				var back := Vector3(ls.x - here.x, 0, ls.z - here.z)
+				if grounded:
+					if absf(here.y - ls.y) < 0.8 and from.length() < span.length() + 2.0:
+						if back.length() < 0.3 and Vector2(f.velocity.x, f.velocity.z).length() < 2.5:
+							# (it waits for the breath for the second jump: without it the first is wasted)
+							if f.stamina >= f.DJ_COST and not _jump_was and _link_try(lk, kind):
+								f.in_jump = true
+								link_jumps += 1
+							return Vector3.ZERO
+						return back.normalized() * clampf(back.length() * 1.5, 0.25, 1.0)
+				elif can_double:
+					# (at the top of a whole jump: stopped short by something overhead, the second is wasted)
+					if f.velocity.y < 0.5 and here.y > ls.y + 1.2 and not _jump_was:
+						f.in_jump = true
+						double_jumps += 1
+					return back.normalized() * clampf(back.length() * 2.0, 0.0, 1.0)
+		elif kind == "drop" or kind == "step":
+			if lk != _walk_lk:
+				_walk_lk = lk
+				_walk_t = 0.0
+			elif grounded and not (target != null and is_instance_valid(target) and visible_foes.has(target)):
+				_walk_t += get_physics_process_delta_time()
+				if _walk_t > 3.0:
+					_shut_link(lk, kind)
+					_walk_lk = null
+		elif kind == "hop" or kind == "leap" or kind == "up":
+			if grounded:
+				# (only from the take-off end: landed on the far side it walks on; fallen short somewhere else, it doesn't
+				# jump at the air)
+				var prog := span.normalized().dot(from)
+				if absf(here.y - ls.y) < 0.8 and from.length() < 1.6 and prog < maxf(0.5, span.length() * 0.35):
+					if kind == "leap" and prog < -0.4:
+						return Vector3(ls.x - here.x, 0, ls.z - here.z).normalized()
+					if not _jump_was and _link_try(lk, kind, 5 if kind == "up" else 3):
+						f.in_jump = true
+						link_jumps += 1
+				elif kind == "up" and not game.pull_up and absf(here.y - ls.y) < 0.8 and here.y < le.y - 0.5 and from.length() < 6.0:
+					# (the Mansion) still down, off the take-off end: a jump that slid off the thing's side left it
+					# pressing at it from beside (a bot stood so for 15 s). Back to the take-off end
+					return Vector3(ls.x - here.x, 0, ls.z - here.z).normalized()
+			elif kind != "up" and off > 0.3:
+				# where it comes down, by how fast it's going at the far end and how long till it's down at its height
+				var to_end := Vector2(le.x - here.x, le.z - here.z) / off
+				var v_to := to_end.dot(Vector2(f.velocity.x, f.velocity.z))
+				var h := here.y - le.y
+				var vy: float = f.velocity.y
+				var fall := (vy + sqrt(maxf(0.0, vy * vy + 86.0 * h))) / 43.0
+				if can_double and not _jump_was and vy < 0.5 and h > -1.5 and (h < 0.0 or v_to * fall < off - 0.8):
+					f.in_jump = true
+					double_jumps += 1
+				elif v_to * fall > off + 0.6:
+					return Vector3(-to_end.x, 0, -to_end.y)
 	# (the Valley) the route climbs a ledge (collection_game._ledge_links): jump at it; the pull-up (fighter._mantle) does
 	# the rest while it keeps going at it
 	# (not when the route's next point is the top of a ladder: it walks onto the rungs; a jump there pushes it off them)
@@ -1396,8 +1548,9 @@ func _path_dir() -> Vector3:
 			and not _ladder_up_to(nxt):
 		var feet := f.global_position + Vector3.UP * 0.3
 		if not _clear_line(feet, Vector3(nxt.x, feet.y, nxt.z)):
+			if not f.in_jump:
+				ledge_jumps += 1
 			f.in_jump = true
-			ledge_jumps += 1
 	var d := nxt - f.global_position
 	d.y = 0
 	if d.length() < 0.3:
@@ -1405,6 +1558,39 @@ func _path_dir() -> Vector3:
 		if d.length() < 0.6:
 			return Vector3.ZERO
 	return d.normalized()
+
+## the link its route is crossing now (the last point of the route it passed was a link's start), or null
+func _route_link() -> NavigationLink3D:
+	if not agent.is_inside_tree() or agent.is_navigation_finished():
+		return null
+	var res := agent.get_current_navigation_result()
+	var i := agent.get_current_navigation_path_index()
+	if i < 1 or i > res.path_types.size() or i > res.path_owner_ids.size():
+		return null
+	if res.path_types[i - 1] != NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_LINK:
+		return null
+	return instance_from_id(res.path_owner_ids[i - 1]) as NavigationLink3D
+
+## a take-off on a jump link: true to go. The fourth (or `tries` and one) on the same link inside 15 s shuts the link for the match instead
+## (one no bot can make would have them jumping at it for good; game.dead_links lists them for the checks)
+func _link_try(lk: NavigationLink3D, kind: String, tries := 3) -> bool:
+	if lk != _try_link or _now() - _try_t > 15.0:
+		_try_link = lk
+		_try_n = 0
+		_try_t = _now()
+	_try_n += 1
+	if _try_n <= tries:
+		return true
+	_shut_link(lk, kind)
+	_try_link = null
+	return false
+
+## a link no bot gets along: shut for the match (game.dead_links lists them for the checks), and its route planned again
+func _shut_link(lk: NavigationLink3D, kind: String) -> void:
+	if lk.enabled:
+		lk.enabled = false
+		game.dead_links.append("%s %s to %s" % [kind, str(lk.get_global_start_position().snapped(Vector3.ONE * 0.1)), str(lk.get_global_end_position().snapped(Vector3.ONE * 0.1))])
+	_replan_t = _now() + 0.2
 
 ## whether its route goes within r of p (valley_dressing.gd asks before a tyre throws it up onto a roof)
 func heading_to(p: Vector3, r: float) -> bool:
