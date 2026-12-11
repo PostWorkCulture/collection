@@ -112,6 +112,16 @@ var refill_chance := REFILL_CHANCE # (the checks set it)
 var _floor_y := 0.0                # height it last stood at (a big change means it fell or rode: plan again)
 var _shop_known := -1             # the open shop, once it has been close enough to see it (-1: doesn't know)
 var _shops_checked := {}           # shop index → true: corners it has seen are closed since the shop last moved
+const CLEAR_MAX := 5.0             # (the cash-in runs) seconds it fights people off at the shop before cashing in anyway
+var _clear_t := 0.0
+const HEAL_HP := 70.0              # (the cash-in runs) a carrier hurt below this heals before the run
+const HEAL_CLEAR := 25.0           # ... when nobody is in sight this close
+const HEAL_MAX := 8.0              # ... for this long at most (then it goes anyway)
+var _heal_at := Vector3.INF
+var _heal_left := HEAL_MAX
+var heals := 0                     # (the checks) carriers that stopped to heal before the run
+var _corner := -1                  # the corner it's on its way to check (picked by _pick_corner)
+var _corner_until := 0.0           # when to weigh the corners again (where it stands has changed)
 var _heard := Vector3.INF
 var _heard_t := 0.0
 var _last_seen := {}               # foe → [position, time]
@@ -393,14 +403,23 @@ func _think() -> void:
 		# anyone close before standing still (a hit stops the cash-in and moves the shop)
 		var sg := _shop_goal()
 		var near_shop: bool = _shop_known >= 0 and f.global_position.distance_to(sg) < 9.0
-		if target and visible_foes.has(target) and tdist < float(_d.clear) and near_shop and not target.downed:
+		# (once its cash-in has started it stays in the cone and shoots from there: it counts on through hits, and stepping out
+		# to fight cut it short; watched live 11 Dec, a carrier 1.9 s in stepped off the quay after a guard and lost it)
+		var cashing: bool = float(game.cash_t.get(f, 0.0)) > 0.0
+		# (and it clears the shop for CLEAR_MAX s at most: hits don't stop a cash-in since 4 Dec, and watched live with
+		# four guards on it, a carrier fought at the quay for 24 s without ever starting one)
+		_clear_t = _clear_t + THINK if near_shop and _clearing else (_clear_t if near_shop else 0.0)
+		if target and visible_foes.has(target) and tdist < float(_d.clear) and near_shop and not target.downed and not cashing and _clear_t < CLEAR_MAX:
 			if not _clearing:
 				shop_clears += 1
 			_clearing = true
 			_set_state("fight", target.global_position)
-		elif f.hp < 40.0 and _take_cover(tdist):
+		elif f.hp < 40.0 and not cashing and _take_cover(tdist):
 			_clearing = false
 			_set_state("cover", _cover)
+		elif _carry_heal():
+			_clearing = false
+			_set_state("heal", _heal_at)
 		else:
 			_clearing = false
 			_set_state("shop", sg)
@@ -786,6 +805,27 @@ func _wants_cover(tdist: float) -> bool:
 		return true
 	return float(_d.cover) >= 1.0 and not _armed() and tdist > 5.0 and f.last_by == target and _now() - f.last_hurt < 2.0
 
+## (11 Dec, the cash-in runs) with 10 stars and hurt (under HEAL_HP), nobody in sight within HEAL_CLEAR and away from the
+## shop: it stands still where it is to heal (twice as fast standing still) before the run, up to HEAL_MAX s. The traces
+## showed most carriers setting off straight from the fight that won their 10th star, at a third or half health, and
+## going down on the way; a person would get their health back first
+func _carry_heal() -> bool:
+	var near_foe := false
+	for o in visible_foes:
+		if is_instance_valid(o) and o.alive and o.global_position.distance_to(f.global_position) < HEAL_CLEAR:
+			near_foe = true
+			break
+	if f.hp >= (95.0 if state == "heal" else HEAL_HP) or near_foe or _heal_left <= 0.0 \
+			or (f.last_hurt > 0.0 and _now() - f.last_hurt < 0.5):
+		if state != "heal" and f.hp >= HEAL_HP:
+			_heal_left = HEAL_MAX   # (ready for the next time it's hurt)
+		return false
+	if state != "heal":
+		_heal_at = f.global_position
+		heals += 1
+	_heal_left -= THINK
+	return true
+
 ## falls back to cover and stays until it has healed (health comes back 3 s after the last hit) or 9 s pass
 func _take_cover(tdist: float) -> bool:
 	_cover_t -= THINK
@@ -903,20 +943,75 @@ func _shop_goal() -> Vector3:
 	var spots: Array = game.level.shop_spots
 	if _shop_known >= 0 or spots.is_empty():
 		return game.cash_point
-	var best := -1
-	var best_d := INF
+	var left: Array = []
 	for i in spots.size():
-		if _shops_checked.has(i):
-			continue
-		var d: float = f.global_position.distance_to(spots[i].pos)
-		if d < best_d:
-			best_d = d
-			best = i
-	if best < 0:   # checked them all without finding it (it moved meanwhile): start again
+		if not _shops_checked.has(i):
+			left.append(i)
+	if left.is_empty():   # checked them all without finding it (it moved meanwhile): start again
 		_shops_checked.clear()
 		return _shop_goal()
-	var sp: Dictionary = spots[best]
+	if _corner < 0 or _shops_checked.has(_corner) or _now() > _corner_until:
+		_corner = _pick_corner(left)
+		_corner_until = _now() + 4.0
+	var sp: Dictionary = spots[_corner]
 	return sp.pos + sp.face * 1.7
+
+## which unchecked corner to try next (11 Dec, the cash-in runs): the one that starts the shortest tour on foot, by the
+## walk there (not as the crow flies: on Lighthouse Cove the nearest corner was often 80 m round the cliffs), each later
+## leg counted by the chance it's still needed (the open one is any of those left, as likely as each other)
+func _pick_corner(left: Array) -> int:
+	if left.size() == 1 or not agent.is_inside_tree():
+		return int(left[0])
+	var map := agent.get_navigation_map()
+	var me := f.global_position
+	var first := {}
+	for i in left:
+		first[i] = _walk(map, me, _corner_spot(i))
+	var best := int(left[0])
+	var best_e := INF
+	for order in _orders(left):
+		var e: float = first[order[0]]
+		for k in range(1, order.size()):
+			e += _shop_leg(map, int(order[k - 1]), int(order[k])) * float(order.size() - k) / float(order.size())
+		if e < best_e:
+			best_e = e
+			best = int(order[0])
+	return best
+
+func _corner_spot(i: int) -> Vector3:
+	var sp: Dictionary = game.level.shop_spots[i]
+	return sp.pos + sp.face * 1.7
+
+## the walk from a to b on the navigation map (a path that falls short counts the rest as the crow flies, doubled)
+func _walk(map: RID, a: Vector3, b: Vector3) -> float:
+	var pts := NavigationServer3D.map_get_path(map, a, b, true)
+	if pts.is_empty():
+		return a.distance_to(b) * 2.0
+	var d := 0.0
+	for k in range(1, pts.size()):
+		d += pts[k - 1].distance_to(pts[k])
+	return d + pts[pts.size() - 1].distance_to(b) * 2.0
+
+## the walk between two shop corners, worked out once a match and shared by every bot (kept on the level)
+func _shop_leg(map: RID, i: int, j: int) -> float:
+	var legs: Dictionary = game.level.get_meta("shop_legs", {})
+	var key := Vector2i(mini(i, j), maxi(i, j))
+	if not legs.has(key):
+		legs[key] = _walk(map, _corner_spot(key.x), _corner_spot(key.y))
+		game.level.set_meta("shop_legs", legs)
+	return float(legs[key])
+
+## every order of the corners left (three at most: six orders)
+func _orders(xs: Array) -> Array:
+	if xs.size() <= 1:
+		return [xs.duplicate()]
+	var out: Array = []
+	for i in xs.size():
+		var rest: Array = xs.duplicate()
+		rest.remove_at(i)
+		for o in _orders(rest):
+			out.append([xs[i]] + o)
+	return out
 
 ## learns which shop is open the way you do: by coming close enough to see the cue (pad and sign glow) at a corner
 func _look_at_shops() -> void:
@@ -986,6 +1081,7 @@ func _on_shop_moved(_i: int) -> void:
 	if _shop_known >= 0:
 		_shops_checked[_shop_known] = true
 	_shop_known = -1
+	_corner = -1
 
 ## where the player it was fighting was last seen, while that's fresh (CHASE s; hunters twice as long) and not yet
 ## reached; INF when there's no chase on
@@ -1211,7 +1307,7 @@ func _path_dir() -> Vector3:
 	if goal == Vector3.INF:
 		return Vector3.ZERO
 	var to_goal := goal - f.global_position
-	if (state == "shop" or state == "hide") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
+	if (state == "shop" or state == "hide" or state == "heal") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
 		return Vector3.ZERO   # on the pad: stand still to cash in (or, Hide & Seek, in its hiding spot)
 	if state == "hide" and f.lying:
 		return Vector3.ZERO   # (flat in its spot: it keeps still; it gets up to go anywhere)

@@ -1885,6 +1885,13 @@ func nav_carve(src: NavigationMeshSourceGeometryData3D, lv := SEA) -> void:
 	# flight carved out too, a bot that stepped off the landing onto it stood off the map there for the rest of the match)
 	var w := LH_HW + 0.3
 	src.add_projected_obstruction(PackedVector3Array([Vector3(LIGHT.x - w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z + w), Vector3(LIGHT.x - w, 0, LIGHT.z + w)]), LIGHT.y + 0.6, TOWER_H - 1.2 - 2.0 * TOWER_H / LH_FLIGHTS, false)
+	# the jump pads: paths go round them, and only the pads' own links (warps) cross one (11 Dec: watched live, a bot's
+	# way east along the quay crossed the buoy stack, which threw it onto the cottage roof; its way down led back over
+	# the pad, and it went up and down there for 27 s with 10 stars)
+	for p in pads:
+		var c: Vector3 = (p as Node3D).global_position
+		var r := 1.0
+		src.add_projected_obstruction(PackedVector3Array([Vector3(c.x - r, 0, c.z - r), Vector3(c.x + r, 0, c.z - r), Vector3(c.x + r, 0, c.z + r), Vector3(c.x - r, 0, c.z + r)]), c.y - 0.5, 2.5, false)
 	var z := -HZ - 4.0
 	while z < HZ + 4.0:
 		var x := -HX - 4.0

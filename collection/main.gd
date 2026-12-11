@@ -5666,6 +5666,8 @@ func _bots_match(cfg: Dictionary) -> void:
 	var gap_last := Time.get_ticks_usec()
 	var gap_worst := 0.0
 	var gap_hitches := 0
+	var carrying := {}                  # (the cash-in runs) fighters holding 10 stars now
+	var carrier_ends: Array[String] = []
 	# ("hitch_probe": true, 8 Dec) what each hitch was: shaders made, nodes added (and what), render and script time
 	var probe: bool = cfg.get("hitch_probe", false)
 	var pk: Array = []
@@ -5740,6 +5742,20 @@ func _bots_match(cfg: Dictionary) -> void:
 			if now != hunt_seen:
 				hunt_seen = now
 				_log("AUTOTEST   shop hunt t=%.0fs: %s knows %s, ruled out %s, stars %d, open %s" % [game.clock - t0, hunter.display_name, game.level.shop_spots[hb._shop_known].name if hb._shop_known >= 0 else "?", str(hb._shops_checked.keys().map(func(i): return game.level.shop_spots[i].name)), hunter.stars, game.level.shop_spots[game.shop_i].name])
+		# the cash-in runs: every 2 s, what each 10-star bot is doing and how far it is from the open shop; and how each run ended
+		for f in game.fighters:
+			var cb := _brain(f)
+			if cb == null:
+				continue
+			if f.stars >= game.STARS and f.alive and not f.downed:
+				carrying[f] = true
+				if Engine.get_physics_frames() % 120 == 0:
+					_log("AUTOTEST   carrier t=%.0fs: %s %s hp %d at %v, %.0f m from the open shop (%s), knows %s, ruled out %s, target %s %.0f m, cash %.1f s" % [game.clock - t0, f.display_name, cb.state, f.hp, f.global_position, f.global_position.distance_to(game.cash_point), game.level.shop_spots[game.shop_i].name, game.level.shop_spots[cb._shop_known].name if cb._shop_known >= 0 else "?", str(cb._shops_checked.keys()), cb.target.display_name if cb.target else "-", cb.target.global_position.distance_to(f.global_position) if cb.target else 0.0, float(game.cash_t.get(f, 0.0))])
+			elif carrying.has(f):
+				carrying.erase(f)
+				var by: Node = f.last_by if is_instance_valid(f.last_by) else null
+				carrier_ends.append("%s %s at %.0f m from the shop (by %s)" % [f.display_name, "cashed in" if game.state != "fight" else "went down", f.global_position.distance_to(game.cash_point), by.display_name if by else "-"])
+				_log("AUTOTEST   carrier end t=%.0fs: %s" % [game.clock - t0, carrier_ends[-1]])
 		for f in game.fighters:
 			if f.alive:
 				outdoor[1] += 1
@@ -5832,6 +5848,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		# (4 Dec: bots follow you anywhere) the ways up they took
 		_log("AUTOTEST valley movement: ledge links %d up / %d down, ledge jumps %d, pull-ups %d, chases %d, pads thrown the way run %d, tyre throws onto roofs %d, zip jump-offs %d" % [game.ledge_up, game.ledge_down, game.fighters.reduce(func(a, f): return a + (_brain(f).ledge_jumps if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + int(f.mantles), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).chases if _brain(f) else 0), 0), level.valley_map.dressing.free_launches, level.valley_map.dressing.roof_throws, ziplines.jump_offs])
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
+	_log("AUTOTEST cash-in runs (11 Dec): %d, heals before the run %d; %s" % [carrier_ends.size() + carrying.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).heals if _brain(f) else 0), 0), "; ".join(carrier_ends)])
 	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
