@@ -620,7 +620,10 @@ const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 
 const BLURB_SIZE := 22
 const BLURB_W := 720
 const HIDE_BLURB := "One seeker counts while everyone else hides. A hit with the bat catches you, and anyone caught joins the hunt. Stay hidden for points. Most points after three rounds wins."
+const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Collection, Hide & Seek or King of the Hill. The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:
+	if String(Settings.mode) == "random":
+		return RANDOM_MODE_BLURB
 	if game and game.get("mode") == "king":
 		return KING_BLURB
 	if game and game.get("mode") == "hide":
@@ -632,7 +635,7 @@ func _mode_blurb() -> String:
 ## (centred on the screen) keeps its height and the options stay put whatever is chosen
 func _blurb_room(l: Label) -> float:
 	var font: Font = l.get_theme_font("font")
-	var all := [KING_BLURB]
+	var all := [KING_BLURB, HIDE_BLURB, RANDOM_MODE_BLURB]
 	for m in LevelBuilder.Maps.ORDER + ["random"]:
 		all.append(LevelBuilder.map_text(m, "blurb"))
 	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
@@ -704,7 +707,8 @@ func show_start() -> void:
 	_gap(items, 8)
 	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
 	# once; Map is chosen at once and built when you press Play (main.gd)
-	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"]], "mode", "mode", 46)
+	# (Pete, 11 Dec) Random last: one of the three drawn when Play is pressed (main.gd _build_first), named in the countdown
+	mode_row = _choice(items, "Mode", [["collection", "Collection"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["random", "Random"]], "mode", "mode", 46)
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)

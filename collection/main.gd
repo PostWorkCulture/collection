@@ -134,6 +134,7 @@ func _ready() -> void:
 	game.name = "Game"
 	game.level = level
 	game.mode = _mode_choice()
+	Settings.mode_next = ""
 	add_child(game)
 	if lights:
 		game.star_alarm.connect(lights.on_star_alarm)   # the rooms' yellow lights (Pete, 3 Dec)
@@ -435,6 +436,7 @@ func next_map() -> String:
 ## The map picked is kept as the start screen's, as if chosen there (not by the checks: they share Pete's settings file)
 func _play_again(map := "") -> void:
 	Settings.map_next = map if map != "" else String(level.map)
+	Settings.mode_next = game.mode   # (the mode played: Random doesn't draw again)
 	if map != "" and not bool(_autotest().get("enabled", false)) and String(Settings.map) != "random":   # (Random stays chosen)
 		Settings.map = map
 		Settings.save()
@@ -503,8 +505,9 @@ func _on_settings_changed(what: String) -> void:
 		"bots":
 			set_bot_difficulty(Settings.bots)
 		"mode":   # another mode, at once (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant"): the
-			# rules' own things swapped in this world, no rebuild
+			# rules' own things swapped in this world, no rebuild; Random's is drawn at Play (_build_first)
 			_switch_mode(String(Settings.mode))
+			menu.refresh_start()
 		"map":   # another map: chosen at once, built when Play is pressed (_build_first)
 			menu.map_picked = String(Settings.map)
 			menu.refresh_start()
@@ -541,11 +544,17 @@ func _tips_on(m: String) -> bool:
 ## the rules, 3-4.5 s with its files already read in the background) and character select opens on it. True when
 ## it's building.
 func _build_first() -> bool:
+	# (Pete, 11 Dec: Random last on the Mode row) one of the modes drawn now and swapped in, and kept if a map is built
+	var drawn := ""
+	if String(Settings.mode) == "random":
+		drawn = random_mode()
+		_switch_mode(drawn)
 	if menu.map_picked == "random":   # (Pete, 10 Dec) Random: one of the maps drawn now; the one built here plays at once
 		var pick := random_map()
 		if pick == level.map:
 			return false
 		Settings.map_next = pick
+		Settings.mode_next = drawn
 		Settings.save()
 		Settings.quick_load = true
 		Settings.open_select = true
@@ -553,6 +562,7 @@ func _build_first() -> bool:
 		return true
 	if menu.map_picked == "" or menu.map_picked == level.map:
 		return false
+	Settings.mode_next = drawn
 	Settings.save()
 	Settings.quick_load = true
 	Settings.open_select = true
@@ -690,13 +700,22 @@ static func random_map() -> String:
 ## else the start screen's choice (DESIGN §13)
 const MODES := ["collection", "hide", "king"]
 func _mode_choice() -> String:
+	if Settings.mode_next != "":   # (Random's draw, or Play again's mode: it wins, as map_next does)
+		return Settings.mode_next
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mode="):
 			return a.trim_prefix("--mode=")
 	var auto := _autotest()
 	if auto.get("enabled", false):
 		return String(auto.get("mode", "collection"))
+	if String(Settings.mode) == "random":   # (Random saved: drawn once for this load; the loading screen and game agree)
+		Settings.mode_next = random_mode()
+		return Settings.mode_next
 	return String(Settings.mode) if MODES.has(String(Settings.mode)) else "collection"
+
+## the start screen's Random mode (Pete, 11 Dec): any of the modes, each as likely
+static func random_mode() -> String:
+	return String(MODES.pick_random())
 
 ## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
 ## at its spawns all round the valley, facing the middle (1v1's): any map with its own builder, at its spawns
@@ -5232,10 +5251,10 @@ func _mode_switch_checks() -> void:
 	# (Hide & Seek sits between Collection and King of the Hill on the row since 10 Dec: press on till it's the other)
 	var t0 := Time.get_ticks_usec()
 	var ms1 := 0.0
-	for k in 3:
+	for k in 4:
 		t0 = Time.get_ticks_usec()
 		menu.mode_row.pressed.emit()
-		ms1 = (Time.get_ticks_usec() - t0) / 1000.0
+		ms1 =(Time.get_ticks_usec() - t0) / 1000.0
 		await _wait(0.5)
 		if game.mode == other:
 			break
@@ -5245,7 +5264,7 @@ func _mode_switch_checks() -> void:
 	var parts1: float = game.mode_ms
 	await _snap("p5_01_start_mode_%s.png" % other)
 	var ms2 := 0.0
-	for k in 3:   # (round the row and back to where it started)
+	for k in 4:   # (round the row and back to where it started; Random last since 11 Dec)
 		t0 = Time.get_ticks_usec()
 		menu.mode_row.pressed.emit()
 		ms2 = (Time.get_ticks_usec() - t0) / 1000.0
@@ -5255,6 +5274,32 @@ func _mode_switch_checks() -> void:
 	await _wait(0.5)
 	var back: bool = game.mode == m0 and (game.king != null) == (m0 == "king") and game.stars.size() == (game.ON_MAP if m0 == "collection" else 0)
 	_log("AUTOTEST mode switch: %s -> %s in %.1f ms (the game's part %.1f ms, no reload=%s), set up=%s, shows \"%s\"; back to %s in %.1f ms (the game's part %.1f ms), set up=%s (want under 100 ms, true, true, true)" % [m0, other, ms1, parts1, level == level_was and is_instance_valid(level_was), to_king if other == "king" else to_coll, shown, m0, ms2, game.mode_ms, back])
+	# (Pete, 11 Dec) Random, last on the row: it keeps the rules here till Play, then one of the modes is drawn and set up
+	var row_seen: Array = [String(Settings.mode)]
+	var before_r: String = game.mode
+	for k in MODES.size() + 1:
+		before_r = game.mode
+		menu.mode_row.pressed.emit()
+		await _wait(0.1)
+		row_seen.append(String(Settings.mode))
+		if String(Settings.mode) == "random":
+			break
+	var r_blurb: bool = menu._start_blurb.text == menu.RANDOM_MODE_BLURB
+	var r_kept: bool = game.mode == before_r
+	await _snap("p5_01_start_mode_random.png")
+	menu.map_picked = ""
+	var r_built: bool = _build_first()
+	var r_mode: String = game.mode
+	var r_setup: bool = (game.king != null) == (r_mode == "king") and (game.stars.size() == game.ON_MAP) == (r_mode == "collection")
+	var m_draws := {}
+	for k in 300:
+		var d := random_mode()
+		m_draws[d] = m_draws.get(d, 0) + 1
+	_log("AUTOTEST random mode: row %s; blurb=%s, rules kept till Play=%s; Play drew %s, set up=%s, no rebuild=%s, mode_next \"%s\"; draws in 300 %s (want ...random last, true, true; a mode, true, true, \"\"; every mode drawn)" % [str(row_seen), r_blurb, r_kept, r_mode, r_setup, not r_built, Settings.mode_next, str(m_draws)])
+	Settings.mode = m0
+	_switch_mode(m0)
+	menu.show_start()
+	await _wait(0.3)
 	var omap: String = next_map()
 	t0 = Time.get_ticks_usec()
 	menu.map_row.pressed.emit()
