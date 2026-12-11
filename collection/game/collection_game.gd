@@ -128,6 +128,7 @@ var warp_links := 0
 var ledge_up := 0                    # (the Valley) nav links up onto a ledge (a jump and a pull-up)
 var ledge_down := 0                  # (the Valley) nav links down off one
 var ledge_ms := 0
+var step_links := 0                  # (a map's own stepping rocks: site.step_links) nav links up them, one jump each
 var window_links := 0               # nav links through the windows (AAA phase 7)
 var debug := false                   # F3: show what every bot is doing, seeing and where it's going
 var _pad_mat: StandardMaterial3D
@@ -1018,6 +1019,21 @@ func _bake_nav() -> void:
 		clear_links = level.site.get("clear_links") == true
 		_ledge_links(nm)
 		ledge_ms = Time.get_ticks_msec() - t_l
+	# (a map's own stepping rocks, the Valley Fort's climb: Pete, 11 Dec) a cheap one-way link up each jump, so a bot
+	# near them goes up them (the ledge links join them too, but at 3.0 a jump the launch pads always won)
+	if level.site and level.site.has_method("step_links"):
+		for s in level.site.step_links():
+			var sa := _nav_floor(map, s[0], Vector3.ZERO)
+			var sb := _nav_floor(map, s[1], Vector3.ZERO)
+			if sa == Vector3.INF or sb == Vector3.INF:
+				continue
+			var sl := NavigationLink3D.new()
+			sl.bidirectional = false
+			sl.enter_cost = float(s[2])
+			add_child(sl)
+			sl.start_position = sa
+			sl.end_position = sb
+			step_links += 1
 	# windows (AAA phase 7: bots use doors and windows): out through each front and back window onto the lawn (jump at
 	# the glass, step over the sill once it's open; upstairs, a drop with no fall damage), and back in through the
 	# ground-floor ones (Pete, 1 Dec: "ensure bots also jump in and out of windows"; in was by the doors only before,

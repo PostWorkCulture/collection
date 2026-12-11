@@ -478,14 +478,20 @@ func _roof() -> void:
 
 ## (Pete, 10 Dec: "make at 1 jump up to be able to get on top of the castle with the dragon in, using the same type of
 ## rock that's already there") the way up on foot: five rocks climbing the south wall from the pond to the gap in the
-## roof's rim there, each one jump above the last (a jump clears 2.0 m; the steps are 1.15 to 1.5 m): two boulders
+## roof's rim there, each one jump above the last (a jump clears 2.0 m; the steps are 1.15 to 1.4 m): two boulders
 ## out in the water, then three piled against the wall. The same rock as the roof's rim and the boulders at the crack.
 ## Each is solid as one upright box from under the pond's bed to its flat top (nothing turned to wedge into: the
 ## cave's lesson of 9 Dec) and drawn as a flat-topped slab on a pile of lumps. It draws its own random numbers, so the
 ## rest of the Fort is rock for rock as it was.
+## (11 Dec, Pete: bots climb them too) each top is 2.2 m across and each rock stands 2.1 m on from the last, so every
+## top keeps a patch of the bots' map (their body's half metre in from each edge and from the taller rock beside it;
+## at 1.9 m the fourth's was a sliver) and the map's own ledge links (collection_game._ledge_links) join pond, rocks
+## and roof. The third rock wraps the keep's south-east buttress, which stood on half its top where it was first put
+## (no map on it at all, so the bots' way up stopped there): it runs from the wall out past the buttress's face, the
+## two lower rocks stepping on out into the pond from it.
 const CLIMB := [   # each step: [x, z, its top's height, how wide (x), how deep (z)]
-	[13.4, 19.0, -0.15, 2.1, 1.9], [13.9, 17.3, 1.25, 1.9, 1.8], [12.9, 15.4, 2.65, 1.9, 1.8],
-	[11.1, 15.4, 4.0, 1.9, 1.8], [9.3, 15.4, 5.25, 1.9, 1.8]]
+	[14.35, 21.0, -0.15, 2.3, 2.2], [14.7, 18.8, 1.25, 2.2, 2.2], [13.6, 16.15, 2.65, 2.2, 3.1],
+	[11.4, 15.7, 4.0, 2.2, 2.2], [9.3, 15.7, 5.25, 2.2, 2.2]]
 var climb: Array[Vector3] = []      # the middle of each step's top, from the water up (the checks)
 
 func _climb() -> void:
@@ -515,6 +521,21 @@ func _climb() -> void:
 			y -= h * 0.8
 		climb.append(Vector3(x, top, z))
 	squared = was   # (that count is the cave's wall rocks)
+
+## (valley.gd, for the bots: Pete, 11 Dec) the climb as links, one jump each: from the pond's bed south of the first
+## rock, top to top, and from the last onto the roof inside the gap
+func step_links() -> Array:
+	var out: Array = []
+	if climb.is_empty():
+		return out
+	var c0 := climb[0]
+	var d0 := float(CLIMB[0][4]) * 0.5 + 0.9
+	var last := Vector3(c0.x, valley.height(c0.x, c0.z + d0), c0.z + d0)
+	for c in climb:
+		out.append([last, c, 0.5])
+		last = c
+	out.append([last, Vector3(last.x, ROOF_Y, Z1 - 1.1), 0.5])
+	return out
 
 ## (valley.gd, after the dressing) the bots' way down off the roof: from each pad's landing, out through the nearest
 ## gap in the rocks and into the pond below

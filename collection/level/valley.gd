@@ -826,6 +826,10 @@ func bounds() -> Dictionary:
 func warps() -> Array:
 	return dressing.warps
 
+## one-way bot links up stepping rocks, a jump each: the Fort's climb (valley_fort.gd)
+func step_links() -> Array:
+	return fort.step_links()
+
 ## the bots' navmesh, lowest y and height: from the river beds to the tops of the rocks
 func nav_y() -> Vector2:
 	return Vector2(-2.5, 22.0)
