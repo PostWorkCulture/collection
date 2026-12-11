@@ -118,6 +118,10 @@ editor and the game running from it. Its tools show up as `mcp__godot-ai__*` onc
   thing behaves while you move and fire. If the `mcp__godot-ai__*` tools are missing (they only connect when the editor
   was already open as the session started), open the editor and use `tools/godot_bridge/bridge.py`, which runs the same
   `godot-ai attach` command from a script. Say plainly what was played and what was not.
+  Working in a worktree, open a second editor on the worktree's own `collection\` (`--editor --path`): it joins the
+  bridge as its own session (pass its `session_id`), so the editor on Pete's folder is left alone; put back the
+  `project.godot` and `.import` files it rewrites, and quit it before the checks. A run of your own from a script
+  (`godot -s`) is not playing it **(Pete, 11 Dec 2026: "changes are being made and the game still hasn't been played")**.
 - Needs `uv` (installed with winget). Telemetry is off (`GODOT_AI_DISABLE_TELEMETRY=true` for this Windows user, and
   `--disable-telemetry` in `.mcp.json`). Don't press the dock's Configure buttons: they rewrite Claude Code's global settings.
 - The version is pinned in `.mcp.json` and the add-on folder; update both together, on purpose, and log it in DESIGN.md.
