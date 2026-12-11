@@ -23,6 +23,10 @@ const FINISH := {
 	"wood": ["#8a6a48", 0.85, "wood"],        # the pier, bridges, the wreck
 	"wood_dark": ["#5e4632", 0.85, "wood"],
 	"slate": ["#56606b", 0.8, "stone"],       # roofs
+	"slate_dark": ["#3d4249", 0.8, "stone"],  # (the fourth review, 11 Dec: every roof was the one slate) roofs: a darker slate,
+	"slate_plum": ["#6d5a70", 0.8, "stone"],  # the purple-grey of Delabole slate,
+	"slate_sage": ["#5d7264", 0.8, "stone"],  # a green-grey,
+	"tile": ["#b3593d", 0.75, "stone"],       # and clay pantiles; also the clay ridge tiles on some slate roofs
 	"white": ["#efece4", 0.7, "stone"],       # the lighthouse, keeper's cottage
 	"red": ["#c8423b", 0.7, "stone"],         # the lighthouse's bands
 	"blue": ["#8fb8d6", 0.85, "stone"],       # cottage pastels
@@ -61,7 +65,7 @@ func _init(r: Node3D) -> void:
 	root = r
 
 ## how each finish is drawn (cove_build.gdshader): 0 limewash, 1 cut stone, 2 slates, 3 boards, 4 cobbles, 5 plain
-const PATTERN := {"stone": 1, "cobble": 4, "wood": 3, "wood_dark": 3, "slate": 2, "metal": 5, "sand": 5, "rock": 1, "navy": 3, "sage": 3, "berry": 3, "leaf": 5, "bloom": 5, "bloom2": 5, "trim": 5, "brass": 5}
+const PATTERN := {"stone": 1, "cobble": 4, "wood": 3, "wood_dark": 3, "slate": 2, "slate_dark": 2, "slate_plum": 2, "slate_sage": 2, "tile": 2, "metal": 5, "sand": 5, "rock": 1, "navy": 3, "sage": 3, "berry": 3, "leaf": 5, "bloom": 5, "bloom2": 5, "trim": 5, "brass": 5}
 const BUILD := preload("res://level/cove_build.gdshader")
 
 func material(finish: String) -> Material:
@@ -87,7 +91,7 @@ func material(finish: String) -> Material:
 		m.set_shader_parameter("rough", float(f[1]))
 		m.set_shader_parameter("pattern", int(PATTERN.get(finish, 0)))
 		m.set_shader_parameter("metal", 0.6 if finish in ["metal", "brass"] else 0.0)
-		m.set_shader_parameter("tint", 0.12 if finish in ["slate", "wood", "wood_dark"] else 0.08)
+		m.set_shader_parameter("tint", 0.12 if finish in ["slate", "slate_dark", "slate_plum", "slate_sage", "tile", "wood", "wood_dark"] else 0.08)
 		_mat[finish] = m
 	return _mat[finish]
 
@@ -482,21 +486,31 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 		var tn := tan(deg_to_rad(ROOF_PITCH))
 		var rise := half * tn
 		var ridge := Vector3(cx, roof_y + rise, cz)
+		# (the fourth review, 11 Dec) each roof its own covering, picked by where it stands (or the spec's "roof_finish"):
+		# slates in four shades and clay pantiles, each house the next in the list as they're built; on some slate roofs
+		# the ridge is capped in clay
+		var hsh := _roofs_made
+		_roofs_made += 1
+		var rf: String = spec.get("roof_finish", ROOF_FINISHES[hsh % ROOF_FINISHES.size()])
 		for s in [-1.0, 1.0]:
 			var across: Vector3 = Vector3(0, 0, s) if along_x else Vector3(s, 0, 0)
 			var eave: Vector3 = Vector3(cx, roof_y - over * tn, cz) + across * (half + over)
-			ramp(eave, ridge + across * 0.02, length, 0.25, "slate")
+			ramp(eave, ridge + across * 0.02, length, 0.25, rf)
 		var gw := (sz if along_x else sx) - 0.02
 		for e in [-1.0, 1.0]:
 			var gm := Vector3(cx + (e * (sx * 0.5 - WALL * 0.5) if along_x else 0.0), roof_y, cz + (0.0 if along_x else e * (sz * 0.5 - WALL * 0.5)))
 			gable(gm, Vector3(0, 0, 1) if along_x else Vector3(1, 0, 0), gw, rise - 0.05, WALL, fin)
 		out.ridge = ridge
 		out.top.append(ridge + Vector3.UP * 0.12)
-		box(ridge + Vector3.UP * 0.02, Vector3(length if along_x else 0.3, 0.2, 0.3 if along_x else length), "slate")   # the ridge's cap
+		var cap := "slate_dark" if rf == "tile" else ("tile" if hsh % 3 == 0 else rf)
+		box(ridge + Vector3.UP * 0.02, Vector3(length if along_x else 0.3, 0.2, 0.3 if along_x else length), cap)   # the ridge's cap
 		if spec.get("dress", true):
 			_roof_dress(cx, cz, sx, sz, roof_y, ridge, along_x, half, over, length, tn, fin, spec)
 	out.roof_y = roof_y
 	return out
+
+var _roofs_made := 0
+const ROOF_FINISHES := ["slate", "tile", "slate_dark", "slate_plum", "tile", "slate_sage", "slate_dark", "slate", "tile", "slate_plum"]
 
 ## (phase 5) a building's dressing, all look only (nothing to stand on or bump into): white frames round every door
 ## and window, a sill under each window, shutters beside them where the wall has room, window boxes of flowers, a little
@@ -597,14 +611,19 @@ func _roof_dress(cx: float, cz: float, sx: float, sz: float, roof_y: float, ridg
 		box(eave, Vector3(length + 0.04, 0.22, 0.06), "trim", bs, false)
 	var e := 1.0 if int(absf(cx * 3.0 + cz)) % 2 == 0 else -1.0
 	var lx := (sx if along_x else sz) * 0.5 - 0.7
-	var cp := ridge + ax * e * lx
-	var stack_h := 1.5
-	box(Vector3(cp.x, (roof_y + cp.y + stack_h) * 0.5, cp.z), Vector3(0.95, cp.y + stack_h - roof_y, 0.75) if along_x else Vector3(0.75, cp.y + stack_h - roof_y, 0.95), fin)
-	box(Vector3(cp.x, cp.y + stack_h + 0.06, cp.z), Vector3(1.1, 0.12, 0.9) if along_x else Vector3(0.9, 0.12, 1.1), "stone", Basis(), false)
-	for k in [-1.0, 1.0]:   # (round clay pots, a lip at the top)
-		var pot: Vector3 = Vector3(cp.x, cp.y + stack_h + 0.12, cp.z) + ax * k * 0.22
-		lathe(pot, [Vector2(0.11, 0.0), Vector2(0.11, 0.3), Vector2(0.135, 0.33), Vector2(0.135, 0.38), Vector2(0.085, 0.38), Vector2(0.085, 0.2)], "berry", 10)
-		chimneys.append(pot + Vector3.UP * 0.4)
+	# (the fourth review, 11 Dec) a stack on both gables on the longer houses, every other one; the stacks' heights vary
+	var ends: Array = [e]
+	if (sx if along_x else sz) >= 8.5 and int(absf(cx + cz * 2.0)) % 2 == 0:
+		ends.append(-e)
+	for ee in ends:
+		var cp := ridge + ax * float(ee) * lx
+		var stack_h := 1.2 + 0.25 * float(int(absf(cx * 5.0 + cz * 3.0 + float(ee))) % 3)
+		box(Vector3(cp.x, (roof_y + cp.y + stack_h) * 0.5, cp.z), Vector3(0.95, cp.y + stack_h - roof_y, 0.75) if along_x else Vector3(0.75, cp.y + stack_h - roof_y, 0.95), fin)
+		box(Vector3(cp.x, cp.y + stack_h + 0.06, cp.z), Vector3(1.1, 0.12, 0.9) if along_x else Vector3(0.9, 0.12, 1.1), "stone", Basis(), false)
+		for k in [-1.0, 1.0]:   # (round clay pots, a lip at the top)
+			var pot: Vector3 = Vector3(cp.x, cp.y + stack_h + 0.12, cp.z) + ax * k * 0.22
+			lathe(pot, [Vector2(0.11, 0.0), Vector2(0.11, 0.3), Vector2(0.135, 0.33), Vector2(0.135, 0.38), Vector2(0.085, 0.38), Vector2(0.085, 0.2)], "berry", 10)
+			chimneys.append(pot + Vector3.UP * 0.4)
 
 ## (phase 5) a floor's furniture, clear of the stairs, the doors and the star spots (cove.gd's inside spots at
 ## (-0.22, -0.2), (0.22, 0.15), (0, 0.25) of the floor): a solid table (cover to crouch behind) with two chairs on a rug,

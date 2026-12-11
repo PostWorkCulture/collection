@@ -3,6 +3,7 @@
 // follow the shore as the tide moves:
 // - bright and clear in the shallows over the sand, turquoise, then a deep blue out in the bay and past the harbour
 // - lines of surf rolling in to the beach, breaking white as they reach the shallows and washing up the sand
+// - white water churning in the sea caves' mouths when the tide reaches them
 // - a thin white edge where the water meets the sand or the rocks, and foam round whatever stands in it (the pier's
 //   posts, the harbour wall, the wreck, your legs) from the picture's depth
 // - a moving rippled surface (two drifting layers of noise bent into the normal) with the low gold sun on it
@@ -26,6 +27,7 @@ uniform vec3 sky_col : source_color = vec3(0.66, 0.8, 0.93);
 uniform float now = 0.0;               // cove.gd's clock, seconds
 uniform float water_y = 0.0;           // the water's height now
 uniform vec2 surf_dir = vec2(0.0, -1.0);   // which way the swell rolls in (towards the beach, north)
+uniform vec4 mouths = vec4(-4.0, -43.6, 16.0, -43.6);   // the two sea caves' mouths (x, z each)
 
 varying vec3 wpos;
 
@@ -80,7 +82,16 @@ void fragment() {
 	float touch = (1.0 - smoothstep(0.04, 0.3 + a0 * 0.1, gap)) * (1.0 - smoothstep(60.0, 120.0, dist));
 	// foam breaking up into lace
 	float lace = smoothstep(0.0, 0.35, gnoise(p * 1.9 + vec2(t * 0.2, 0.0)) + 0.25);
-	float white = clamp(max(max(edge, breaking * lace), max(wash * lace, touch * 0.85)), 0.0, 1.0);
+	// (the fourth review, 11 Dec) the sea surging in and out of the caves' mouths: white water churning there, in
+	// pulses, whenever the tide is deep enough to reach them
+	float churn = 0.0;
+	for (int m = 0; m < 2; m++) {
+		vec2 mo = m == 0 ? mouths.xy : mouths.zw;
+		float dm = length(p - mo);
+		churn = max(churn, exp(-dm * dm / 14.0) * (0.55 + 0.45 * sin(t * 1.6 - dm * 1.3 + float(m) * 2.0)));
+	}
+	churn *= smoothstep(0.12, 0.45, depth);
+	float white = clamp(max(max(edge, breaking * lace), max(max(wash, churn) * lace, touch * 0.85)), 0.0, 1.0);
 
 	vec3 col = mix(shallow, mid, smoothstep(0.05, 0.9, depth));
 	col = mix(col, deep, smoothstep(0.8, 4.5, depth));

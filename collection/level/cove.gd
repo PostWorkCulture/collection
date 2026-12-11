@@ -159,7 +159,25 @@ func build(lv: Node3D) -> void:
 
 ## the clifftop's edge along the north (it wanders a little)
 static func edge_z(x: float) -> float:
+	# (the fourth review, 11 Dec: the north cliff was one ruled wall) two coves bitten back into it, west and east of
+	# the caves, and ribs and buttresses along its face away from the caves and the lift (their mouths need the line)
+	var ribs := (0.55 * sin(x * 0.83 + 0.6) + 0.35 * sin(x * 1.9 + 1.0)) * clampf((absf(x - 6.0) - 14.0) / 3.0, 0.0, 1.0)
+	return _edge_base(x) - _bumps(x, CLIFF_COVES) + ribs
+
+## the cliff's line before the coves: the beach's slope is measured from it (so a cove's floor is level sand at the
+## beach's top, and the beach and the low-water line in front stay where they were)
+static func _edge_base(x: float) -> float:
 	return -46.0 + 1.5 * sin(x * 0.11)
+
+## [x of the middle, half its width, metres back into the cliff]: the west one over the smugglers' tunnel (no deeper,
+## or its roof would show), the east one over open rock
+const CLIFF_COVES := [[-17.0, 7.0, 4.5], [27.5, 7.5, 6.5]]
+
+## (the fourth review, 11 Dec: the gullies from the caves were straight trenches) each gully's middle at z: it leaves its
+## cave's mouth straight, then wanders down the beach, the two bending opposite ways
+static func gully_x(cx: float, z: float) -> float:
+	var s := -1.0 if cx > 10.0 else 1.0
+	return cx + s * 2.4 * sin((z + 40.0) * 0.17) * clampf((z + 41.0) / 3.0, 0.0, 1.0)
 
 ## the ground's height before anything is cut into it
 func _raw(x: float, z: float) -> float:
@@ -168,20 +186,21 @@ func _raw(x: float, z: float) -> float:
 	var ez := edge_z(x)
 	var north: float
 	if z <= ez:
-		north = TOP + maxf(0.0, (ez - z) - 25.0) * 0.4   # (rising into hills past the bounds)
+		north = TOP + maxf(0.0, (_edge_base(x) - z) - 25.0) * 0.4   # (rising into hills past the bounds)
 	else:
 		var t := (z - ez) / 3.5
 		if t < 1.0:
 			north = lerpf(TOP, 2.2, t * t * (3.0 - 2.0 * t))
 		else:
-			var bh := 2.2 - (z - ez - 3.5) * 0.12
+			var bh := 2.2 - maxf(0.0, z - _edge_base(x) - 3.5) * 0.12   # (level in a cove, then down the beach)
 			if bh < -0.4:
 				bh = -0.4 - (-0.4 - bh) * 2.5   # (past the low-water line the sand shelves away)
 			north = bh
 	# the gullies the tide runs up into the sea caves: from each cave's mouth down across the beach to the sea
 	if z > -43.5 and z < -14.0:
 		for cx in [-4.0, 16.0]:
-			north = minf(north, lerpf(0.2, -0.6, (z + 43.0) / 29.0) + maxf(0.0, absf(x - cx) - 3.0) * 0.9)
+			var gw := 3.0 + 0.7 * sin(z * 0.37 + cx)
+			north = minf(north, lerpf(0.2, -0.6, (z + 43.0) / 29.0) + maxf(0.0, absf(x - gully_x(cx, z)) - gw) * 0.9)
 	h = maxf(h, north)
 	# west: the village's three levels, with the quay's wall into the harbour
 	var qx := quay_x(z)
@@ -210,12 +229,18 @@ func _raw(x: float, z: float) -> float:
 		var e: float
 		# its face out of the water, wandering up to 2 m in so it isn't ruled (straight where the jetty lands on it)
 		var fw := ((1.0 + sin(z * 0.23 + 0.5)) * 0.6 + (1.0 + sin(z * 0.11 + 2.0)) * 0.4) * clampf((absf(z - 20.0) - 6.0) / 4.0, 0.0, 1.0)
+		# (the fourth review, 11 Dec: the lower rock and the top were flat strips) the lower rock's back wall wanders (only
+		# ever back, widening it; straight at the zip up it and under the top's perch), and both roll gently, level only
+		# round what stands at a fixed height (the zip's ends, the launch pad's landing, the steps up from the jetty)
+		var bw := 2.4 * (0.5 + 0.5 * sin(z * 0.21 + 1.3)) * clampf((absf(z + 6.0) - 4.0) / 4.0, 0.0, 1.0) * clampf((absf(z - 8.0) - 3.0) / 3.0, 0.0, 1.0)
+		var rl := _head_roll(x, z, 0.5, [Vector2(53.2, -6.0), Vector2(49.0, -12.0), Vector2(45.8, 20.0)])
+		var rt := _head_roll(x + 31.0, z - 17.0, 1.1, [Vector2(57.6, -6.0), Vector2(57.5, 8.0)], x, z)
 		if x < 45.0 + fw:
-			e = lerpf(-5.0, 6.0, clampf((x - 41.0 - fw) / 4.0, 0.0, 1.0))
-		elif x < 54.0:
-			e = 6.0                                                       # the lower rock
+			e = lerpf(-5.0, 6.0 + rl, clampf((x - 41.0 - fw) / 4.0, 0.0, 1.0))
+		elif x < 54.0 + bw:
+			e = 6.0 + rl                                                  # the lower rock
 		else:
-			e = lerpf(6.0, 14.0, clampf((x - 54.0) / 2.0, 0.0, 1.0)) + maxf(0.0, x - 82.0) * 0.5   # the top
+			e = lerpf(6.0 + rl, 14.0 + rt, clampf((x - 54.0 - bw) / 2.0, 0.0, 1.0)) + maxf(0.0, x - 82.0) * 0.5   # the top
 		# the path up from the beach's end: one broad slope from the sand to the top
 		var path := clampf((x - 34.0) * 0.5, -1.0, 14.0)
 		if z < -28.0:
@@ -268,6 +293,16 @@ static func _bumps(z: float, b: Array) -> float:
 		if d < float(e[1]):
 			o += float(e[2]) * 0.5 * (1.0 + cos(PI * d / float(e[1])))
 	return o
+
+## (the fourth review, 11 Dec) the headland's gentle roll at x, z: up to `amp` metres up or down in long swells, level
+## within 3 m of each fixed spot and eased in over the next 3 (`kx`, `kz`: where to measure them from, if not x, z)
+static func _head_roll(x: float, z: float, amp: float, keep: Array, kx := INF, kz := INF) -> float:
+	var v := sin(x * 0.23 + z * 0.11) * 0.55 + sin(z * 0.19 - x * 0.07 + 1.0) * 0.45 + sin(x * 0.5 + z * 0.43) * 0.12
+	var p := Vector2(x if kx == INF else kx, z if kz == INF else kz)
+	var m := 1.0
+	for k in keep:
+		m = minf(m, clampf((p.distance_to(k) - 3.0) / 3.0, 0.0, 1.0))
+	return v * amp * m * m * (3.0 - 2.0 * m)
 
 ## the quay's edge over the water (x) at z, and the two terrace walls' top edges
 static func quay_x(z: float) -> float:
@@ -547,6 +582,7 @@ func _water() -> void:
 	water.mesh = st.commit()
 	# (phase 4) the sea's look: its depth from a map of the ground under it (cove_sea.gdshader)
 	_sea_mat = CoveLook.sea(_g, GX0, GZ0, GN)
+	_sea_mat.set_shader_parameter("mouths", Vector4(-4.0, -43.6, 16.0, -43.6))   # (the caves' mouths: white water churns there when the sea reaches them)
 	water.material_override = _sea_mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(0, SEA, 0)
@@ -571,7 +607,7 @@ func _sea_sounds() -> void:
 
 ## where the water meets the beach at level y, along x (the beach's slope, from the cliff's foot)
 func _shore_z(x: float, y: float) -> float:
-	return edge_z(x) + 3.5 + (2.2 - y) / 0.12
+	return _edge_base(x) + 3.5 + (2.2 - y) / 0.12
 
 ## invisible walls just past the edge of the playable ground
 func _edge_wall() -> void:
@@ -1182,9 +1218,10 @@ func _beach_and_caves() -> void:
 	_tide_gauges()
 	# the wreck in the cove under the headland: an old boat on its side, its hold open towards the beach
 	_wreck()
+	_dinghies_build()
 	# (phase 4) rock pools on the beach, between the huts and the water: the tide fills and leaves them
 	var pools: Array = []
-	for q in [Vector2(-15.0, -30.0), Vector2(10.0, -27.0), Vector2(24.0, -30.0)]:
+	for q in [Vector2(-15.0, -30.0), Vector2(8.5, -26.5), Vector2(24.0, -30.0)]:   # (8.5: clear of the east gully's bend)
 		pools.append(Vector3(q.x, height(q.x, q.y), q.y))
 	reef.rock_pools(pools)
 	# (phase 6) crabs round the pools and along the beach
@@ -1194,7 +1231,7 @@ func _beach_and_caves() -> void:
 	# (out of the bay onto the beach: up the sand beside each gully, and from the wreck's sandbar)
 	for b in [[-4.0, -10.0], [-4.0, 2.0], [16.0, 9.5], [16.0, 22.5], [32.0, 27.0]]:
 		var z_hi := _shore_z(b[1], SEA + TIDE + 0.6)
-		exits.append([Vector3(b[0], -0.8, -21.3 if b[0] < 30.0 else -16.0), Vector3(b[1], height(b[1], z_hi), z_hi), false])
+		exits.append([Vector3(gully_x(b[0], -21.3) if b[0] < 30.0 else b[0], -0.8, -21.3 if b[0] < 30.0 else -16.0), Vector3(b[1], height(b[1], z_hi), z_hi), false])
 
 ## (the second review, 10 Dec) lanterns on brackets along the caves' and the tunnel's walls, each with its own warm
 ## light: [x, z on the wall, out from it x, z]
@@ -1344,6 +1381,81 @@ func _beach_hut(cx: float, cz: float) -> void:
 	kit.ramp(Vector3(cx, fy + 2.5, cz - 1.8), Vector3(cx, fy + 3.3, cz - 0.2), 3.4, 0.15, "red")
 	inside_spots.append(Vector3(cx, fy, cz))
 
+## (the fourth review, 11 Dec: nothing but the water showed the tide go out) two dinghies moored on the sand below the
+## west cove, a rope from each bow to a stake up the beach: at low water they lie over on the sand, heeled; as the tide
+## comes in they lift, right themselves and ride at their moorings, and lie down again as it goes. Solid: cover on the
+## open sand, and you can hop in. [x, z, which way they heel]
+const DINGHIES := [[-23.0, -31.0, 1.0], [-18.5, -27.5, -1.0]]   # (clear of the groyne at x -9.5 and the rock pool)
+const DINGHY_SCALE := 0.78
+var _dinghies: Array = []
+func _dinghies_build() -> void:
+	var mesh := Boat._mesh("rowboat")
+	var rope_mat := StandardMaterial3D.new()
+	rope_mat.albedo_color = Color("#cbb68c")
+	rope_mat.roughness = 0.9
+	for k in DINGHIES.size():
+		var d: Array = DINGHIES[k]
+		var at := Vector3(d[0], 0.0, d[1])
+		var stake := Vector3(at.x + 1.2 * float(d[2]), 0.0, at.z - 6.5)
+		stake.y = height(stake.x, stake.z)
+		kit.rod(stake + Vector3.DOWN * 0.3, stake + Vector3.UP * 0.9, 0.08, "wood_dark", false, 7)
+		var body := AnimatableBody3D.new()
+		body.name = "Dinghy%d" % (k + 1)
+		body.collision_layer = Boat.LAYER_WORLD
+		body.collision_mask = 0
+		body.sync_to_physics = true
+		body.set_meta("surface", "wood")
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(1.5, 0.62, 3.9)
+		cs.shape = bx
+		cs.position = Vector3(0, 0.08, 0)
+		body.add_child(cs)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.scale = Vector3.ONE * DINGHY_SCALE
+		body.add_child(mi)
+		add_child(body)
+		var rope := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.022
+		cyl.bottom_radius = 0.022
+		cyl.height = 1.0
+		cyl.radial_segments = 5
+		cyl.rings = 1
+		cyl.material = rope_mat
+		rope.mesh = cyl
+		rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rope)
+		var g := height(at.x, at.z)
+		_dinghies.append({"body": body, "rope": rope, "at": at, "g": g, "stake": stake + Vector3.UP * 0.8, "heel": float(d[2]),
+				"yaw": atan2(-(stake.x - at.x), -(stake.z - at.z)), "seed": float(k) * 2.3})
+		kit.aabbs.append(AABB(Vector3(at.x - 2.2, g - 0.3, at.z - 2.2), Vector3(4.4, 1.6, 4.4)))   # (no star or spot in it)
+	_dinghy_tick()
+
+func _dinghy_tick() -> void:
+	var w := tide_at(tide_t)
+	for e in _dinghies:
+		var at: Vector3 = e.at
+		var g: float = e.g
+		var afloat := smoothstep(0.3, 0.6, w - g)   # 0: lying on the sand; 1: riding the water
+		var sd: float = e.seed
+		var y := maxf(g + 0.17, w - 0.16 + sin(_now * 1.3 + sd) * 0.035 * afloat)
+		var roll := lerpf(0.3 * float(e.heel), sin(_now * 0.9 + sd) * 0.05, afloat)
+		var pitch := lerpf(-0.05, sin(_now * 0.7 + sd * 2.0) * 0.025, afloat)
+		var yaw: float = float(e.yaw) + sin(_now * 0.21 + sd) * 0.12 * afloat   # (swinging a little on its rope)
+		var bs := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), roll) * Basis(Vector3(1, 0, 0), pitch)
+		var body: Node3D = e.body
+		body.global_transform = Transform3D(bs, Vector3(at.x, y, at.z))
+		# its rope: from the stake to the bow's ring, sagging onto the sand when slack
+		var bow := body.global_transform * (Vector3(0, 0.32, -2.0))
+		var s: Vector3 = e.stake
+		var v := bow - s
+		var rope: Node3D = e.rope
+		var up := v.normalized()
+		var side := up.cross(Vector3.UP).normalized() if absf(up.y) < 0.99 else Vector3.RIGHT
+		rope.global_transform = Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3(1.0, v.length(), 1.0)), (s + bow) * 0.5)
+
 func _wreck() -> void:
 	var w := WRECK
 	# (phase 4) the hull itself, its collider its own surface (cove_wreck.gd)
@@ -1362,7 +1474,7 @@ func _headland() -> void:
 			"stair_side": "e", "doors": [["w", 0.25], ["s", 0.0]], "windows": [["w", -0.25, 0], ["w", 0.0, 1], ["n", 0.0, 1], ["s", 0.0, 1]]})
 	_cottages["coastguard"] = cg
 	var cr: Vector3 = cg.ridge
-	_roof_zip(Vector3(63.0 - 0.8, cr.y - 0.3 - 2 * Kit.STOREY, cr.z), cr.y - 0.3, Vector3(63.0 + 1.6, cr.y, cr.z), Vector3(-1, 0, 0))
+	_roof_zip(Vector3(63.0 - 0.8, height(62.2, cr.z), cr.z), cr.y - 0.3, Vector3(63.0 + 1.6, cr.y, cr.z), Vector3(-1, 0, 0))   # (from the ground at its foot: the top rolls, 11 Dec)
 	# the old customs house at the headland's north end, over the path up from the beach
 	_house("the customs house", 65.0, -36.0, 8.0, 7.0, {"finish": "coral", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["s", -0.2], ["n", 0.0], ["e", 0.0]]})
 	# the fish cellar on the lower rock: a stone store with its doors onto the rock
@@ -1627,7 +1739,7 @@ func _ways_up() -> void:
 	places["the cliff lift"] = Vector3(6.0, 2.2, -43.0)
 	# vertical zips: up the cliff from the beach, from the harbour's lane to the middle terrace, from the lower rock to the
 	# headland's top; and onto the pub's, the net loft's and three cottages' roofs
-	_zip(Vector3(28.0, 0, -41.4), Vector3(28.0, TOP, -47.6))
+	_zip(Vector3(28.0, 0, edge_z(28.0) + 4.5), Vector3(28.0, TOP, edge_z(28.0) - 1.7))   # (up the back of the east cove)
 	_zip(Vector3(T2X + 1.2, H1, -4.5), Vector3(T2X - 2.0, H2, -4.5))
 	_zip(Vector3(53.2, 6.0, -6.0), Vector3(57.6, 14.0, -6.0))
 	for k in ["pub", "loft"]:
@@ -1967,6 +2079,7 @@ func _tide(dt: float, game: Node) -> void:
 	# goes out (about a metre in a minute and a half)
 	_now += dt
 	_wet_to = maxf(level_y, _wet_to - dt * 0.011)
+	_dinghy_tick()
 	if _sea_mat:
 		_sea_mat.set_shader_parameter("now", _now)
 		_sea_mat.set_shader_parameter("water_y", level_y)

@@ -8,8 +8,9 @@
 //   down the beach) and a pale line of dry sand and shells at its top
 // - stone: tight-packed rounded setts, each its own shade, with dark gritty joints
 // - the sea floor: sand, darker and greener the deeper it lies
-// - rock: the Valley's cartoon rock drawing (its cracks and specks) laid on from three sides, in a warm sandstone,
-//   lighter on its upward faces, dark and wet up to the high-tide line, with soft bands
+// - rock: the Valley's cartoon rock drawing (its cracks and specks) laid on from three sides, warped and blended at two
+//   sizes so it doesn't repeat, in a warm sandstone laid down in beds of different shades with dark seams between,
+//   lighter on its upward faces, streaked, lichen on the upper rock, dark and wet up to the high-tide line
 // Matte; the joints, ripples and cracks cut in a little (screen-space bump), fading out far away.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
@@ -136,12 +137,35 @@ void fragment() {
 	vec3 wn = normalize(wnrm);
 	float steep = rock_on ? 1.0 - smoothstep(0.64, 0.8, wn.y + (n - 0.5) * 0.14) : 0.0;
 	if (steep > 0.001) {
-		vec3 dr = tri_rock(wpos, wn, rock_tile);
+		// (the fourth review, 11 Dec: the rock drawing repeated, one pattern of cracks every 9 m) the drawing is warped
+		// and blended between two copies at different sizes, so no two stretches line up
+		vec3 wp = wpos + vec3(fbm(wpos.yz * 0.07) - 0.5, 0.0, fbm(wpos.xy * 0.07 + 5.0) - 0.5) * 4.0;
+		float pick = smoothstep(0.38, 0.62, fbm(wpos.xz * 0.025 + wpos.y * 0.015 + 9.0));
+		vec3 dr = mix(tri_rock(wp, wn, rock_tile), tri_rock(wp + 31.0, wn, rock_tile * 1.43), pick);
 		vec3 dr2 = tri_rock(wpos + 17.0, wn, rock_tile * 3.7);
 		float lum = dot(dr, vec3(0.333));
-		vec3 r = rock_col.rgb * mix(vec3(1.0), dr * 1.35, 0.8) * mix(0.9, 1.1, dot(dr2, vec3(0.333)));
-		r *= 0.9 + 0.2 * fbm(vec2(wpos.x + wpos.z, wpos.y * 2.5) * 0.08);       // soft bands
+		vec3 r = rock_col.rgb * mix(vec3(1.0), dr * 1.35, 0.72) * mix(0.9, 1.1, dot(dr2, vec3(0.333)));
+		// its beds: layers of sandstone 1.2-2.4 m thick, dipping and bending gently along the coast, each its own shade
+		// (ochre, pale cream, rust, a grey one), with a dark seam where one bed sits on the next
+		float bed_y = wpos.y + (fbm(vec2(wpos.x + wpos.z * 0.6, 3.0) * 0.035) - 0.5) * 5.0 + (wpos.x - wpos.z) * 0.03;
+		float bed_h = 1.8;
+		float bid = floor(bed_y / bed_h);
+		float bf = fract(bed_y / bed_h);
+		float hb = hash(vec2(bid, 7.0));
+		vec3 bed = hb < 0.3 ? vec3(1.07, 0.96, 0.84) : (hb < 0.55 ? vec3(1.13, 1.08, 0.98) : (hb < 0.82 ? vec3(1.02, 0.83, 0.68) : vec3(0.92, 0.91, 0.88)));
+		float hb2 = hash(vec2(bid + 1.0, 7.0));
+		vec3 bed2 = hb2 < 0.3 ? vec3(1.07, 0.96, 0.84) : (hb2 < 0.55 ? vec3(1.13, 1.08, 0.98) : (hb2 < 0.82 ? vec3(1.02, 0.83, 0.68) : vec3(0.92, 0.91, 0.88)));
+		r *= mix(bed, bed2, smoothstep(0.82, 1.0, bf));
+		float seam = (1.0 - smoothstep(0.0, 0.07, bf)) * (0.6 + 0.4 * vnoise(wpos.xz * 1.7));
+		r *= 1.0 - 0.28 * seam;
+		// weathering: dark streaks running down the face from its top, and lichen, yellow and orange, on the upper rock
+		float streak = smoothstep(0.55, 0.8, vnoise(vec2((wpos.x + wpos.z) * 1.1, wpos.y * 0.05)));
+		r *= 1.0 - 0.16 * streak * smoothstep(3.0, 9.0, wpos.y);
+		float lichen = smoothstep(0.6, 0.72, fbm(wpos.xz * 0.45 + vec2(wpos.y * 0.3))) * smoothstep(7.5, 12.0, wpos.y);
+		r = mix(r, mix(vec3(0.86, 0.72, 0.26), vec3(0.9, 0.55, 0.22), vnoise(wpos.xz * 2.0)), lichen * 0.45);
+		r *= 0.92 + 0.16 * fbm(vec2(wpos.x + wpos.z, wpos.y * 2.5) * 0.08);      // soft bands
 		r *= 1.0 + 0.1 * max(wn.y, 0.0);                                         // lighter where it faces up
+		lum = mix(lum, lum - 0.3, seam);
 		float foot = smoothstep(high_y - 0.4, high_y + 1.4 + n * 0.6, wpos.y);
 		r *= mix(vec3(0.5, 0.52, 0.5), vec3(1.0), foot);                        // dark and wet below high water
 		col = mix(col, r, steep);
