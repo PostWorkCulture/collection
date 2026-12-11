@@ -160,5 +160,5 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpdx);
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad * 0.03 * near);
+	NORMAL = normalize(abs(det) * NORMAL - grad * 0.03 * near * smoothstep(2.0, 6.0, dist));   // (the third review, 11 Dec: close up the screen-space bump broke into blocks and streaks)
 }

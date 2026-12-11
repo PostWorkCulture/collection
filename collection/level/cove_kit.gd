@@ -728,7 +728,7 @@ func _wall_dressing(cx: float, cz: float, sx: float, sz: float, y: float, k: int
 				var jp := c + along * (-0.45 + j * 0.22) + Vector3.UP * 0.12
 				lathe(jp - Vector3.UP * 0.1, [Vector2(0.0, 0.0), Vector2(0.07, 0.0), Vector2(0.075, 0.16), Vector2(0.05, 0.19), Vector2(0.0, 0.19)], String(cols[(seed_ + j) % cols.size()]), 10)
 			lathe(c + along * 0.35 + Vector3.UP * 0.2 - inn * 0.08, [Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.18, 0.025), Vector2(0.0, 0.025)], "cream", 14, false, 0.0, TAU, Basis(along, inn, -Vector3.UP).orthonormalized())
-		elif k == 0:
+		elif k == 0 and _clear_of_spots(p + inn * 0.4, cx, cz, sx, sz, 1.9):
 			# a fireplace: a stone surround, the dark hearth, a mantel with two brass candlesticks
 			var c := p + inn * 0.2
 			box(c + Vector3.UP * 0.6, Vector3(1.7, 1.2, 0.4), "stone", bs)
@@ -737,6 +737,13 @@ func _wall_dressing(cx: float, cz: float, sx: float, sz: float, y: float, k: int
 			for e in [-0.7, 0.7]:
 				lathe(c + Vector3.UP * 1.3 + along * e + inn * 0.1, [Vector2(0.0, 0.0), Vector2(0.06, 0.0), Vector2(0.025, 0.04), Vector2(0.02, 0.2), Vector2(0.045, 0.22), Vector2(0.0, 0.23)], "brass", 8)
 			box(c + Vector3.UP * 0.05 + inn * 0.32, Vector3(1.4, 0.1, 0.3), "stone", bs, false)
+## no star spot within r of p (on the floor's plan): the solid things on the walls keep clear of them
+func _clear_of_spots(p: Vector3, cx: float, cz: float, sx: float, sz: float, r: float) -> bool:
+	for sf in SPOT_FRAC:
+		if Vector2(p.x - (cx + sx * sf.x), p.z - (cz + sz * sf.y)).length() < r:
+			return false
+	return true
+
 ## where a floor's table (or bed) goes: of a few places round the room, the one farthest from this floor's doors (a
 ## bot needs a metre to pass: a table across a doorway shut a row of cottages off from them), clear of the stair's hole
 ## and a metre and a half from the star spots

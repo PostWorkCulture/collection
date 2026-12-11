@@ -187,6 +187,17 @@ static func make(root: Node3D, w: Vector3, ground: Callable) -> void:
 		faces.append_array(_bar(st, lo, hi, 0.26, Color("#7a5a3a")))
 		for e in [lo + Vector3.UP * 0.5, hi - Vector3.UP * 0.5]:   # (iron straps at each end)
 			_bar(st, e - Vector3.UP * 0.07, e + Vector3.UP * 0.07, 0.3, Color("#4a4440"))
+	# (the third review, 11 Dec: from the bay and the beach it still read as a barrel) the stem post standing proud of the
+	# bow, raked forward, with its head; and the mast's snapped stump still in its step on the keel, sticking out of
+	# the hold's open side and up, so it reads as a ship lying on its side from across the bay
+	var keel_bow := Vector3(w.x + GX + RX * 0.2, w.y + CY, w.z + LEN * 0.5 - 0.3)
+	var stem_top := Vector3(w.x + GX - 1.1, w.y + CY + 0.4, w.z + LEN * 0.5 + 1.4)
+	faces.append_array(_log(st, keel_bow, stem_top, 0.2, 0.17, Color("#6e5236"), 8))
+	_log(st, stem_top - (stem_top - keel_bow).normalized() * 0.25, stem_top + (stem_top - keel_bow).normalized() * 0.12, 0.22, 0.22, Color("#e8dcc0"), 8)
+	var step := Vector3(w.x + GX + RX - SKIN - 0.3, w.y + CY, w.z + 0.8)
+	var stump := Vector3(w.x + GX - 1.5, w.y + CY + 1.7, w.z + 1.2)
+	faces.append_array(_log(st, step, stump, 0.23, 0.2, Color("#9a7a52"), 10))
+	_log(st, stump - (stump - step).normalized() * 0.05, stump + (stump - step).normalized() * 0.18, 0.12, 0.06, Color("#c29a68"), 6)   # (the snapped end)
 	# what fell out of it, in the sand on its open side and off its stern
 	var gy := func(x: float, z: float) -> float:
 		return float(ground.call(x, z)) if ground.is_valid() else w.y

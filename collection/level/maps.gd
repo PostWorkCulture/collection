@@ -79,7 +79,7 @@ const INFO := {
 		"tip_move": "Head into the village and down to the beach: the stars are in the cottages and the caves, out on the sand and up on the roofs.",
 		"shops_where": "round the cove",
 		"shops_where_short": "round the cove",
-		"look": {"bounce": 0.5, "contrast": 1.08, "saturation": 1.1, "sun": [-15.0, -68.0], "sun_colour": "#ffb877", "sun_energy": 1.85, "fog": 0.00045, "fog_colour": "#ffd9b0", "sky_warm": "#ffc48e", "sky_warm_amt": 0.85},
+		"look": {"bounce": 0.35, "contrast": 1.1, "saturation": 1.1, "sun": [-13.0, -68.0], "sun_colour": "#ffb877", "sun_energy": 1.85, "fog": 0.00045, "fog_colour": "#ffd9b0", "sky_warm": "#ffc48e", "sky_warm_amt": 0.85},
 		"files": [],
 		"own_dir": "res://level/cove/",
 	},

@@ -18,10 +18,14 @@ const ROCKS := [
 	[-62.0, 92.0, 6.5, 17.0], [-52.0, 102.0, 3.5, 9.0], [74.0, 98.0, 7.0, 21.0], [86.0, 90.0, 3.8, 8.5],
 	[-96.0, 68.0, 5.0, 13.0], [104.0, 70.0, 5.5, 15.0], [30.0, 128.0, 8.0, 19.0], [-28.0, 136.0, 5.5, 12.0],
 	[-84.0, 120.0, 4.0, 7.0], [96.0, 124.0, 4.5, 10.0],
+	[-67.0, 97.0, 3.0, 11.0], [80.0, 105.0, 3.2, 13.0], [36.0, 133.0, 3.5, 10.0],   # (twins beside three of them)
 ]
+## (the third review, 11 Dec) twin stacks and arches: [x0, z0, x1, z1, height, thickness]
+const ARCHES := [[90.0, 78.0, 101.0, 66.0, 15.0, 2.6], [-70.0, 104.0, -58.0, 112.0, 11.0, 2.0]]
 ## the buoys: [x, z, kind] ("port" red, "starboard" green, "bell")
 const BUOYS := [[4.0, 70.0, "port"], [30.0, 70.0, "starboard"], [-4.0, 92.0, "port"], [40.0, 92.0, "starboard"], [18.0, 104.0, "bell"]]
 
+var _strata := false      # (the sea stacks: layered rock)
 var _buoys: Array = []   # [node, base phase]
 var bell: Node3D = null  # (phase 6: its bell's sound)
 
@@ -34,8 +38,12 @@ func build(sea_y: float) -> void:
 	noise.frequency = 0.35
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_strata = true
 	for r in ROCKS:
 		_rock(st, Vector3(float(r[0]), sea_y - 3.0, float(r[1])), float(r[2]), float(r[3]) + 3.0, rng, noise)
+	for a in ARCHES:
+		_arch(st, Vector3(a[0], sea_y - 3.0, a[1]), Vector3(a[2], sea_y - 3.0, a[3]), float(a[4]), float(a[5]), noise)
+	_strata = false
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "ReefRocks"
@@ -54,15 +62,17 @@ func build(sea_y: float) -> void:
 ## one rock: a lumpy, tapering column (a ring of points at each height, pushed in and out by noise), its top rounded
 func _rock(st: SurfaceTool, base: Vector3, rad: float, h: float, rng: RandomNumberGenerator, noise: FastNoiseLite) -> PackedVector3Array:
 	var seg := 14
-	var rings := maxi(4, int(h / 1.6) + 2)
+	var rings := maxi(4, int(h / (0.9 if _strata else 1.6)) + 2)
 	var off := Vector3(rng.randf() * 100.0, rng.randf() * 100.0, rng.randf() * 100.0)
-	var lean := Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12))
+	var lean := Vector2(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.12, 0.12)) * (1.7 if _strata and h > 8.0 else 1.0)
 	var pts: Array = []
 	for k in rings + 1:
 		var t := float(k) / rings
 		var y := h * t
 		# (wide at the foot, narrowing up a stack; the last ring pulled in for a rounded, grassy top)
 		var r := rad * lerpf(1.0, 0.72, t) * (0.55 if k == rings else 1.0)
+		if _strata and k < rings:   # (the third review, 11 Dec: every stack the same thumb) its rock in layers, ledges between
+			r *= 1.0 + 0.045 * clampf(sin(y * 1.3 + off.x) * 3.0, -1.0, 1.0) + 0.03 * sin(y * 3.7 + off.y)
 		var ring: Array = []
 		for s in seg:
 			var a := TAU * s / seg
@@ -275,3 +285,33 @@ func boulders(spots: Array, seed_ := 91) -> Array[AABB]:
 	mi.material_override = CoveLook.beach_rock()
 	add_child(mi)
 	return out
+
+## a sea arch: a thick, lumpy tube of rock from a (its foot) up over and down to b, the sea through it
+func _arch(st: SurfaceTool, a: Vector3, b: Vector3, h: float, thick: float, noise: FastNoiseLite) -> void:
+	var seg := 12
+	var n := 16
+	var rings: Array = []
+	var across := (b - a).cross(Vector3.UP).normalized()
+	for i in n + 1:
+		var t := float(i) / n
+		var c := a.lerp(b, t) + Vector3.UP * h * sin(PI * t)
+		var tan_ := (b - a) + Vector3.UP * h * PI * cos(PI * t)
+		var fw := tan_.normalized()
+		var up := fw.cross(across).normalized()
+		var r := thick * (1.0 + 0.9 * pow(absf(cos(PI * t)), 3.0))   # (thicker at its feet)
+		var ring: Array = []
+		for s in seg:
+			var an := TAU * s / seg
+			var d := across * cos(an) + up * sin(an)
+			var rr := r * (1.0 + 0.3 * noise.get_noise_3dv(c * 0.5 + d * 2.0)) * (1.0 + 0.4 * absf(sin(an)))
+			ring.append(c + d * rr)
+		rings.append(ring)
+	for i in n:
+		for s in seg:
+			var s2 := (s + 1) % seg
+			var p0: Vector3 = rings[i][s]
+			var p1: Vector3 = rings[i][s2]
+			var p2: Vector3 = rings[i + 1][s]
+			var p3: Vector3 = rings[i + 1][s2]
+			for v in [p0, p2, p1, p1, p2, p3]:
+				st.add_vertex(v)
