@@ -5,9 +5,10 @@ extends Node
 ## remembers it until it's gone. It sees other players in line of sight; marked players (8+ stars) are always
 ## known. It hears gunshots and punches and may go and look.
 ## Each think (every 0.3 s), in order:
-##   1. holding 10 stars → run for the shop (fighting only what blocks the way). It doesn't know which of the four
-##      is open until it has been within 10 m of it, so it checks the nearest corner it hasn't ruled out, then the next
-##      (Pete, 30 Nov). When the shop moves, everything it knew is stale except that the old one is now closed.
+##   1. holding 10 stars → run for the shop (fighting only what blocks the way). It learns which of the four is open
+##      from the minimap's ping as you do (at once with 10 stars, then every 10 s; Pete, 11 Dec), or by coming within
+##      10 m of it (Pete, 30 Nov). When the shop moves, everything it knew is stale until the next ping, except that the
+##      old one is now closed; meanwhile it checks the corners it hasn't ruled out, best tour first.
 ##   2. an enemy in its face (under 7 m with fists or a bat, under 13 m with a gun) → fight
 ##   3. the nearest known star or weapon (distance = across + 3 × up/down; weapons count 4 m closer when it's
 ##      unarmed; no gun pickups while armed, no bat if it has one)
@@ -120,6 +121,9 @@ const HEAL_MAX := 8.0              # ... for this long at most (then it goes any
 var _heal_at := Vector3.INF
 var _heal_left := HEAL_MAX
 var heals := 0                     # (the checks) carriers that stopped to heal before the run
+const PING_EVERY := 10.0           # the minimap's shop ping with 10 stars (ui/minimap.gd SHOP_EVERY)
+var _ping_t := 0.0
+var pings := 0                     # (the checks) shop pings it heard
 var _corner := -1                  # the corner it's on its way to check (picked by _pick_corner)
 var _corner_until := 0.0           # when to weigh the corners again (where it stands has changed)
 var _heard := Vector3.INF
@@ -1013,9 +1017,18 @@ func _orders(xs: Array) -> Array:
 			out.append([xs[i]] + o)
 	return out
 
-## learns which shop is open the way you do: by coming close enough to see the cue (pad and sign glow) at a corner
+## learns which shop is open the way you do: by coming close enough to see the cue (pad and sign glow) at a corner, and,
+## holding 10 stars, from the minimap's ping (Pete, 11 Dec: bots get the ping too), as soon as it has them and every 10 s
 func _look_at_shops() -> void:
 	var spots: Array = game.level.shop_spots
+	if game.king == null and f.stars >= game.STARS:
+		_ping_t -= THINK
+		if _ping_t <= 0.0 and game.shop_i >= 0 and game.shop_i < spots.size():
+			_ping_t = PING_EVERY
+			_shop_known = game.shop_i
+			pings += 1
+	else:
+		_ping_t = 0.0
 	for i in spots.size():
 		var d: Vector3 = spots[i].pos - f.global_position
 		if absf(d.y) > 4.0 or Vector2(d.x, d.z).length() > SHOP_SEE:

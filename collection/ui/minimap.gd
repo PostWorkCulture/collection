@@ -115,8 +115,8 @@ func floor_index(y: float) -> int:
 
 ## (Pete, 10 Dec: "Once you get 10 stars, once every 10 seconds the shop that you need to go to should appear on your
 ## mini map") with 10 stars the open shop pings on the minimap as soon as you have them and every 10 s after, for 2.5 s:
-## a gold S in a dot with a ring spreading out from it, pinned to the rim when it's out of range. Only yours; the bots still
-## have to find it (bot_brain.gd), and close up the shop's own pad and sign glow as before.
+## a gold S in a dot with a ring spreading out from it, pinned to the rim when it's out of range. Only yours on screen; the bots
+## hear the same ping (bot_brain.gd _look_at_shops, Pete 11 Dec), and close up the shop's own pad and sign glow as before.
 const SHOP_EVERY := 10.0
 const SHOP_SHOW := 2.5
 var _shop_t := -1.0          # seconds since you got your 10th star (-1: you haven't got them)
