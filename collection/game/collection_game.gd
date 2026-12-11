@@ -292,6 +292,7 @@ func _hide_make() -> void:
 
 func _hide_on(on: bool) -> void:
 	hide_seek = _hide_node if on else null
+	_hide_node.set_on(on)   # (its sheets and covers, Pete, 11 Dec)
 	if on:
 		for p in pickups.duplicate():
 			if String(p.kind) != "boost":

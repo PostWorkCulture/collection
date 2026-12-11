@@ -20,6 +20,7 @@ extends Node3D
 
 const Sfx := preload("res://audio/sfx.gd")
 const BatThrow := preload("res://game/modes/bat_throw.gd")
+const Covers := preload("res://covers/covers.gd")
 
 const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
 const HIDE_T := 30.0           # the seekers count this long
@@ -56,6 +57,8 @@ var _started: Array = []       # who has been a round's first seeker
 var _rings := {}               # seeker -> its red ring
 var spots := {}                # hider bot -> the spot it picked this round (bot_brain.gd: they spread out)
 var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 11 Dec)
+var covers: Node               # the sheets and covers to hide in (covers/covers.gd; Pete, 11 Dec), made the first time
+                               # the mode is on
 # (the checks)
 var catches := 0
 var rounds_done := 0
@@ -69,6 +72,21 @@ func setup(g: Node) -> void:
 	bats.name = "ThrownBats"
 	bats.hs = self
 	add_child(bats)
+	Covers.Sheet.warm()   # (the covers' cloth material, now while the map loads rather than on the start screen)
+
+## (collection_game._hide_on) the mode chosen or put away on the start screen: its covers out or hidden
+func set_on(on_: bool) -> void:
+	if on_ and covers == null:
+		covers = Covers.new()
+		covers.name = "Covers"
+		add_child(covers)
+		covers.build(self)
+	if covers:
+		covers.set_on(on_)
+
+## (bot_brain.gd) where to hide in the covers
+func cover_spots() -> Array:
+	return covers.spots() if covers and covers.visible else []
 
 ## the fight has started: round 1
 func begin() -> void:

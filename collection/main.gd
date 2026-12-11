@@ -1429,6 +1429,8 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _king_checks()
 	if cfg.get("hide_seek", false) and game.hide_seek:
 		await _hide_checks()
+	if cfg.get("covers_tour", false) and game.hide_seek:
+		await _covers_tour()
 	if cfg.get("stars", false):
 		await _pair_checks()
 		await _star_checks()
@@ -4625,6 +4627,232 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 		b.t = bt.BACK_T + 1.0
 	await _wait(0.2)
 	_log("AUTOTEST hide bat throw: on target at 4.5 m caught %s=%s; left lying, came back by itself=%s (came back %d); thrown %d (want true, true, 1+, 2)" % [h.display_name, hit, player.has_bat and bt.bats.is_empty(), bt.came_back, bt.thrown - t0])
+	# (where the covers went, for the review)
+	var cv: Node = hs.covers
+	while cv != null and not cv.done:
+		await get_tree().process_frame
+	_log("AUTOTEST hide covers: %d drapes, %d lean-tos, built in %.1f ms over frames, the most in one %.1f ms, hiding spots %d, in the bots' sight layer=%s (want some, some, -, under 12, the same as both)" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, hs.cover_spots().size(), cv != null and not cv.sheets.is_empty() and (cv.sheets[0]._body.collision_layer & (1 << 6)) != 0])
+	if cv == null:
+		return
+	# (for Pete's review) each kind from the room or the lawn: empty, then with a hider in it, then one pressed on the
+	# cloth (it bulges); and whether a bot seeker sees either
+	var k := 0
+	for kind in ["drape", "tent"]:
+		for s in cv.sheets:
+			if s.kind != kind:
+				continue
+			var out: Vector3 = s.middle - s.global_position
+			out.y = 0.0
+			out = out.normalized()
+			var across := Vector3.UP.cross(out)
+			var eye: Vector3 = s.middle + out * 5.0 + across * 1.6 + Vector3.UP * 0.7
+			var look: Vector3 = s.middle + Vector3.UP * 0.1
+			await _eye_snap("hide_05_%s_a_empty.png" % kind, eye, look)
+			var hider: Node = hs.hiders()[0] if not hs.hiders().is_empty() else null
+			if hider == null:
+				break
+			var hbrain: Node = null   # (held still: a live bot walks off to its own spot)
+			for ch in hider.get_children():
+				if not ch is Node3D and ch.get_script() != null:   # (its brain: a bot's, or a test dummy's, which strafes)
+					hbrain = ch
+					ch.process_mode = Node.PROCESS_MODE_DISABLED
+			hider.in_move = Vector2.ZERO   # (and not still walking where its brain last pushed it)
+			hider.in_jump = false
+			hider.place(s.spot, atan2(out.x, out.z))
+			hider.teleported()
+			await _wait(0.4)
+			var seer: Node = d0
+			seer.place(s.middle + out * 5.0 + Vector3.UP * -0.95, atan2(-out.x, -out.z))
+			seer.teleported()
+			await _wait(0.3)
+			var q := PhysicsRayQueryParameters3D.create(seer.eye_pos(), hider.global_position + Vector3.UP * 1.4, 1 | (1 << 6))
+			var hidden: bool = not player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+			var off: float = (hider.global_position as Vector3).distance_to(s.spot)
+			seer.place(hs.pen + Vector3(0, 0.05, 0) - ahead * 1.5, seer.yaw)
+			await _eye_snap("hide_05_%s_b_hider_in.png" % kind, eye, look)
+			hider.place(s.spot + out * 0.55, atan2(out.x, out.z))   # right up against the cloth
+			hider.teleported()
+			await _wait(0.5)
+			await _eye_snap("hide_05_%s_c_pressed.png" % kind, eye, look)
+			if hbrain:
+				hbrain.process_mode = Node.PROCESS_MODE_INHERIT
+			_log("AUTOTEST hide covers: a %s at %v, a hider in it (%.2f m from its spot) hidden from a seeker 5 m out=%s (want under 0.3, true)" % [kind, s.global_position, off, hidden])
+			k += 1
+			break
+
+## (Pete, 11 Dec: "Show me all the different hiding spots before publish on all maps"; "covers_tour": true, with
+## "mode": "hide", "bots": false and the map) every sheet and cover on this map, numbered: a picture of each from where
+## a seeker would come at it, a map from above with their numbers, and all the pictures on one sheet
+## (shots/covers_<map>_NN.png, covers_<map>_map.png, covers_<map>_all.png)
+func _covers_tour() -> void:
+	var cv: Node = game.hide_seek.covers
+	if cv == null:
+		_log("AUTOTEST covers tour: no covers on this map")
+		return
+	while not cv.done:
+		await get_tree().process_frame
+	var mp := String(level.map)
+	var map_name := String(level.text("name")).to_upper()
+	var sp := player.get_world_3d().direct_space_state
+	var capl := CanvasLayer.new()
+	capl.layer = 120
+	add_child(capl)
+	var cap := Label.new()
+	cap.position = Vector2(36, 24)
+	cap.add_theme_font_size_override("font_size", 50)
+	cap.add_theme_color_override("font_color", Color.WHITE)
+	cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	cap.add_theme_constant_override("outline_size", 14)
+	capl.add_child(cap)
+	var n: int = cv.sheets.size()
+	var files: Array = []
+	for i in n:
+		var s: Node = cv.sheets[i]
+		var out: Vector3 = s.middle - s.global_position   # (a drape's into its room, a lean-to's out from its wall)
+		out.y = 0.0
+		out = out.normalized()
+		var side := Vector3.UP.cross(out)
+		# the eye: a little off to one side, as far out as it can stand with a clear view of the whole sheet (nothing
+		# solid between it and either end or the middle, and not inside a hedge or a wall)
+		var from: Vector3 = s.middle + Vector3.UP * 0.6
+		var eye := Vector3.INF
+		var probe := PhysicsShapeQueryParameters3D.new()
+		var ball := BoxShape3D.new()
+		ball.size = Vector3(0.6, 1.4, 0.6)   # (where someone stands: from the eye down 1.4 m, not over a garden wall)
+		probe.shape = ball
+		var solid := 0xFFFF & ~(2 | 4 | 64)   # (anything but people and the sheets themselves)
+		probe.collision_mask = solid
+		for dist in ([5.5, 4.5, 3.5, 2.6] if s.kind == "tent" else [4.8, 3.8, 3.0, 2.2]):
+			for deg in [15.0, -15.0, 30.0, -30.0, 0.0, 45.0, -45.0]:
+				var e: Vector3 = from + out.rotated(Vector3.UP, deg_to_rad(deg)) * float(dist)
+				probe.transform = Transform3D(Basis(), e + Vector3.DOWN * 0.45)
+				if not sp.intersect_shape(probe, 1).is_empty():
+					continue
+				var under := sp.intersect_ray(PhysicsRayQueryParameters3D.create(e, e + Vector3.DOWN * 2.1, solid))
+				if under.is_empty():   # (standing on something, not over a drop)
+					continue
+				var seen := true
+				for k in [-1.6, 0.0, 1.6]:
+					for lift in [0.0, -0.75]:   # (its middle and its hem: no low garden wall in front either)
+						if not sp.intersect_ray(PhysicsRayQueryParameters3D.create(e, s.middle + side * float(k) + Vector3.UP * float(lift), solid)).is_empty():
+							seen = false
+					if not seen:
+						break
+				if seen:
+					eye = e
+					break
+			if eye != Vector3.INF:
+				break
+		if eye == Vector3.INF:
+			eye = from + out * 2.2
+		var up: bool = level.site == null and s.global_position.y > 3.0   # (the Mansion's first floor)
+		var what := ("window drape, " + ("upstairs" if up else "downstairs")) if s.kind == "drape" else ("lean-to, upstairs terrace" if up else "lean-to")
+		cap.text = "%s  ·  %d / %d  ·  %s" % [map_name, i + 1, n, what.to_upper()]
+		var f := "covers_%s_%02d.png" % [mp, i + 1]
+		await _eye_snap(f, eye, s.middle + Vector3.UP * 0.2)
+		files.append(f)
+		_log("AUTOTEST covers tour: %d %s at %v, facing %v, seen from %.1f m" % [i + 1, s.kind, s.global_position, out, eye.distance_to(s.middle)])
+	# the map from above: each one a dot and its number (gold the drapes, blue the lean-tos), over the roofs
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var pts: Array = [game.hide_seek.pen]
+	for s in cv.sheets:
+		pts.append(s.global_position)
+	for sw in level.spawns:
+		pts.append(Vector3(float(sw.x), 0.0, float(sw.z)))
+	for p in pts:
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.z))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.z))
+	var mid := (lo + hi) * 0.5
+	var size := (maxf(hi.y - lo.y, (hi.x - lo.x) * 9.0 / 16.0) + 24.0) * 1.15
+	mid.y -= size * 0.07   # (room at the top for the title: north is up)
+	var mpp := size / 900.0   # metres a pixel
+	var marks := Node3D.new()
+	add_child(marks)
+	for i in n:
+		var s: Node = cv.sheets[i]
+		var col := Color(1.0, 0.78, 0.2) if s.kind == "drape" else Color(0.3, 0.75, 1.0)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.no_depth_test = true
+		mat.albedo_color = col
+		mat.render_priority = 10
+		var dot := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 11.0 * mpp
+		sm.height = 22.0 * mpp
+		dot.mesh = sm
+		dot.material_override = mat
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marks.add_child(dot)
+		dot.global_position = Vector3(s.global_position.x, 80.0, s.global_position.z)
+		var lb := Label3D.new()
+		lb.text = str(i + 1)
+		lb.font_size = 96
+		lb.outline_size = 26
+		lb.pixel_size = (34.0 / 96.0) * mpp
+		lb.no_depth_test = true
+		lb.render_priority = 11
+		lb.outline_render_priority = 10
+		lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lb.modulate = Color.WHITE
+		marks.add_child(lb)
+		lb.global_position = dot.global_position + Vector3(0, 1, 0) + Vector3(22.0 * mpp, 0, 0)
+	var pen_dot := MeshInstance3D.new()   # (the pen, where the seekers count: white)
+	var pm := SphereMesh.new()
+	pm.radius = 8.0 * mpp
+	pm.height = 16.0 * mpp
+	pen_dot.mesh = pm
+	var wm := StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.no_depth_test = true
+	wm.render_priority = 10
+	pen_dot.material_override = wm
+	marks.add_child(pen_dot)
+	pen_dot.global_position = Vector3(game.hide_seek.pen.x, 80.0, game.hide_seek.pen.z)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = size
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.near = 1.0
+	cam.far = 400.0
+	add_child(cam)
+	cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(mid.x, 160.0, mid.y))
+	cam.current = true
+	var hud_was: bool = hud.visible
+	hud.visible = false
+	cap.text = "%s  ·  %d HIDING SPOTS" % [map_name, n]
+	var key := Label.new()
+	key.position = Vector2(40, 92)
+	key.add_theme_font_size_override("font_size", 32)
+	key.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	key.add_theme_constant_override("outline_size", 10)
+	key.text = "gold: window drapes   ·   blue: lean-tos   ·   white: the pen, where the seekers count"
+	capl.add_child(key)
+	await _wait(0.4)
+	await _snap("covers_%s_map.png" % mp)
+	hud.visible = hud_was
+	cam.queue_free()
+	marks.queue_free()
+	capl.queue_free()
+	_log("AUTOTEST covers tour: %s, %d drapes and %d lean-tos, %d pictures, built in %.0f ms over frames, the most in one %.1f ms (spots turned down: %s)" % [map_name, cv.drapes, cv.tents, files.size(), cv.build_ms, cv.worst_ms, str(cv.why)])
+	# every picture on one sheet, four across
+	if DisplayServer.get_name() == "headless" or files.is_empty():
+		return
+	var tw := 480
+	var th := 270
+	var cols := 4
+	var rows := ceili(float(files.size()) / cols)
+	var all := Image.create(cols * tw, rows * th, false, Image.FORMAT_RGB8)
+	all.fill(Color(0.07, 0.07, 0.09))
+	for k in files.size():
+		var im := Image.load_from_file(ProjectSettings.globalize_path("res://shots/" + String(files[k])))
+		if im == null:
+			continue
+		im.convert(Image.FORMAT_RGB8)
+		im.resize(tw - 4, th - 4, Image.INTERPOLATE_LANCZOS)
+		all.blit_rect(im, Rect2i(0, 0, tw - 4, th - 4), Vector2i((k % cols) * tw + 2, (k / cols) * th + 2))
+	all.save_png(ProjectSettings.globalize_path("res://shots/covers_%s_all.png" % mp))
 
 ## Hide & Seek ("hide_seek" in the autotest file, with "mode": "hide"; plan_modes.md §2), with you as round 1's seeker:
 ## the set-up (one seeker at the pen, seven hiders, only speed boosts out, no stars or shop), the counting seeker held
@@ -5846,14 +6074,20 @@ func _bots_match(cfg: Dictionary) -> void:
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
 		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 1 to 3 rounds, 7 each), lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
-		# (Pete, 11 Dec) the thrown bats
+		# (Pete, 11 Dec) the thrown bats and the sheets and covers
 		var throws := 0
+		var in_cov := 0
+		var looks := 0
 		for f in game.fighters:
 			for c in f.get_children():
 				if c.get("bat_throws") != null:
 					throws += int(c.get("bat_throws"))
+					in_cov += int(c.get("cover_hides"))
+					looks += int(c.get("cover_looks"))
 		var bt: Node = game.hide_seek.bats
 		_log("AUTOTEST bots match (Hide & Seek): bats thrown by bots %d (all %d), catches by a throw %d of %d catches, picked up again %d, came back by themselves %d, still out at the end %d" % [throws, bt.thrown, bt.throw_catches, game.hide_seek.catches, bt.taken_back, bt.came_back, bt.bats.size()])
+		var cv: Node = game.hide_seek.covers
+		_log("AUTOTEST bots match (Hide & Seek): covers %d drapes and %d lean-tos (built in %.1f ms over frames, the most in one %.1f ms), hiders who hid in one %d times, seekers who looked in one %d times" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, in_cov, looks])
 	if not areas.is_empty():
 		var tot := 0
 		for k in areas:

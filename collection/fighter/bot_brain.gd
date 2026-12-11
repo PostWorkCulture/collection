@@ -262,6 +262,13 @@ func _clear_line(a: Vector3, b: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
 	return f.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
+## whether it can see from a to b: as _clear_line, but in Hide & Seek its covers' cloth is in the way too
+## (covers/sheet.gd LAYER; Pete, 11 Dec: sheets as hiding spots)
+const COVER_LAYER := 1 << 6
+func _sees(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1 | (COVER_LAYER if game.hide_seek != null else 0))
+	return f.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
 func _items() -> Array:
 	return game.stars + game.drops + game.bonus + game.pickups
 
@@ -306,14 +313,14 @@ func _perceive() -> void:
 		if o.marked:   # marked players are always known (§7: "seen" for tracking), but only shot at when really in sight
 			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
-			if _clear_line(eye, top):
+			if _sees(eye, top):
 				visible_foes.append(o)
 			continue
 		if dist > SEE_FAR:
 			continue
 		var to := (top - eye).normalized()
 		var ahead := to.dot(f.aim_forward()) > 0.2 or dist < 5.0   # about 155° ahead, plus anything close (was 215° and 10 m)
-		if ahead and _clear_line(eye, top):
+		if ahead and _sees(eye, top):
 			visible_foes.append(o)
 			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
@@ -600,6 +607,10 @@ var _hide_spot := Vector3.INF
 var _hide_round := -1
 var _hide_move_t := 0.0
 var _hide_lie := false
+var _in_cover := false             # its spot this round is in one of the covers
+const COVER_CHANCE := 0.35
+var cover_hides := 0               # (the checks) rounds it hid in a cover
+var cover_looks := 0               # (the checks) times it went to look in one, seeking
 var hide_flees := 0                # (the checks) times a hider ran from a seeker
 func _hide_goal(hs: Node) -> void:
 	if hs.is_seeker(f):
@@ -632,7 +643,7 @@ func _hide_goal(hs: Node) -> void:
 		_hide_round = int(hs.round_i)
 		_hide_spot = _pick_hide_spot(hs)
 		_hide_move_t = randf_range(30.0, 50.0)
-		_hide_lie = randf() < LIE_CHANCE
+		_hide_lie = randf() < LIE_CHANCE and not _in_cover
 	var threat: Node = _seeker_near(hs)
 	if threat != null:
 		f.set_lying(false, true)
@@ -688,13 +699,29 @@ func hide_spot_now(hs: Node) -> Vector3:
 	_hide_round = int(hs.round_i)
 	_hide_spot = _pick_hide_spot(hs)
 	_hide_move_t = randf_range(30.0, 50.0)
-	_hide_lie = randf() < LIE_CHANCE
+	_hide_lie = randf() < LIE_CHANCE and not _in_cover
 	return _hide_spot
 
 ## a hiding spot for the round: a floor spot (inside 7 times in 10, else the roof or the lawns; the first run, 10 Dec,
 ## had three in four out on the open lawns) at least 15 m from the pen and 8 m from the other hiders' spots, the
 ## furthest of a few tries from the pen
 func _pick_hide_spot(hs: Node) -> Vector3:
+	# a third of the time one of the sheets or covers (covers.gd; Pete, 11 Dec), if there's one free, standing up in it
+	_in_cover = false
+	var cov: Array = hs.cover_spots()
+	if not cov.is_empty() and randf() < COVER_CHANCE:
+		cov.shuffle()
+		for c in cov:
+			var p: Vector3 = c
+			var free := p.distance_to(hs.pen) >= 15.0
+			for o in hs.spots:
+				if o != f and p.distance_to(hs.spots[o]) < 8.0:
+					free = false
+			if free:
+				_in_cover = true
+				cover_hides += 1
+				hs.spots[f] = p
+				return p
 	var inside: Array = game.cand_in
 	# (a map whose "inside" floor spots are mostly open ground, Lighthouse Cove: its own, in buildings, caves and tunnel)
 	var site: Variant = game.level.site if game.level else null
@@ -743,7 +770,7 @@ func _seeker_near(hs: Node) -> Node:
 		if not is_instance_valid(o) or not o.alive:
 			continue
 		var top: Vector3 = o.global_position + Vector3.UP * 1.4
-		if eye.distance_to(top) < hs.FLEE_R and _clear_line(eye, top):
+		if eye.distance_to(top) < hs.FLEE_R and _sees(eye, top):
 			return o
 	return null
 
@@ -1157,6 +1184,14 @@ func _best_item() -> Variant:
 	return best
 
 func _explore_spot() -> Variant:
+	# (Hide & Seek's seekers: a look behind one of the sheets or covers a quarter of the time; covers.gd)
+	if game.hide_seek != null and randf() < 0.25:
+		var cov: Array = game.hide_seek.cover_spots()
+		cov.shuffle()
+		for c in cov:
+			if (c as Vector3).distance_to(f.global_position) >= 6.0:
+				cover_looks += 1
+				return c
 	var list: Array[Vector3] = game.cand_in
 	var far := 32.0
 	# the roof too (Pete, 29 Nov: use the roof more): from inside or the lawns a roof spot 30% of the time, any
