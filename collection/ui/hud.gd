@@ -1293,6 +1293,12 @@ func _process(dt: float) -> void:
 	var sk: String = String(WeaponModel.SKIN_NAMES.get(skin, "")) if id != "fists" else ""
 	_wpn_name.text = ((sk + " ") if sk != "" else "").to_upper() + String(g.name).to_upper()
 	_wpn_name.add_theme_color_override("font_color", GOLD if skin == "gold" and sk != "" else WHITE)   # the gold bat glows gold
+	# (Hide & Seek, Pete, 11 Dec) a seeker's bat thrown: it says so, not "fists", till they pick it up again
+	var hs_: Node = game.get("hide_seek") if game else null
+	var thrown: bool = id == "fists" and hs_ != null and hs_.bats != null and hs_.bats.bat_of(player) != null
+	if thrown:
+		_wpn_name.text = "BAT THROWN · GO GET IT"
+		_wpn_name.add_theme_color_override("font_color", GOLD)
 	var melee := Weapons.is_melee(id)
 	var full: int = 0 if melee else Weapons.full(player.gun_id)
 	var cur: int = 0 if melee else int(player.ammo)
@@ -1311,7 +1317,7 @@ func _process(dt: float) -> void:
 		var per := maxi(1, ceili(full / 30.0))
 		_mag.custom_minimum_size.x = maxf(0.0, ceili(float(full) / per) * 6.0 - 2.0)
 		_mag.queue_redraw()
-	var melee_name := "BAT" if player.has_bat else "FISTS"   # (everyone carries a bat now)
+	var melee_name := "BAT" if player.has_bat else ("BAT THROWN" if thrown else "FISTS")   # (everyone carries a bat now)
 	var gun_name := String(Weapons.stat(player.gun_id).name).to_upper() if player.gun_id != "" else "—"
 	(_slot_m.get_child(0) as Label).text = "1  " + melee_name
 	(_slot_g.get_child(0) as Label).text = "2  " + gun_name

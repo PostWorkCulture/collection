@@ -22,6 +22,7 @@ extends Node
 
 const Weapons := preload("res://weapons/weapons.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
+const BatThrow := preload("res://game/modes/bat_throw.gd")
 
 const DIFF := {
 	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7,
@@ -570,6 +571,10 @@ func _hide_goal(hs: Node) -> void:
 		if hs.phase != "seek":
 			_set_state("explore", f.global_position)
 			return
+		var thrown: Vector3 = hs.bats.bat_down(f) if hs.bats else Vector3.INF
+		if thrown != Vector3.INF:   # its bat's out: fetch it first (it can't catch anyone without it)
+			_set_state("fetch", thrown)
+			return
 		if target and visible_foes.has(target):
 			_set_state("fight", target.global_position)
 			_chase_foe = target
@@ -611,6 +616,36 @@ func _hide_goal(hs: Node) -> void:
 	if _hide_lie and not f.lying and _hide_spot != Vector3.INF and f.global_position.distance_to(_hide_spot) < 1.2 \
 			and Vector2(f.velocity.x, f.velocity.z).length() < 0.5:
 		f.set_lying(true)
+
+## Hide & Seek: a seeker throws its bat at a hider it sees running, 4.5–14 m off (Pete, 11 Dec: "right click should
+## throw the bat"; bat_throw.gd), a look every 1.5–3 s and then only sometimes, leading the runner and lobbing it over
+## the drop, with an error by difficulty; then it goes to fetch it (_hide_goal)
+const THROW_CHANCE := {"easy": 0.25, "normal": 0.4, "hard": 0.55}
+const THROW_ERR := {"easy": 4.0, "normal": 2.6, "hard": 1.6}   # degrees, one spread either way
+var _throw_t := 0.0
+var bat_throws := 0                # (the checks)
+func _try_throw(tdist: float) -> void:
+	var hs: Node = game.hide_seek
+	if hs == null or not hs.is_seeker(f) or not f.has_bat or tdist < 4.5 or tdist > 14.0 or _now() < _throw_t:
+		return
+	_throw_t = _now() + randf_range(1.5, 3.0)
+	if randf() > float(THROW_CHANCE.get(difficulty, 0.4)):
+		return
+	var tv: Vector3 = target.velocity
+	var at: Vector3 = target.global_position + Vector3(tv.x, 0, tv.z) * (tdist / BatThrow.SPEED) + Vector3.UP * (0.3 if target.lying else 1.1)
+	var from := _eye()
+	var t := Vector2(at.x - from.x, at.z - from.z).length() / BatThrow.SPEED
+	at.y += 0.5 * BatThrow.GRAV * t * t
+	var dir := (at - from).normalized()
+	if absf(wrapf(atan2(dir.x, dir.z) - f.yaw, -PI, PI)) > 0.35:
+		return   # (not facing them yet)
+	var err := deg_to_rad(float(THROW_ERR.get(difficulty, 2.6)))
+	dir = dir.rotated(Vector3.UP, randfn(0.0, err))
+	var side := dir.cross(Vector3.UP)
+	if side.length() > 0.01:
+		dir = dir.rotated(side.normalized(), randfn(0.0, err * 0.6))
+	if hs.throw_bat(f, dir):
+		bat_throws += 1
 
 ## (Pete, 10 Dec: with you seeking, "a 10 second countdown (and they're all hidden)") the round's spot picked now, for
 ## hide_mode.gd to put the bot straight in it
@@ -1074,6 +1109,7 @@ func _physics_process(dt: float) -> void:
 		if _react_t >= react:
 			if melee:
 				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
+				_try_throw(tdist)
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
 				var hit_me: bool = f.last_by == target and _now() - f.last_hurt < 4.0

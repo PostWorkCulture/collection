@@ -12,12 +12,14 @@ extends Node3D
 ##   was hidden longest.
 ## - Points: a hider 1 for every 15 s still hidden in the hunt, +5 for still being hidden at the end; a seeker 3 a
 ##   catch; the round's first seeker +4 if every hider is caught.
-## - Kit: seekers a bat; hiders nothing in their hands and one stun grenade (a stunned seeker can't swing).
+## - Kit: seekers a bat, which right click throws (bat_throw.gd: it lies glowing till its thrower walks over it); hiders
+##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw).
 ## Phase 2 of the plan: the rules, rounds, HUD and the ring. Bots wander as hiders and chase what they see as seekers
 ## (bot_brain.gd _hide_goal); their hiding spots, and the extras (ball pit, taunt, squeak, the hider's heartbeat, the
 ## final-minute ping, trip alarms), come in phases 3 and 4.
 
 const Sfx := preload("res://audio/sfx.gd")
+const BatThrow := preload("res://game/modes/bat_throw.gd")
 
 const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
 const HIDE_T := 30.0           # the seekers count this long
@@ -53,6 +55,7 @@ var _round_hidden := {}        # fighter -> seconds hidden in this round's hunt
 var _started: Array = []       # who has been a round's first seeker
 var _rings := {}               # seeker -> its red ring
 var spots := {}                # hider bot -> the spot it picked this round (bot_brain.gd: they spread out)
+var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 11 Dec)
 # (the checks)
 var catches := 0
 var rounds_done := 0
@@ -62,6 +65,10 @@ var sweeps := 0
 func setup(g: Node) -> void:
 	game = g
 	_find_pen()
+	bats = BatThrow.new()
+	bats.name = "ThrownBats"
+	bats.hs = self
+	add_child(bats)
 
 ## the fight has started: round 1
 func begin() -> void:
@@ -92,9 +99,13 @@ func catchable(by: Node, f: Node) -> bool:
 func holds(f: Node) -> bool:
 	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
 
-## (fighter.gd) hiders have nothing to swing
+## (fighter.gd) hiders have nothing to swing, nor a seeker whose bat is out (thrown, bat_throw.gd)
 func can_swing(f: Node) -> bool:
-	return seekers.has(f) and phase == "seek"
+	return seekers.has(f) and phase == "seek" and f.has_bat
+
+## (fighter.gd right click, bot_brain.gd) a seeker throws their bat (Pete, 11 Dec), along dir or their aim
+func throw_bat(f: Node, dir := Vector3.ZERO) -> bool:
+	return bats != null and bats.throw(f, dir)
 
 ## (the HUD) the clock: the hiding time, then the hunt's, counting down
 func time_left() -> float:
@@ -138,12 +149,16 @@ func tick(dt: float) -> void:
 					_finish()
 				else:
 					_next_round()
+	if bats:
+		bats.tick(dt)
 	_tick_rings()
 
 func _next_round() -> void:
 	round_i += 1
 	_round_hidden.clear()
 	spots.clear()
+	if bats:
+		bats.clear()
 	for f in seekers.duplicate():
 		_set_seeker(f, false)
 	first_seeker = _pick_first()
@@ -206,7 +221,7 @@ func _start_hunt() -> void:
 	Sfx.play_ui(game, "count_go", -6.0)
 	var p: Node = _player()
 	if p != null and seekers.has(p):
-		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat catches", 1.8)
+		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat catches · right click throws it", 2.2)
 	else:
 		game.center_msg.emit("HERE THEY COME", "Stay hidden · %d:%02d" % [int(SEEK_T) / 60, int(SEEK_T) % 60], 1.8)
 
@@ -230,7 +245,7 @@ func catch(f: Node, by: Node) -> void:
 	Sfx.play(game, "bing", f.global_position + Vector3.UP, -6.0, 1.2, 18.0)
 	if f.is_player:
 		f.flash_a = maxf(float(f.flash_a), 0.6)
-		game.center_msg.emit("FOUND", "You're a seeker now", 1.8)
+		game.center_msg.emit("FOUND", "You're a seeker now · right click throws your bat", 2.0)
 	elif by.is_player:
 		game.center_msg.emit("FOUND %s" % String(f.display_name).to_upper(), "+%d · %d still hidden" % [CATCH_PTS, hiders().size()], 1.2)
 
@@ -259,6 +274,8 @@ func _end_round(who: String) -> void:
 
 func _finish() -> void:
 	phase = "done"
+	if bats:
+		bats.clear()
 	for f in seekers.duplicate():
 		_set_seeker(f, false)
 	game._win(best())

@@ -512,6 +512,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		_draw_cancel = true
 		_fire_ads_t = 0.0
 		_aim_eaten = true
+	elif e.is_action_pressed("aim") and game != null and game.get("hide_seek") != null and game.hide_seek.is_seeker(self):
+		game.hide_seek.throw_bat(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd)
+		_aim_eaten = true
 	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed:
 		if item_next() == "stun":
 			throw_aim = true   # (4 Dec) held: the arc shows; let go to throw (_read_player_input)

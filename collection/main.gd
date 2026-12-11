@@ -4480,6 +4480,71 @@ func _crown_checks() -> void:
 	await _wait(0.6)
 	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
 
+## Hide & Seek's thrown bat (Pete, 11 Dec: "right click should throw the bat ... it should glow for you to automatically
+## picking it up again before people able to use it again (ensure it's not too easy to hit someone throwing it)"):
+## a throw 8° wide of a hider 4.5 m off (0.63 m wide; the pen faces the boundary hedge 6.4 m away) misses, the bat lies
+## glowing and you've nothing to swing or throw till you walk over it; a throw on target (lobbed over the drop) catches;
+## one left lying comes back by itself
+func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
+	var bt: Node = hs.bats
+	var ahead := Vector3(sin(hs.pen_yaw), 0, cos(hs.pen_yaw))   # (the pen faces out over the lawn)
+	var side := Vector3.UP.cross(ahead)
+	for d in [d0, d1]:   # (the two seekers made just now, out of the bat's way: behind you, by the door)
+		d.place(hs.pen + Vector3(0, 0.05, 0) - ahead * 1.5 + side * float(2 if d == d0 else -2), d.yaw)
+	var h: Node = hs.hiders()[0]
+	var brain: Node = null   # (the hider stands still for it: a bot would see you 4.5 m off and run)
+	for c in h.get_children():
+		if c.has_method("hide_spot_now"):
+			brain = c
+	if brain:
+		brain.process_mode = Node.PROCESS_MODE_DISABLED
+	h.in_move = Vector2.ZERO
+	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
+	player.teleported()
+	await _wait(0.8)
+	h.place(player.global_position + ahead * 4.5 + Vector3.UP * 0.05, player.yaw + PI)
+	await _wait(0.5)
+	var aim_at := func() -> Vector3:
+		var at: Vector3 = h.global_position + Vector3.UP * 1.1
+		var e: Vector3 = player.eye_pos()
+		var t: float = Vector2(at.x - e.x, at.z - e.z).length() / bt.SPEED
+		return (at + Vector3.UP * (0.5 * bt.GRAV * t * t) - e).normalized()
+	# wide: 8 degrees off to the side
+	var t0: int = bt.thrown
+	var threw: bool = hs.throw_bat(player, (aim_at.call() as Vector3).rotated(Vector3.UP, deg_to_rad(8.0)))
+	await _wait(1.6)
+	var missed: bool = not hs.is_seeker(h)
+	var lies: Vector3 = bt.bat_down(player)
+	var glow := false
+	for b in bt.bats:
+		glow = glow or (b.light != null and is_instance_valid(b.light))
+	var empty: bool = not player.has_bat and not player.can_attack() and not hs.throw_bat(player)
+	if lies != Vector3.INF:
+		await _eye_snap("hide_04_bat_glow.png", lies + Vector3(1.6, 1.4, 1.2), lies)
+	# walk over it: back in your hands
+	if lies != Vector3.INF:
+		player.place(lies + Vector3.UP * 0.1, player.yaw)
+		player.teleported()
+	await _wait(0.4)
+	var back: bool = player.has_bat and bt.bat_of(player) == null
+	_log("AUTOTEST hide bat throw: thrown=%s, 8 deg wide at 4.5 m caught=%s; it lies glowing=%s at %s; nothing to swing or throw meanwhile=%s; walked over it: back in hand=%s (picked up %d) (want true, false, true, a spot, true, true, 1)" % [threw, not missed, glow, str(lies), empty, back, bt.taken_back])
+	# on target, lobbed over the drop: caught
+	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
+	player.teleported()
+	h.place(player.global_position + ahead * 4.5 + Vector3.UP * 0.05, player.yaw + PI)
+	await _wait(0.7)
+	var c0: int = bt.throw_catches
+	hs.throw_bat(player, aim_at.call())
+	await _wait(1.2)
+	var hit: bool = hs.is_seeker(h) and bt.throw_catches == c0 + 1
+	if brain:
+		brain.process_mode = Node.PROCESS_MODE_INHERIT
+	# left lying, it comes back by itself
+	for b in bt.bats:
+		b.t = bt.BACK_T + 1.0
+	await _wait(0.2)
+	_log("AUTOTEST hide bat throw: on target at 4.5 m caught %s=%s; left lying, came back by itself=%s (came back %d); thrown %d (want true, true, 1+, 2)" % [h.display_name, hit, player.has_bat and bt.bats.is_empty(), bt.came_back, bt.thrown - t0])
+
 ## Hide & Seek ("hide_seek" in the autotest file, with "mode": "hide"; plan_modes.md §2), with you as round 1's seeker:
 ## the set-up (one seeker at the pen, seven hiders, only speed boosts out, no stars or shop), the counting seeker held
 ## still on a black screen, no damage, a bat hit catching (infection, points, the feed's line), hiders unable to swing,
@@ -4569,6 +4634,7 @@ func _hide_checks() -> void:
 	player.in_fire = false
 	await _wait(0.3)
 	_log("AUTOTEST hide lying catch: %s lay flat=%s (pose %s), your bat caught them=%s, up again=%s (want true, prone, true, true)" % [d1.display_name, d1_flat, d1_pose, hs.is_seeker(d1), not d1.lying])
+	await _bat_throw_checks(hs, d0, d1)
 	# points for staying hidden: 1 a 15 s
 	var h1: Node = hs.hiders()[0]
 	var hp1: int = hs.points(h1)
@@ -5681,6 +5747,14 @@ func _bots_match(cfg: Dictionary) -> void:
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
 		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 1 to 3 rounds, 7 each), lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
+		# (Pete, 11 Dec) the thrown bats
+		var throws := 0
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("bat_throws") != null:
+					throws += int(c.get("bat_throws"))
+		var bt: Node = game.hide_seek.bats
+		_log("AUTOTEST bots match (Hide & Seek): bats thrown by bots %d (all %d), catches by a throw %d of %d catches, picked up again %d, came back by themselves %d, still out at the end %d" % [throws, bt.thrown, bt.throw_catches, game.hide_seek.catches, bt.taken_back, bt.came_back, bt.bats.size()])
 	if not areas.is_empty():
 		var tot := 0
 		for k in areas:
