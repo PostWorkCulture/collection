@@ -53,6 +53,25 @@ func set_on(v: bool) -> void:
 				_hooked[f] = true
 				f.dealt_hit.connect(_on_hit.bind(f))
 
+## (12 Dec) a new match in the same world (collection_game.reset_match): no scores, no paint (the rainbow crate went with
+## the other dropped pickups)
+func reset() -> void:
+	on = false
+	overtime = false
+	on_time = true
+	_warned = false
+	elims.clear()
+	hits.clear()
+	heads.clear()
+	longest.clear()
+	rainbow_pick = null
+	rainbow_out = false
+	rainbow_taken_by = null
+	_chasers.clear()
+	_chase_t = 0.0
+	visible = false
+	paint.clear()
+
 func begin() -> void:
 	on = true
 	visible = true

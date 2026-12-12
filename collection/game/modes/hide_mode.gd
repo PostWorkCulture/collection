@@ -88,6 +88,35 @@ func set_on(on_: bool) -> void:
 func cover_spots() -> Array:
 	return covers.spots() if covers and covers.visible else []
 
+## (12 Dec) a new match in the same world (collection_game.reset_match): no rounds yet, nobody seeking (main.gd hands
+## everyone their bat back as it puts them at their spawns)
+func reset() -> void:
+	for f in _rings:
+		if is_instance_valid(_rings[f]):
+			(_rings[f] as Node).queue_free()
+	_rings.clear()
+	seekers.clear()
+	on = false
+	phase = "wait"
+	round_i = 0
+	phase_t = 0.0
+	first_seeker = null
+	round_win = ""
+	pts.clear()
+	hidden_t.clear()
+	found.clear()
+	caught.clear()
+	_round_hidden.clear()
+	_started.clear()
+	spots.clear()
+	catches = 0
+	rounds_done = 0
+	sweeps = 0
+	quick_hides = 0
+	quick_placed = 0
+	if bats:
+		bats.clear()
+
 ## the fight has started: round 1
 func begin() -> void:
 	on = true

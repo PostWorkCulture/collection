@@ -2015,22 +2015,47 @@ func _tick_holes(dt: float) -> void:
 
 # ---------------------------------------------------------------- glass
 
+## (12 Dec) a broken pane is switched off and kept, not freed: nothing solid (its collision layer 0, the old one kept in
+## its "broken" meta) and its look hidden, so the next match puts it back (reset_glass) with every list that names it
+## (level.windows, level.bodies, the ziplines' skylights) still right. It used to be freed, which a rebuilt world hid.
+var broken_glass: Array = []      # the panes broken this match
+
+func glass_whole(body: Variant) -> bool:
+	return is_instance_valid(body) and not (body as Node).has_meta("broken") and not (body as Node).is_queued_for_deletion()
+
 func break_glass(body: StaticBody3D, pos: Vector3) -> void:
-	if not is_instance_valid(body) or body.is_queued_for_deletion():
+	if not glass_whole(body):
 		return
 	var cs := body.get_child(0) as CollisionShape3D
 	var size: Vector3 = (cs.shape as BoxShape3D).size if cs and cs.shape is BoxShape3D else Vector3.ONE
 	_shatter(body.global_position, size)
 	Sfx.play(self, "smash", pos, 0.0, 1.0, 30.0, 0.05)
-	if level and body.has_meta("index"):   # a mirror's frame and glass go with it
+	_glass_look(body, false)   # a mirror's frame and glass go with it
+	body.set_meta("broken", body.collision_layer)
+	body.collision_layer = 0
+	broken_glass.append(body)
+	if body.has_meta("rebuild"):   # (the zipline skylights: back after 5 s)
+		get_tree().create_timer(float(body.get_meta("rebuild"))).timeout.connect(_mend_glass.bind(body))
+
+func _glass_look(body: Node, on: bool) -> void:
+	if level and body.has_meta("index"):
 		var look: Variant = level.box_nodes.get(int(body.get_meta("index")))
-		if look:
-			(look as Node3D).visible = false
-	if level and body.has_meta("rebuild") and body.has_meta("index"):   # (the zipline skylights: back after 5 s)
-		var idx: int = body.get_meta("index")
-		get_tree().create_timer(float(body.get_meta("rebuild"))).timeout.connect(func() -> void:
-			level._add_box(level.layout.boxes[idx], idx))
-	body.queue_free()
+		if look is Node3D and is_instance_valid(look):
+			(look as Node3D).visible = on
+
+func _mend_glass(body: Variant) -> void:
+	if not is_instance_valid(body) or not (body as Node).has_meta("broken"):
+		return
+	var b := body as StaticBody3D
+	b.collision_layer = int(b.get_meta("broken"))
+	b.remove_meta("broken")
+	_glass_look(b, true)
+	broken_glass.erase(b)
+
+func reset_glass() -> void:
+	for b in broken_glass.duplicate():
+		_mend_glass(b)
+	broken_glass.clear()
 
 const SHARD_POOL := 360
 ## (AAA phase 8) shards and chunks are held still once they've landed: the tiny shards never went to sleep on their
@@ -2281,6 +2306,72 @@ func reset_props() -> void:
 	level.reset_loose()
 	if level.site:
 		level.site.reset_match()
+
+## (12 Dec, Pete: Play again and Quit to menu without building the map again; main.gd _reset_match) the match as it
+## was when the world was built: on the start screen, nothing broken, everything back where start() put it out (in new
+## spots), the modes' things as set_mode left them. The fighters are main.gd's to put back.
+var shut_links: Array = []   # the nav links bots shut this match (bot_brain.gd _shut_link)
+var reset_ms := 0.0          # (the checks) how long the last reset took
+func reset_match() -> void:
+	var t0 := Time.get_ticks_usec()
+	for f in _cash_snd.keys():
+		_cash_sound_stop(f)
+	cash_t.clear()
+	_cash_seen.clear()
+	_cash_snd.clear()
+	clock = 0.0
+	countdown = COUNTDOWN
+	winner = null
+	alarm_ten = false
+	star_alarm.emit("clear")
+	_refilled_at.clear()
+	_wait_told.clear()
+	_safe.clear()
+	_fell.clear()
+	_bounds_t = 0.0
+	for k in ["alarms", "cash_stops", "refills", "resets", "feed_dropped", "pairs", "props_broken", "holes_made"]:
+		set(k, 0)   # (the checks' counts are a match's)
+	# the world
+	reset_props()
+	reset_glass()
+	get_tree().call_group("match_reset", "reset_match")   # (the jump pads, the Valley's launch pads: nobody mid-flight)
+	for i in _holes.size():
+		_hole_t[i] = 0.0
+		_holes[i].visible = false
+	for rb in _shards + _chunks:   # the pools' pieces, held still out of sight till they're used again
+		rb.freeze = true
+		rb.global_position = Vector3(0, -900, 0)
+		rb.reset_physics_interpolation()
+	_settling.clear()
+	if gadgets:
+		gadgets.clear_all()
+	if bolts:
+		bolts.clear_all()
+	for lk in shut_links:
+		if is_instance_valid(lk):
+			(lk as NavigationLink3D).enabled = true
+	shut_links.clear()
+	dead_links.clear()
+	level.remove_meta("shop_legs")
+	# what's out: crates in new spots (the dropped and the cave's gone), stars again, the shop opened afresh
+	for p in pickups.duplicate():
+		if not is_instance_valid(p):
+			pickups.erase(p)
+		elif p.temporary:
+			p._remove()
+		else:
+			place_pickup(p)
+	_stars_on(false)   # (frees the dropped and bonus stars)
+	_star_from.clear()
+	if mode == "collection":
+		_stars_on(true)
+	if mode == "collection" or mode == "king":
+		_shops_on(true)
+	_king_node.reset()
+	_hide_node.reset()
+	_splat_node.reset()
+	_set_state("menu")
+	reset_ms = (Time.get_ticks_usec() - t0) / 1000.0
 
 # ---------------------------------------------------------------- leaderboard
 

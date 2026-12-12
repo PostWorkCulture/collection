@@ -874,7 +874,7 @@ func _die(src: Node) -> void:
 	died.emit(src)
 
 ## back in the game at a new spot with just the bat, and a 2 s spawn shield
-func respawn_at(p: Vector3, y: float) -> void:
+func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	alive = true
 	downed = false
 	lying = false
@@ -893,8 +893,74 @@ func respawn_at(p: Vector3, y: float) -> void:
 	if model:
 		model.restart()
 	apply_camera_mode()
-	Sfx.play(get_parent(), "respawn", global_position, -4.0, 1.0, 20.0)
+	if not quiet:
+		Sfx.play(get_parent(), "respawn", global_position, -4.0, 1.0, 20.0)
 	respawned.emit()
+
+## (12 Dec, Play again and Quit to menu keep the world: main.gd _reset_match) as this fighter was made, at p: no score,
+## just the bat, nothing carried, standing, no spawn shield
+func reset_match(p: Vector3, y: float) -> void:
+	stars = 0
+	set_marked(false)
+	kills = 0
+	streak = 0
+	deaths = 0
+	killed_by.clear()
+	death_gun = []
+	last_by = null
+	last_hurt = -99.0
+	respawn_t = 0.0
+	still_t = 0.0
+	gun_id = ""
+	gun_skin = "classic"
+	ammo = 0
+	empty_gun = []
+	out_of_ammo_n = 0
+	swap_offer = null
+	swap_offer_t = 0.0
+	mines = 0
+	stuns = 0
+	last_item = ""
+	has_bat = true
+	slot = "melee"
+	boost_t = 0.0
+	boost_kick = 0.0
+	daze_t = 0.0
+	daze_max = 0.0
+	flash_a = 0.0
+	if _dizzy:
+		_dizzy.visible = false
+	throw_aim = false
+	ads = false
+	ads_k = 0.0
+	_aim_on = false
+	_scope_for = ""   # (a sniper taken up starts at its own zoom again)
+	scope_x = 0
+	_zx_shown = 0.0
+	_draw_id = ""
+	_draw_cancel = false
+	fire_t = 0.0
+	swap_t = 0.0
+	in_move = Vector2.ZERO
+	in_jump = false
+	in_fire = false
+	in_aim = false
+	_was_held = false
+	crouching = false
+	_low_roof = false
+	on_ladder = false
+	zip_ride = false
+	zip_handle = Vector3.INF
+	wading = false
+	air_jumps = 1
+	ride_cd = 0.0
+	lift_arm = true
+	steps_by_kind.clear()
+	if is_player:
+		Sfx.muffle(0.0)
+	respawn_at(p, y, true)
+	shield_t = 0.0
+	_refresh_weapon_models()
 
 func _set_pose_standing() -> void:
 	_shape.radius = RADIUS
@@ -1268,7 +1334,7 @@ func _glass_below() -> Array[StaticBody3D]:
 		if r.is_empty() or r.normal.y < 0.7:
 			continue
 		var col := r.collider as StaticBody3D
-		if col and col.has_meta("glass") and not col.is_queued_for_deletion() and not found.has(col):
+		if col and col.has_meta("glass") and not col.has_meta("broken") and not found.has(col):
 			found.append(col)
 	return found
 

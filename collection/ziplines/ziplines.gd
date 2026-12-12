@@ -398,7 +398,7 @@ func _pane_near(at: Vector3) -> StaticBody3D:
 	var bd := 2.0
 	for i in level.bodies:
 		var o: Variant = level.bodies[i]
-		if not is_instance_valid(o) or not (o is StaticBody3D) or not (o as Node).has_meta("glass"):
+		if not is_instance_valid(o) or not (o is StaticBody3D) or not (o as Node).has_meta("glass") or (o as Node).has_meta("broken"):
 			continue
 		var b := o as StaticBody3D
 		var d := b.global_position.distance_to(at)
@@ -520,7 +520,7 @@ func _physics_process(dt: float) -> void:
 			# object, and putting one in a typed variable is a script error that stopped the ride every frame
 			var pv: Variant = line.pane
 			var pane: StaticBody3D = pv if is_instance_valid(pv) else null
-			if line.pane_at != null and pane and not pane.is_queued_for_deletion() and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
+			if line.pane_at != null and pane and game.glass_whole(pane) and hook.y - 1.0 > float(line.pane_at.y) - 0.6:
 				game.break_glass(pane, line.pane_at)
 				line.pane = null
 			if float(line.t) >= 1.0 and not line.roof:
@@ -610,6 +610,22 @@ func drop(f: Node) -> void:
 			_let_go(line, false)
 	f.zip_ride = false
 	f.zip_handle = Vector3.INF
+
+## (12 Dec, a new match in the same world: main.gd _reset_match) everyone off, every handle back at its pad
+func reset_match() -> void:
+	for line in lines:
+		var f: Variant = line.get("rider")
+		if f != null and is_instance_valid(f):
+			drop(f)
+		line.rider = null
+		line.t = 0.0
+		line.on = 0
+		var run: Variant = line.get("run")
+		if run != null and is_instance_valid(run):
+			(run as AudioStreamPlayer3D).stop()
+		_place_handle(line)
+	_cd.clear()
+	_jcd.clear()
 
 ## a jump while riding: off with a hop, keeping some of the ride's speed (a lift up a wall: up, and out from the wall)
 func _jump_off(line: Dictionary, f: Node) -> void:

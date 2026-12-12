@@ -94,6 +94,45 @@ func setup(g: Node) -> void:
 	_build_halo()
 	visible = false
 
+## (12 Dec) a new match in the same world (collection_game.reset_match): as setup left it, the crown and Hill away
+func reset() -> void:
+	on = false
+	overtime = false
+	on_time = false
+	_warned = false
+	holder = null
+	crown_at = Vector3.INF
+	loose = false
+	_flying = false
+	_vel = Vector3.ZERO
+	_loose_t = 0.0
+	pts.clear()
+	for f in game.fighters:
+		pts[f] = 0.0
+	reign_best.clear()
+	knocks.clear()
+	_block.clear()
+	_alarmed.clear()
+	_chasers.clear()
+	_guards.clear()
+	hill_i = -1
+	hill_next = -1
+	hill_t = HILL_MOVE
+	_reign_t = 0.0
+	_still_t = 0.0
+	_last_int = 0
+	_chase_t = 0.0
+	_t = 0.0
+	takes = 0
+	drops = 0
+	homes = 0
+	slips = 0
+	hill_moves = 0
+	guarded_moves = 0
+	_hill.visible = false
+	_halo.visible = false
+	visible = false
+
 ## the fight has started: the crown on its stand, the Hill out
 func begin() -> void:
 	on = true

@@ -78,6 +78,7 @@ var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (
 var win_screen: CanvasLayer
 var stats: Node             # the match's numbers for the results screen (game/match_stats.gd)
 var tutorial: CanvasLayer   # the first-run tutorial's tips (ui/tutorial.gd), in your first match only
+var death_card: CanvasLayer # "who got you" and the kill-cam (ui/death_card.gd)
 const PODIUM_AFTER := 2.2   # seconds of the winner's moment in the house before the cut to the podium
 var music: AudioStreamPlayer
 var _env: Environment
@@ -101,8 +102,7 @@ func _ready() -> void:
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()
 	loading.mode = _mode_choice()
-	var quit_timed := Settings.has_meta("quit_t0")   # (the checks' Quit to menu, "quit_menu": loads as a player's does)
-	loading.hold = (not bool(_autotest().get("enabled", false)) or quit_timed) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
+	loading.hold = not bool(_autotest().get("enabled", false)) and not Settings.quick_load   # (the checks don't wait to read the rules; nor does a map switch)
 	loading.quick = Settings.quick_load
 	Settings.quick_load = false
 	add_child(loading)
@@ -180,23 +180,10 @@ func _ready() -> void:
 	if testing and auto.get("bots_match", false):
 		player.autopilot = true   # you play as a bot too, so the whole match runs by itself
 		_add_brain(player, "duelist")
-	hud = Hud.new()
-	hud.player = player
-	hud.game = game
-	add_child(hud)
-	crown = Crown.new()
-	crown.name = "Crown"
-	add_child(crown)
-	crown.setup(game, player)
-	var dc := DeathCard.new()   # "who got you" and the kill-cam (AAA phase 6)
-	dc.name = "DeathCard"
-	add_child(dc)
-	dc.setup(player, game)
-	stats = MatchStats.new()   # the numbers for the results screen (AAA phase 6)
-	stats.name = "MatchStats"
-	add_child(stats)
-	stats.setup(game)
-	hud.death_card = dc
+	death_card = DeathCard.new()   # "who got you" and the kill-cam (AAA phase 6)
+	death_card.name = "DeathCard"
+	add_child(death_card)
+	death_card.setup(player, game)
 	# the controller rumbles for you (Settings → Vibration; controller pass, AAA phase 6)
 	player.hurt.connect(func(amount: int, _src: Node, _head: bool): player.rumble(0.3, clampf(amount / 60.0, 0.15, 0.8), 0.16))
 	player.dealt_hit.connect(func(_t: Node, _a: int, _h: bool, fin: bool): player.rumble(0.35 if fin else 0.22, 0.4 if fin else 0.1, 0.12 if fin else 0.07))
@@ -206,20 +193,7 @@ func _ready() -> void:
 	cap.name = "Captions"
 	add_child(cap)
 	cap.setup(player, game)
-	aim_warn = AimWarning.new()   # someone aiming at you: a quiet cue from their side (Pete, 3 Dec)
-	aim_warn.name = "AimWarning"
-	add_child(aim_warn)
-	aim_warn.setup(player, game)
-	heartbeat = Heartbeat.new()   # the endgame heartbeat from 8 stars, quickening to the cash-in (Pete, 4 Dec)
-	heartbeat.name = "Heartbeat"
-	add_child(heartbeat)
-	heartbeat.setup(player, game)
-	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
-	if (_tips_on(game.mode) and not testing) or (testing and auto.get("tutorial", false)):   # (each mode its own: plan_modes.md phase 5)
-		tutorial = Tutorial.new()
-		tutorial.name = "Tutorial"
-		add_child(tutorial)
-		tutorial.setup(player, game)
+	_match_ui()
 	menu = Menu.new()
 	menu.defaults = _key_defaults
 	menu.game = game
@@ -273,7 +247,7 @@ func _ready() -> void:
 			f.model.emote("cel_victory", CharacterModel.DANCES.pick_random())
 		hud.show_results = false
 		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
-	var skip_menu: bool = ((testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != "") and not quit_timed
+	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != ""
 	Settings.play_now = false
 	if not skip_menu:   # character select's line-up, built now so PLAY opens it at once
 		await loading.step(0.86, "Lining up the cast")
@@ -309,9 +283,6 @@ func _ready() -> void:
 			return
 		if Settings.has_meta("next_map_from"):   # (the checks' Next map from the win screen: built, now say how it went)
 			_next_map_result()
-			return
-		if quit_timed:
-			_quit_menu_result()
 			return
 		_run_autotest(auto)
 	elif skip_menu:
@@ -433,9 +404,13 @@ func next_map() -> String:
 
 ## from the win screen, straight into the next match's countdown: Play again on this map, or Next map on the one after
 ## (Pete, 10 Dec: "Add a next map option after the game is finished, under Rematch"); the same mode, bots and character.
-## The map picked is kept as the start screen's, as if chosen there (not by the checks: they share Pete's settings file)
+## The map picked is kept as the start screen's, as if chosen there (not by the checks: they share Pete's settings file).
+## Play again keeps this world (12 Dec: _reset_match); Next map builds the next one
 func _play_again(map := "") -> void:
-	Settings.map_next = map if map != "" else String(level.map)
+	if map == "" or map == String(level.map):
+		await _reset_match(true)
+		return
+	Settings.map_next = map
 	Settings.mode_next = game.mode   # (the mode played: Random doesn't draw again)
 	if map != "" and not bool(_autotest().get("enabled", false)) and String(Settings.map) != "random":   # (Random stays chosen)
 		Settings.map = map
@@ -479,8 +454,149 @@ func _on_reset_position() -> void:
 			game.center_msg.emit("YOU'RE OUT", "You come back at a new spot", 1.6)
 
 func _on_quit_to_menu() -> void:
+	await _reset_match(false)
+
+## (12 Dec, Pete's pick of the loading-time fixes: "Rematch without reload") Play again on this map and Quit to menu keep
+## the world. It was built all over again (8 s on the Mansion and 11.5 s on the Valley in the Windows build, the rules
+## panels held); now it's set back as it was built, behind a quick dip to black: the match (collection_game.gd
+## reset_match: nothing broken, the stars, crates and shop out afresh, the modes' things away), everyone at their first
+## spawn as at load (fighter.gd reset_match) with a fresh bot brain, the zips' handles home, and the HUD and the match's
+## other pieces made anew (_match_ui). Another map (Next map, or one chosen on the start screen) is still built anew.
+const VEIL_IN := 0.18
+const VEIL_OUT := 0.35
+var _resetting := false
+var resets_done := 0   # (the checks)
+var reset_ms := 0      # (the checks) how long the last one took, under the black
+func _reset_match(play: bool) -> void:
+	if _resetting:
+		return
+	_resetting = true
+	var veil := CanvasLayer.new()   # the dip to black, over everything (the loading screen is 20)
+	veil.layer = 30
+	veil.process_mode = Node.PROCESS_MODE_ALWAYS
+	var black := ColorRect.new()
+	black.color = Color(0, 0, 0, 0)
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_child(black)
+	add_child(veil)
+	var tw := black.create_tween()
+	tw.tween_property(black, "color:a", 1.0, VEIL_IN)
+	await tw.finished
+	var t0 := Time.get_ticks_msec()
+	get_tree().paused = true   # (still, while everything's put back)
+	menu.hide_menu()
+	_end_podium()
+	music_kind = ""
+	music.stop()
+	if ziplines:
+		ziplines.reset_match()
+	if String(Settings.bots) == "random":   # (Random bots: their levels dealt again, as each match does)
+		_mix = bot_mix(7)
+	for f in game.fighters:
+		_fresh_brain(f)
+	_place_everyone()
+	game.reset_match()
+	_match_ui()
+	reset_ms = Time.get_ticks_msec() - t0
+	resets_done += 1
+	await get_tree().physics_frame   # (the bodies moved home before anything moves again)
 	await _unpause()
-	get_tree().reload_current_scene()
+	if play:
+		_on_play()
+	else:
+		_start_screen()
+	tw = black.create_tween()
+	tw.tween_property(black, "color:a", 0.0, VEIL_OUT)
+	tw.tween_callback(veil.queue_free)
+	_resetting = false
+
+## everyone at their first spawn, as _ready put them: you at the first, the bots at the next (the Mansion: spread over
+## the lawns, _lawn_spawns), the checks' dummies at their own spots
+func _place_everyone() -> void:
+	if level.site:
+		var s0: Dictionary = level.spawns[0]
+		player.reset_match(Vector3(float(s0.x), float(s0.y) + 0.05, float(s0.z)), float(s0.yaw))
+	else:
+		player.reset_match(Vector3(-8, 0.05, -32), 0.0)
+	for f in dummies:
+		f.reset_match(f.home[0], f.home[1])
+	for i in bots.size():
+		if level.site:
+			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
+			bots[i].reset_match(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
+		else:
+			bots[i].reset_match(Vector3(-24.0 + i * 8.0, 0.05, -32.0), 0.0)
+	_lawn_spawns()
+
+## a bot's brain made again, so it remembers nothing of the last match (who got it, where it saw things)
+func _fresh_brain(f: Node) -> void:
+	for c in f.get_children():
+		if c.get_script() == BotBrain and not c.is_queued_for_deletion():
+			var style: String = c.style
+			for n in [c.agent, c._label, c._path_mesh]:   # (what it put on the fighter goes with it)
+				if n != null and is_instance_valid(n):
+					(n as Node).queue_free()
+			c.name = "OldBrain"
+			c.queue_free()
+			_add_brain(f, style, bots.find(f) if bots.has(f) else bots.size())
+			return
+
+## the match's own pieces on screen and in your ears, made anew for every match in this world (_reset_match): the HUD,
+## the crown over the leader, the results' numbers, the aim warning, the endgame heartbeat and the first-match tips
+func _match_ui() -> void:
+	for n in [hud, crown, stats, aim_warn, heartbeat, tutorial]:
+		if n != null and is_instance_valid(n):
+			n.name = String(n.name) + "Old"   # (the new one takes its name)
+			n.queue_free()
+	tutorial = null
+	hud = Hud.new()
+	hud.player = player
+	hud.game = game
+	add_child(hud)
+	hud.death_card = death_card
+	crown = Crown.new()
+	crown.name = "Crown"
+	add_child(crown)
+	crown.setup(game, player)
+	stats = MatchStats.new()   # the numbers for the results screen (AAA phase 6)
+	stats.name = "MatchStats"
+	add_child(stats)
+	stats.setup(game)
+	aim_warn = AimWarning.new()   # someone aiming at you: a quiet cue from their side (Pete, 3 Dec)
+	aim_warn.name = "AimWarning"
+	add_child(aim_warn)
+	aim_warn.setup(player, game)
+	heartbeat = Heartbeat.new()   # the endgame heartbeat from 8 stars, quickening to the cash-in (Pete, 4 Dec)
+	heartbeat.name = "Heartbeat"
+	add_child(heartbeat)
+	heartbeat.setup(player, game)
+	# the first-run tutorial (AAA phase 6): until a match has shown it; the checks only with "tutorial"
+	var auto := _autotest()
+	var testing: bool = auto.get("enabled", false)
+	if (_tips_on(game.mode) and not testing) or (testing and auto.get("tutorial", false)):   # (each mode its own: plan_modes.md phase 5)
+		tutorial = Tutorial.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.setup(player, game)
+
+## the start screen, as at the end of a load: character select's line-up made ready, the camera through the map, the
+## menu's music
+func _start_screen() -> void:
+	if line_up == null:
+		line_up = LineUp.new()
+		line_up.name = "LineUp"
+		add_child(line_up)
+		line_up.build(CAST)
+	menu.cast = CAST
+	backdrop.fighters = game.fighters
+	backdrop.start()
+	hud.visible = false
+	menu.show_start()
+	if not bool(_autotest().get("enabled", false)):   # (the song heard is saved: not by the checks, they share Pete's settings)
+		_music("menu")
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_read_other_map()
 
 func _on_settings_changed(what: String) -> void:
 	match what:
@@ -669,11 +785,12 @@ func _new_fighter(nm: String, col := Color(0.91, 0.27, 0.23)) -> CharacterBody3D
 	game.add_fighter(f)
 	return f
 
-func _add_brain(f: Node, style: String) -> void:
+## (i: the bot's place in `bots`, for its level from Random's mix; -1 while they're being added)
+func _add_brain(f: Node, style: String, i := -1) -> void:
 	var b := BotBrain.new()
 	b.game = game
 	b.style = style
-	b.difficulty = _level_for(bots.size())
+	b.difficulty = _level_for(bots.size() if i < 0 else i)
 	f.add_child(b)
 
 ## the start screen's Random bots (Pete, 11 Dec: "a random mixture of bots, some hard, some easy"): a level each, dealt
@@ -1075,7 +1192,7 @@ func _house_lights() -> void:
 			x += 9.0
 
 func _unhandled_input(e: InputEvent) -> void:
-	if menu == null or game == null or menu.visible:   # (still loading, or a menu is open)
+	if menu == null or game == null or menu.visible or _resetting:   # (still loading, a menu open, or a new match being set out)
 		return
 	if _test_no_pause and e.is_action_pressed("pause"):
 		return   # the checks are running: a key pressed on the PC mustn't freeze them
@@ -1442,8 +1559,11 @@ func _run_autotest(cfg: Dictionary) -> void:
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
-	if cfg.get("quit_menu", false):   # (ends the run: the result comes from the reloaded scene)
+	if cfg.get("quit_menu", false):   # (ends the run)
 		await _quit_menu_check(cfg)
+		return
+	if cfg.get("rematch", false):   # (ends the run)
+		await _rematch_check(cfg)
 		return
 	if cfg.get("tutorial", false):   # first, while the match is fresh
 		await _tutorial_checks()
@@ -1510,12 +1630,14 @@ func _run_autotest(cfg: Dictionary) -> void:
 			await _move_sweep()
 	if cfg.get("bots_match", false):
 		await _bots_match(cfg)
-		if _hour_on(cfg) and not _hour_up(cfg):   # the long test: Play again (a whole new build, as from the results)
+		while _hour_on(cfg) and not _hour_up(cfg):   # the long test: Play again, as from the results (12 Dec: the world kept, _reset_match)
 			await get_tree().create_timer(8.0).timeout   # (the podium)
 			Settings.set_meta("hour_n", int(Settings.get_meta("hour_n", 1)) + 1)
-			Settings.play_now = true
-			get_tree().reload_current_scene()
-			return
+			await _play_again()
+			_log("AUTOTEST hour: Play again set the match back in %d ms (under the black), %d nodes" % [reset_ms, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+			while game.state != "fight":   # the 3 s countdown, as after a load
+				await get_tree().physics_frame
+			await _bots_match(cfg)
 		if _hour_on(cfg):
 			_log("AUTOTEST hour test done: %d matches in %.1f min" % [int(Settings.get_meta("hour_n", 1)), _hour_min()])
 	if cfg.get("guns", false):
@@ -2708,14 +2830,14 @@ func _valley_detail_checks() -> void:
 		player.autopilot = false
 	var pane: StaticBody3D = null
 	for sp in level.valley_map.special:
-		if sp.p == "glass" and is_instance_valid(sp.body):
+		if sp.p == "glass" and game.glass_whole(sp.body):
 			pane = sp.body
 			break
 	if pane:
 		var look: Variant = level.box_nodes.get(int(pane.get_meta("index")))
 		game.hit_world(pane, pane.global_position, Vector3.FORWARD, Vector3.BACK, 10.0)
 		await get_tree().physics_frame
-		_log("AUTOTEST valley glass: pane broken=%s, its look hidden=%s" % [not is_instance_valid(pane), look != null and not (look as Node3D).visible])
+		_log("AUTOTEST valley glass: pane broken=%s, its look hidden=%s" % [not game.glass_whole(pane), look != null and not (look as Node3D).visible])
 	if vf.trees.is_empty():
 		return
 	var tr: Dictionary = vf.trees[0]
@@ -2904,7 +3026,7 @@ func _mansion_checks() -> void:
 		Input.action_release("move_forward")
 		await get_tree().create_timer(0.4).timeout
 		var out_side: bool = (player.global_position.z - at) * inside < 0.0
-		_log("AUTOTEST window: jumped through=%s glass broken=%s, now %.1f m outside" % [out_side, not is_instance_valid(win.body) or (win.body as Node).is_queued_for_deletion(), absf(player.global_position.z - at)])
+		_log("AUTOTEST window: jumped through=%s glass broken=%s, now %.1f m outside" % [out_side, not game.glass_whole(win.body), absf(player.global_position.z - at)])
 		player.place(Vector3(u, 0.05, at - inside * 1.6), PI if inside < 0.0 else 0.0)
 		await get_tree().create_timer(0.3).timeout
 		await _hold("move_forward", 1.0)
@@ -2913,7 +3035,7 @@ func _mansion_checks() -> void:
 	# wall, are glass a shot breaks
 	var win2: Dictionary = {}
 	for w in level.windows:
-		if float(w.s0) < 1.0 and not w.ax and w.body != null and is_instance_valid(w.body):
+		if float(w.s0) < 1.0 and not w.ax and w.body != null and game.glass_whole(w.body):
 			win2 = w
 			break
 	var ran := "no ground window left"
@@ -2926,17 +3048,17 @@ func _mansion_checks() -> void:
 		Input.action_press("move_forward")
 		await get_tree().create_timer(0.9).timeout
 		Input.action_release("move_forward")
-		ran = "broken=%s, jumped=false, now %.1f m past the wall" % [not is_instance_valid(win2.body) or (win2.body as Node).is_queued_for_deletion(), (at2 - player.global_position.x) * in2]
+		ran = "broken=%s, jumped=false, now %.1f m past the wall" % [not game.glass_whole(win2.body), (at2 - player.global_position.x) * in2]
 	var shot_ok := 0
 	var side := 0
 	for w in level.windows:
 		if float(w.s0) > 6.0 and not w.ax:
 			side += 1
-			if w.body != null and is_instance_valid(w.body) and (w.body as Node).has_meta("glass"):
+			if w.body != null and game.glass_whole(w.body) and (w.body as Node).has_meta("glass"):
 				var bp: Vector3 = (w.body as Node3D).global_position
 				game.hit_world(w.body, bp, Vector3(signf(float(w.at)), 0, 0), Vector3(-signf(float(w.at)), 0, 0), 10.0)
 				await get_tree().process_frame
-				if not is_instance_valid(w.body) or (w.body as Node).is_queued_for_deletion():
+				if not game.glass_whole(w.body):
 					shot_ok += 1
 	_log("AUTOTEST windows break: run into on foot %s; upstairs end windows glazed %d, broken by one shot %d of %d (want true, past the wall; 8, 8 of 8)" % [ran, level.glazed, shot_ok, side])
 	# hot tub: jump in and it splashes
@@ -4040,7 +4162,7 @@ func _combat_checks() -> void:
 	# a pane of upright glass breaks in one hit
 	var pane: StaticBody3D = null
 	for c in level.get_children():
-		if c is StaticBody3D and c.has_meta("glass"):
+		if c is StaticBody3D and c.has_meta("glass") and game.glass_whole(c):
 			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 			if minf(sz.x, sz.z) < sz.y:
 				pane = c
@@ -4048,11 +4170,11 @@ func _combat_checks() -> void:
 	if pane:
 		game.hit_world(pane, pane.global_position, Vector3.FORWARD, Vector3.BACK)
 		await get_tree().physics_frame
-		_log("AUTOTEST glass: pane broken=%s" % (not is_instance_valid(pane)))
+		_log("AUTOTEST glass: pane broken=%s" % (not game.glass_whole(pane)))
 	# jumping on a roof skylight breaks it and you drop through (Pete, 30 Nov)
 	var sky: StaticBody3D = null
 	for c in level.get_children():
-		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.has_meta("rebuild"):
+		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.has_meta("rebuild") and game.glass_whole(c):
 			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 			if minf(sz.x, sz.z) > 1.2:
 				sky = c
@@ -4066,14 +4188,14 @@ func _combat_checks() -> void:
 		await _wait(0.15)
 		Input.action_release("jump")
 		await _wait(1.6)
-		_log("AUTOTEST skylight jump: stood on it=%s, broken=%s, fell through to y=%.1f (skylight %.1f)" % [stood, not is_instance_valid(sky), player.global_position.y, top])
+		_log("AUTOTEST skylight jump: stood on it=%s, broken=%s, fell through to y=%.1f (skylight %.1f)" % [stood, not game.glass_whole(sky), player.global_position.y, top])
 	else:
 		_log("AUTOTEST skylight jump: no skylight found!")
 	# ...and landing on one from a jump goes straight through it (Pete, 1 Dec)
 	var sky2: StaticBody3D = null
 	for c in level.get_children():
 		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.has_meta("rebuild") \
-				and not c.is_queued_for_deletion():
+				and game.glass_whole(c):
 			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 			if minf(sz.x, sz.z) > 1.2:
 				sky2 = c
@@ -4082,12 +4204,12 @@ func _combat_checks() -> void:
 		var top2: float = sky2.global_position.y + ((sky2.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.y * 0.5
 		player.place(Vector3(sky2.global_position.x, top2 + 1.6, sky2.global_position.z), 0.0)
 		await _wait(2.0)
-		_log("AUTOTEST skylight landing: broken=%s, fell through to y=%.1f (skylight %.1f)" % [not is_instance_valid(sky2), player.global_position.y, top2])
+		_log("AUTOTEST skylight landing: broken=%s, fell through to y=%.1f (skylight %.1f)" % [not game.glass_whole(sky2), player.global_position.y, top2])
 	# all ceiling glass breaks when you jump on it (Pete, 7 Dec): every roof pane is found under your feet, and standing
 	# across the seam of two panes breaks both
 	var panes: Array = []
 	for c in level.get_children():
-		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and not c.is_queued_for_deletion():
+		if c is StaticBody3D and c.has_meta("glass") and c.global_position.y > 10.0 and game.glass_whole(c):
 			var sz: Vector3 = ((c.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 			if sz.y < minf(sz.x, sz.z):
 				panes.append(c)
@@ -4116,12 +4238,12 @@ func _combat_checks() -> void:
 		await _wait(0.15)
 		Input.action_release("jump")
 		await _wait(0.3)
-		both = not is_instance_valid(pa) and not is_instance_valid(pb)
+		both = not game.glass_whole(pa) and not game.glass_whole(pb)
 	_log("AUTOTEST ceiling glass: %d roof panes, %d not found underfoot, seam jump broke both=%s (want 0, true)" % [panes.size(), unfound, both])
 	# the glass floor panels upstairs break too (Pete, 8 Dec): jump on one and you drop into the room below
 	var fpanes: Array = []
 	for c in level.get_children():
-		if c is StaticBody3D and c.has_meta("glass") and absf(c.global_position.y - 5.65) < 0.1 and not c.is_queued_for_deletion():
+		if c is StaticBody3D and c.has_meta("glass") and absf(c.global_position.y - 5.65) < 0.1 and game.glass_whole(c):
 			fpanes.append(c)
 	var fdrop := -1.0
 	var fbroke := false
@@ -4137,7 +4259,7 @@ func _combat_checks() -> void:
 		await _wait(0.15)
 		Input.action_release("jump")
 		await _wait(2.0)
-		fbroke = not is_instance_valid(fp)
+		fbroke = not game.glass_whole(fp)
 		fdrop = player.global_position.y
 	_log("AUTOTEST floor glass: %d panes, export look hidden %s, jump broke it=%s, fell to y=%.1f, a shot broke one=%s (want 6, 1, true, under 2, false)" % [fpanes.size(), str(level.edits.get("floor_glass_looks", 0)), fbroke, fdrop, fshot])
 	# out of the grounds (review, 2 Dec): a double jump off the front parapet stays in, and anyone found outside goes down
@@ -5459,37 +5581,146 @@ class QuitProbe extends Node:
 ## ("quit_menu", 9 Dec: Pete, "Yes, look into it", after Quit to menu took about 50 s in the Windows build) Quit to
 ## menu from a match with the bots in, timed by the new scene (_quit_menu_result), which loads as a player's does: the
 ## rules panels held and character select's line-up built
+## ("rematch", 12 Dec) Play again and Quit to menu keep the world (_reset_match): a match the bots play a while, with
+## glass, a prop and a felled tree broken, a gun dropped, a bullet hole, you holding 9 stars and a gun; then Play again,
+## twice, and a Quit to menu. After each, the match should look as a fresh build has it, and the nodes shouldn't pile up
+func _rematch_check(cfg: Dictionary) -> void:
+	var fresh := _match_now()
+	_log("AUTOTEST rematch: fresh build %s" % str(fresh))
+	var huds: Array = [hud.get_instance_id()]
+	Engine.time_scale = float(cfg.get("speed", 3.0))
+	var rounds: int = int(cfg.get("rounds", 3))
+	var kinds0 := {}   # what the nodes are after the second reset, to compare with the last (nothing should pile up)
+	for n in rounds:
+		await _wait(float(cfg.get("rematch_secs", 30.0)))
+		var k := 0   # every fourth pane broken
+		for b in level.find_children("*", "StaticBody3D", true, false):
+			if (b as Node).has_meta("glass") and game.glass_whole(b):
+				k += 1
+				if k % 4 == 0:
+					game.break_glass(b, (b as Node3D).global_position)
+		if not level.props.is_empty():
+			var pr: Dictionary = level.props[0]
+			game.damage_prop(0, 1.0e6, (pr.box as AABB).get_center(), Vector3.FORWARD)
+		if level.site and level.site.get("features") and not level.site.features.trees.is_empty():
+			var tr: Dictionary = level.site.features.trees[0]
+			level.site.features.hit_tree(tr.body, 1.0e6, Vector3.FORWARD, game)
+		game.drop_gun(player.global_position + Vector3(1.5, 0, 0), "mp5", 10)
+		game.bullet_hole(level, player.global_position + Vector3(0, 0.02, 0), Vector3.UP, "stone")
+		if game.mode == "collection":
+			game.add_stars(player, 9)
+		player.give_gun(Weapons.random_gun(), 20)
+		await get_tree().physics_frame
+		var played := _match_now()
+		_log("AUTOTEST rematch %d: after %.0f s of play %s" % [n + 1, game.clock, str(played)])
+		var t0 := Time.get_ticks_msec()
+		var last := n == rounds - 1
+		if not last:
+			await _play_again()
+		else:
+			await _on_quit_to_menu()
+		var back := Time.get_ticks_msec() - t0
+		await _wait(0.5)
+		var now := _match_now()
+		var diff := PackedStringArray()
+		for key in fresh:
+			if key not in ["nodes", "objects", "state", "bonus stars"] and str(now[key]) != str(fresh[key]):
+				diff.append("%s %s (fresh %s)" % [key, str(now[key]), str(fresh[key])])
+		huds.append(hud.get_instance_id())
+		_log("AUTOTEST rematch %d: the bots' levels %s (Bots: %s)" % [n + 1, str(bots.map(func(f): return String(_brain(f).difficulty) if _brain(f) else "-")), Settings.bots])
+		_log("AUTOTEST rematch %d: %s in %.2f s (the reset %d ms under the black), state %s, nodes %d (fresh %d), objects %d (fresh %d); not as fresh: %s (want none)" % [n + 1, "Quit to menu" if last else "Play again", back / 1000.0, reset_ms, game.state, now.nodes, fresh.nodes, now.objects, fresh.objects, ", ".join(diff) if diff.size() else "none"])
+		if n == 1:
+			kinds0 = _node_kinds()
+		elif n == rounds - 2 and n > 1:
+			var kinds := _node_kinds()
+			var grew := PackedStringArray()
+			for kd in kinds:
+				if int(kinds[kd]) > int(kinds0.get(kd, 0)):
+					grew.append("%s +%d" % [kd, int(kinds[kd]) - int(kinds0.get(kd, 0))])
+			_log("AUTOTEST rematch: nodes that grew from reset 2 to reset %d: %s (want none)" % [n + 1, ", ".join(grew) if grew.size() else "none"])
+		if not last:
+			while game.state != "fight":
+				await get_tree().physics_frame
+	Engine.time_scale = 1.0
+	_log("AUTOTEST rematch: a new HUD each time %s, start screen %s, line-up %s, mouse free %s (want true, start, true, true)" % [huds.size() == rounds + 1 and not huds.slice(1).has(huds[0]), menu.screen, line_up != null, Input.mouse_mode == Input.MOUSE_MODE_VISIBLE])
+	_log("AUTOTEST done")
+	get_tree().quit()
+
+## every node in the scene by its script's file (else its class): how many of each
+func _node_kinds() -> Dictionary:
+	var out := {}
+	var stack: Array[Node] = [get_tree().root]
+	while not stack.is_empty():
+		var nd: Node = stack.pop_back()
+		var s: Script = nd.get_script()
+		var k: String = s.resource_path.get_file() if s else nd.get_class()
+		var par := nd.get_parent()
+		var ps: Script = par.get_script() if par else null
+		k += " under " + ((ps.resource_path.get_file() if ps else (String(par.name) if not String(par.name).begins_with("@") else par.get_class())) if par else "-")
+		out[k] = int(out.get(k, 0)) + 1
+		stack.append_array(nd.get_children())
+	return out
+
+## what a new match is: the numbers _rematch_check compares with a fresh build's
+func _match_now() -> Dictionary:
+	var glass := 0
+	for b in level.find_children("*", "StaticBody3D", true, false):
+		if (b as Node).has_meta("broken"):
+			glass += 1
+	var holes := 0
+	for d in game._holes:
+		holes += 1 if d.visible else 0
+	var temp := 0
+	var crates := 0
+	for p in game.pickups:
+		if p.temporary:
+			temp += 1
+		elif p.active:
+			crates += 1
+	var stars_out := 0
+	for s in game.stars:
+		stars_out += 1 if s.visible else 0
+	var held := [0, 0, 0, 0, 0, 0]   # stars, kills, deaths, guns, down or out, marked
+	var brains := []
+	for f in game.fighters:
+		held[0] += f.stars
+		held[1] += f.kills
+		held[2] += f.deaths
+		held[3] += 1 if f.gun_id != "" else 0
+		held[4] += 1 if (f.downed or not f.alive) else 0
+		held[5] += 1 if f.marked else 0
+		if not f.is_player or f.autopilot:
+			brains.append(f.get_children().filter(func(c): return c.get_script() == BotBrain and not c.is_queued_for_deletion()).size())
+	var props := 0
+	for pr in level.props:
+		props += 1 if float(pr.back) > 0.0 else 0
+	var trees := 0
+	if level.site and level.site.get("features"):
+		for tr in level.site.features.trees:
+			trees += 1 if int(tr.st) != 0 else 0
+	return {"state": game.state, "broken glass": glass, "holes": holes, "dropped": temp, "crates": crates, "stars out": stars_out,
+		"bonus stars": game.bonus.size(), "dropped stars": game.drops.size(), "held (stars kills deaths guns down marked)": held,
+		"brains": brains, "props broken": props, "trees down": trees, "shut links": game.shut_links.size(),
+		"clock": snappedf(game.clock, 1.0), "zip riders": ziplines.lines.filter(func(l): return l.get("rider") != null).size() if ziplines else 0,
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), "objects": int(Performance.get_monitor(Performance.OBJECT_COUNT))}
+
 func _quit_menu_check(cfg: Dictionary) -> void:
 	await _wait(float(cfg.get("quit_after", 20.0)))
 	_log("AUTOTEST quit to menu: from a match at %.0f s; %d nodes, %d objects, %d MB, video %d MB" % [float(game.clock), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	var probe := QuitProbe.new()
 	probe.name = "QuitProbe"
 	get_tree().root.add_child(probe)
-	Settings.set_meta("quit_t0", Time.get_ticks_msec())
-	_on_quit_to_menu()   # (this scene leaves the tree at once: nothing more here)
-
-func _quit_menu_result() -> void:
 	_log_name = _log_name.get_basename() + "_quit.txt"
-	var t0: int = int(Settings.get_meta("quit_t0"))
-	Settings.remove_meta("quit_t0")
-	var built := Time.get_ticks_msec()
-	while is_instance_valid(loading):   # the rules panels, held as a player sees them
-		await get_tree().process_frame
+	var t0 := Time.get_ticks_msec()
+	await _on_quit_to_menu()   # (12 Dec: the world kept, _reset_match)
 	var back := Time.get_ticks_msec()
-	var steps := PackedStringArray()
-	for s in load_steps:
-		var p := String(s).rsplit(" ", true, 2)
-		steps.append("%s %.1f s" % [p[0], (int(p[1]) - t0) / 1000.0])
-	_log("AUTOTEST quit to menu: the new scene started %.1f s after Quit (the old one freed), built by %.1f s, the start screen back at %.1f s" % [(_t_start - t0) / 1000.0, (built - t0) / 1000.0, (back - t0) / 1000.0])
-	_log("AUTOTEST quit to menu, each step from Quit: %s" % ", ".join(steps))
-	_log("AUTOTEST quit to menu, the map's build in parts (ms): %s" % ", ".join(level.build_parts))
-	var probe: Node = get_tree().root.get_node_or_null("QuitProbe")
-	if probe:
-		var long := PackedStringArray()
-		for g in probe.gaps:
-			long.append("%.1f s ending at %.1f s" % [g[0] / 1000.0, (int(g[1]) - t0) / 1000.0])
-		_log("AUTOTEST quit to menu, frames over 250 ms: %s" % (", ".join(long) if long.size() else "none"))
-		probe.queue_free()
+	await _wait(VEIL_OUT + 0.2)
+	_log("AUTOTEST quit to menu: the start screen back at %.2f s (the reset %d ms under the black); state %s, menu %s, HUD shown %s, line-up %s, camera the start screen's %s, mouse free %s (want menu, start, false, true, true, true)" % [(back - t0) / 1000.0, reset_ms, game.state, menu.screen, hud.visible, line_up != null, get_viewport().get_camera_3d() != player.cam, Input.mouse_mode == Input.MOUSE_MODE_VISIBLE])
+	var long := PackedStringArray()
+	for g in probe.gaps:
+		long.append("%.1f s ending at %.1f s" % [g[0] / 1000.0, (int(g[1]) - t0) / 1000.0])
+	_log("AUTOTEST quit to menu, frames over 250 ms: %s" % (", ".join(long) if long.size() else "none"))
+	probe.queue_free()
 	_log("AUTOTEST quit to menu: now %d nodes, %d objects, %d MB, video %d MB" % [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	_log("AUTOTEST done")
 	get_tree().quit()
@@ -5913,8 +6144,8 @@ func _bot_refill_check() -> void:
 # ---------------- phase 4: a full 8-bot match ----------------
 var _probe_added: Array[String] = []   # ("hitch_probe") nodes added since the last physics frame
 
-## ("hour_secs", 8 Dec) the long test: bot matches back to back, each new one through Play again (the whole world
-## rebuilt, as from the results), into one log, till the time is up; every 15 s report adds memory and objects
+## ("hour_secs", 8 Dec) the long test: bot matches back to back, each new one through Play again (since 12 Dec the
+## world kept and set back, as from the results), into one log, till the time is up; every 15 s report adds memory and objects
 func _hour_on(cfg: Dictionary) -> bool:
 	return float(cfg.get("hour_secs", 0.0)) > 0.0
 
@@ -5953,8 +6184,9 @@ func _bots_match(cfg: Dictionary) -> void:
 	# going down (a gap of 3 s with no hit starts it again), by the weapon in the downer's hands then; logged at the end
 	var ttk_on: Dictionary = {}    # victim → {t0, last, hits}
 	var ttk: Dictionary = {}       # weapon → [[secs, hits], ...]
+	var hooks: Array = []   # [signal, callable]: let go at the end (12 Dec: the hour test's matches share the fighters now)
 	for f in game.fighters:
-		f.hurt.connect(func(_amount: int, _src: Node, _head: bool) -> void:
+		var on_hurt := func(_amount: int, _src: Node, _head: bool) -> void:
 			if f.downed:
 				return
 			var e: Dictionary = ttk_on.get(f, {})
@@ -5963,8 +6195,10 @@ func _bots_match(cfg: Dictionary) -> void:
 				e = {"t0": game.clock, "last": game.clock, "hits": 0, "ok": float(f.hp) >= 100.0}
 				ttk_on[f] = e
 			e.last = game.clock
-			e.hits = int(e.hits) + 1)
-		f.went_down.connect(func(src: Node) -> void:
+			e.hits = int(e.hits) + 1
+		f.hurt.connect(on_hurt)
+		hooks.append([f.hurt, on_hurt])
+		var on_down := func(src: Node) -> void:
 			var e: Dictionary = ttk_on.get(f, {})
 			ttk_on.erase(f)
 			if e.is_empty() or not bool(e.ok) or src == null or not is_instance_valid(src) or not src.has_method("current_weapon"):
@@ -5972,7 +6206,9 @@ func _bots_match(cfg: Dictionary) -> void:
 			var w: String = src.current_weapon()
 			if not ttk.has(w):
 				ttk[w] = []
-			(ttk[w] as Array).append([game.clock - float(e.t0), int(e.hits)]))
+			(ttk[w] as Array).append([game.clock - float(e.t0), int(e.hits)])
+		f.went_down.connect(on_down)
+		hooks.append([f.went_down, on_down])
 	var next_report := 15.0
 	var stuck := {}
 	var last_pos := {}
@@ -6171,6 +6407,8 @@ func _bots_match(cfg: Dictionary) -> void:
 			game.debug = sh.get("debug", false)
 			await _snap(sh.file)
 	Engine.time_scale = 1.0
+	for hk in hooks:
+		(hk[0] as Signal).disconnect(hk[1])
 	var total_stars := 0
 	var total_kills := 0
 	for f in game.fighters:

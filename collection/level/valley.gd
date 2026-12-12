@@ -879,6 +879,8 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 ## the countdown: everything back as it was
 func reset_match() -> void:
 	features.reset_trees()
+	if fort:   # (12 Dec: Play again and Quit to menu keep the world)
+		fort.reset_match()
 
 ## a shot hit col: a tree trunk falls at 320 (true: handled here)
 func hit(col: Object, dmg: float, dir: Vector3, game: Node) -> bool:

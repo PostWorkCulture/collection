@@ -114,7 +114,13 @@ var _used := {}              # fighter instance id: its clock at the last pad or
 var _landed := false         # the landings' heights found (the first tick, once physics has the rocks)
 var _mats := {}
 
+## (12 Dec) a new match in the same world (collection_game.reset_match calls the "match_reset" group): nobody in the air
+func reset_match() -> void:
+	_fly.clear()
+	_used.clear()
+
 func build(v: Node3D) -> void:
+	add_to_group("match_reset")
 	valley = v
 	name = "Dressing"
 	_materials()

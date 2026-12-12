@@ -31,7 +31,14 @@ var _k := 0.0
 var _fly := {}              # fighter instance id: {f, t, p0, vh, T}
 var _cool := {}             # fighter instance id: seconds before it fires for them again
 
+## (12 Dec) a new match in the same world (collection_game.reset_match calls the "match_reset" group): nobody in the air
+func reset_match() -> void:
+	_fly.clear()
+	_cool.clear()
+	_k = 0.0
+
 func _ready() -> void:
+	add_to_group("match_reset")
 	name = "JumpPad"
 	var rim := _cyl(R + RIM, R + RIM + 0.03, H * 0.75, CREAM, false)
 	rim.position.y = H * 0.375

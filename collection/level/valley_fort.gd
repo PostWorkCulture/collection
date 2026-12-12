@@ -663,6 +663,7 @@ func in_cave(p: Vector3) -> bool:
 
 ## (the match, every tick) the cave's rolls, its dragon, the goodies left in it
 func tick(dt: float, fighters: Array, game: Node) -> void:
+	_game = game
 	if not _started:
 		_started = true
 		roll(game)
@@ -700,6 +701,22 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 		if _smoke_t <= 0.0:
 			_smoke_t = _rng.randf_range(2.5, 4.5)
 			dragon.smoke_puff(Vector3(X1 + 0.3, FLOOR_Y + DOOR_H - 0.3, (DOOR_Z.x + DOOR_Z.y) * 0.5), Vector3(1.2, 0.8, 0), self)
+
+## (12 Dec) a new match in the same world (valley.gd reset_match, also at every countdown): the cave empty, rolled
+## afresh at the next tick, the dragon asleep
+var _game: Node = null   # the match, from the last tick
+func reset_match() -> void:
+	if _game:
+		clear_goodies(_game)
+	goodies.clear()
+	state = "empty"
+	_started = false
+	_roll_t = 0.0
+	smoke = 0.0
+	_smoke_t = 2.0
+	if _fog:
+		(_fog.material as ShaderMaterial).set_shader_parameter("boost", 0.0)
+	dragon.set_present(true)
 
 ## a new roll for the cave: what was there goes, then goodies or nothing (or `force`: the checks)
 func roll(game: Node, force := "") -> void:

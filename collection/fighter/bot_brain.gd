@@ -1529,6 +1529,7 @@ func _path_dir() -> Vector3:
 							# (the perch gone, a felled tree: the link is shut)
 							if _clear_line(perch + Vector3(0, 0.6, 0), perch - Vector3(0, 0.5, 0)):
 								lk.enabled = false
+								game.shut_links.append(lk)   # (opened again for the next match: collection_game.reset_match)
 								game.dead_links.append("via %s: its perch is gone" % str(perch.snapped(Vector3.ONE * 0.1)))
 							elif f.stamina >= f.DJ_COST and not _jump_was and _link_try(lk, kind):
 								f.in_jump = true
@@ -1647,6 +1648,7 @@ func _link_try(lk: NavigationLink3D, kind: String, tries := 3) -> bool:
 func _shut_link(lk: NavigationLink3D, kind: String) -> void:
 	if lk.enabled:
 		lk.enabled = false
+		game.shut_links.append(lk)   # (opened again for the next match: collection_game.reset_match)
 		game.dead_links.append("%s %s to %s" % [kind, str(lk.get_global_start_position().snapped(Vector3.ONE * 0.1)), str(lk.get_global_end_position().snapped(Vector3.ONE * 0.1))])
 	_replan_t = _now() + 0.2
 
