@@ -143,6 +143,16 @@ var clock := 0.0                 # this fighter's own running time (lift, trampo
 var death_gun: Array = []        # [id, bullets, skin] of the gun held when last eliminated, or empty
 var wading := false
 var wade_below := 0.25   # (wading slows you only below this: the Mansion's pool; Lighthouse Cove sets it from its tide)
+## out of your depth (Lighthouse Cove, cove.gd _deep_water): held up at the surface with your feet at float_y, you
+## paddle about yourself at PADDLE_MUL of a run (Pete, 12 Dec: it "pulls you in weird directions and not natural/able to
+## walk around"); jump kicks you up, to catch a ledge. The sea drifts you towards the nearest way out (sea_pull) only
+## once you've let go for FLOAT_IDLE seconds; bots always take the drift
+const PADDLE_MUL := 0.45
+const FLOAT_IDLE := 1.0
+var afloat := false
+var float_y := 0.0
+var sea_pull := Vector3.ZERO
+var _float_idle := 0.0
 var _step_dy := 0.0              # camera lag after a step-up (smooths kerbs, sills and odd steps)
 var _climb_help := -1            # (the Valley) mantling and steeper slopes: 1 on, 0 off, -1 not looked yet
 var mantles := 0                 # (the checks)
@@ -813,6 +823,8 @@ func respawn_at(p: Vector3, y: float) -> void:
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY
 	ride = -1
+	afloat = false
+	sea_pull = Vector3.ZERO
 	place(p, y)
 	_set_pose_standing()
 	if model:
@@ -1464,12 +1476,18 @@ func _physics_process(dt: float) -> void:
 		speed = LIE_CRAWL
 	if wading and global_position.y < wade_below:
 		speed *= 0.8
+	if afloat:
+		speed = minf(speed, RUN * PADDLE_MUL)
 	if boost_t > 0.0:
 		speed *= 1.0 + (BOOST_MUL - 1.0) * boost_k()
 	if daze_t > 0.0:
 		speed *= 0.25
 	var target := wish * speed
-	var acc := ACC_GROUND if grounded else ACC_AIR
+	if afloat:
+		_float_idle = _float_idle + dt if wish.length() < 0.1 else 0.0
+		if sea_pull != Vector3.ZERO and (_float_idle > FLOAT_IDLE or not is_player or autopilot):
+			target = sea_pull
+	var acc := ACC_GROUND if grounded or afloat else ACC_AIR
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	hv = hv.move_toward(target, acc * dt)
 	# on the rungs (off the floor) you're locked on: held in the middle of the ladder, just out from the rungs, and
@@ -1530,6 +1548,8 @@ func _physics_process(dt: float) -> void:
 			velocity.y = JUMP * (BOOST_JUMP if boost_t > 0.0 else 1.0)
 			_jump_off_glass()
 			_small_sound("jump", -10.0, 10.0)
+		elif jump_press and afloat and global_position.y < float_y + 0.15:   # (a kick up out of the water)
+			velocity.y = JUMP * 0.8
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
 			velocity.y = max(velocity.y, JUMP * 1.05 * (BOOST_JUMP if boost_t > 0.0 else 1.0))
 			_small_sound("jump_air", -10.0, 10.0)
@@ -1538,6 +1558,8 @@ func _physics_process(dt: float) -> void:
 			stam_rest = 0.0
 		if not grounded:
 			velocity.y -= GRAV * dt * (1.2 if velocity.y < 0 else 1.0)
+		if afloat and global_position.y + velocity.y * dt < float_y:   # held up at the surface (bobbing up to it)
+			velocity.y = clampf((float_y - global_position.y) / dt, 0.0, 3.0)
 	stam_rest += dt
 	if stam_rest > STAM_DELAY:
 		stamina = min(STAM_MAX, stamina + STAM_REGEN * dt)

@@ -22,7 +22,7 @@ const Ambient := preload("res://level/ambient.gd")
 const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
 const SEA := 0.0             # low water (the ground's shapes are made from it)
-const DEEP := 1.15           # water deeper than this lifts you up and drifts you to the nearest way out (no swimming)
+const DEEP := 1.15           # water deeper than this holds you up at its surface: you paddle slowly, or let go and it drifts you to the nearest way out
 # the tide (§9c, Pete): 1.4 m, 90 s low, 30 s rising, 90 s high, 30 s falling
 const TIDE := 1.4
 const T_LOW := 90.0
@@ -120,6 +120,7 @@ func build(lv: Node3D) -> void:
 	_ground_look()
 	_ground_collider()
 	_water()
+	_splashes()
 	_sea_sounds()
 	_edge_wall()
 	reef = CoveReef.new()
@@ -587,6 +588,55 @@ func _water() -> void:
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(0, SEA, 0)
 	add_child(water)
+
+## splashes and wading (Pete, 12 Dec: "there should be a splash, the splash sound and walking through water noise we have
+## in Valley"): the Valley's own splash and wading code (valley_spray.gd), as the Mansion's pool has it, fed by a
+## stand-in for the Valley's water that knows the sea's height now and how deep it is anywhere (no flow map, so no
+## shore spray: the surf along the beach is the sea's own)
+const ValleySpray := preload("res://level/valley_spray.gd")
+var spray: Node3D = null
+var _sea_w: SeaWater = null
+var _spray_floor := INF
+
+class SeaWater extends Node3D:
+	var surface: Variant = null      # (the spray only checks there is one)
+	var level_y := 0.0
+	var clock := 0.0
+	var cells := PackedFloat32Array()
+	var nx := 0
+	var nz := 0
+	var cell := 1.0
+	var x0 := 0.0
+	var z0 := 0.0
+	var site: Node = null
+	## like valley_water.gd at(): z is the depth, more than 0 in the water (none in the sealed tunnel and cellar)
+	func at(x: float, z: float) -> Vector3:
+		if site.cut_kind(x, z) == "dry":
+			return Vector3.ZERO
+		return Vector3(0, 0, maxf(0.0, level_y - site.height(x, z)))
+
+func _splashes() -> void:
+	_sea_w = SeaWater.new()
+	_sea_w.name = "SeaWater"
+	_sea_w.site = self
+	_sea_w.surface = water
+	_sea_w.level_y = SEA
+	add_child(_sea_w)
+	spray = ValleySpray.new()
+	add_child(spray)
+	spray.build(null, _sea_w)
+
+func _splash_tick(dt: float, fighters: Array) -> void:
+	if spray == null:
+		return
+	_sea_w.level_y = level_y
+	_sea_w.clock = _now
+	# (the drops end at the water: it rises and falls with the tide)
+	if absf(level_y - _spray_floor) > 0.02 and spray.drops != null:
+		_spray_floor = level_y
+		(spray.drops.process_material as ShaderMaterial).set_shader_parameter("floor_y", level_y - 0.02)
+		(spray.lumps.process_material as ShaderMaterial).set_shader_parameter("floor_y", level_y - 0.3)
+	spray.tick(dt, fighters)
 
 ## the sea's sound: waves breaking along the beach's edge (they follow the water up and down the sand), and water
 ## lapping at the harbour wall, the quay and the pier
@@ -2054,6 +2104,7 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 		crabs.tick(dt, fighters)
 	_tide(dt, game)
 	_deep_water(dt, fighters)
+	_splash_tick(dt, fighters)
 	_lift_tick(dt, fighters)
 	_star_check -= dt
 	if _star_check <= 0.0:
@@ -2129,14 +2180,19 @@ func _tide(dt: float, game: Node) -> void:
 		_nav_high = high
 		game.nav_tide(1 if high else 0)
 
-## no swimming (§9c): out of your depth, the sea holds you up and drifts you to the nearest way out; in a flooding
-## cave it pushes you back out of the mouth; over your knees it slows you (fighter.gd: 0.8 x)
+## out of your depth (§9c): the sea holds you up at its surface and you paddle about slowly yourself (fighter.gd
+## afloat; Pete, 12 Dec: the sea had carried you, steering gone, and could pin you against the side of the steps it
+## was taking you to); let go and it drifts you to the nearest way out. In a flooding cave it pushes you back out of the
+## mouth; over your knees it slows you (fighter.gd: 0.8 x)
 func _deep_water(dt: float, fighters: Array) -> void:
 	for f in fighters:
 		if not f.alive:
+			f.afloat = false
 			continue
 		var p: Vector3 = f.global_position
 		var kind := cut_kind(p.x, p.z)
+		f.afloat = false
+		f.sea_pull = Vector3.ZERO
 		if kind == "dry":
 			f.wading = false
 			continue
@@ -2150,8 +2206,12 @@ func _deep_water(dt: float, fighters: Array) -> void:
 				f.global_position = Vector3(p.x + step.x, p.y, p.z + step.y)
 				pushes += 1
 			continue
-		if depth < DEEP:
+		# afloat: the sea under you is deeper than DEEP and you're down at its surface (not on a boat, the pier or a
+		# kick up out of it)
+		if level_y - height(p.x, p.z) < DEEP or depth < DEEP - 0.25:
 			continue
+		f.afloat = true
+		f.float_y = level_y - DEEP
 		var e: Array = _exit_near(p)
 		var a: Vector3 = e[0]
 		var b: Vector3 = e[1]
@@ -2160,20 +2220,15 @@ func _deep_water(dt: float, fighters: Array) -> void:
 		var t := clampf(Vector2(p.x - a.x, p.z - a.z).dot(ab) / maxf(0.01, ab.length_squared()), -1.0, 1.0)
 		var off := (Vector2(p.x, p.z) - (Vector2(a.x, a.z) + ab * t)).length()
 		var aim := Vector2(q.x, q.z)
-		var floor_y := -INF
-		if e[2]:
-			# steps or a slipway: come round to its foot first (its sides are solid), then up it as it rises out
-			if off > 0.7:
-				aim = Vector2(a.x, a.z) - ab.normalized() * 1.2
-			elif t > 0.0:
-				floor_y = lerpf(a.y, b.y, t) + 0.05
+		if e[2] and off > 0.7:
+			# steps or a slipway: come round to its foot first (its sides are solid); once there you walk up it
+			aim = Vector2(a.x, a.z) - ab.normalized() * 1.2
 		var to2 := aim - Vector2(p.x, p.z)
 		if to2.length() < 0.4:
 			# there, and still out of your depth (a gully runs lower than the beach beside it): on up to the dry end
 			to2 = Vector2(b.x - p.x, b.z - p.z)
-		var step2 := to2.normalized() * minf(4.0 * dt, to2.length())
-		f.global_position = Vector3(p.x + step2.x, maxf(maxf(level_y - DEEP, floor_y), height(p.x + step2.x, p.z + step2.y)), p.z + step2.y)
-		f.velocity = Vector3(0, maxf(0.0, f.velocity.y), 0)   # (held: the sea carries you, you don't swim)
+		# (a pull, not a move: the body's own physics takes it, so it slides along a wall instead of sticking to it)
+		f.sea_pull = Vector3(to2.x, 0.0, to2.y).normalized() * 3.0
 		floats += 1
 
 ## the way out of the sea nearest p: [under the water, up on dry ground, steps (solid sides)]
