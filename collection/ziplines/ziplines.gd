@@ -81,8 +81,8 @@ func setup(g: Node, lv: Node3D) -> void:
 	dark.albedo_color = Color(0.12, 0.12, 0.13)
 	dark.metallic = 0.6
 	dark.roughness = 0.4
-	var yellow := StandardMaterial3D.new()   # the handle's bar
-	yellow.albedo_color = Color("#f4c22b")
+	var yellow := StandardMaterial3D.new()   # the handle's bar: red, not gold (Pete, 12 Dec)
+	yellow.albedo_color = Color("#e0352b")
 	yellow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_steel = steel
 	_dark = dark
@@ -91,8 +91,8 @@ func setup(g: Node, lv: Node3D) -> void:
 	_timber.albedo_color = Color("#7a5a3c")
 	_timber.roughness = 0.85
 	_brass = StandardMaterial3D.new()
-	_brass.albedo_color = Color("#c09a52")
-	_brass.metallic = 0.6
+	_brass.albedo_color = Color("#d4342a")   # red painted metal, not brass (Pete, 12 Dec)
+	_brass.metallic = 0.3
 	_brass.roughness = 0.4
 	for L in (LINES if lv == null or not lv.get("house").is_empty() else []):   # (the hall's two lines: the Mansion only)
 		var a: Vector3 = (L.pad as Vector3) + Vector3.UP * HANG
