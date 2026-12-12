@@ -23,6 +23,7 @@ const Surfaces := preload("res://audio/surfaces.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
 const ViewHands := preload("res://fighter/view_hands.gd")
+const Uniform := preload("res://game/modes/uniform.gd")
 const ThrowArc := preload("res://gadgets/throw_arc.gd")
 const Dizzy := preload("res://fighter/dizzy.gd")
 
@@ -101,6 +102,7 @@ var display_name := "You"
 var band_color := Color(0.18, 0.5, 0.88)
 var character := ""              # rigged model id (characters/<id>/); "" = from the display name
 var model: Node3D = null         # the rigged, motion-captured body when this character has one (AAA phase 1)
+var binos: Node = null           # Hide & Seek: a seeker's binoculars (game/modes/binoculars.gd; Pete, 12 Dec)
 var game: Node = null            # the match (main.gd's CollectionGame node), set before add_child
 var home: Variant = null         # test dummies respawn at their own spot: [Vector3, yaw]
 
@@ -461,7 +463,11 @@ func _refresh_weapon_models() -> void:
 	# the first-person hands on it (view_hands.gd; Pete, 7 Dec): your character's own hand and sleeve colours, one
 	# on the bat's handle, both on a gun. They are on the weapon, so they move with it; each sleeve is turned to
 	# its elbow every frame (_update_view)
-	_hands = ViewHands.add(_view_model, id, ViewHands.colours(model)) if is_player else []
+	var cols := ViewHands.colours(model)
+	if is_player and Uniform.worn(model):   # (Hide & Seek: a seeker's red uniform, Pete, 12 Dec)
+		cols = cols.duplicate()
+		cols["sleeve"] = Uniform.RED
+	_hands = ViewHands.add(_view_model, id, cols) if is_player else []
 	weapon_changed.emit()
 
 ## where shots come from: the barrel tip of the visible weapon
@@ -514,7 +520,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# aiming down sights slows the look to 65% of your sensitivity, times Settings → Aim sensitivity (less again
 		# with the crossbow's 2x and through the launcher's optic, weapons.gd ADS look)
-		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k))
+		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k)) * _binos_look()
 		yaw -= e.relative.x * s
 		pitch = clamp(pitch - e.relative.y * s * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
 	if e.is_action_pressed("camera_toggle"):
@@ -546,6 +552,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		scope_zoom(zd)
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(binos) and binos.up():   # (Hide & Seek's binoculars up: the same zooms them, 2x to 6x)
+		var bd := _zoom_step(e, true)
+		if bd != 0:
+			binos.step(bd)
+			get_viewport().set_input_as_handled()
+			return
 	if e.is_action_pressed("weapon_melee"):
 		select_slot("melee")
 	elif e.is_action_pressed("weapon_gun"):
@@ -588,7 +600,7 @@ func _read_player_input(dt: float) -> void:
 	if look != Vector2.ZERO:
 		_pad_used = true
 		var boost := 1.0 + 0.6 * clampf((_tilt_t - 0.2) / 0.35, 0.0, 1.0)
-		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost
+		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost * _binos_look()
 		yaw -= look.x * r * dt
 		pitch = clamp(pitch - look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0), -1.45, 1.45)
 	_aim_assist(dt)
@@ -628,9 +640,9 @@ func scope_zoom(d: int) -> void:
 	if scope_x != was:
 		Sfx.play_ui(self, "ui_move", -4.0, 0.9 + 0.06 * scope_x)
 
-## the wheel (up in, down out) or the d-pad (up in, down out) while a sniper is aimed in
-func _zoom_step(e: InputEvent) -> int:
-	if slot != "gun" or ads_k < 0.5 or downed or String(Weapons.ads(current_weapon()).get("sight", "")) != "scope":
+## the wheel (up in, down out) or the d-pad (up in, down out) while a sniper is aimed in (or, any: binoculars up)
+func _zoom_step(e: InputEvent, any := false) -> int:
+	if not any and (slot != "gun" or ads_k < 0.5 or downed or String(Weapons.ads(current_weapon()).get("sight", "")) != "scope"):
 		return 0
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -643,6 +655,16 @@ func _zoom_step(e: InputEvent) -> int:
 		if e.button_index == JOY_BUTTON_DPAD_DOWN:
 			return -1
 	return 0
+
+## the look slowed with the binoculars' zoom, so things cross the lenses as fast at any zoom
+func _binos_look() -> float:
+	if not is_instance_valid(binos) or not binos.up():
+		return 1.0
+	return 1.4 / maxf(1.0, binos.view_x())
+
+## how far up your binoculars are (0 down, 1 at your eyes), 0 without them
+func binos_k() -> float:
+	return float(binos.up_k) if is_instance_valid(binos) else 0.0
 
 ## aimed through the launcher's optic or the HDR's scope in first person: the gun gives way to it (the HUD draws it)
 func scoped() -> bool:
@@ -1991,6 +2013,7 @@ func regen_delay() -> float:
 ## from the offset, so side-on to a thin wall the camera sat on its far side, in the next room (review, 2 Dec).
 ## In at once when blocked, out again smoothly.
 var _shoulder_k := 1.0
+var _binos_hid := false   # your body hidden while your binoculars are up over the shoulder
 
 func _shoulder_clear(want: Vector3, dt: float) -> Vector3:
 	var from := global_transform * Vector3(0.0, _eye + _step_dy, 0.0)
@@ -2036,6 +2059,20 @@ func _update_view(dt: float) -> void:
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not (downed or lying) else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)
+		# Hide & Seek's binoculars up (binoculars.gd): the view zooms, and over the shoulder it goes to the eyes with
+		# the body out of the way (the HUD draws the two lenses)
+		var bk := binos_k()
+		if bk > 0.0:
+			var bke := bk * bk * (3.0 - 2.0 * bk)
+			var bx: float = binos.view_x() if binos.up() else float(binos.zoom)
+			cam.fov = lerpf(cam.fov, rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / bx)), bke)
+			if not fp:
+				_arm.spring_length = lerpf(_arm.spring_length, 0.0, bke)
+				_arm.position = _arm.position.lerp(Vector3.ZERO, bke)
+		var hide_body := not fp and bk > 0.5
+		if hide_body != _binos_hid and model:
+			_binos_hid = hide_body
+			model.set_shadow_only(hide_body or (fp and alive))
 	# the view's jolt springs back; the aim's climb comes 65% of the way back down once you stop firing
 	if is_player:
 		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))
@@ -2070,7 +2107,7 @@ func _update_view(dt: float) -> void:
 	if _view.visible:
 		if _view_model:
 			# put away on a ladder; gone behind the crossbow's lens and the launcher's optic once they're up
-			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped()
+			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped() and binos_k() < 0.3
 			# aimed: the gun's sight line (its "Sight" marker, the rear sight) on the centre of the screen, SIGHT_EYE in
 			# front of the eye; the whole hand is pushed out as the view zooms so the gun keeps its size on screen
 			var hip := Vector3(0.2, -0.2, -0.5)
@@ -2201,6 +2238,13 @@ func _hold_in_hand() -> void:
 		model.hik.weights = [1.0, 1.0]
 		return
 	if model._climbing or downed or lying:
+		return
+	if is_instance_valid(binos) and binos.up_k > 0.15:   # Hide & Seek: both hands up on the binoculars, the bat put by
+		var bh: Array = binos.hands()
+		_held.visible = false
+		model.hik.targets = [(bh[0] as Vector3) - (model.hand_dir(true) as Vector3) * 0.07, (bh[1] as Vector3) - (model.hand_dir(false) as Vector3) * 0.07]
+		model.hik.weights = [bh[2], bh[2]]
+		model.hik.grips = [Vector3.ZERO, Vector3.ZERO]
 		return
 	if w == "bat":
 		_hold_bat(r, l, rw, lw)

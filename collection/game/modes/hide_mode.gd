@@ -21,6 +21,8 @@ extends Node3D
 const Sfx := preload("res://audio/sfx.gd")
 const BatThrow := preload("res://game/modes/bat_throw.gd")
 const Covers := preload("res://covers/covers.gd")
+const Uniform := preload("res://game/modes/uniform.gd")
+const Binoculars := preload("res://game/modes/binoculars.gd")
 
 const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
 const HIDE_T := 30.0           # the seekers count this long
@@ -95,6 +97,9 @@ func reset() -> void:
 		if is_instance_valid(_rings[f]):
 			(_rings[f] as Node).queue_free()
 	_rings.clear()
+	for f in seekers:
+		if is_instance_valid(f):
+			_kit(f, false)
 	seekers.clear()
 	on = false
 	phase = "wait"
@@ -125,6 +130,11 @@ func begin() -> void:
 		hidden_t[f] = 0.0
 		found[f] = 0
 		caught[f] = 0
+		if f.model:   # (everyone's uniform made now, so being caught doesn't stop the game for it)
+			for i in (f.model.meshes as Array).size():
+				var mi := f.model.meshes[i] as MeshInstance3D
+				if mi and mi.skin:
+					Uniform.shell_for(f.model, mi, i)
 	_started.clear()
 	round_i = 0
 	_next_round()
@@ -146,13 +156,17 @@ func catchable(by: Node, f: Node) -> bool:
 func holds(f: Node) -> bool:
 	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
 
-## (fighter.gd) hiders have nothing to swing, nor a seeker whose bat is out (thrown, bat_throw.gd)
+## (fighter.gd) hiders have nothing to swing, nor a seeker whose bat is out (thrown, bat_throw.gd), nor one with their
+## binoculars up (both hands on them)
 func can_swing(f: Node) -> bool:
-	return seekers.has(f) and phase == "seek" and f.has_bat
+	return seekers.has(f) and phase == "seek" and f.has_bat and not _glassing(f)
 
 ## (fighter.gd right click, bot_brain.gd) a seeker throws their bat (Pete, 11 Dec), along dir or their aim
 func throw_bat(f: Node, dir := Vector3.ZERO) -> bool:
-	return bats != null and bats.throw(f, dir)
+	return bats != null and not _glassing(f) and bats.throw(f, dir)
+
+func _glassing(f: Node) -> bool:
+	return is_instance_valid(f.binos) and f.binos.up_k > 0.3
 
 ## (the HUD) the clock: the hiding time, then the hunt's, counting down
 func time_left() -> float:
@@ -340,13 +354,29 @@ func _set_seeker(f: Node, on_: bool) -> void:
 		seekers.append(f)
 		f.has_bat = true
 		_rings[f] = _make_ring(f)
+		_kit(f, true)
 	elif not on_ and seekers.has(f):
 		seekers.erase(f)
 		f.has_bat = false   # (hiders carry nothing)
 		if _rings.has(f) and is_instance_valid(_rings[f]):
 			(_rings[f] as Node).queue_free()
 		_rings.erase(f)
+		_kit(f, false)
 	f._refresh_weapon_models()
+
+## (Pete, 12 Dec: "make it so the seekers in the hide and seek mode have a red uniform and give all seekers
+## binoculars") the red uniform over their clothes (uniform.gd) and the binoculars round their neck (binoculars.gd)
+func _kit(f: Node, on_: bool) -> void:
+	Uniform.dress(f.model, on_)
+	if is_instance_valid(f.binos):
+		f.binos.queue_free()
+	f.binos = null
+	if on_:
+		var b := Binoculars.new()
+		b.setup(f)
+		f.add_child(b)
+		f.binos = b
+	f._shown_weapon = ""   # (your first-person sleeves go red with the uniform, and back)
 
 ## the seekers' mark (plan §2): a small glowing red ring over the head, seen only in sight (no through-walls look)
 func _make_ring(f: Node) -> MeshInstance3D:
@@ -375,7 +405,7 @@ func _tick_rings() -> void:
 		var r: Node3D = _rings[f]
 		if not is_instance_valid(r):
 			continue
-		r.visible = not (f.is_player and f.first_person())   # (your own would sit over your eyes)
+		r.visible = not (f.is_player and (f.first_person() or f.binos_k() > 0.5))   # (your own would sit over your eyes)
 		r.position.y = (0.95 if f.lying else (1.75 if f.crouching else 2.25)) + sin(t * 3.0) * 0.03
 		r.rotation.y = t * 1.5
 

@@ -308,8 +308,9 @@ func _perceive() -> void:
 			continue
 		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else (0.35 if o.lying else 1.4))
 		var dist := eye.distance_to(top)
-		if dist > see_far * (LIE_SEEN if o.lying else 1.0):   # (Hide & Seek: a hider flat on the floor is seen less far)
-			continue
+		var near: float = see_far * (LIE_SEEN if o.lying else 1.0)   # (Hide & Seek: a hider flat on the floor is seen less far)
+		if dist > near and not (is_instance_valid(f.binos) and f.binos.sees_far(eye, top, near)):
+			continue   # (a seeker with its binoculars up sees further, straight ahead: binoculars.gd)
 		if o.marked:   # marked players are always known (§7: "seen" for tracking), but only shot at when really in sight
 			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
@@ -635,6 +636,10 @@ const COVER_CHANCE := 0.35
 var cover_hides := 0               # (the checks) rounds it hid in a cover
 var cover_looks := 0               # (the checks) times it went to look in one, seeking
 var hide_flees := 0                # (the checks) times a hider ran from a seeker
+var glass_looks := 0               # (the checks) times a seeker stopped to look through its binoculars
+var _glass_t := 6.0                # till it next stops to look through them
+var _glass_left := 0.0             # this look's time left
+var _glass_yaw := 0.0              # the way it faced as it stopped (it sweeps either side of it)
 func _hide_goal(hs: Node) -> void:
 	if hs.is_seeker(f):
 		if hs.phase != "seek":
@@ -654,6 +659,20 @@ func _hide_goal(hs: Node) -> void:
 		elif _heard_t > 0.0:
 			_set_state("listen", _heard)
 		else:
+			# (Pete, 12 Dec: binoculars) now and then it stops to look round with them, for 2.5-3.5 s (_physics_process
+			# sweeps its view and holds them up; binoculars.gd lets it see further while they're up)
+			_glass_t -= THINK
+			if state == "glass":
+				_glass_left -= THINK
+				if _glass_left > 0.0:
+					return
+				_glass_t = randf_range(8.0, 14.0)
+			elif _glass_t <= 0.0 and is_instance_valid(f.binos) and f.is_on_floor() and not f.on_ladder:
+				_glass_left = randf_range(2.5, 3.5)
+				_glass_yaw = f.yaw
+				glass_looks += 1
+				_set_state("glass", f.global_position)
+				return
 			_explore_t -= THINK
 			if state != "explore" or _explore_t <= 0.0 or f.global_position.distance_to(goal) < 2.0:
 				var spot: Variant = _explore_spot()
@@ -1272,6 +1291,10 @@ func _physics_process(dt: float) -> void:
 		_think_t = THINK
 		_think()
 	var move_dir := _path_dir()
+	if is_instance_valid(f.binos):   # (Hide & Seek) its binoculars up while it stops to look
+		f.binos.want = state == "glass"
+		if state == "glass":
+			move_dir = Vector3.ZERO
 	var aim_at := Vector3.INF
 	var tvis: bool = target != null and is_instance_valid(target) and target.alive and visible_foes.has(target)
 	if tvis:
@@ -1318,6 +1341,8 @@ func _physics_process(dt: float) -> void:
 		var d := aim_at - _eye()
 		want_yaw = atan2(d.x, d.z) + deg_to_rad(_aim_err.x)
 		want_pitch = atan2(d.y, Vector2(d.x, d.z).length()) + deg_to_rad(_aim_err.y)
+	elif state == "glass":   # looking through its binoculars: a slow sweep either side of the way it faced
+		want_yaw = _glass_yaw + sin(_now() * 0.9) * 0.8
 	elif move_dir.length() > 0.1:
 		want_yaw = atan2(move_dir.x, move_dir.z)
 	elif (state == "ambush" or state == "guard") and _ambush_face != Vector3.INF:   # waiting: watching the doorway or shop

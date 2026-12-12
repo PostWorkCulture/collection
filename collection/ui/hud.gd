@@ -1376,6 +1376,8 @@ func _process(dt: float) -> void:
 		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
 		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
+	if is_instance_valid(player.binos):   # (Hide & Seek: a seeker's binoculars, held up on this key)
+		gl.append("%s  BINOCULARS" % _key_of("use_mine"))
 	# (the boost's time left is its ring now: ui/boost_hud.gd)
 	if player.daze_t > 0.0:
 		gl.append("STUNNED")
@@ -1591,6 +1593,8 @@ func _process_phase3(dt: float) -> void:
 func _draw_cross() -> void:
 	if player == null or not player.alive or (game and game.state == "won") or (_count_veil and _count_veil.visible):
 		return   # (and not over Hide & Seek's black counting screen)
+	if player.binos_k() > 0.3:
+		return   # (nor through the binoculars)
 	var c := _cross.size * 0.5
 	var id: String = player.current_weapon()
 	var melee: bool = Weapons.is_melee(id) or player.downed
@@ -1620,6 +1624,9 @@ const RED_DOT := Color(1.0, 0.165, 0.165)   # 1v1's reticle red (#ff2a2a)
 const LENS_DARK := Color(0.043, 0.047, 0.063)
 
 func _draw_optic_layer() -> void:
+	if player != null and player.alive and not (game and game.state == "won") and player.binos_k() > 0.0:
+		_draw_binos(_optic.size * 0.5, player.binos_k())
+		return
 	if player == null or not player.alive or (game and game.state == "won") or not player.scoped():
 		return
 	var sight := String(Weapons.ads(player.current_weapon()).sight)
@@ -1697,6 +1704,50 @@ func _draw_optic(c: Vector2, kind: String, k: float) -> void:
 	if on:   # someone under it: a thin red ring round the dot, breathing
 		var pr := (26.0 + 2.5 * sin(Time.get_ticks_msec() * 0.0126)) * u
 		_optic.draw_arc(c, pr, 0.0, TAU, 64, Color(RED_DOT, 0.9 * k), 2.4 * u, true)
+
+## Hide & Seek's binoculars (game/modes/binoculars.gd; Pete, 12 Dec): the view through two round lenses side by side,
+## dark outside them, closing in as they come up (k 0..1), their zoom low in the middle
+func _draw_binos(c: Vector2, k: float) -> void:
+	var sz := _optic.size
+	var ke := k * k * (3.0 - 2.0 * k)
+	var u := minf(sz.x, sz.y) / 1080.0
+	var r := minf(sz.x, sz.y) * 0.36 * lerpf(1.6, 1.0, ke)
+	var dx := r * 0.72                        # each lens's centre this far from the middle
+	var cl := c - Vector2(dx, 0)
+	var cr := c + Vector2(dx, 0)
+	var dark := Color(LENS_DARK, ke)
+	# outside both lenses: dark, a strip at a time (the union of two circles is no single polygon to fill)
+	var step := maxf(1.0, roundf(2.0 * u))
+	var y := 0.0
+	while y < sz.y:
+		var my := y + step * 0.5 - c.y
+		if absf(my) >= r:
+			_optic.draw_rect(Rect2(0, y, sz.x, step), dark)
+		else:
+			var hw := sqrt(r * r - my * my)
+			var a := cl.x - hw
+			var b := cr.x + hw
+			_optic.draw_rect(Rect2(0, y, maxf(0.0, a), step), dark)
+			_optic.draw_rect(Rect2(b, y, maxf(0.0, sz.x - b), step), dark)
+		y += step
+	# the rims round the outsides only (where the lenses meet there's no edge), shading in, smoothing the strips' steps
+	var t := acos(clampf(dx / r, -1.0, 1.0))
+	for i in 2:
+		var cc := cl if i == 0 else cr
+		var a0 := t if i == 0 else -(PI - t)
+		var a1 := TAU - t if i == 0 else PI - t
+		_optic.draw_arc(cc, r - 10.0 * u, a0, a1, 96, Color(0, 0, 0, 0.28 * ke), 20.0 * u, true)
+		_optic.draw_arc(cc, r + 2.0 * u, a0, a1, 96, dark, 6.0 * u, true)
+		_optic.draw_arc(cc, r - 1.0 * u, a0, a1, 96, Color(0.2, 0.21, 0.24, ke), 2.5 * u, true)
+	# a faint blue sheen on the glass
+	_optic.draw_circle(c + Vector2(-dx * 0.4, -r * 0.45), r * 0.18, Color(0.6, 0.8, 1.0, 0.035 * ke))
+	if player.binos and player.binos.up():
+		var zt := "%dx" % int(player.binos.zoom)
+		var fs := roundi(30.0 * u)
+		var tw := _font.get_string_size(zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var zp := c + Vector2(-tw * 0.5, r * 0.82)
+		_optic.draw_string(_font, zp + Vector2(0, 2.0 * u), zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5 * ke))
+		_optic.draw_string(_font, zp, zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.9 * ke))
 
 ## an enemy right under the crosshair and in reach: guns 150 m, the bat (or fists) its reach
 func _enemy_in_sights() -> bool:

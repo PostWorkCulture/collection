@@ -45,6 +45,7 @@ const UI := preload("res://ui/ui_style.gd")
 const Captions := preload("res://ui/captions.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
+const Uniform := preload("res://game/modes/uniform.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 
 ## standing test dummies for the scripted combat and star checks (they never attack or collect): name, spot, facing, strafes?
@@ -4740,6 +4741,34 @@ func _crown_checks() -> void:
 	await _wait(0.6)
 	_log("AUTOTEST crown: nobody with no stars=%s, on you with 3=%s (%.2f m above your head), hidden in first person=%s, a tie leaves it=%s, 5 stars takes it=%s, gone when all are lost=%s, changes %d" % [none, on_you, over, hidden_fp, tie_stays, taken, crown.holder == null and not crown.visible, crown.changes])
 
+## Hide & Seek's seeker kit (Pete, 12 Dec: "the seekers in the hide and seek mode have a red uniform and give all seekers
+## binoculars"): you and the hider you just caught wear the red uniform and carry binoculars, a hider neither; held up
+## (Q), they zoom the view 4x, the wheel's notch takes them to 5x, you can't swing with them up, and down again it's all back
+func _binos_checks(hs: Node, d0: Node) -> void:
+	var h: Node = hs.hiders()[0] if not hs.hiders().is_empty() else null
+	var kit := func(f: Node) -> bool: return Uniform.worn(f.model) and is_instance_valid(f.binos)
+	var shells := 0
+	for s in player.model.get_meta("uniform", []):
+		shells += (s as MeshInstance3D).mesh.get_surface_count()
+	var fov0: float = player.cam.fov
+	player.force_input = true
+	Input.action_press("use_mine")
+	await _wait(0.5)
+	var up: bool = player.binos.up()
+	var fov_up: float = player.cam.fov
+	var swing_up: bool = player.can_attack()
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	player._unhandled_input(wheel)
+	await _wait(0.3)
+	var z5: int = player.binos.zoom
+	await _snap("hide_03_binoculars.png")
+	Input.action_release("use_mine")
+	await _wait(0.5)
+	player.force_input = false
+	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: the same=%s, a hider %s neither=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, kit.call(d0), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and h.binos == null, up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
+
 ## Hide & Seek's thrown bat (Pete, 11 Dec: "right click should throw the bat ... it should glow for you to automatically
 ## picking it up again before people able to use it again (ensure it's not too easy to hit someone throwing it)"):
 ## a throw 8° wide of a hider 4.5 m off (0.63 m wide; the pen faces the boundary hedge 6.4 m away) misses, the bat lies
@@ -5106,6 +5135,7 @@ func _hide_checks() -> void:
 		if String(l).contains(" found "):
 			found_line = l
 	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (a seeker now with a bat and ring), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
+	await _binos_checks(hs, d0)
 	var seeker_on_seeker: bool = hs.catchable(player, d0)
 	# a hider lying flat is caught the same (Pete, 10 Dec: hold crouch to lie flat)
 	d0.place(player.global_position - player.forward() * 3.0 + Vector3.UP * 0.05, d0.yaw)
@@ -5146,6 +5176,8 @@ func _hide_checks() -> void:
 	var p2: Vector3 = player.global_position
 	_log("AUTOTEST hide round 2: round %d %s, seeker %s at the pen, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, someone else, true, false, 1, false)" % [hs.round_i, hs.phase, r2_seek.display_name, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
 	_log("AUTOTEST hide round 2 ok=%s" % r2)
+	var kits: int = game.fighters.filter(func(f): return Uniform.worn(f.model) or is_instance_valid(f.binos)).size()
+	_log("AUTOTEST hide round 2 kit: you out of the uniform, no binoculars=%s; the seeker in it with them=%s; anyone else=%d (want true, true, 1)" % [not Uniform.worn(player.model) and player.binos == null, Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits])
 	await _lie_checks()
 	# the clock runs out with hiders left: they win it, +5 each
 	hs.phase_t = 0.02
@@ -6453,6 +6485,12 @@ func _bots_match(cfg: Dictionary) -> void:
 					throws += int(c.get("bat_throws"))
 					in_cov += int(c.get("cover_hides"))
 					looks += int(c.get("cover_looks"))
+		var glass := 0
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("glass_looks") != null:
+					glass += int(c.get("glass_looks"))
+		_log("AUTOTEST bots match (Hide & Seek): seekers stopped to look through their binoculars %d times" % glass)
 		var bt: Node = game.hide_seek.bats
 		_log("AUTOTEST bots match (Hide & Seek): bats thrown by bots %d (all %d), catches by a throw %d of %d catches, picked up again %d, came back by themselves %d, still out at the end %d" % [throws, bt.thrown, bt.throw_catches, game.hide_seek.catches, bt.taken_back, bt.came_back, bt.bats.size()])
 		var cv: Node = game.hide_seek.covers
