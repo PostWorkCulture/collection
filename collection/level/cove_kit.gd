@@ -218,6 +218,8 @@ func stair(a: Vector3, b: Vector3, width: float, finish: String, base_y := INF, 
 	var st := _tool(finish)
 	if steps and absf(b.y - a.y) > 0.3:
 		_steps(st, a, b, side, base_y)
+		# its underside (12 Dec: from under the lighthouse's flights you looked up into the open shell of the steps)
+		_face(st, [bot[0], bot[1], bot[2], bot[3]], Vector3.DOWN)
 	else:
 		_wedge(st, top, bot, mid)
 	var cs := CollisionShape3D.new()

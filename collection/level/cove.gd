@@ -1553,6 +1553,38 @@ const LH_COLS := 40
 const LH_ZIP2 := PI * 7.0 / 9.0   # (Pete, 11 Dec: "a zipline to the top of the lighthouse that spans across the water") the gallery's side the long zip to the quay leaves from: south-west
 const LH_OUT := -PI * 0.5   # (the third review, 11 Dec) the side of the outside rope up to the gallery: north, over the keeper's yard
 
+## (Pete, 12 Dec: "We need more light inside the cove lighthouse, it's a bit dark and hard to see where you're going")
+## warm lanterns on the tower's inside wall, one beside every few flights, each on the wall half way along a flight
+## (clear of the windows and doors, and of the rope up the well) and well over head height; two at the foot, either
+## side of the door. [height over the foot, angle in degrees (0 east, 90 south, -90 north)]
+const LH_LAMPS := [[2.7, 180.0], [2.5, 0.0], [6.9, 90.0], [11.1, 0.0], [15.3, -90.0], [19.5, 180.0]]
+
+func _lh_lamps(c: Vector3) -> void:
+	for lp in LH_LAMPS:
+		var y: float = lp[0]
+		var a := deg_to_rad(float(lp[1]))
+		var n := -Vector3(cos(a), 0, sin(a))   # (off the wall, into the tower)
+		var p := c + Vector3.UP * y - n * (_lh_r(y) - LH_T)
+		var hang := p + n * 0.34
+		kit.rod(p + Vector3.UP * 0.32, hang + Vector3.UP * 0.32, 0.025, "metal", false, 6)
+		kit.rod(hang + Vector3.UP * 0.32, hang + Vector3.UP * 0.17, 0.015, "metal", false, 5)
+		kit.box(hang, Vector3(0.2, 0.26, 0.2), "lamp", Basis(), false)
+		kit.lathe(hang + Vector3.UP * 0.12, [Vector2(0.16, 0.0), Vector2(0.13, 0.05), Vector2(0.04, 0.12), Vector2(0.0, 0.14)], "metal", 8)
+		kit.lathe(hang - Vector3.UP * 0.17, [Vector2(0.0, 0.0), Vector2(0.13, 0.03), Vector2(0.13, 0.05), Vector2(0.0, 0.05)], "metal", 8)
+		_lh_light(hang + n * 0.25, 1.9, 8.5)
+
+func _lh_light(at: Vector3, energy: float, reach: float) -> void:
+	var l := OmniLight3D.new()
+	l.name = "LighthouseLamp"
+	l.position = at
+	l.light_color = Color("#ffc78a")
+	l.light_energy = energy
+	l.omni_range = reach
+	l.omni_attenuation = 1.1
+	l.shadow_enabled = false
+	l.light_bake_mode = Light3D.BAKE_DISABLED
+	add_child(l)
+
 func _lh_r(y: float) -> float:   # (y over the tower's foot)
 	return lerpf(LH_R0, LH_R1, clampf(y / (TOWER_H + 3.2), 0.0, 1.0))
 
@@ -1708,6 +1740,7 @@ func _lighthouse() -> void:
 	kit.lathe(lr + Vector3.UP * 4.1, [Vector2(0.0, 0.0), Vector2(0.17, 0.04), Vector2(0.27, 0.15), Vector2(0.3, 0.3), Vector2(0.27, 0.45), Vector2(0.17, 0.56), Vector2(0.0, 0.6)], "brass", 12)
 	kit.rod(lr + Vector3.UP * 4.65, lr + Vector3.UP * 5.4, 0.04, "metal")
 	_beam_at(lr + Vector3.UP * 1.45)
+	_lh_lamps(c)
 	inside_spots.append(Vector3(c.x + 1.0, c.y, c.z + 1.0))   # (the foot of the well; not the landings, off the bots' map)
 	top_spots.append(Vector3(c.x - rt - g * 0.5, top, c.z + 1.5))
 	top_spots.append(Vector3(c.x + 1.5, top, c.z + rt + g * 0.5))
