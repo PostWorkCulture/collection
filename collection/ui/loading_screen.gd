@@ -36,9 +36,11 @@ var _roll_t := 0.0
 var _loaded := false
 var _skip := false
 var _going := false
+var _up_ms := 0             # when it went up, by the clock: MIN_SHOW counts real time, the load included
 var times: PackedStringArray = []   # when each step started (ms since the game started), for the checks' log
 
 func _ready() -> void:
+	_up_ms = Time.get_ticks_msec()
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
@@ -262,10 +264,12 @@ func _gap(parent: Node, h: int) -> void:
 	parent.add_child(c)
 
 func _process(dt: float) -> void:
-	dt = minf(dt, 0.1)   # (a long build step is one frame: deal and roll on from where it left off rather than jump)
+	dt = minf(dt, 0.1)   # (a long build step is one frame: the stars roll on from where they left off rather than jump)
 	_t += dt
-	# deal the panels
-	while _dealt < _faces.size() and _t >= DEAL_AT + _dealt * DEAL_GAP:
+	var up := (Time.get_ticks_msec() - _up_ms) / 1000.0   # seconds on screen, by the clock
+	# deal the panels by the clock, one a frame (12 Dec): all four are up early in the load, so there's time to read
+	# them while it builds (dealt in _t, the last one could land only as the screen went)
+	if _dealt < _faces.size() and up >= DEAL_AT + _dealt * DEAL_GAP:
 		var f: Control = _faces[_dealt]
 		var y: float = f.get_meta("y")
 		f.position.y = y + 40.0
@@ -286,8 +290,10 @@ func _process(dt: float) -> void:
 		if float(_on[i]) >= 0.0:
 			_on[i] = float(_on[i]) + dt
 	_track.queue_redraw()
-	# loaded: wait out the minimum (or a key), then go
-	if _loaded and not _going and _shown_n >= 10 and (_skip or not hold or (_t >= MIN_SHOW and _dealt >= _faces.size())):
+	# loaded: wait out the minimum (or a key), then go. (12 Dec) The minimum is by the clock from when the screen went
+	# up, so it runs during the load: counted in _t, which takes at most 0.1 s from each long build frame, it only began
+	# once the load was over and held the screen ~7 s more after every Quit to menu and Play again.
+	if _loaded and not _going and _shown_n >= 10 and (_skip or not hold or (up >= MIN_SHOW and _dealt >= _faces.size())):
 		_going = true
 		var tw := create_tween()
 		tw.tween_property(_root, "modulate:a", 0.0, 0.25 if quick else 0.6).set_trans(Tween.TRANS_SINE)
