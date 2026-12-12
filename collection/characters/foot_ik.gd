@@ -198,14 +198,17 @@ func _leg(sk: Skeleton3D, a: int, f: int, h: int, shift: Vector3, gt: Transform3
 	var fb := Basis(r2) * fg2.basis
 	sk.set_bone_pose_rotation(f, (ag2.basis.orthonormalized().inverse() * fb.orthonormalized()).get_rotation_quaternion())
 	# the foot: turned to where it was planted, and tipped from flat onto the slope under it
+	# (the tilt is measured from the body's own up, not the world's: a body leaning over (a stun's sway, 12 Dec) on flat
+	# ground has the floor's normal along its own up, and the axis between them was zero, an error every frame)
 	var nl := (gt.basis.inverse() * n).normalized()
-	var ang := minf(Vector3.UP.angle_to(nl), TILT)
-	if ang < 0.01 and absf(turn) < 0.005:
-		return
 	var upl := (gt.basis.inverse() * Vector3.UP).normalized()
+	var ang := minf(upl.angle_to(nl), TILT)
+	var axis := upl.cross(nl)
+	if (ang < 0.01 or axis.length() < 0.0001) and absf(turn) < 0.005:
+		return
 	var r := Basis(upl, turn)
-	if ang >= 0.01:
-		r = Basis(upl.cross(nl).normalized(), ang) * r
+	if ang >= 0.01 and axis.length() >= 0.0001:
+		r = Basis(axis.normalized(), ang) * r
 	var fg3 := Transform3D(fb, fg2.origin)
 	var hg3 := fg3 * sk.get_bone_pose(h)
 	var hb := r * hg3.basis
