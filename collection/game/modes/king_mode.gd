@@ -11,6 +11,8 @@ extends Node3D
 ## - The Hill: a gold ring 8 m across, one of six open spots spread over the map, moving every 60 s (Pete, 6 Dec: kept).
 ## - No hiding with it: a king who stays within 4 m of one place for 20 s outside the Hill has the crown slip off.
 ## - From 80 the heartbeat plays while that king wears it; at 90 the alarm lights flash and the siren sounds, once each.
+## - (Pete, 12 Dec) Only the king can be downed or killed (fighter.gd untouchable): everyone else is out of harm's way.
+##   Taking the crown gives a 2 s shield, then double health (200, filled) and 1.5x speed for as long as it's worn.
 
 const Sfx := preload("res://audio/sfx.gd")
 const ShopOutline := preload("res://shop/shop_outline.gd")
@@ -37,6 +39,9 @@ const ALARM_AT := 90
 const CHASE := {"easy": 3, "normal": 5, "hard": 7}   # bots after the king at once (plan §1)
 const GUARDS := 2             # (Hard) bots that go and wait at the Hill's next spot
 const GUARD_T := 25.0         # from this long before the Hill moves
+const CROWN_SHIELD := 2.0     # (Pete, 12 Dec) a new king's shield, then:
+const KING_HP := 2.0          # double health
+const KING_SPEED := 1.5       # and 1.5x speed
 
 var game: Node
 var holder: Node = null
@@ -67,6 +72,8 @@ var _flying := false
 var _loose_t := 0.0
 var _block := {}              # fighter -> seconds before they can take it back
 var _reign_t := 0.0
+var _power_t := -1.0          # the new king's shield time left before the power comes; < 0 once it has
+var kinged := 0               # (the checks) kings who got the power
 var _anchor := Vector3.ZERO
 var _still_t := 0.0
 var _alarmed := {}
@@ -109,6 +116,9 @@ func reset() -> void:
 	pts.clear()
 	for f in game.fighters:
 		pts[f] = 0.0
+		_power(f, false)
+	_power_t = -1.0
+	kinged = 0
 	reign_best.clear()
 	knocks.clear()
 	_block.clear()
@@ -262,6 +272,13 @@ func _tick_king(dt: float) -> void:
 		return
 	if f.downed:
 		return   # (on_down knocks it off; this is only the frame between)
+	if _power_t >= 0.0:
+		_power_t -= dt
+		if _power_t < 0.0:
+			_power(f, true)
+			kinged += 1
+			if f.is_player:
+				game.feed("You're the king: double health, 1.5x speed", true)
 	var hill := in_hill(f)
 	pts[f] = float(pts.get(f, 0.0)) + dt * (2.0 if hill else 1.0)
 	_reign_t += dt
@@ -309,12 +326,14 @@ func _take(f: Node) -> void:
 	_still_t = 0.0
 	_last_int = points(f)
 	f.set_marked(true)
+	f.shield_t = maxf(f.shield_t, CROWN_SHIELD)   # (the spawn shield's bubble shows it)
+	_power_t = CROWN_SHIELD
 	takes += 1
 	# (8 Dec) the new crown_take is short, so it's mixed at +1.5 dB to land about 2.5 dB under the old one (Pete: "slightly quieter")
 	Sfx.play(game, "crown_take", f.global_position + Vector3.UP * 1.6, 1.5, 1.0, 40.0)
 	if f.is_player:
 		game.feed("You took the crown", true)
-		game.center_msg.emit("YOU HAVE THE CROWN", "Hold it · the gold Hill scores double", 2.2)
+		game.center_msg.emit("YOU HAVE THE CROWN", "Shielded 2 s, then double health and speed · only you can be hurt", 2.2)
 	else:
 		game.feed("%s took the crown" % f.display_name, false)
 
@@ -325,8 +344,10 @@ func _knock(f: Node, src: Node, why: String) -> void:
 	_end_reign()
 	holder = null
 	_chase_t = 0.0
+	_power_t = -1.0
 	if is_instance_valid(f):
 		f.set_marked(false)
+		_power(f, false)
 		_block[f] = BLOCK
 	drops += 1
 	var at: Vector3 = (f.global_position as Vector3) + Vector3.UP * 1.7 if is_instance_valid(f) else home
@@ -350,6 +371,17 @@ func _knock(f: Node, src: Node, why: String) -> void:
 		game.feed("%s lost the crown" % ("You" if f.is_player else String(f.display_name)), f.is_player)
 	if f.is_player:
 		game.center_msg.emit("CROWN LOST", "Grab it back" if why != "slip" else "Keep moving or lose it", 1.8)
+
+## the king's power on (double health, filled, and 1.5x speed) or off (back to 100 at most, normal speed)
+func _power(f: Node, on_: bool) -> void:
+	if not is_instance_valid(f):
+		return
+	f.hp_max = f.HP_MAX * (KING_HP if on_ else 1.0)
+	f.speed_mul = KING_SPEED if on_ else 1.0
+	if on_:
+		f.hp = f.hp_max
+	else:
+		f.hp = minf(f.hp, f.hp_max)
 
 func _end_reign() -> void:
 	if holder != null:

@@ -342,6 +342,8 @@ func _pick_target() -> void:
 	var best: Node = null
 	var best_s := -1e9
 	for o in known_foes:   # (marked ones too, wherever they are: it can go after them; aiming and firing need sight)
+		if o.untouchable():
+			continue   # (King of the Hill: only the king can be hurt, so only the king is worth a shot)
 		var dist: float = o.global_position.distance_to(f.global_position)
 		var sc := -dist
 		if f.last_by == o and _now() - f.last_hurt < 4.0:

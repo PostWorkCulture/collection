@@ -1309,10 +1309,11 @@ func _process(dt: float) -> void:
 		want = clampf(player.dhp / 30.0, 0.0, 1.0)
 		danger = true
 	else:
-		_hp_title.text = "HEALTH"
-		_hp_title.add_theme_color_override("font_color", GREY)
+		var king: bool = player.hp_max > player.HP_MAX   # (King of the Hill: the king's double health, out of 200)
+		_hp_title.text = "KING'S HEALTH" if king else "HEALTH"
+		_hp_title.add_theme_color_override("font_color", Color("#ffc83a") if king else GREY)
 		_hp_num.text = str(ceili(player.hp)) if player.alive else "0"
-		want = clampf(player.hp / 100.0, 0.0, 1.0) if player.alive else 0.0
+		want = clampf(player.hp / player.hp_max, 0.0, 1.0) if player.alive else 0.0
 		danger = player.hp <= 30.0
 	if want < _hp_show - 0.002:
 		_hp_trail_wait = 0.5
@@ -1328,7 +1329,7 @@ func _process(dt: float) -> void:
 	_hp_trail.visible = _hp_trail_k > 0.01
 	var bar_col: Color = UI.col("danger") if danger else UI.col("health")
 	# (Pete, 10 Dec) standing still heals twice as fast: the bar shimmers brighter while it does
-	if player.alive and not player.downed and player.hp < 100.0 and player.regen_still() and player._now() - player.last_hurt > player.regen_delay():
+	if player.alive and not player.downed and player.hp < player.hp_max and player.regen_still() and player._now() - player.last_hurt > player.regen_delay():
 		bar_col = bar_col.lerp(WHITE, 0.25 + 0.2 * sin(Time.get_ticks_msec() * 0.012))
 	(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = bar_col
 	_hp_num.add_theme_color_override("font_color", UI.col("danger") if danger and player.alive else WHITE)

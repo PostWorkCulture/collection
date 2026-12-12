@@ -164,6 +164,8 @@ var lift_arm := true             # leave a lift before it takes you again       
 # health
 var alive := true
 var hp := HP_MAX
+var hp_max := HP_MAX     # (King of the Hill: double for the king, king_mode.gd)
+var speed_mul := 1.0     # (King of the Hill: 1.5 for the king)
 var downed := false
 var dhp := 0.0
 var bleed := 0.0
@@ -795,6 +797,8 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 		return false
 	if game != null and game.get("hide_seek") != null:
 		return false   # (Hide & Seek: no damage at all; a seeker's bat catches instead, in _melee)
+	if untouchable():
+		return false
 	var dmg := maxi(1, roundi(amount))
 	_last_dmg = dmg
 	last_hurt = _now()
@@ -816,6 +820,13 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 		_go_down(src)
 		return true
 	return false
+
+## (Pete, 12 Dec: "In King of the Hill, only the player with the crown can be downed/killed") everyone but the king is
+## out of harm's way while the crown is out; one already down (a king who just lost it) can still be finished
+func untouchable() -> bool:
+	if game == null or game.get("king") == null or downed:
+		return false
+	return game.king.on and game.king.holder != self
 
 func _go_down(src: Node) -> void:
 	downed = true
@@ -901,6 +912,8 @@ func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	downed = false
 	lying = false
 	bat_skin = WeaponModel.SKINS.pick_random()   # a new bat skin every spawn (as on the web)
+	hp_max = HP_MAX
+	speed_mul = 1.0
 	hp = HP_MAX
 	stamina = STAM_MAX
 	shield_t = SHIELD
@@ -1090,6 +1103,8 @@ func _melee(id: String, g: Dictionary) -> void:
 			continue
 		if hs != null and not hs.catchable(self, foe):
 			continue   # (Hide & Seek: a seeker's bat only finds hiders)
+		if foe.untouchable():
+			continue   # (King of the Hill: the swing goes past everyone but the king)
 		var d: Vector3 = foe.global_position - global_position
 		var dist := Vector2(d.x, d.z).length()
 		if dist > reach or absf(d.y) > 1.9:
@@ -1223,6 +1238,8 @@ func _shoot(id: String, g: Dictionary) -> void:
 			balls.append([end, hit.normal if hit else Vector3.ZERO, struck, struck_head])
 	for foe in on_foe:
 		var h: Array = on_foe[foe]
+		if foe.has_method("untouchable") and foe.untouchable():
+			continue   # (King of the Hill: no spray or hit mark on anyone but the king)
 		if paint == null:
 			Effects.hit_spray(world, h[2], dir, pellets > 1)
 		var fin: bool = foe.take_damage(float(h[0]), self, bool(h[1]), id)
@@ -1651,6 +1668,7 @@ func _physics_process(dt: float) -> void:
 		speed *= 1.0 + (BOOST_MUL - 1.0) * boost_k()
 	if daze_t > 0.0:
 		speed *= 0.25
+	speed *= speed_mul
 	var target := wish * speed
 	if afloat:
 		_float_idle = _float_idle + dt if wish.length() < 0.1 else 0.0
@@ -1991,8 +2009,8 @@ func _tick_health(dt: float) -> void:
 			still_t += dt
 		else:
 			still_t = 0.0
-		if hp < HP_MAX and _now() - last_hurt > regen_delay():
-			hp = minf(HP_MAX, hp + regen_rate() * dt)
+		if hp < hp_max and _now() - last_hurt > regen_delay():
+			hp = minf(hp_max, hp + regen_rate() * dt)
 
 ## each kill since you last died speeds up your health coming back (Pete, 4 Dec: "Each kill should also speed up
 ## building your health"): +50% of the rate a kill, up to 3x after 4, and the wait after a hit 0.5 s shorter, down to 1.5 s
