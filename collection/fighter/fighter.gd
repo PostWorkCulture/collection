@@ -541,6 +541,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		_aim_eaten = true
 	elif e.is_action_pressed("aim") and Settings.aim_toggle:
 		_aim_on = not _aim_on
+	var zd := _zoom_step(e)
+	if zd != 0:   # (a sniper scoped: the wheel or d-pad up and down zoom it, not swap weapons)
+		scope_zoom(zd)
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("weapon_melee"):
 		select_slot("melee")
 	elif e.is_action_pressed("weapon_gun"):
@@ -588,9 +593,56 @@ func _read_player_input(dt: float) -> void:
 		pitch = clamp(pitch - look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0), -1.45, 1.45)
 	_aim_assist(dt)
 
-## how much slower you look while aimed with this gun, on top of the usual (weapons.gd ADS)
+## how much slower you look while aimed with this gun, on top of the usual (weapons.gd ADS); a sniper zoomed past its
+## own magnification slows with it, so the crosshair moves across the target as fast at any zoom
 func _ads_look() -> float:
-	return float(Weapons.ads(current_weapon()).look)
+	var adsd := Weapons.ads(current_weapon())
+	if String(adsd.get("sight", "")) == "scope":
+		return float(adsd.look) * float(adsd.zoom_x) / zoom_x()
+	return float(adsd.look)
+
+## the snipers' zoom (Pete, 12 Dec: "Allow zoom in & out with the sniper up to 6x zoom", "fixed notches of 1 zoom at a
+## time"): 2x to 6x, one notch at a time, starting at the gun's own (rounded) each time you take up another kind
+const SCOPE_MIN := 2
+const SCOPE_MAX := 6
+var scope_x := 0
+var _scope_for := ""
+var _zx_shown := 0.0   # the magnification on screen, easing to the notch
+
+## the magnification aimed now: a sniper's notch, else the gun's own zoom_x (0 for guns zoomed by field of view)
+func zoom_x() -> float:
+	var id := current_weapon()
+	var adsd := Weapons.ads(id)
+	if String(adsd.get("sight", "")) != "scope":
+		return float(adsd.get("zoom_x", 0.0))
+	if _scope_for != id:
+		_scope_for = id
+		scope_x = clampi(roundi(float(adsd.zoom_x)), SCOPE_MIN, SCOPE_MAX)
+	return float(scope_x)
+
+## one notch in (+1) or out (-1), with a soft click; nothing past 2x or 6x
+func scope_zoom(d: int) -> void:
+	zoom_x()
+	var was := scope_x
+	scope_x = clampi(scope_x + d, SCOPE_MIN, SCOPE_MAX)
+	if scope_x != was:
+		Sfx.play_ui(self, "ui_move", -4.0, 0.9 + 0.06 * scope_x)
+
+## the wheel (up in, down out) or the d-pad (up in, down out) while a sniper is aimed in
+func _zoom_step(e: InputEvent) -> int:
+	if slot != "gun" or ads_k < 0.5 or downed or String(Weapons.ads(current_weapon()).get("sight", "")) != "scope":
+		return 0
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			return 1
+		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			return -1
+	elif e is InputEventJoypadButton and e.pressed:
+		if e.button_index == JOY_BUTTON_DPAD_UP:
+			return 1
+		if e.button_index == JOY_BUTTON_DPAD_DOWN:
+			return -1
+	return 0
 
 ## aimed through the launcher's optic or the HDR's scope in first person: the gun gives way to it (the HUD draws it)
 func scoped() -> bool:
@@ -1894,8 +1946,10 @@ func _update_view(dt: float) -> void:
 	var adsd := Weapons.ads(current_weapon())
 	if is_player:
 		var zoom := float(g.get("zoom", Settings.fov))
-		if adsd.has("zoom_x"):   # a magnification (the crossbow's 2x), whatever the field of view setting
-			zoom = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / float(adsd.zoom_x)))
+		if adsd.has("zoom_x"):   # a magnification (the crossbow's 2x, a sniper's notch), whatever the field of view setting
+			var zx := zoom_x()
+			_zx_shown = zx if _zx_shown <= 0.0 or ads_k < 0.5 else lerpf(_zx_shown, zx, minf(1.0, dt * 16.0))   # (a notch eases in)
+			zoom = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / _zx_shown))
 		if not fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees
 			zoom = maxf(zoom, minf(45.0, Settings.fov))
 		cam.fov = lerpf(Settings.fov, zoom, ae) if not Weapons.is_melee(current_weapon()) else Settings.fov

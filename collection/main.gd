@@ -5345,6 +5345,30 @@ func _mode_switch_checks() -> void:
 	set_bot_difficulty(b0)
 	var lv_back: bool = bots.all(func(f): return String(_brain(f).difficulty) == b0)
 	_log("AUTOTEST random bots: levels %s, 300 deals each with Easy and Hard=%s; back to %s for all=%s (want a mix with easy and hard, true, true)" % [str(lv), mixes_ok, b0, lv_back])
+	# the snipers' zoom (Pete, 12 Dec): starts at the gun's own, notches of 1 from 2x to 6x on the wheel while aimed
+	var gun0: String = player.current_weapon()
+	player.give_gun("scout")
+	player.select_slot("gun")
+	var z_start: float = player.zoom_x()
+	player.ads_k = 1.0
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	var z_seen: Array = [player.scope_x]
+	for k in 6:
+		player._unhandled_input(wheel)
+		z_seen.append(player.scope_x)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	for k in 6:
+		player._unhandled_input(wheel)
+		z_seen.append(player.scope_x)
+	var slot_kept: bool = player.slot == "gun"
+	player.give_gun("reaper")
+	var z_reaper: float = player.zoom_x()
+	player.ads_k = 0.0
+	_log("AUTOTEST sniper zoom: Kar98 starts %.0fx, the wheel went %s, still on the gun=%s; Reaper starts %.0fx (want 3 (2.5 rounded), 3 4 5 6 6 6 6 5 4 3 2 2 2, true, 5 (4.5 rounded))" % [z_start, " ".join(z_seen.map(func(z): return str(z))), slot_kept, z_reaper])
+	if gun0 == "" or Weapons.is_melee(gun0):
+		player.select_slot("melee")
 	menu.show_start()
 	await _wait(0.3)
 	var omap: String = next_map()

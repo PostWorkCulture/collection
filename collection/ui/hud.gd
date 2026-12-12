@@ -1679,6 +1679,13 @@ func _draw_optic(c: Vector2, kind: String, k: float) -> void:
 		_optic.draw_arc(c, 9.0 * u, 0.0, TAU, 48, Color(RED_DOT, 0.18 * k), 4.5 * u, true)
 		_optic.draw_arc(c, 9.0 * u, 0.0, TAU, 48, Color(RED_DOT, k), 1.6 * u, true)
 		_red_dot(c, 1.8 * u, _optic)
+		# its zoom (Pete, 12 Dec: 2x to 6x on the wheel), small and white low in the lens
+		var zt := "%dx" % player.scope_x
+		var fs := roundi(30.0 * u)
+		var tw := _font.get_string_size(zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var zp := c + Vector2(-tw * 0.5, r * 0.82)
+		_optic.draw_string(_font, zp + Vector2(0, 2.0 * u), zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5 * k))
+		_optic.draw_string(_font, zp, zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.9 * k))
 		return
 	_optic.draw_arc(c, r - 5.0 * u, 0.0, TAU, 128, Color(0, 0, 0, 0.3 * k), 10.0 * u, true)   # the lens edge shading in
 	_optic.draw_arc(c, r, 0.0, TAU, 128, Color(0.16, 0.17, 0.2, k), 3.0 * u, true)   # and its rim
