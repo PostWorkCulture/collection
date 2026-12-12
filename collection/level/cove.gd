@@ -23,12 +23,13 @@ const HX := 75.0             # half the playable ground: 150 x 130 m (§9c)
 const HZ := 65.0
 const SEA := 0.0             # low water (the ground's shapes are made from it)
 const DEEP := 1.15           # water deeper than this holds you up at its surface: you paddle slowly, or let go and it drifts you to the nearest way out
-# the tide (§9c, Pete): 1.4 m, 90 s low, 30 s rising, 90 s high, 30 s falling
+# the tide (§9c, Pete): 1.4 m, 60 s low, 20 s rising, 20 s high, 20 s falling, every 2 minutes (Pete, 12 Dec: "more
+# opportunities to get in and out"; it was 90 / 30 / 90 / 30, every 4 minutes)
 const TIDE := 1.4
-const T_LOW := 90.0
-const T_RISE := 30.0
-const T_HIGH := 90.0
-const T_FALL := 30.0
+const T_LOW := 60.0
+const T_RISE := 20.0
+const T_HIGH := 20.0
+const T_FALL := 20.0
 const CAVE_PUSH := 0.7       # in a cave, water deeper than this pushes you out towards its mouth
 const PUSH := 2.6            # how fast (m/s)
 const RUN := 8.6             # (fighter.gd RUN)
@@ -2204,9 +2205,9 @@ func _tide(dt: float, game: Node) -> void:
 			Sfx.play(self, "foghorn", LIGHT + Vector3(0, TOWER_H + 3.0, 0), 4.0, 1.0, 400.0)
 			if game and game.has_signal("center_msg"):
 				if st == "rising":
-					game.center_msg.emit("THE TIDE'S COMING IN", "The caves and the wreck flood in 30 s", 2.0)
+					game.center_msg.emit("THE TIDE'S COMING IN", "The caves and the wreck flood in %d s" % int(T_RISE), 2.0)
 				else:
-					game.center_msg.emit("THE TIDE'S GOING OUT", "The caves and the wreck open in 30 s", 2.0)
+					game.center_msg.emit("THE TIDE'S GOING OUT", "The caves and the wreck open in %d s" % int(T_FALL), 2.0)
 	# the bots' map: the high-water one from half way up (they leave the caves and the hold as the water comes in)
 	var high := level_y > SEA + TIDE * 0.5
 	if high != _nav_high and game and game.has_method("nav_tide"):

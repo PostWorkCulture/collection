@@ -1542,7 +1542,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 			player.in_move = Vector2(sh.move[0], sh.move[1])
 		if sh.get("boost", false):   # "boost": true: a speed boost taken as the shot starts (its trail, lines and ring)
 			player.start_boost()
-		if sh.has("tide") and level.site and "tide_t" in level.site:   # (Lighthouse Cove) "tide": seconds into its cycle (150: high water)
+		if sh.has("tide") and level.site and "tide_t" in level.site:   # (Lighthouse Cove) "tide": seconds into its cycle (90: high water)
 			level.site.tide_t = float(sh.tide)
 		# "eye" and "look" (with optional "fov"): a fixed camera instead of yours, for overviews; "ground": true puts the
 		# eye 1.7 m above the Valley's ground at that x/z
