@@ -67,8 +67,12 @@ $exe = Join-Path $out "FunTazeeYah.exe"
 $pck = Join-Path $out "FunTazeeYah.pck"
 $log = Join-Path $root "build\export_windows.log"
 $sw = [Diagnostics.Stopwatch]::StartNew()
+# (Windows PowerShell 5.1 turns each line Godot writes to stderr into an error record, which "Stop" throws on: an
+# import's ERROR line stopped a good export, 12 Dec. The exit code and the files decide, below)
+$ErrorActionPreference = "Continue"
 & $Godot --path $copy --export-release "Windows Desktop" $exe *> $log
 $code = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 if ($code -ne 0 -or -not (Test-Path $exe) -or -not (Test-Path $pck)) { throw "Export failed (exit $code), see $log" }
 if (-not (Select-String -Path $log -Pattern "Started Baking shaders" -Quiet)) { Write-Warning "The shader baker didn't run: first launches will be slow. See $log" }
 if (Select-String -Path $log -Pattern "_mcp_game_helper" -Quiet) { Write-Warning "The log mentions _mcp_game_helper; check the build doesn't carry it. See $log" }
