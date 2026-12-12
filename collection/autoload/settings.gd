@@ -46,10 +46,10 @@ var hit_sound := true        # the thud when you land a hit
 var mute_unfocused := true   # quiet while the game is in the background
 var subtitles := false       # sound captions: what you hear and which way (ui/captions.gd)
 # ---- mouse and controller
-var sensitivity := 5.0       # 0-40 (the web game's slider went to 10; Pete, 1 Dec: much higher), same curve
+var sensitivity := 7.0       # 3-39 in notches of 4, shown 1-10 (Pete, 12 Dec); 7 is notch 2 (the web game's slider went to 10; Pete, 1 Dec: much higher), same curve
 var ads_sensitivity := 100   # % of your look speed while aiming down sights
 var invert_y := false
-var pad_sensitivity := 5.0   # 0-20, the right stick
+var pad_sensitivity := 6.0   # 2-20 in notches of 2, shown 1-10 (12 Dec); the right stick
 var pad_invert_y := false
 var aim_toggle := false      # aim: hold (false) or press to toggle
 var crouch_hold := false     # crouch: press to toggle (false) or hold

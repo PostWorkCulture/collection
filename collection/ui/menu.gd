@@ -557,6 +557,12 @@ func _slide(parent: Node, title: String, note: String, prop: String, lo: float, 
 		_first = s
 	_row(parent, title, note, h)
 
+## a slider in ten notches shown 1 to 10 (Pete, 12 Dec: "options should also have notches of 1-10 so for e.g.
+## sensitivity maxes at 10 and you can scroll up 1,2,3,4"): notch n is lo + (n - 1) × each in the setting's own units,
+## a value saved between notches shows the nearest
+func _notches(parent: Node, title: String, note: String, prop: String, lo: float, each: float, what := "") -> void:
+	_slide(parent, title, note, prop, lo, lo + 9.0 * each, each, func(v): return "%d" % (roundi((float(v) - lo) / each) + 1), what)
+
 func _focus() -> void:
 	if _first:
 		var id := _first.get_instance_id()
@@ -1359,8 +1365,8 @@ func _tab_graphics(p: Node) -> void:
 	_gfx(p, "Glow", "round bright lamps and signs", "glow", [[true, "On"], [false, "Off"]])
 	_opt(p, "Resolution", "the 3D view drawn at a lower resolution and sharpened back up (FSR): faster", "render_scale",
 		[[50, "50%"], [67, "67%"], [77, "77%"], [85, "85%"], [100, "100%"]], "display")
-	_slide(p, "Field of view", "how wide you see, in degrees", "fov", 60, 110, 1, func(v): return "%d°" % int(v), "view")
-	_slide(p, "Brightness", "", "brightness", 50, 150, 5, _pct, "display")
+	_notches(p, "Field of view", "how wide you see: 1 is 65°, 10 is 110°", "fov", 65, 5, "view")
+	_notches(p, "Brightness", "", "brightness", 60, 10, "display")
 	_opt(p, "Camera", "V switches in a match", "camera_mode", [["third", "Third person"], ["first", "First person"]], "view")
 
 ## a graphics choice a preset covers: changing it applies at once and the preset becomes Custom (or the one it now matches)
@@ -1389,18 +1395,18 @@ func _tab_display(p: Node) -> void:
 func _tab_sound(p: Node) -> void:
 	for vol in [["Master", "vol_master", ""], ["Weapons", "vol_weapons", "shots, swings and hits"], ["Effects", "vol_sfx", "footsteps, glass, water, the Mansion"],
 			["Music", "vol_music", ""], ["Voice", "vol_voice", ""]]:
-		_slide(p, String(vol[0]) + " volume", String(vol[2]), String(vol[1]), 0, 10, 1, func(v): return "%d%%" % (int(v) * 10), "audio")
+		_slide(p, String(vol[0]) + " volume", String(vol[2]), String(vol[1]), 0, 10, 1, func(v): return "%d" % int(v), "audio")   # (0 to 10, 0 off: Pete, 12 Dec)
 	_onoff(p, "Hit sound", "a soft thud when you land a hit (a sharp ding for a headshot)", "hit_sound")
 	_onoff(p, "Mute in the background", "quiet while you're in another window", "mute_unfocused")
 	_onoff(p, "Subtitles", "there's no speech, so they name the sounds you'd otherwise only hear (gunfire, a star humming, glass, mines, the gong) and which way they are", "subtitles")
 
 func _tab_input(p: Node) -> void:
-	_slide(p, "Mouse sensitivity", "", "sensitivity", 0, 40, 0.5, func(v): return "%.1f" % v)
-	_slide(p, "Aim sensitivity", "how fast you look while aiming down sights, against the hip", "ads_sensitivity", 30, 150, 5, _pct)
+	_notches(p, "Mouse sensitivity", "", "sensitivity", 3, 4)
+	_notches(p, "Aim sensitivity", "how fast you look while aiming down sights, against the hip (5 is the same)", "ads_sensitivity", 20, 20)
 	_onoff(p, "Invert mouse", "push the mouse forward to look down", "invert_y")
 	_opt(p, "Aim", "hold the aim button, or press it once to aim and again to stop", "aim_toggle", [[false, "Hold"], [true, "Toggle"]])
 	_opt(p, "Crouch", "", "crouch_hold", [[false, "Toggle"], [true, "Hold"]])
-	_slide(p, "Controller look speed", "the right stick", "pad_sensitivity", 0, 20, 0.5, func(v): return "%.1f" % v)
+	_notches(p, "Controller look speed", "the right stick", "pad_sensitivity", 2, 2)
 	_onoff(p, "Invert controller", "", "pad_invert_y")
 	_opt(p, "Aim assist", "controller only: your aim drifts onto anyone close to it", "aim_assist", [["off", "Off"], ["easy", "Easy bots only"], ["on", "On"]])
 	_onoff(p, "Vibration", "the controller rumbles when you fire, land a hit, get hit, go down or are stunned", "vibration")
@@ -1427,7 +1433,7 @@ func _tab_crosshair(p: Node) -> void:
 	_opt(p, "Colour", "", "xh_color", cols)
 	_opt(p, "Size", "", "xh_size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]])
 	_opt(p, "Thickness", "", "xh_thick", [["s", "Thin"], ["m", "Normal"], ["l", "Thick"]])
-	_slide(p, "Opacity", "", "xh_opacity", 30, 100, 5, _pct)
+	_notches(p, "Opacity", "", "xh_opacity", 10, 10)
 	_onoff(p, "Outline", "a thin dark edge so it shows on bright walls", "xh_outline")
 	_onoff(p, "Opens with spread", "the arms move out as your shots spread (moving, jumping, firing)", "xh_dynamic")
 	_onoff(p, "Red on target", "turns red when an enemy is under it and in reach", "xh_red")
