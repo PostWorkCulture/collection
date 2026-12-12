@@ -1699,6 +1699,14 @@ func _physics_process(dt: float) -> void:
 			velocity.y = JUMP * 0.8
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
 			velocity.y = max(velocity.y, JUMP * 1.05 * (BOOST_JUMP if boost_t > 0.0 else 1.0))
+			# (Pete, 12 Dec: "allow jump direction to change on the second jump") the double jump goes the way you're
+			# pushing, at your running speed or the speed you had if faster; with nothing held you carry on as you were.
+			# (You only: the bots' jump links are planned on the second jump keeping its way; turning theirs too left
+			# them stuck twice as often in a Cove match)
+			if is_player and not autopilot and wish.length() > 0.1:
+				var turn := wish.normalized() * maxf(speed * minf(wish.length(), 1.0), Vector2(velocity.x, velocity.z).length())
+				velocity.x = turn.x
+				velocity.z = turn.z
 			_small_sound("jump_air", -10.0, 10.0)
 			air_jumps -= 1
 			stamina -= DJ_COST
