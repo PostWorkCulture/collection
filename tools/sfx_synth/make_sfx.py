@@ -30,6 +30,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   harbour_lap (water at the harbour wall and the pier, 5 s)
 - Sniper Splat! (12 Dec): paint_shot, a cartoon pop-gun "thwup" for every paint shot in place of the rifles' crack
   (Pete's pick, B of four)
+- the stun grenade (12 Dec): stun_ring, your ears ringing with soft cartoon tweets while you're stunned
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1254,6 +1255,36 @@ def paint_shot():
 PAINT = (paint_shot,)
 
 
+def stun_ring():
+    """a stun grenade getting you (12 Dec, Pete: "Stun still doesn't seem to have much effect?"): your ears ring, a high
+    tone that comes in fast, beats slowly and fades over 3 s, with soft cartoon tweets circling round it (the dizzy
+    stars over your head). Played flat on the Master bus, so the stun's muffling of everything else doesn't dull it"""
+    r = np.random.default_rng(57)
+    secs = 3.0
+    t = t_of(secs)
+    env = np.minimum(1, t / 0.04) * np.exp(-t * 0.75) * (1 - np.clip((t - 2.4) / 0.6, 0, 1))
+    # two close tones beat about 5 times a second, with a faint octave below so it isn't a bare whistle
+    ring = (np.sin(2 * np.pi * 2650 * t) + 0.7 * np.sin(2 * np.pi * 2655.3 * t) + 0.18 * np.sin(2 * np.pi * 1325 * t)) * env
+    out = ring * 0.32
+    # the tweets: short rising chirps, a little uneven in time and pitch, fading with the ring
+    at = 0.22
+    i = 0
+    while at < 2.5:
+        n = 0.09 + 0.03 * r.random()
+        tt = t_of(n)
+        f0 = 2100 + 260 * (i % 3) + 120 * r.random()
+        f = f0 + 1500 * (tt / n) ** 1.4
+        ph = np.cumsum(f) / SR
+        chirp = (np.sin(2 * np.pi * ph) + 0.2 * np.sin(4 * np.pi * ph)) * np.sin(np.pi * tt / n) ** 2
+        place(out, chirp * 0.2 * np.exp(-at * 0.45), at)
+        at += 0.3 + 0.12 * r.random()
+        i += 1
+    return finish(out, 0.7, 0.1)
+
+
+STUN = (stun_ring,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1273,7 +1304,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")

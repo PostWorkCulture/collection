@@ -24,6 +24,7 @@ const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
 const ViewHands := preload("res://fighter/view_hands.gd")
 const ThrowArc := preload("res://gadgets/throw_arc.gd")
+const Dizzy := preload("res://fighter/dizzy.gd")
 
 const RADIUS := 0.45
 const HEIGHT := 2.25
@@ -212,8 +213,14 @@ var boost_t := 0.0                # speed boost left (seconds)
 var boost_kick := 0.0             # 1 as a boost is taken, fading (the view's kick, the HUD's flash)
 var _boost_fov := 0.0
 var _boost_fx: Node3D
-var daze_t := 0.0                 # stunned: a quarter speed, can't attack
+var daze_t := 0.0                 # stunned: a quarter speed, can't attack, jump or use items
+var daze_max := 0.0               # how long this stun was when it landed
 var flash_a := 0.0                # the white flash of a stun grenade on your own screen (the player)
+## (12 Dec, Pete: "Stun still doesn't seem to have much effect?") a stun shows: your flash holds a moment, the view
+## reels, your ears ring and the rest goes dull (Sfx.muffle); everyone sees the stunned body sway under dizzy stars
+const FLASH_HOLD := 0.4           # the flash stays full this long
+const FLASH_FADE := 0.7           # then fades this much a second while stunned (1.2 otherwise)
+var _dizzy: Node3D = null
 var zip_ride := false             # on a zipline (ziplines/ziplines.gd moves you)
 var zip_handle := Vector3.INF     # where the handle is, for the hands
 var _fire_was := false            # fire was held last tick (single-shot weapons need a fresh pull)
@@ -526,7 +533,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("aim") and game != null and game.get("hide_seek") != null and game.hide_seek.is_seeker(self):
 		game.hide_seek.throw_bat(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd)
 		_aim_eaten = true
-	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed:
+	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed and daze_t <= 0.0:
 		if item_next() == "stun":
 			throw_aim = true   # (4 Dec) held: the arc shows; let go to throw (_read_player_input)
 		else:
@@ -544,7 +551,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		swap_offer.swap(self)
 	elif e.is_action_pressed("use_mine"):
 		use_mine()
-	elif e.is_action_pressed("use_stun") and has_stun and not downed:
+	elif e.is_action_pressed("use_stun") and has_stun and not downed and daze_t <= 0.0:
 		throw_aim = true
 	elif e.is_action_pressed("weapon_fists"):
 		select_slot("melee")
@@ -801,6 +808,10 @@ func _die(src: Node) -> void:
 	boost_t = 0.0
 	boost_kick = 0.0
 	daze_t = 0.0
+	if _dizzy:
+		_dizzy.visible = false
+	if is_player:
+		Sfx.muffle(0.0)
 	slot = "melee"
 	ads = false
 	_set_pose_standing()
@@ -859,11 +870,11 @@ func can_attack() -> bool:
 	return alive and not downed and not lying and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
 
 ## gadgets: lay your mine / throw your stun grenade (gadgets/gadgets.gd), and what happens when one gets you
-func use_mine() -> bool:
-	return game != null and game.fighting() and game.gadgets.lay_mine(self)
+func use_mine() -> bool:   # (not while stunned: 12 Dec)
+	return game != null and game.fighting() and daze_t <= 0.0 and game.gadgets.lay_mine(self)
 
 func use_stun() -> bool:
-	return game != null and game.fighting() and game.gadgets.throw_stun(self)
+	return game != null and game.fighting() and daze_t <= 0.0 and game.gadgets.throw_stun(self)
 
 ## right click: the item you picked up last (a mine is laid, a stun thrown), or the other one if that's gone
 func use_item() -> bool:
@@ -883,12 +894,25 @@ func item_next() -> String:
 	return ""
 
 func stun(secs: float, strength: float) -> void:
-	daze_t = maxf(daze_t, secs)
+	if secs >= daze_t:
+		daze_t = secs
+		daze_max = secs
 	ads = false
 	ads_k = 0.0
+	throw_aim = false   # (a held throw is dropped)
 	if is_player:
-		flash_a = maxf(flash_a, clampf(0.55 + 0.45 * strength, 0.0, 1.0))
-		rumble(0.5, 0.5, secs * 0.5)
+		flash_a = maxf(flash_a, clampf(0.7 + 0.3 * strength, 0.0, 1.0))
+		rumble(0.6, 0.75, minf(secs, 0.8))
+		Sfx.play_ui(self, "stun_ring", -9.0 + 3.0 * strength, 1.0, "Master")
+
+## how much stun is left to show: 1, down to 0 over its last second
+func daze_k() -> float:
+	return clampf(daze_t, 0.0, 1.0)
+
+func _notification(what: int) -> void:
+	# (the stun's muffling is the player's alone, driven each tick: it's let go while paused, and when you're gone)
+	if is_player and (what == NOTIFICATION_PAUSED or what == NOTIFICATION_EXIT_TREE):
+		Sfx.muffle(0.0)
 
 func _attack() -> void:
 	var id := current_weapon()
@@ -1404,7 +1428,12 @@ func _physics_process(dt: float) -> void:
 	boost_t = maxf(0.0, boost_t - dt)
 	boost_kick = maxf(0.0, boost_kick - dt * 2.0)
 	daze_t = maxf(0.0, daze_t - dt)
-	flash_a = maxf(0.0, flash_a - dt * 1.2)
+	if daze_t <= 0.0:
+		flash_a = maxf(0.0, flash_a - dt * 1.2)
+	elif daze_t < daze_max - FLASH_HOLD:   # (stunned: it holds full a moment, then fades slower)
+		flash_a = maxf(0.0, flash_a - dt * FLASH_FADE)
+	if is_player:
+		Sfx.muffle(daze_k())
 	# (it comes down faster than it goes up: Pete, 9 Dec, "close after shooting is finished, the latter is sluggish")
 	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / (float(Weapons.ads(id).time) * (1.0 if ads else ADS_OUT)))
 	var semi: bool = Weapons.stat(id).get("semi", false) and is_player and not autopilot
@@ -1431,7 +1460,7 @@ func _physics_process(dt: float) -> void:
 	_fire_was = in_fire
 	# movement
 	var mv := in_move
-	var jump := in_jump and not downed
+	var jump := in_jump and not downed and daze_t <= 0.0   # (stunned: no jumping, 12 Dec)
 	var jump_press := jump and not _jump_held
 	_jump_held = jump
 	if lying and jump_press:   # jump gets you up off the floor, not into the air
@@ -1856,8 +1885,9 @@ func _update_view(dt: float) -> void:
 	_step_dy = move_toward(_step_dy, 0.0, dt * 2.0) * maxf(0.0, 1.0 - dt * 9.0)
 	_pivot.position = Vector3(0.0, _eye + _step_dy, 0.0)
 	_pivot.rotation = Vector3(pitch, yaw + PI, 0)
+	var reel := _reel()   # (stunned: the body sways, 12 Dec)
 	if not downed and not lying:
-		_body_mesh.rotation.y = yaw
+		_body_mesh.rotation = Vector3(reel.x, yaw, reel.y)
 	var fp := first_person()
 	# aiming eases in and out (weapons.gd ADS: each kind of gun its own time)
 	var ae := ads_k * ads_k * (3.0 - 2.0 * ads_k)
@@ -1882,6 +1912,9 @@ func _update_view(dt: float) -> void:
 	if is_player:
 		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))
 		cam.rotation = punch * (1.0 if fp else 0.5)
+		if daze_t > 0.0:   # stunned: the view reels, rolling most, easing off over the stun's last second (12 Dec)
+			var dk := daze_k()
+			cam.rotation += Vector3(sin(clock * 1.9) * 0.035, sin(clock * 1.3 + 1.0) * 0.05, sin(clock * 2.4) * 0.09) * dk
 		_since_shot += dt
 		if _since_shot > 0.1 and _climb_debt > 0.0:
 			var back := minf(_climb_debt * 0.65, dt * 0.5)
@@ -1955,6 +1988,8 @@ func _update_view(dt: float) -> void:
 						ViewHands.aim(h as Node3D, _view_model, zoom_k)
 	if model:
 		model.tick(dt, self)
+		if reel != Vector2.ZERO and not downed and not lying:   # (tick sets it upright each frame)
+			model.rotation += Vector3(reel.x, 0.0, reel.y)
 		_hold_in_hand()
 	# third person: the bat sweeps across from the right shoulder when swung; at rest it's held up and back
 	elif current_weapon() == "bat" and swing_t > 0.0:
@@ -1966,7 +2001,29 @@ func _update_view(dt: float) -> void:
 	_shell.visible = shield_t > 0.0 and _body_mesh.visible
 	if _shell.visible:
 		_shell_mat.albedo_color.a = 0.22 * clampf(shield_t / SHIELD, 0.0, 1.0)
+	_dizzy_stars(dt)
 	_track_swing(dt)
+
+## stunned: the body sways from the feet (x forward and back, y side to side, radians), easing off over its last second
+func _reel() -> Vector2:
+	if daze_t <= 0.0 or not alive:
+		return Vector2.ZERO
+	var ph := float(get_instance_id() % 7)   # (not everyone in step)
+	return Vector2(sin(clock * 3.1 + ph) * 0.06, sin(clock * 2.3 + ph * 1.7) * 0.1) * daze_k()
+
+## the dizzy stars over a stunned head (fighter/dizzy.gd), made the first time; not in your own first person view
+func _dizzy_stars(dt: float) -> void:
+	var on := daze_t > 0.0 and alive and not downed and not (is_player and first_person())
+	if not on:
+		if _dizzy and _dizzy.visible:
+			_dizzy.visible = false
+		return
+	if _dizzy == null:
+		_dizzy = Dizzy.new()
+		add_child(_dizzy)
+	var head := (EYE_LIE if lying else (EYE_CROUCH if crouching else EYE)) + 0.55
+	_dizzy.position = Vector3(0.0, head, 0.0)
+	_dizzy.show_k(dt, daze_k())
 
 ## the streak behind a swung bat: from the bat you can see (first person: yours on the camera; otherwise the one in
 ## the hand, which is also the one everyone else sees)

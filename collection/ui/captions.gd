@@ -13,7 +13,7 @@ const HEARD := 0.75        # captioned within this share of a sound's range (whe
 const NAMES := {
 	"smgnova": "Gunfire", "pistol": "Gunfire", "pistol_shot": "Gunfire", "revolver_shot": "Gunfire", "akm": "Gunfire", "m4": "Gunfire", "hdr": "Sniper shot", "kar": "Sniper shot", "paint_shot": "Paint shot", "crossbow": "Crossbow", "swordhit": "Bat hit", "fisthit": "Punch",
 	"spas": "Shotgun", "rpg": "Rocket launched", "explode": "Explosion", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
-	"kill": "Someone eliminated", "gong": "Gong",
+	"kill": "Someone eliminated", "gong": "Gong", "stun_ring": "Ears ringing",
 	"star_last": "Tenth star taken", "cash_in": "Cashing in", "cash_fail": "Cash-in stopped",
 	"aim_a": "Aimed at", "aim_b": "Aimed at", "aim_c": "Aimed at", "aim_d": "Aimed at",
 	"dragon_roar": "Dragon roaring", "dragon_fire": "Dragon breathing fire", "dragon_snore": "Snoring",

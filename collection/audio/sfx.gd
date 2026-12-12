@@ -43,7 +43,35 @@ static func setup() -> void:
 			rv.dry = 0.0
 			rv.spread = 0.8
 			AudioServer.add_bus_effect(j, rv)
+	# (12 Dec) a stun dulls the guns and everything else while your ears ring: a low-pass on each, off till muffle()
+	for b in ["Weapons", "SFX"]:
+		var k := AudioServer.get_bus_index(b)
+		var lp := AudioEffectLowPassFilter.new()
+		lp.cutoff_hz = 20000.0
+		AudioServer.add_bus_effect(k, lp)
+		var at := AudioServer.get_bus_effect_count(k) - 1
+		AudioServer.set_bus_effect_enabled(k, at, false)
+		_muffles.append([b, at, lp])
 	apply_volumes()
+
+static var _muffles: Array = []   # [bus, effect index, AudioEffectLowPassFilter]
+static var _muffle_k := 0.0
+
+## how dull the game's sounds are, 0 (clear) to 1 (stunned: only the lows through, about 650 Hz); the music and the
+## stun's own ear-ring (played on Master) are left alone. The player's fighter sets it each tick (fighter.gd)
+static func muffle(k: float) -> void:
+	k = clampf(k, 0.0, 1.0)
+	if k > 0.0:
+		setup()
+	if k == _muffle_k or (k > 0.0 and absf(k - _muffle_k) < 0.01):
+		return
+	_muffle_k = k
+	for e in _muffles:
+		var i := AudioServer.get_bus_index(e[0])
+		if i < 0 or int(e[1]) >= AudioServer.get_bus_effect_count(i):
+			continue
+		(e[2] as AudioEffectLowPassFilter).cutoff_hz = 20000.0 * pow(650.0 / 20000.0, k)
+		AudioServer.set_bus_effect_enabled(i, int(e[1]), k > 0.0)
 
 ## volume settings are 0-10 (10% steps)
 static func apply_volumes() -> void:

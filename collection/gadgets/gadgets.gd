@@ -7,8 +7,10 @@ extends Node3D
 ##   go 3 s after you die.
 ## - Stun grenade (G / D-pad right): held, an arc shows where it will go (throw_arc.gd, from predict()); let go and it's
 ##   thrown along your aim, tumbling, skidding and rolling a little; bursts 0.6 s after it first lands (or 1.6 s after the throw):
-##   everyone within 11 m who can see the burst is stunned for 2 s (a quarter speed, can't attack, aim knocked out,
-##   a white flash on their screen); you get 0.5 s if you're caught in your own.
+##   everyone within 11 m who can see the burst is stunned for 2 s at the edge, up to 3 s right by it (a quarter speed,
+##   can't attack, jump or use an item, aim knocked out; their body sways under dizzy stars; on their own screen a
+##   white flash, the view reeling, ears ringing and the rest of the sound dulled: fighter.gd stun); you get 0.5 s if
+##   you're caught in your own.
 ## Explosions are fire and grey smoke, no coloured particles (studio rules).
 
 const GadgetModel := preload("res://gadgets/gadget_model.gd")
@@ -20,7 +22,8 @@ const MINE_TRIGGER := 1.7
 const MINE_ARM := 1.0
 const MINE_AFTER_DEATH := 3.0   # (Pete, 8 Dec) your mines go this long after you die
 const STUN_R := 11.0            # (Pete, 10 Dec: "Let's try 2s and increase the radius"; 8.5 from 8 Dec, the web game's 6.5 before)
-const STUN_T := 2.0             # (Pete, 10 Dec; was 1 s) your own still 0.5 s
+const STUN_T := 2.0             # (Pete, 10 Dec; was 1 s) at the edge of its reach; your own still 0.5 s
+const STUN_T_CLOSE := 3.0       # (12 Dec, Pete: "Stun still doesn't seem to have much effect?") right by the burst
 const STUN_SPEED := 22.0
 const STUN_GRAV := 18.0
 const STUN_FUSE := 0.6
@@ -250,7 +253,8 @@ func _burst_stun(s: Dictionary) -> void:
 		var d := c.distance_to(at)
 		if d > STUN_R or not _space().intersect_ray(PhysicsRayQueryParameters3D.create(at, c, 1)).is_empty():
 			continue
-		o.stun(0.5 if o == s.f else STUN_T, 1.0 - d / STUN_R)
+		var k := 1.0 - d / STUN_R
+		o.stun(0.5 if o == s.f else lerpf(STUN_T, STUN_T_CLOSE, k), k)
 
 # ---------------------------------------------------------------- the look of a blast
 

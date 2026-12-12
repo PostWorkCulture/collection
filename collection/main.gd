@@ -1235,6 +1235,7 @@ func _carry_checks() -> void:
 	var res := []
 	player.mines = 0
 	player.stuns = 0
+	player.daze_t = 0.0   # (the right click check's stun can still have you: stunned, no items, 12 Dec)
 	for k in ["mine", "stun"]:
 		var pk: Node = null
 		for p in game.pickups:
@@ -4218,12 +4219,26 @@ func _gadget_checks() -> void:
 	game.gadgets.last_burst = Vector3.INF
 	Input.action_release("use_stun")
 	var most := 0.0
+	var dizzy := false
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 2500:
 		most = maxf(most, dm2.daze_t)
+		dizzy = dizzy or (dm2._dizzy != null and dm2._dizzy.visible)
 		await get_tree().physics_frame
 	var thrown: bool = not player.has_stun
-	_log("AUTOTEST stun: held (arc %d points, not thrown yet %s), thrown on letting go=%s, burst %.2f m from the arc's ring (%.1f m from the dummy), dummy stunned up to %.2f s (want 2.00, Pete 10 Dec), reach %.1f m (want 11), your flash %.2f" % [arc_pts, held_still, thrown, game.gadgets.last_burst.distance_to(arc_at), game.gadgets.last_burst.distance_to(target), most, game.gadgets.STUN_R, player.flash_a])
+	_log("AUTOTEST stun: held (arc %d points, not thrown yet %s), thrown on letting go=%s, burst %.2f m from the arc's ring (%.1f m from the dummy), dummy stunned up to %.2f s (want 2.00-3.00, 3 right by it: 12 Dec), dizzy stars shown %s, reach %.1f m (want 11), your flash %.2f" % [arc_pts, held_still, thrown, game.gadgets.last_burst.distance_to(arc_at), game.gadgets.last_burst.distance_to(target), most, dizzy, game.gadgets.STUN_R, player.flash_a])
+	# (12 Dec) stunned yourself: the flash holds, you can't jump or throw, the sound dulls, then it all lets go
+	player.stun(2.0, 1.0)
+	await _wait(0.3)
+	var flash_held: float = player.flash_a
+	var floor_y: float = player.global_position.y
+	Input.action_press("jump")
+	await _wait(0.25)
+	Input.action_release("jump")
+	var jumped: bool = player.global_position.y > floor_y + 0.3
+	var muffled: bool = Sfx._muffle_k > 0.5
+	await _wait(2.0)
+	_log("AUTOTEST stun on you: flash after 0.3 s %.2f (want 1.00, held), jumped while stunned=%s (want false), sound dulled=%s, after it: stunned %.2f, sound clear=%s" % [flash_held, jumped, muffled, player.daze_t, Sfx._muffle_k == 0.0])
 	# right click uses your item (Pete, 27 Nov): the one picked up last, then the other, then it aims again
 	player.place(Vector3(-24, 0.05, -32), 0.0)
 	player.give_gun("mp5", 20)
