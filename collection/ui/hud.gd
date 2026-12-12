@@ -1284,7 +1284,9 @@ func _mark_at(cam: Camera3D, at: Vector3, kind: String, alpha: float) -> void:
 	_marks.draw_string(_font, p + Vector2(-tw * 0.5, 26), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, alpha * 0.9))
 
 func _process(dt: float) -> void:
-	if player == null:
+	# (12 Dec) and not while the player is out of the scene: a Quit to menu once ran this a frame after the player had
+	# left it, and the aim check's ray had no world to cast in (Invalid access to 'direct_space_state')
+	if player == null or not player.is_inside_tree():
 		return
 	_hurt.color.a = maxf(0.0, _hurt.color.a - dt * 1.2)
 	_hit_t = maxf(0.0, _hit_t - dt)
