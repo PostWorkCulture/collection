@@ -616,6 +616,7 @@ func _add_bots() -> void:
 	styles.shuffle()
 	var cast: Array = CAST.filter(func(c): return c[0].to_lower().replace(" ", "") != player.character)
 	cast.shuffle()
+	_mix = bot_mix(7)
 	for i in 7:
 		var f := _new_fighter(cast[i][0], Color(cast[i][1]))
 		if level.site:
@@ -672,8 +673,26 @@ func _add_brain(f: Node, style: String) -> void:
 	var b := BotBrain.new()
 	b.game = game
 	b.style = style
-	b.difficulty = Settings.bots
+	b.difficulty = _level_for(bots.size())
 	f.add_child(b)
+
+## the start screen's Random bots (Pete, 11 Dec: "a random mixture of bots, some hard, some easy"): a level each, dealt
+## at the match's start, at least one Easy and one Hard among them; the rest drawn from all three
+var _mix: Array = []
+static func bot_mix(n: int) -> Array:
+	var m: Array = ["easy", "hard"]
+	for i in n - 2:
+		m.append(["easy", "normal", "hard"].pick_random())
+	m.shuffle()
+	return m
+
+## the level of bot i: the saved one, or its own from the mix when Bots is Random
+func _level_for(i: int) -> String:
+	if String(Settings.bots) != "random":
+		return String(Settings.bots)
+	if _mix.is_empty():
+		_mix = bot_mix(7)
+	return String(_mix[i % _mix.size()])
 
 ## the map for this run: `--map=valley` / `--map=mansion`, an autotest file's "map" (the Mansion when it names none, so
 ## the checks never run on whichever map was last picked on the start screen), else the start screen's choice
@@ -737,10 +756,12 @@ func _lawn_spawns() -> void:
 func set_bot_difficulty(d: String) -> void:
 	Settings.bots = d
 	Settings.save()
+	if d == "random":
+		_mix = bot_mix(7)
 	for f in game.fighters:
 		for c in f.get_children():
 			if c.has_method("set_difficulty"):
-				c.set_difficulty(d)
+				c.set_difficulty(_level_for(bots.find(f)) if d == "random" and bots.has(f) else ("normal" if d == "random" else d))
 
 func _inputs() -> void:
 	var keys := {
@@ -5313,6 +5334,17 @@ func _mode_switch_checks() -> void:
 	_log("AUTOTEST random mode: row %s; blurb=%s, rules kept till Play=%s; Play drew %s, set up=%s, no rebuild=%s, mode_next \"%s\"; draws in 300 %s (want ...random last, true, true; a mode, true, true, \"\"; every mode drawn)" % [str(row_seen), r_blurb, r_kept, r_mode, r_setup, not r_built, Settings.mode_next, str(m_draws)])
 	Settings.mode = m0
 	_switch_mode(m0)
+	# Random bots (Pete, 11 Dec): a level each, at least one Easy and one Hard; back to one level for all
+	var b0 := String(Settings.bots)
+	set_bot_difficulty("random")
+	var lv: Array = bots.map(func(f): return String(_brain(f).difficulty))
+	var mixes_ok := true
+	for k in 300:
+		var mx := bot_mix(7)
+		mixes_ok = mixes_ok and mx.size() == 7 and mx.has("easy") and mx.has("hard")
+	set_bot_difficulty(b0)
+	var lv_back: bool = bots.all(func(f): return String(_brain(f).difficulty) == b0)
+	_log("AUTOTEST random bots: levels %s, 300 deals each with Easy and Hard=%s; back to %s for all=%s (want a mix with easy and hard, true, true)" % [str(lv), mixes_ok, b0, lv_back])
 	menu.show_start()
 	await _wait(0.3)
 	var omap: String = next_map()

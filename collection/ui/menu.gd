@@ -752,7 +752,7 @@ func show_start() -> void:
 	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
-	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots", "bots", 46)
+	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots", "bots", 46)
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)
 	_item(items, "Quit", func(): get_tree().quit(), 46)
@@ -1435,8 +1435,8 @@ func _tab_crosshair(p: Node) -> void:
 	_onoff(p, "Damage numbers", "how much each hit did, over the player you hit", "dmg_numbers")
 
 func _tab_game(p: Node) -> void:
-	_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate", "bots",
-		[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]], "bots")
+	_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate; Random: a mix of all three", "bots",
+		[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots")
 	_onoff(p, "Tutorial tips", "step-by-step tips through your next match; they turn off by themselves once it has shown them", "tips")
 
 func _keys_back() -> void:
