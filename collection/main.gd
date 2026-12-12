@@ -6120,7 +6120,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		for p in game.pickups:
 			if String(p.kind) == "gun" and p.active:
 				guns[String(p.id)] = int(guns.get(String(p.id), 0)) + 1
-		_log("AUTOTEST splat: clock %.0f s, overtime %s; eliminations %s; paint balls %d (trail drops %d, in the air now %d), splats on the map %d, on people %d, footprints %d, goggle splats %d, glint frames %d; rainbow crate out %s, its holder's hits %s, bot runs at it %d; gun crates out now %s (want only snipers)" % [game.clock, sp.overtime, ", ".join(el), pt.balls, pt.specks, pt._sp_live.size(), pt.world_splats, pt.body_splats, pt.prints_made, pt.goggles, pt.glints_seen, sp.rainbow_out, sp.rainbow_taken_by.display_name if sp.rainbow_taken_by else "none", runs, str(guns)])
+		_log("AUTOTEST splat: clock %.0f s, overtime %s; eliminations %s; paint balls %d (trail drops %d, in the air now %d; heard as paint_shot %d, as a rifle %d, want 0), splats on the map %d, on people %d, footprints %d, goggle splats %d, glint frames %d; rainbow crate out %s, its holder's hits %s, bot runs at it %d; gun crates out now %s (want only snipers)" % [game.clock, sp.overtime, ", ".join(el), pt.balls, pt.specks, pt._sp_live.size(), int(Sfx.played.get("paint_shot", 0)), int(Sfx.played.get("hdr", 0)) + int(Sfx.played.get("kar", 0)), pt.world_splats, pt.body_splats, pt.prints_made, pt.goggles, pt.glints_seen, sp.rainbow_out, sp.rainbow_taken_by.display_name if sp.rainbow_taken_by else "none", runs, str(guns)])
 	var low_roofs := 0
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)

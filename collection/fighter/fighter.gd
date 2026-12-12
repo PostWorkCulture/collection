@@ -1071,6 +1071,8 @@ func _shoot(id: String, g: Dictionary) -> void:
 		var right := bdir.cross(Vector3.UP).normalized()
 		Effects.shell(world, mz - bdir * (0.12 if id in Weapons.PISTOL_IDS else 0.22) + Vector3.UP * 0.02, right)
 	var snd: Array = g.sound
+	if paint:   # (Sniper Splat!, Pete's pick of four, 12 Dec) a pop-gun "thwup" in place of the rifle's crack, each gun a little higher or lower as its own was
+		snd = ["paint_shot", 1.0 + (float(snd[1]) - 1.0) * 0.5]
 	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
 	bloom = minf(bloom + float(g.bloom), 3.0)
 	if game and (shots % 3 == 1 or Weapons.is_sniper(id)):   # (every sniper shot is heard)

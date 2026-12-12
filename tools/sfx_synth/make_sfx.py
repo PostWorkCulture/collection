@@ -28,6 +28,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   crate cracking open with a pop and sparkle
 - Lighthouse Cove (10 Dec): foghorn (the tide turning), and two loops as .ogg: surf (waves on the beach, 8 s) and
   harbour_lap (water at the harbour wall and the pier, 5 s)
+- Sniper Splat! (12 Dec): paint_shot, a cartoon pop-gun "thwup" for every paint shot in place of the rifles' crack
+  (Pete's pick, B of four)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1207,6 +1209,51 @@ COVE = (foghorn, surf, harbour_lap)
 COVE_LOOPS = (surf, harbour_lap)
 
 
+# ---------------------------------------------------------------- 12 Dec: Sniper Splat!'s shot (Pete, 11 Dec: "a more fun
+# sound for firing snipers in this mode which sounds more like a paintball gun"; he picked "b" of four previews). A cork
+# pop that bends up then down, a click on its front and a puff of air behind. Made exactly as the preview he heard (its
+# own random numbers, seed 11, after the first preview's draws; an RBJ band-pass), then set to -22 LUFS, a touch over
+# the HDR's crack (-23) it replaces and under the pistols (-17).
+
+def _band_rbj(x, f, q):
+    w = 2 * np.pi * f / SR
+    al = np.sin(w) / (2 * q)
+    b0, b2 = al, -al
+    a0, a1, a2 = 1 + al, -2 * np.cos(w), 1 - al
+    y = np.zeros_like(x)
+    x1 = x2 = y1 = y2 = 0.0
+    for i in range(len(x)):
+        v = (b0 * x[i] + b2 * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1, y2, y1 = x1, x[i], y1, v
+        y[i] = v
+    return y
+
+
+def paint_shot():
+    r = np.random.default_rng(11)
+    r.standard_normal(int(SR * 0.12))   # (the first preview's draws, so this one comes out as Pete heard it)
+    r.standard_normal(int(SR * 0.3))
+
+    def env(t, attack, decay):
+        return np.minimum(1.0, t / max(attack, 1e-4)) * np.exp(-t / decay)
+
+    buf = np.zeros(int(SR * 0.5))
+    t = t_of(0.18)
+    f = 260 + 900 * np.exp(-((t - 0.018) / 0.012) ** 2) + 120 * np.exp(-t * 18)
+    pop = np.sin(2 * np.pi * np.cumsum(f) / SR) * env(t, 0.002, 0.045)
+    click = _band_rbj(r.standard_normal(int(SR * 0.03)), 5000, 1.2) * env(t_of(0.03), 0.0005, 0.006) * 0.9
+    puff = _band_rbj(r.standard_normal(int(SR * 0.35)), 1400, 0.7) * env(t_of(0.35), 0.006, 0.07) * 0.45
+    place(buf, pop, 0.0)
+    place(buf, click, 0.0)
+    place(buf, puff, 0.01)
+    buf = buf - np.mean(buf)
+    buf = buf * np.minimum(1.0, (len(buf) - np.arange(len(buf))) / (SR * 0.02))
+    return _loudness(buf / np.max(np.abs(buf)) * 0.89, -22.0)
+
+
+PAINT = (paint_shot,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1226,7 +1273,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")
