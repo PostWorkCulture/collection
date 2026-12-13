@@ -17,6 +17,23 @@
 // The drawn lines are matt: no shine or rim light on them, which had turned the texture's dark eyes and smiles grey
 // under the lights.
 //
+// They also soak up the glow (Pete, 13 Dec, asked whether to stop the bloom washing them out: "Yes, tone it down").
+// The screen's glow is light added over the picture, so the glow off a bright face landed on its black lines too and
+// turned them grey-brown: in the studio a mouth read up to 129 of 255. Turning the glow down for the whole game was
+// tried first and dropped: the dragon's fire, for one, is made by it. Instead the lines are given a colour a little
+// below black (`soak` times the skin's own colour there, taken away), so they come out that much darker than no
+// light at all; the glow added on top then brings them back up to black and no further. It scales with the light on
+// the face by itself, since it is lit like the skin: nothing in shade, more in the sun. With no glow at all the
+// screen shows below-black as black. Only the body of a line goes below black (its cover cubed): its soft edge stays
+// the plain blend from skin to black, or the edge would harden and pick up a coloured fringe.
+// The mouth takes 0.6, measured in play: 0.3 held in the sun and in the studio but left a mouth brown (61 of 255) on
+// a face under the Mansion's brightest light, where 0.6 reads 4. The eyes take half that (EYE_SOAK): they wash out
+// less than the thin mouth, and they are big enough for the screen's reflections to pick their below-black up: at
+// 0.6 the shiny underside of Kitty's hat brim, just over each eye, went black in a blob with white specks.
+// Past what it can take (a face lit till it is all white with a bright window behind it, the glow there at its
+// limit) a line can pick up a pale fleck where it used to wash out whole. It relies on the glow being put on before
+// the picture is tone mapped, as Godot 4.7 does.
+//
 // It is drawn with the solid things, a hair nearer the eye than the body so it always wins over it (vertex()), and
 // writes depth: a material that writes none is drawn with the see-through things, after the screen's ambient
 // occlusion and bounce light are in, and the patches then stood out pale on a face in shade (seen in a match in the
@@ -52,8 +69,10 @@ uniform float drawn_n = 2.0;     // how round: 2 an oval, more a rounded box
 uniform vec2 drawn_patch = vec2(1.6, 2.2);  // the skin patch is whole out to .x eye-sizes and gone by .y
 uniform vec3 drawn_dark;         // their colour (linear)
 uniform vec3 drawn_skin[12];     // the skin's shade across each eye's patch, as mouth_skin, from the eye's middle
+uniform float soak = 0.6;        // how much of the glow the lines soak up (see the top)
 
-const float SIZE = 1.6;          // the lid is bigger than the dark of the eye, so none of its rim shows round it
+const float EYE_SOAK = 0.5;      // the eyes soak up half what the mouth does (see the top)
+const float SIZE = 1.6;         // the lid is bigger than the dark of the eye, so none of its rim shows round it
 const float LINE = 0.2;          // how thick the lid's edge is (eye half-heights)
 const float LID = 1.3;           // a drawn eye's lid comes down from this far above its middle to as far below
 
@@ -99,7 +118,8 @@ void fragment() {
 			float aa = max(px, 0.00002);
 			// (its edge a pixel soft; thinner than a pixel, far off, it fades instead of flickering)
 			float line = clamp((mouth_half - d) / aa + 0.5, 0.0, 1.0) * clamp(2.0 * mouth_half / aa, 0.0, 1.0);
-			mouth_col = mix(ref * shade, mouth_dark, line);
+			vec3 sk = ref * shade;
+			mouth_col = mix(sk, mouth_dark, line) - sk * (soak * line * line * line);
 			mouth_ink = line;
 		}
 	}
@@ -125,7 +145,8 @@ void fragment() {
 				* (1.0 - smoothstep(1.0, 1.25, f));
 			float arc = (1.0 - smoothstep(0.07, 0.16, abs(f - 0.95))) * smoothstep(0.1, -0.2, p.y) * smoothstep(0.6, 0.9, shut);
 			float dark = max(ink * open, max(across, arc) * (1.0 - open));
-			eye_col = mix(ref * shade, drawn_dark, dark);
+			vec3 sk = ref * shade;
+			eye_col = mix(sk, drawn_dark, dark) - sk * (soak * EYE_SOAK * dark * dark * dark);
 			eye_ink = dark;
 			eye = 1.0 - smoothstep(drawn_patch.x, drawn_patch.y, f);
 		}

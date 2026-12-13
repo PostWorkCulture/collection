@@ -66,7 +66,10 @@ func _room(mid: float, wall_z: float, fill_energy: float) -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.5
+	# (Pete, 13 Dec: "tone it down") 1.5 till then: under the key light pale skin and bright hair are far over that, so
+	# a whole pale character glowed and its face went soft. At 2.5 the halo round bright hair and clothes is smaller.
+	# (The face's black lines no longer depend on this: they soak the glow up, characters/blink.gdshader)
+	env.glow_hdr_threshold = 2.5
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.008, 0.008, 0.01)
 	env.fog_density = 0.03

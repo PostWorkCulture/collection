@@ -4,7 +4,10 @@ extends "res://ui/studio.gd"
 ## glitches, all their features intact").
 ##
 ##   godot --path collection --fixed-fps 60 --resolution 900x900 res://characters/character_review.tscn --
-##       --out=<folder> [--ids=wednesday,kitty] [--set=stills,motion]
+##       --out=<folder> [--ids=wednesday,kitty] [--set=stills,motion] [--glow=0.35,2.5]
+##
+## --set=faces: only the first stills, the body from each side and the face close up. --glow=strength,threshold: the
+## studio's glow for this run ("0" is off), to see what the glow does to a face.
 ##
 ## stills: <id>_<shot>.png: the body from the front, side, back and three-quarters, the face close up (level, from
 ##         each side, eyes shut), each menu pose, the head turned and tipped, a walk, a run, a crouch and a crawl.
@@ -29,6 +32,8 @@ class ReviewStand extends Stand:
 
 var out_dir := "user://character_review"
 var near := 1.0
+var glow := PackedFloat64Array()
+var faces_only := false          # --set=faces: only the body and face stills, none of the poses or movement
 var stand: ReviewStand
 var model: CharacterModel
 var _want_v := Vector3.ZERO      # the speed she's told to go at (reached at ACCEL)
@@ -52,8 +57,18 @@ func _ready() -> void:
 			near = float(a.trim_prefix("--near="))
 		elif a == "--lod0":   # always the full mesh, to tell a fault in the model from one in its lower-detail copies
 			get_viewport().mesh_lod_threshold = 0.0
+		elif a.begins_with("--glow="):   # the glow's strength and threshold ("0.35,2.5" is the studio's; "0" turns it off)
+			glow = a.trim_prefix("--glow=").split_floats(",")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir) if out_dir.begins_with("user://") else out_dir)
 	_room(0.0, -6.5, 2.6)
+	if glow.size() > 0:
+		cam.environment.glow_enabled = glow[0] > 0.0
+		cam.environment.glow_intensity = glow[0]
+		if glow.size() > 1:
+			cam.environment.glow_hdr_threshold = glow[1]
+	print("REVIEW glow: on %s, strength %.2f, threshold %.2f, blend %d, levels %s" % [cam.environment.glow_enabled, cam.environment.glow_intensity,
+		cam.environment.glow_hdr_threshold, cam.environment.glow_blend_mode, [cam.environment.get("glow_levels/1"), cam.environment.get("glow_levels/2"),
+		cam.environment.get("glow_levels/3"), cam.environment.get("glow_levels/4"), cam.environment.get("glow_levels/5"), cam.environment.get("glow_levels/6"), cam.environment.get("glow_levels/7")]])
 	# the menu's light: a warm key from above and in front, a cool rim from behind, a pool on the floor
 	_aim(_spot(Color(1.0, 0.95, 0.88), 20.0, 22.0, true), Vector3(1.6, 4.4, 3.6), Vector3(0, 1.1, 0))
 	_aim(_spot(Color(0.82, 0.88, 1.0), 9.0, 18.0, false), Vector3(-0.9, 4.0, -2.6), Vector3(0, 1.5, 0))
@@ -72,7 +87,8 @@ func _ready() -> void:
 		model.skel.skeleton_updated.connect(_grab)
 		for v in model.find_children("*", "VisualInstance3D", true, false):
 			(v as VisualInstance3D).layers = LAYER
-		if "stills" in sets:
+		faces_only = "faces" in sets and not "stills" in sets
+		if "stills" in sets or faces_only:
 			await _stills(String(cid))
 		if "motion" in sets:
 			await _motion(String(cid))
@@ -178,6 +194,8 @@ func _stills(cid: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join("%s_08_face_blink.png" % cid))
 	await _secs(0.4)
+	if faces_only:
+		return
 	# the head turned and tipped (the chest and neck follow the aim)
 	for look in [["09_look_left", 0.42, 0.0], ["10_look_right", -0.42, 0.0], ["11_look_up", 0.0, 0.7], ["12_look_down", 0.0, -0.7]]:
 		stand.yaw = float(look[1])
