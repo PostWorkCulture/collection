@@ -773,6 +773,13 @@ func _village() -> void:
 		kit.wall(w[0], w[1], H1 - 0.3 - cy, w[2], "stone", 0.4)
 	kit.box(Vector3(-38.0, cy - 0.1, -27.0), Vector3(8, 0.2, 12), "stone")   # (its floor)
 	places["the cellar"] = Vector3(-37.0, cy, -27.0)
+	# a flagstone pavement round the pub, flush with the street (13 Dec): the cellar's cut takes the ground's last row of
+	# points under the pub's walls down with it, so the ground fell away into a metre-wide ditch all round outside them.
+	# You strode over it; the bots' map broke there at both doors, and they came in the long way, up the smugglers' tunnel
+	var pw := 1.1
+	for s in [[-38.0, -33.0 - pw * 0.5, 8.0 + pw * 2.0, pw], [-38.0, -21.0 + pw * 0.5, 8.0 + pw * 2.0, pw],
+			[-42.0 - pw * 0.5, -27.0, pw, 12.0], [-34.0 + pw * 0.5, -27.0, pw, 12.0]]:
+		kit.box(Vector3(float(s[0]), H1 - 0.13, float(s[1])), Vector3(float(s[2]), 0.3, float(s[3])), "stone")
 	# the net loft by the beach: a store below, the loft above, a flat roof (a zip up its quay side); 8 m deep, so the
 	# stairs inside have room at their foot. No stars on its roof: the bots' map doesn't carry them up its zip (Known issues)
 	# (13 Dec: its stairs up the east wall, were the west's: its west door opened onto their side)
