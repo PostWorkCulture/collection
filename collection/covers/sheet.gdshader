@@ -14,6 +14,10 @@ instance uniform float stripe_w = 0.18;       // a stripe's width, metres
 instance uniform vec3 hem_col : source_color = vec3(0.8, 0.74, 0.64);
 instance uniform float hem_at = 4.6;          // metres down where the hem starts (past the bottom: none)
 instance uniform float sway = 0.25;           // 1 outdoors, less in a still room
+// how much light comes through from behind, and the rim's brightness (the roof's cabanas, out in the sun on every
+// side, want less of both: at the drapes' and lean-tos' they glowed)
+instance uniform float through = 0.45;
+instance uniform float rim = 0.35;
 uniform vec3 wind_dir = vec3(1.0, 0.0, 0.3);
 // anyone close: xyz their feet, w 1 (0 for an empty slot); four, as instance uniforms can't be arrays
 instance uniform vec4 push0 = vec4(0.0);
@@ -69,7 +73,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.18;
-	RIM = 0.35;
+	RIM = rim;
 	RIM_TINT = 0.6;
-	BACKLIGHT = c * 0.45;   // thin cloth: the light behind shows through
+	BACKLIGHT = c * through;   // thin cloth: the light behind shows through
 }

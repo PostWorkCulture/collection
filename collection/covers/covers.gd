@@ -10,6 +10,10 @@ extends Node3D
 ##   cliffs and rocks, wherever 3.4 m of upright wall stands on level, clear ground under the sky: TENTS_N (Pete,
 ##   11 Dec: 6 on every map), 14 m apart (9 m where a map hasn't six walls that far apart) and 12 m from the pen.
 ##   Never within 4 m of a ladder's foot (the Valley's perches' rope ladders hang down a wall).
+## - cabanas (sheet.gd "cabana") on the Mansion's roof (Pete, 13 Dec: "There are no hiding spots on top of mansion when
+##   there should be at least 2"; its flat roof has no wall a lean-to fits on): ROOF_N, ROOF_GAP apart, ROOF_EDGE in
+##   from the parapet, on level roof (not a skylight) with room all round, clear of the zips' cables and the roof zips'
+##   landings. Seeded on their own and placed first, so the drapes and lean-tos Pete passed don't move.
 ## Bot hiders hide in them (bot_brain.gd _pick_hide_spot), bot seekers look in them now and then, and no bot sees
 ## through them (sheet.gd LAYER).
 ## Built BUDGET_MS a frame (all of it took up to half a second in one go, a stall on the start screen as the mode was
@@ -20,6 +24,10 @@ const Sheet := preload("res://covers/sheet.gd")
 
 const DRAPES_N := 8
 const TENTS_N := 6
+const ROOF_N := 3            # (Pete, 13 Dec: "at least 2")
+const ROOF_GAP := 16.0
+const ROOF_EDGE := 4.5
+const CABANA_W := 2.6
 const WORLD := 1
 
 var sheets: Array = []
@@ -29,6 +37,9 @@ var rng := RandomNumberGenerator.new()   # (seeded by the map: the same covers e
 # (the checks)
 var drapes := 0
 var tents := 0
+var cabanas := 0
+var _roof_rng := RandomNumberGenerator.new()   # (the roof's own, so the drapes' and lean-tos' draws are as they were)
+var _roof_at: Array = []
 var build_ms := 0.0          # all the frames' building together
 var worst_ms := 0.0          # the most in one frame
 var why := {}   # (how many spots each test turned down)
@@ -52,6 +63,16 @@ func build(hs: Node) -> void:
 	var lv: Node = _game.level
 	rng.seed = hash("covers " + String(lv.map))
 	if lv.site == null:
+		# the roof's cabanas first (their own draw: nothing after them changes)
+		_roof_rng.seed = hash("roof covers " + String(lv.map))
+		var roof: Array = _game.cand_roof.duplicate()
+		for i in range(roof.size() - 1, 0, -1):
+			var j := _roof_rng.randi_range(0, i)
+			var t: Variant = roof[i]
+			roof[i] = roof[j]
+			roof[j] = t
+		for c in roof:
+			_work.append(["cabana", c])
 		for w in _shuffled(lv.layout.get("windows", [])):
 			_work.append(["drape", w])
 	# every floor spot once (the Valley and the Cove list some twice or more); most stand nowhere near a wall, so all
@@ -79,6 +100,8 @@ func _process(_dt: float) -> void:
 		var w: Array = _work.pop_back()
 		if w[0] == "drape":
 			_try_drape(w[1])
+		elif w[0] == "cabana":
+			_try_cabana(w[1])
 		else:
 			_try_tent(w[1], float(w[2]))
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
@@ -165,6 +188,70 @@ func _try_drape(w: Dictionary) -> void:
 	_drape_at.append(on_wall)
 	_per_floor[fl] = int(_per_floor.get(fl, 0)) + 1
 	drapes += 1
+
+# ---------------------------------------------------------------- cabanas on the Mansion's roof
+
+func _try_cabana(p: Vector3) -> void:
+	if cabanas >= ROOF_N:
+		return
+	var h: Dictionary = _game.level.house
+	var hx: float = h.get("x", 40.0)
+	var hz: float = h.get("z", 27.0)
+	if absf(p.x) > hx - ROOF_EDGE or absf(p.z) > hz - ROOF_EDGE:
+		_no("roof edge")
+		return
+	if _crowded(p, _roof_at, ROOF_GAP):
+		_no("crowded")
+		return
+	var sp := _space()
+	# level roof under all of it and a little round it, none of it a skylight
+	var half := CABANA_W * 0.5 + 0.4
+	var gy := p.y
+	for i in 3:
+		for j in 3:
+			var o := p + Vector3((i - 1) * half, 1.5, (j - 1) * half)
+			var g := sp.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + Vector3.DOWN * 3.0, WORLD))
+			if g.is_empty() or (g.normal as Vector3).y < 0.95 or absf((g.position as Vector3).y - p.y) > 0.12 \
+					or (g.collider as Node).has_meta("glass"):
+				_no("roof not level")
+				return
+			gy = maxf(gy, (g.position as Vector3).y)
+	var foot := Vector3(p.x, gy, p.z)
+	# room for it and to walk round it: nothing solid there (the davits, the telescope, the zips' blocks)
+	if not _clear(foot + Vector3.UP * 1.8, Vector3(CABANA_W + 0.8, 3.4, CABANA_W + 0.8), Vector3.FORWARD):
+		_no("not clear")
+		return
+	if _by_zip(foot):
+		_no("zip")
+		return
+	var s := Sheet.new()
+	add_child(s)
+	s.cabana(foot, CABANA_W, cabanas, -Vector3(foot.x, 0, foot.z))
+	sheets.append(s)   # (not in _placed: the lean-tos' spacing is as it was)
+	s.set_on(visible)
+	_roof_at.append(foot)
+	cabanas += 1
+
+## near a zip: its cable or its rider's body passing through where the cabana would stand (the hall's two lines come up
+## through the skylights onto the roof), or a roof zip's landing
+func _by_zip(foot: Vector3) -> bool:
+	var zips: Node = _game.get_parent().get_node_or_null("Ziplines") if _game.get_parent() else null
+	if zips == null:
+		return false
+	var reach := CABANA_W * 0.5 + 1.5
+	for line in zips.lines:
+		var a: Vector3 = line.a
+		var b: Vector3 = line.b
+		for k in 41:
+			var q := a.lerp(b, k / 40.0)
+			for y in [q.y, q.y - 2.15]:   # (the handle, and the rider's feet under it)
+				if absf(q.x - foot.x) < reach and absf(q.z - foot.z) < reach and y > foot.y - 0.5 and y < foot.y + 4.0:
+					return true
+		var over: Variant = line.get("over")
+		if over != null and Vector2((over as Vector3).x - foot.x, (over as Vector3).z - foot.z).length() < 6.0 \
+				and absf((over as Vector3).y - foot.y) < 3.0:
+			return true
+	return false
 
 # ---------------------------------------------------------------- lean-tos against walls in the open
 

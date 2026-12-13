@@ -1,10 +1,13 @@
 extends Node3D
 ## One of Hide & Seek's cloth covers (Pete, 11 Dec: "create a sheet/cover than be use for some windows/buildings/
-## structures to create great hiding spots"; covers.gd places them). Built in code, two kinds:
+## structures to create great hiding spots"; covers.gd places them). Built in code, three kinds:
 ## - "drape": a long pleated sheet on a wooden pole with rings, hung across a window a step into the room, to the floor:
 ##   a nook between it and the window to stand or lie in.
 ## - "tent": a canvas lean-to against a building or rock wall: pinned along a batten on the wall, sloping out to two
 ##   poles with guy ropes, its front and sides hanging to just off the ground.
+## - "cabana" (Pete, 13 Dec: "There are no hiding spots on top of mansion when there should be at least 2"): a striped
+##   rooftop cabana standing on its own (the roof has no wall tall enough for a lean-to): four white posts, a peaked
+##   canopy with a scalloped valance, and curtains all round to just off the floor.
 ## The cloth is soft: anyone walks through it, and it bulges round whoever presses on it (sheet.gdshader), so a hider
 ## standing against it shows. Bots can't see through it: it's on its own physics layer, LAYER, which bot_brain.gd adds
 ## to its sight lines in this mode; nothing else collides with it (shots, the bat, the camera, movement).
@@ -27,10 +30,16 @@ const TENTS := [
 	[Color("#4e6d9a"), Color("#4e6d9a"), 0.0, 0.0, Color("#384f72")],     # denim blue
 	[Color("#c0683f"), Color("#e8c48c"), 0.7, 0.12, Color("#8f4a2a")],    # terracotta, a sand stripe
 ]
+const CABANAS := [
+	[Color("#f3ecdc"), Color("#2f5a8a"), 0.56, 0.28, Color("#2f5a8a")],   # cream and navy awning stripes
+	[Color("#f3ecdc"), Color("#e0675a"), 0.56, 0.28, Color("#c24d42")],   # cream and coral
+	[Color("#f3ecdc"), Color("#5f9a72"), 0.56, 0.28, Color("#467a56")],   # cream and garden green
+]
 
 var kind := ""
 var spot := Vector3.ZERO     # where to hide in it (on the floor)
 var middle := Vector3.ZERO
+var face := Vector3.ZERO     # the way a seeker comes at it from (a drape's into its room, a lean-to's out from its wall)
 var _cloths: Array = []      # its pieces of cloth (MeshInstance3D), which carry its look and who's pressing on it
 var _body: StaticBody3D
 
@@ -89,6 +98,7 @@ func drape(wall: Vector3, inward: Vector3, w: float, top: float, look: int, sway
 	_blocker(inward * depth + Vector3.UP * (top * 0.5), Vector3(width, top, 0.1), inward)
 	spot = wall + inward * (depth * 0.45) + Vector3.UP * 0.05
 	middle = wall + inward * depth + Vector3.UP * 1.0
+	face = inward
 
 ## a lean-to on a wall: `wall` on the ground at the wall's face, `out` away from the wall, `w` wide
 func tent(wall: Vector3, out: Vector3, w: float, look: int) -> void:
@@ -146,6 +156,80 @@ func tent(wall: Vector3, out: Vector3, w: float, look: int) -> void:
 	_blocker(out * (deep * 0.5) + Vector3.UP * ((hi + lo) * 0.5), Vector3(w, 0.1, deep * 1.15), out, (hi - lo) / deep)
 	spot = wall + out * (deep * 0.45) + Vector3.UP * 0.05
 	middle = wall + out * (deep * 0.6) + Vector3.UP * 1.0
+	face = out
+
+## a cabana standing on its own (the Mansion's roof): `foot` the middle of its floor, `w` across (square), `toward` the
+## way it's seen from (its look is the same all round)
+func cabana(foot: Vector3, w: float, look: int, toward: Vector3) -> void:
+	kind = "cabana"
+	position = foot
+	var eave := 2.35      # the curtains hang from here (a standing character's hair reaches about 2.2 m)
+	var peak := 3.25
+	var hem := 0.1        # the curtains' hem off the floor
+	var fab: Array = CABANAS[look % CABANAS.size()]
+	var hang := eave - hem
+	var h := w * 0.5
+	var corners := [Vector3(-h, 0, -h), Vector3(h, 0, -h), Vector3(h, 0, h), Vector3(-h, 0, h)]
+	var roof_mat := _mat(fab, 99.0, 0.6)
+	var curtain_mat := _mat(fab, hang - 0.2, 1.0)
+	var valance_mat := _mat([fab[4], fab[4], 0.0, 0.0, fab[4]], 99.0, 0.6)
+	# out in the sun on every side (the lean-tos' fronts are in their own shade), the cloth's light-through and rim made
+	# the curtains glow, so less of both here
+	for m in [roof_mat, curtain_mat, valance_mat]:
+		m[&"through"] = 0.1
+		m[&"rim"] = 0.12
+	var apex := Vector3.UP * peak
+	var folds := maxf(1.0, roundf(w / 0.5))   # (a whole number of folds a side: flat where two curtains meet)
+	var lap := 0.05                            # each curtain runs on past its corner, under the next: no slit there
+	for k in 4:
+		var c0: Vector3 = corners[k]
+		var c1: Vector3 = corners[(k + 1) % 4]
+		var along := (c1 - c0).normalized()
+		var outw := Vector3.UP.cross(along).normalized() * -1.0   # (out of the cabana on this side)
+		if outw.dot((c0 + c1) * 0.5) < 0.0:
+			outw = -outw
+		# the canopy: from the eave up to the peak, its stripes running up to the top, sagging a little between the posts
+		var e0 := c0 + Vector3.UP * eave + outw * 0.06 - along * 0.06
+		var e1 := c1 + Vector3.UP * eave + outw * 0.06 + along * 0.06
+		var roof_pos := func(u: float, v: float) -> Vector3:
+			var sag := 0.06 * sin(PI * u) * sin(PI * v)
+			return e0.lerp(e1, u).lerp(apex, v) + Vector3.DOWN * sag
+		var roof_uv := func(u: float, v: float) -> Vector2: return Vector2((u - 0.5) * (w + 0.12), v * 1.4)
+		var roof_free := func(u: float, v: float) -> float: return 0.15 * sin(PI * u) * sin(PI * v)
+		_add_mesh(_cloth(roof_pos, roof_uv, roof_free, 16, 8), roof_mat)
+		# the valance round the eave: a band in the trim colour, its foot cut in scallops
+		var vo := e0
+		var valance_pos := func(u: float, v: float) -> Vector3:
+			var scallop := 0.08 * absf(sin(u * (w + 0.12) * PI / 0.44))
+			return vo.lerp(e1, u) + Vector3.DOWN * (v * (0.2 + scallop)) + outw * 0.01
+		var valance_uv := func(u: float, v: float) -> Vector2: return Vector2(u * (w + 0.12), v * 0.25)
+		var valance_free := func(_u: float, v: float) -> float: return v * 0.6
+		_add_mesh(_cloth(valance_pos, valance_uv, valance_free, 48, 2), valance_mat)
+		# the curtain on this side: from the eave to just off the floor, soft folds, fuller at the foot
+		var co := c0 + Vector3.UP * eave + outw * 0.03
+		var curtain_pos := func(u: float, v: float) -> Vector3:
+			var x := -lap + u * (w + lap * 2.0)
+			var fold := sin(clampf(x / w, 0.0, 1.0) * folds * TAU) * (0.03 + 0.04 * v)
+			return co + along * x + Vector3.DOWN * (v * hang) + outw * fold
+		var curtain_uv := func(u: float, v: float) -> Vector2: return Vector2(-lap + u * (w + lap * 2.0), v * hang)
+		var down_free := func(_u: float, v: float) -> float: return v
+		_add_mesh(_cloth(curtain_pos, curtain_uv, down_free, 40, 14), curtain_mat)
+		# what bots can't see through: this side
+		_blocker((c0 + c1) * 0.5 + Vector3.UP * (eave * 0.5), Vector3(w, eave, 0.1), outw)
+	_blocker(Vector3.UP * (eave + 0.3), Vector3(w, 0.1, w), Vector3.FORWARD)
+	# the four posts, white, with gold caps, and a gold finial on the peak
+	var post := _solid(Color("#f4f1ea"), 0.5)
+	var gold := _solid(Color("#d6a73e"), 0.3, 0.8)
+	for c in corners:
+		var at: Vector3 = (c as Vector3) * 1.02
+		_rod(at, at + Vector3.UP * (eave + 0.08), 0.045, post)
+		_ball(at + Vector3.UP * (eave + 0.1), 0.06, gold)
+	_ball(apex + Vector3.UP * 0.06, 0.09, gold)
+	_rod(apex, apex + Vector3.UP * 0.32, 0.015, gold)
+	_ball(apex + Vector3.UP * 0.36, 0.04, gold)
+	spot = foot + Vector3.UP * 0.05
+	middle = foot + Vector3.UP * 1.0
+	face = Vector3(toward.x, 0, toward.z).normalized() if Vector2(toward.x, toward.z).length() > 0.01 else Vector3.BACK
 
 # ---------------------------------------------------------------- every frame
 

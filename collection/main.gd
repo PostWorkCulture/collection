@@ -1592,7 +1592,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("hide_seek", false) and game.hide_seek:
 		await _hide_checks()
 	if cfg.get("covers_tour", false) and game.hide_seek:
-		await _covers_tour()
+		await _covers_tour(cfg.get("tour_kinds", []))
 	if cfg.get("stars", false):
 		await _pair_checks()
 		await _star_checks()
@@ -4946,19 +4946,17 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	var cv: Node = hs.covers
 	while cv != null and not cv.done:
 		await get_tree().process_frame
-	_log("AUTOTEST hide covers: %d drapes, %d lean-tos, built in %.1f ms over frames, the most in one %.1f ms, hiding spots %d, in the bots' sight layer=%s (want some, some, -, under 12, the same as both)" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, hs.cover_spots().size(), cv != null and not cv.sheets.is_empty() and (cv.sheets[0]._body.collision_layer & (1 << 6)) != 0])
+	_log("AUTOTEST hide covers: %d drapes, %d lean-tos, %d roof cabanas, built in %.1f ms over frames, the most in one %.1f ms, hiding spots %d, in the bots' sight layer=%s (want some, some, 3 on the Mansion, -, under 12, the sum, true)" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.cabanas if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, hs.cover_spots().size(), cv != null and not cv.sheets.is_empty() and (cv.sheets[0]._body.collision_layer & (1 << 6)) != 0])
 	if cv == null:
 		return
 	# (for Pete's review) each kind from the room or the lawn: empty, then with a hider in it, then one pressed on the
 	# cloth (it bulges); and whether a bot seeker sees either
 	var k := 0
-	for kind in ["drape", "tent"]:
+	for kind in ["drape", "tent", "cabana"]:
 		for s in cv.sheets:
 			if s.kind != kind:
 				continue
-			var out: Vector3 = s.middle - s.global_position
-			out.y = 0.0
-			out = out.normalized()
+			var out: Vector3 = s.face
 			var across := Vector3.UP.cross(out)
 			var eye: Vector3 = s.middle + out * 5.0 + across * 1.6 + Vector3.UP * 0.7
 			var look: Vector3 = s.middle + Vector3.UP * 0.1
@@ -4999,7 +4997,7 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 ## "mode": "hide", "bots": false and the map) every sheet and cover on this map, numbered: a picture of each from where
 ## a seeker would come at it, a map from above with their numbers, and all the pictures on one sheet
 ## (shots/covers_<map>_NN.png, covers_<map>_map.png, covers_<map>_all.png)
-func _covers_tour() -> void:
+func _covers_tour(kinds: Array = []) -> void:   # (kinds: only those pictured, e.g. ["cabana"]; the map shows all)
 	var cv: Node = game.hide_seek.covers
 	if cv == null:
 		_log("AUTOTEST covers tour: no covers on this map")
@@ -5023,9 +5021,9 @@ func _covers_tour() -> void:
 	var files: Array = []
 	for i in n:
 		var s: Node = cv.sheets[i]
-		var out: Vector3 = s.middle - s.global_position   # (a drape's into its room, a lean-to's out from its wall)
-		out.y = 0.0
-		out = out.normalized()
+		if not kinds.is_empty() and not kinds.has(s.kind):
+			continue
+		var out: Vector3 = s.face   # (a drape's into its room, a lean-to's out from its wall, a cabana's to the roof's middle)
 		var side := Vector3.UP.cross(out)
 		# the eye: a little off to one side, as far out as it can stand with a clear view of the whole sheet (nothing
 		# solid between it and either end or the middle, and not inside a hedge or a wall)
@@ -5037,7 +5035,7 @@ func _covers_tour() -> void:
 		probe.shape = ball
 		var solid := 0xFFFF & ~(2 | 4 | 64)   # (anything but people and the sheets themselves)
 		probe.collision_mask = solid
-		for dist in ([5.5, 4.5, 3.5, 2.6] if s.kind == "tent" else [4.8, 3.8, 3.0, 2.2]):
+		for dist in ([4.8, 3.8, 3.0, 2.2] if s.kind == "drape" else [5.5, 4.5, 3.5, 2.6]):
 			for deg in [15.0, -15.0, 30.0, -30.0, 0.0, 45.0, -45.0]:
 				var e: Vector3 = from + out.rotated(Vector3.UP, deg_to_rad(deg)) * float(dist)
 				probe.transform = Transform3D(Basis(), e + Vector3.DOWN * 0.45)
@@ -5061,7 +5059,7 @@ func _covers_tour() -> void:
 		if eye == Vector3.INF:
 			eye = from + out * 2.2
 		var up: bool = level.site == null and s.global_position.y > 3.0   # (the Mansion's first floor)
-		var what := ("window drape, " + ("upstairs" if up else "downstairs")) if s.kind == "drape" else ("lean-to, upstairs terrace" if up else "lean-to")
+		var what := ("window drape, " + ("upstairs" if up else "downstairs")) if s.kind == "drape" else ("roof cabana" if s.kind == "cabana" else ("lean-to, upstairs terrace" if up else "lean-to"))
 		cap.text = "%s  ·  %d / %d  ·  %s" % [map_name, i + 1, n, what.to_upper()]
 		var f := "covers_%s_%02d.png" % [mp, i + 1]
 		await _eye_snap(f, eye, s.middle + Vector3.UP * 0.2)
@@ -5086,7 +5084,7 @@ func _covers_tour() -> void:
 	add_child(marks)
 	for i in n:
 		var s: Node = cv.sheets[i]
-		var col := Color(1.0, 0.78, 0.2) if s.kind == "drape" else Color(0.3, 0.75, 1.0)
+		var col := Color(1.0, 0.78, 0.2) if s.kind == "drape" else (Color(1.0, 0.42, 0.38) if s.kind == "cabana" else Color(0.3, 0.75, 1.0))
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.no_depth_test = true
@@ -5142,7 +5140,7 @@ func _covers_tour() -> void:
 	key.add_theme_font_size_override("font_size", 32)
 	key.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	key.add_theme_constant_override("outline_size", 10)
-	key.text = "gold: window drapes   ·   blue: lean-tos   ·   white: the pen, where the seekers count"
+	key.text = "gold: window drapes   ·   blue: lean-tos   ·   " + ("coral: roof cabanas   ·   white: the pen" if cv.cabanas > 0 else "white: the pen, where the seekers count")
 	capl.add_child(key)
 	await _wait(0.4)
 	await _snap("covers_%s_map.png" % mp)
@@ -5150,7 +5148,7 @@ func _covers_tour() -> void:
 	cam.queue_free()
 	marks.queue_free()
 	capl.queue_free()
-	_log("AUTOTEST covers tour: %s, %d drapes and %d lean-tos, %d pictures, built in %.0f ms over frames, the most in one %.1f ms (spots turned down: %s)" % [map_name, cv.drapes, cv.tents, files.size(), cv.build_ms, cv.worst_ms, str(cv.why)])
+	_log("AUTOTEST covers tour: %s, %d drapes, %d lean-tos and %d roof cabanas, %d pictures, built in %.0f ms over frames, the most in one %.1f ms (spots turned down: %s)" % [map_name, cv.drapes, cv.tents, cv.cabanas, files.size(), cv.build_ms, cv.worst_ms, str(cv.why)])
 	# every picture on one sheet, four across
 	if DisplayServer.get_name() == "headless" or files.is_empty():
 		return
