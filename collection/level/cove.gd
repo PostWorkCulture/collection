@@ -1531,23 +1531,27 @@ func _headland() -> void:
 ## (the review, 10 Dec) the lighthouse is round: a tapered white tower with two red bands and a stone foot, drawn as one
 ## smooth shell (its openings cut in: the door at the foot, the door out onto the gallery, four windows) over a ring of
 ## colliders; a corbelled gallery round its top with a white rail (open on the west, where the zip leaves); a round
-## lantern of glass with diagonal glazing bars round the lamp; a red dome with a vent and a brass ball. Inside, fifteen
-## flights wind up round a square well (a rope up the well is the quick way, and the bots' way).
+## lantern of glass with diagonal glazing bars round the lamp; a red dome with a vent and a brass ball. Inside, no
+## stairs (Pete, 13 Dec: "Make it just a zipline inside the lighthouse on cove with no stairs"; fifteen flights wound
+## up round a square well till then): an open shaft with a zip up its middle from the floor to a floor at the top, by
+## the gallery door, through a hatch that lifts open as you ride up (_lh_hatch).
 const LH_R0 := 5.0        # the tower's outside radius at its foot, and
 const LH_R1 := 4.5        # at the top of its wall
 const LH_T := 0.45        # its wall's thickness
-const LH_HW := 2.85       # the stairs' square, half its width (inside the wall all the way up)
-const LH_BAND := 1.4      # the flights' and landings' width
-const LH_FLIGHTS := 15    # (15: the last landing in the north-west corner, by the gallery door)
+const LH_HOLE := 1.3      # the top floor's hole round the zip, its radius
+const LH_DOOR := 19.0     # the doors' half-width, degrees: five of the wall's columns, 3.6 m inside (Pete, 13 Dec: wider; 14, three, till then)
+const LH_GDOOR := -135.0  # the gallery door's side (north-west)
 const LH_COLS := 40
 const LH_ZIP2 := PI * 7.0 / 9.0   # (Pete, 11 Dec: "a zipline to the top of the lighthouse that spans across the water") the gallery's side the long zip to the quay leaves from: south-west
-const LH_OUT := -PI * 0.5   # (the third review, 11 Dec) the side of the outside rope up to the gallery: north, over the keeper's yard
+## (the third review, 11 Dec) the side of the outside rope up to the gallery: north-east (13 Dec; north till then, where
+## its foot stood 1.5 m in front of the foot door and walking up to the door took you up the rope)
+const LH_OUT := -PI * 2.0 / 9.0
 
 ## (Pete, 12 Dec: "We need more light inside the cove lighthouse, it's a bit dark and hard to see where you're going")
-## warm lanterns on the tower's inside wall, one beside every few flights, each on the wall half way along a flight
-## (clear of the windows and doors, and of the rope up the well) and well over head height; two at the foot, either
-## side of the door. [height over the foot, angle in degrees (0 east, 90 south, -90 north)]
-const LH_LAMPS := [[2.7, 180.0], [2.5, 0.0], [6.9, 90.0], [11.1, 0.0], [15.3, -90.0], [19.5, 180.0]]
+## warm lanterns on the tower's inside wall, every 4 m or so up the shaft (where the flights were till 13 Dec), clear of
+## the windows and doors and well over head height; two at the foot, and (13 Dec) one in the top room, across from the
+## gallery door. [height over the foot, angle in degrees (0 east, 90 south, -90 north)]
+const LH_LAMPS := [[2.7, 180.0], [2.5, 0.0], [6.9, 90.0], [11.1, 0.0], [15.3, -90.0], [19.5, 180.0], [23.9, 45.0]]
 
 func _lh_lamps(c: Vector3) -> void:
 	for lp in LH_LAMPS:
@@ -1588,7 +1592,7 @@ func _lighthouse() -> void:
 	var g := GALLERY
 	# the wall: openings [angle (degrees: 0 east, 90 south, -90 north), half-width (degrees), from y, to y] over its foot
 	# (the columns are centred on these angles: a door three columns wide, a window one)
-	var opens := [[-90.0, 14.0, 0.0, Kit.DOOR_H], [-135.0, 14.0, TOWER_H, TOWER_H + Kit.DOOR_H], [0.0, 5.0, 4.6, 6.8],
+	var opens := [[-90.0, LH_DOOR, 0.0, Kit.DOOR_H], [LH_GDOOR, LH_DOOR, TOWER_H, TOWER_H + Kit.DOOR_H], [0.0, 5.0, 4.6, 6.8],
 			[90.0, 5.0, 8.6, 10.8], [90.0, 5.0, 16.6, 18.8], [180.0, 5.0, 12.6, 14.8], [-45.0, 5.0, 19.0, 21.0]]
 	var ys := [0.0, 1.0, 5.0, 7.0, 13.0, 15.0, hh]
 	for o in opens:
@@ -1660,26 +1664,22 @@ func _lighthouse() -> void:
 				kit.quad4("white", [c + r0 * (rb - LH_T) + Vector3.UP * yb, c + r1 * (rb - LH_T) + Vector3.UP * yb, c + r1 * rb + Vector3.UP * yb, c + r0 * rb + Vector3.UP * yb], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN, Vector3.DOWN])
 	var ro := _lh_r(hh)
 	var rt := _lh_r(TOWER_H)
-	# the stairs: flights up round the square well, a landing in each corner, a low wall along each flight's outer edge
-	var band := LH_BAND
-	var cm := LH_HW - band * 0.5
-	var corners := [Vector2(-cm, cm), Vector2(cm, cm), Vector2(cm, -cm), Vector2(-cm, -cm)]
-	var rise := TOWER_H / LH_FLIGHTS
-	for k in LH_FLIGHTS:
-		var p0: Vector2 = corners[k % 4]
-		var p1: Vector2 = corners[(k + 1) % 4]
-		var d := (p1 - p0).normalized()
-		var a := Vector3(c.x + p0.x + d.x * band * 0.5, c.y + rise * k, c.z + p0.y + d.y * band * 0.5)
-		var b := Vector3(c.x + p1.x - d.x * band * 0.5, c.y + rise * (k + 1), c.z + p1.y - d.y * band * 0.5)
-		kit.stair(a, b, band, "stone", a.y - 0.35)
-		var mid := (p0 + p1) * 0.5
-		var out := Vector3(mid.x, 0, mid.y).normalized() * (band * 0.5 - 0.11)
-		kit.ramp(a + out + Vector3.UP * 0.55, b + out + Vector3.UP * 0.55, 0.22, 0.75, "white")
-		var l: Vector2 = corners[(k + 1) % 4]
-		kit.box(Vector3(c.x + l.x, c.y + rise * (k + 1) - 0.15, c.z + l.y), Vector3(band, 0.3, band), "stone")
+	# (Pete, 13 Dec: no stairs) the top floor, at the gallery door's sill, all round the wall but for the hole in its
+	# middle the zip comes up through (_ways_up); boards, a brass rim round the hole, a collider a column at a time; the
+	# hole's hatch (_lh_hatch) is solid underfoot all the time
+	var tf := _lh_r(TOWER_H) - LH_T + 0.05
+	kit.solid_box(c + Vector3.UP * (TOWER_H - 0.15), Vector3(LH_HOLE * 2.0, 0.3, LH_HOLE * 2.0), "wood")
+	_lh_hatch(c)
+	kit.lathe(c + Vector3.UP * TOWER_H, [Vector2(LH_HOLE, -0.3), Vector2(tf, -0.3), Vector2(tf, 0.0), Vector2(LH_HOLE, 0.0), Vector2(LH_HOLE, -0.3)], "wood", LH_COLS)
+	kit.lathe(c + Vector3.UP * TOWER_H, [Vector2(LH_HOLE - 0.03, -0.05), Vector2(LH_HOLE - 0.03, 0.05), Vector2(LH_HOLE + 0.14, 0.05), Vector2(LH_HOLE + 0.14, 0.0)], "brass", LH_COLS)
+	for j in LH_COLS:
+		var tm := -PI + (j + 0.5) * da
+		var rad := Vector3(cos(tm), 0, sin(tm))
+		var rm := (LH_HOLE + tf) * 0.5
+		kit.solid_box(c + rad * rm + Vector3.UP * (TOWER_H - 0.15), Vector3(tf - LH_HOLE, 0.3, rm * da * 1.12), "wood", Basis(rad, Vector3.UP, Vector3(-sin(tm), 0, cos(tm))))
 	var r_in := LH_R0 - LH_T
 	kit.lathe(c, [Vector2(0.0, -0.2), Vector2(r_in + 0.05, -0.2), Vector2(r_in + 0.05, 0.0), Vector2(0.0, 0.0)], "stone", LH_COLS, true)   # (its floor)
-	# the lamp room's floor over the stairwell, the cornice round the wall's top
+	# the lamp room's floor over the top floor, the cornice round the wall's top
 	var fl := TOWER_H + Kit.DOOR_H + 0.2
 	kit.lathe(c, [Vector2(0.0, fl), Vector2(_lh_r(fl) - LH_T + 0.05, fl), Vector2(_lh_r(fl) - LH_T + 0.05, fl + 0.3), Vector2(0.0, fl + 0.3)], "white", LH_COLS, true)
 	kit.lathe(c, [Vector2(ro, hh - 0.7), Vector2(ro + 0.4, hh - 0.15), Vector2(ro + 0.4, hh + 0.15), Vector2(0.0, hh + 0.15)], "white", LH_COLS, true)
@@ -1691,9 +1691,9 @@ func _lighthouse() -> void:
 		var rad := Vector3(cos(tm), 0, sin(tm))
 		var tan_ := Vector3(-sin(tm), 0, cos(tm))
 		kit.solid_box(c + rad * (rt - 0.2 + rt + g) * 0.5 + Vector3.UP * (TOWER_H - 0.15), Vector3(g + 0.2, 0.3, (rt + g) * da * 1.08), "metal", Basis(rad, Vector3.UP, tan_))
-	var td := deg_to_rad(-135.0)
+	var td := deg_to_rad(LH_GDOOR)
 	var trd := Vector3(cos(td), 0, sin(td))
-	kit.solid_box(c + trd * (rt - LH_T - 0.4 + rt) * 0.5 + Vector3.UP * (TOWER_H - 0.15), Vector3(LH_T + 0.5, 0.3, 1.7), "stone", Basis(trd, Vector3.UP, Vector3(-trd.z, 0, trd.x)))
+	kit.solid_box(c + trd * (rt - LH_T - 0.4 + rt) * 0.5 + Vector3.UP * (TOWER_H - 0.15), Vector3(LH_T + 0.5, 0.3, 3.2), "stone", Basis(trd, Vector3.UP, Vector3(-trd.z, 0, trd.x)))
 	# its rail: white posts and two round rails, solid; open on the west where the zip down to the pier leaves
 	var orr := rt + g - 0.08
 	var gap := 0.85 / orr
@@ -1731,12 +1731,107 @@ func _lighthouse() -> void:
 	kit.rod(lr + Vector3.UP * 4.65, lr + Vector3.UP * 5.4, 0.04, "metal")
 	_beam_at(lr + Vector3.UP * 1.45)
 	_lh_lamps(c)
-	inside_spots.append(Vector3(c.x + 1.0, c.y, c.z + 1.0))   # (the foot of the well; not the landings, off the bots' map)
+	# (13 Dec) at the foot, clear of the zip's ring in the middle; and up on the top floor, across the hole from the door
+	inside_spots.append(Vector3(c.x + 2.4, c.y, c.z + 1.6))
+	inside_spots.append(Vector3(c.x + 2.6, top, c.z + 1.4))
 	top_spots.append(Vector3(c.x - rt - g * 0.5, top, c.z + 1.5))
 	top_spots.append(Vector3(c.x + 1.5, top, c.z + rt + g * 0.5))
 	places["the lighthouse's foot"] = Vector3(c.x, c.y, c.z - LH_R0 - 1.6)
 	places["the lighthouse gallery"] = Vector3(c.x - rt - g * 0.5, top, c.z)
 	perches["the lighthouse gallery"] = Vector3(c.x - rt - g + 0.7, top + 1.7, c.z + 2.5)   # (at the rail, by the zip's gap)
+
+## (13 Dec) the top floor's hatch over the zip's hole: a round wooden lid hinged at its back (away from the gallery
+## door), split down the middle for the cable, lifting open as someone rides up through it and dropping shut behind
+## them. It is solid underfoot all the time (a rider is moved by the zip, through it), so nobody falls back down the
+## shaft onto the zip's foot (which would carry them straight back up): the ways down are the gallery's zips, the rope
+## outside, or a jump off the gallery (no fall damage). Look only, the lid; its collider is _lighthouse()'s
+var _hatch: Node3D = null
+var _hatch_open := 0.0
+var _hatch_hold := 0.0
+var _hatch_b0 := Basis()   # (its turn when shut)
+
+func _lh_hatch(c: Vector3) -> void:
+	var gd := Vector3(cos(deg_to_rad(LH_GDOOR)), 0, sin(deg_to_rad(LH_GDOOR)))
+	var side := Vector3(-gd.z, 0, gd.x)
+	_hatch = Node3D.new()
+	_hatch.name = "LighthouseHatch"
+	add_child(_hatch)
+	# (x along the hinge, z from the hinge across the lid towards the door: opening turns z up)
+	_hatch.transform = Transform3D(Basis(-side, Vector3.UP, gd), c + Vector3.UP * TOWER_H - gd * (LH_HOLE - 0.04))   # (the map's node sits at the origin)
+	_hatch_b0 = _hatch.basis
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := LH_HOLE - 0.05
+	var cz := LH_HOLE - 0.04
+	var gap := 0.035
+	var th := 0.09
+	for sg in [-1.0, 1.0]:
+		var rim: Array[Vector3] = []
+		var a0 := asin(gap / r)
+		for k in 17:
+			var a := lerpf(a0, PI - a0, k / 16.0)
+			rim.append(Vector3(sg * sin(a) * r, 0, cz + cos(a) * r))
+		for k in range(1, rim.size() - 1):   # top and underside (a half disc: a fan from its first corner)
+			_hatch_tri(st, rim[0], rim[k], rim[k + 1], Vector3.UP)
+			_hatch_tri(st, rim[0] + Vector3.DOWN * th, rim[k] + Vector3.DOWN * th, rim[k + 1] + Vector3.DOWN * th, Vector3.DOWN)
+		for k in rim.size():   # its edge round the arc, and the straight edge along the slot
+			var p0: Vector3 = rim[k]
+			var p1: Vector3 = rim[(k + 1) % rim.size()]
+			var n := Vector3(p0.x + p1.x, 0, p0.z + p1.z - cz * 2.0).normalized() if k < rim.size() - 1 else Vector3(-sg, 0, 0)
+			_hatch_tri(st, p0, p1, p1 + Vector3.DOWN * th, n)
+			_hatch_tri(st, p0, p1 + Vector3.DOWN * th, p0 + Vector3.DOWN * th, n)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = kit.material("wood")
+	_hatch.add_child(mi)
+	# two iron straps across it and a ring to lift it by
+	for x in [-0.55, 0.55]:
+		var strap := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.09, 0.02, r * 2.0 * cos(asin(absf(x) / r)) - 0.1)
+		strap.mesh = bm
+		strap.position = Vector3(x, 0.01, cz)
+		strap.material_override = kit.material("metal")
+		_hatch.add_child(strap)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.07
+	tm.outer_radius = 0.1
+	ring.mesh = tm
+	ring.position = Vector3(0.35, 0.015, cz + r - 0.3)
+	ring.material_override = kit.material("brass")
+	_hatch.add_child(ring)
+
+func _hatch_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:   # (clockwise seen from the front, as the kit's)
+		var t := b
+		b = c
+		c = t
+	for v in [a, b, c]:
+		st.set_normal(n)
+		st.set_uv(Vector2(v.x + v.z, v.y))
+		st.add_vertex(v)
+
+## the hatch opens (a quarter second) when anyone riding a zip comes up the shaft, and shuts a moment after they're off
+func _hatch_tick(dt: float, fighters: Array) -> void:
+	if _hatch == null:
+		return
+	var up := false
+	for f in fighters:
+		if is_instance_valid(f) and bool(f.get("zip_ride")):
+			var p: Vector3 = (f as Node3D).global_position
+			if Vector2(p.x - LIGHT.x, p.z - LIGHT.z).length() < LH_HOLE + 1.4 and p.y > LIGHT.y + TOWER_H - 8.0:
+				up = true
+				break
+	_hatch_hold = 0.7 if up else maxf(0.0, _hatch_hold - dt)
+	var want := 1.0 if _hatch_hold > 0.0 else 0.0
+	var was := _hatch_open
+	_hatch_open = move_toward(_hatch_open, want, dt * (4.0 if want > 0.5 else 2.2))
+	if _hatch_open != was:
+		var e := _hatch_open * _hatch_open * (3.0 - 2.0 * _hatch_open)
+		_hatch.basis = _hatch_b0 * Basis(Vector3.RIGHT, -deg_to_rad(100.0) * e)   # (turning about the hinge, its far edge up)
+		if was > 0.0 and _hatch_open <= 0.0:   # (shut: a wooden thump)
+			Sfx.play(self, "plank1", _hatch.global_position, -6.0, 0.8, 18.0)
 
 ## one run of the tower's wall up a column (the collider under the drawn shell), from y0 to y1 over its foot
 func _lh_col(c: Vector3, t: float, y0: float, y1: float) -> void:
@@ -1838,14 +1933,20 @@ func _ways_up() -> void:
 	var to2 := Vector3(quay_x(13.5) - 1.6, H1, 13.5)
 	level.cross_zips.append({"pad": from2, "to": to2, "sag": 3.0, "kit": true})
 	places["the long zip's landing"] = to2
-	# the rope up the lighthouse's open stairwell, from its floor to the top landing: the quick way up, and the bots' only
-	# one (its flights wind over one another, which their map can't follow: nav_carve takes them out of it)
-	var cm := LH_HW - LH_BAND * 0.5
-	var land := Vector3(LIGHT.x - cm, LIGHT.y + TOWER_H, LIGHT.z - cm)
-	var rope := Vector3(LIGHT.x - 0.85, LIGHT.y, LIGHT.z - 0.85)
-	_roof_zip(rope, land.y, land, Vector3(rope.x - land.x, 0, rope.z - land.z).normalized())
+	# (Pete, 13 Dec: "Make it just a zipline inside the lighthouse on cove with no stairs") the zip up the middle of the
+	# tower, from its floor up through the top floor's hole, stepping off towards the gallery door: the only way up
+	# inside, the bots' too. The rider hangs ziplines.gd's ROOF_OUT (0.6 m) out from the foot along n, so the foot is that
+	# far towards the door and the rider in the middle; the pulley's post stands on the top floor beside the hole, off
+	# the way to the door
+	var gd := Vector3(cos(deg_to_rad(LH_GDOOR)), 0, sin(deg_to_rad(LH_GDOOR)))
+	var foot := LIGHT + gd * 0.6
+	var post := LIGHT + gd * (LH_HOLE + 0.45) + Vector3(-gd.z, 0, gd.x) * 0.9
+	var lz := {"box": AABB(Vector3(foot.x - 0.3, foot.y, foot.z - 0.3), Vector3(0.6, TOWER_H, 0.6)), "n": -gd,
+			"over": LIGHT + gd * (LH_HOLE + 1.3) + Vector3.UP * (TOWER_H + 0.02), "edge": Vector3(post.x, LIGHT.y + TOWER_H, post.z)}
+	level.roof_zips.append(lz)
+	zips.append(lz)
 	# (the third review, 11 Dec: whoever held the gallery could only be reached up the one stairwell) a second way up, a
-	# rope outside the tower on its north side, through a gap in the gallery's rail: a flank on whoever holds it
+	# rope outside the tower on its north-east side (LH_OUT), through a gap in the gallery's rail: a flank on whoever holds it
 	var od := Vector3(cos(LH_OUT), 0, sin(LH_OUT))
 	var ofoot := LIGHT + od * (LH_R1 + GALLERY + 0.45)
 	ofoot.y = height(ofoot.x, ofoot.z)
@@ -2066,10 +2167,7 @@ func nav_carve(src: NavigationMeshSourceGeometryData3D, lv := SEA) -> void:
 		src.add_faces(sf, Transform3D())
 	if not _lid_fill.is_empty():
 		src.add_faces(_lid_fill, Transform3D())
-	# the lighthouse's flights, but for the top two (the bots ride the rope up its well instead; 10 Dec: with the top
-	# flight carved out too, a bot that stepped off the landing onto it stood off the map there for the rest of the match)
-	var w := LH_HW + 0.3
-	src.add_projected_obstruction(PackedVector3Array([Vector3(LIGHT.x - w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z - w), Vector3(LIGHT.x + w, 0, LIGHT.z + w), Vector3(LIGHT.x - w, 0, LIGHT.z + w)]), LIGHT.y + 0.6, TOWER_H - 1.2 - 2.0 * TOWER_H / LH_FLIGHTS, false)
+	# (the lighthouse's flights were carved out here till 13 Dec: it has none now, only its zip)
 	# the jump pads: paths go round them, and only the pads' own links (warps) cross one (11 Dec: watched live, a bot's
 	# way east along the quay crossed the buoy stack, which threw it onto the cottage roof; its way down led back over
 	# the pad, and it went up and down there for 27 s with 10 stars)
@@ -2129,6 +2227,7 @@ func tick(dt: float, fighters: Array, game: Node) -> void:
 	_deep_water(dt, fighters)
 	_splash_tick(dt, fighters)
 	_lift_tick(dt, fighters)
+	_hatch_tick(dt, fighters)
 	_star_check -= dt
 	if _star_check <= 0.0:
 		_star_check = 1.0
