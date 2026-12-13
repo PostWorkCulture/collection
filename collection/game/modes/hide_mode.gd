@@ -13,7 +13,9 @@ extends Node3D
 ## - Points: a hider 1 for every 15 s still hidden in the hunt, +5 for still being hidden at the end; a seeker 3 a
 ##   catch; the round's first seeker +4 if every hider is caught.
 ## - Kit: seekers a bat, which right click throws (bat_throw.gd: it lies glowing till its thrower walks over it); hiders
-##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw).
+##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw). Everyone a pair of binoculars
+##   (Pete, 13 Dec); a seeker's right click with them up tags the hider it sees through them: where they stood shows on
+##   every seeker's minimap for 2 s (tag_look, tags).
 ## Phase 2 of the plan: the rules, rounds, HUD and the ring. Bots wander as hiders and chase what they see as seekers
 ## (bot_brain.gd _hide_goal); their hiding spots, and the extras (ball pit, taunt, squeak, the hider's heartbeat, the
 ## final-minute ping, trip alarms), come in phases 3 and 4.
@@ -39,6 +41,12 @@ const SWEEP_BONUS := 4         # the round's first seeker, if every hider is cau
 const SIGHT := {"easy": 9.0, "normal": 15.0, "hard": 20.0}   # how far seeker bots see (plan §2)
 const FLEE_R := 10.0           # a hider bot runs from a seeker it sees this close
 const RED := Color(1.0, 0.16, 0.12)
+# (Pete, 13 Dec: "Give Binoculars to both hiders and seekers. If seekers spot someone in through binoculars you can tag
+# them (right click) which makes the spot you found them on the mini map for 2 seconds")
+const TAG_SHOW := 2.0          # a tag shows on the seekers' minimaps this long
+const TAG_FAR := 90.0          # the furthest a hider can be tagged
+const TAG_AGAIN := 1.5         # the same hider can't be tagged again for this long
+const COVER_LAYER := 1 << 6    # the covers' cloth hides you from a tag too (covers/sheet.gd, as bot_brain.gd _sees)
 
 var game: Node
 var on := false                # the fight has started
@@ -61,7 +69,9 @@ var spots := {}                # hider bot -> the spot it picked this round (bot
 var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 11 Dec)
 var covers: Node               # the sheets and covers to hide in (covers/covers.gd; Pete, 11 Dec), made the first time
                                # the mode is on
+var tags: Array = []           # [{at: where the hider stood, t: seconds left, who: the hider, by: the seeker}]
 # (the checks)
+var tags_made := 0
 var catches := 0
 var rounds_done := 0
 var sweeps := 0
@@ -101,6 +111,10 @@ func reset() -> void:
 		if is_instance_valid(f):
 			_kit(f, false)
 	seekers.clear()
+	for f in (game.fighters if game else []):
+		_binos(f, false)
+	tags.clear()
+	tags_made = 0
 	on = false
 	phase = "wait"
 	round_i = 0
@@ -126,6 +140,7 @@ func reset() -> void:
 func begin() -> void:
 	on = true
 	for f in game.fighters:
+		_binos(f, true)   # (everyone's, for the whole match: Pete, 13 Dec)
 		pts[f] = 0
 		hidden_t[f] = 0.0
 		found[f] = 0
@@ -167,6 +182,70 @@ func throw_bat(f: Node, dir := Vector3.ZERO) -> bool:
 
 func _glassing(f: Node) -> bool:
 	return is_instance_valid(f.binos) and f.binos.up_k > 0.3
+
+## (fighter.gd) a seeker's right click: with the binoculars up it tags, else it throws the bat
+func seeker_aim(f: Node) -> void:
+	if _glassing(f):
+		if tag_look(f) == null and f.is_player:
+			Sfx.play_ui(f, "ui_back", -10.0)   # (nobody there)
+	else:
+		throw_bat(f)
+
+## (right click, or bot_brain.gd) a seeker with its binoculars up tags the hider it sees through them nearest the middle
+## of the view: some of them in the lenses (yours as the HUD draws them; a bot's straight ahead, binoculars.gd CONE), in
+## clear sight (no wall or cover's cloth between), within TAG_FAR (a bot's own reach, bot_brain.gd). Returns who, or null.
+func tag_look(by: Node, far := TAG_FAR) -> Node:
+	if not on or phase != "seek" or not seekers.has(by) or not is_instance_valid(by.binos) or not by.binos.up():
+		return null
+	var eye: Vector3 = by.eye_pos()
+	var aim: Vector3 = by.aim_forward()
+	var cam: Camera3D = by.cam if by.is_player else null
+	var best: Node = null
+	var best_a := INF
+	for h in hiders():
+		if not h.alive:
+			continue
+		var low := 0.2 if h.lying else 0.5
+		for y in ([0.2, 0.35] if h.lying else ([low, 1.0] if h.crouching else [low, 1.0, 1.5])):
+			var pt: Vector3 = h.global_position + Vector3.UP * float(y)
+			var a := aim.angle_to(pt - eye)
+			if a >= best_a or eye.distance_to(pt) > far or not _in_lens(by, cam, pt, a):
+				continue
+			var q := PhysicsRayQueryParameters3D.create(eye, pt, 1 | COVER_LAYER)
+			if by.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				best_a = a
+				best = h
+	if best != null:
+		tag(by, best)
+	return best
+
+func _in_lens(by: Node, cam: Camera3D, pt: Vector3, a: float) -> bool:
+	if cam == null:
+		return a <= acos(by.binos.CONE)
+	if cam.is_position_behind(pt):
+		return false
+	var sz: Vector2 = by.get_viewport().get_visible_rect().size
+	var sp := cam.unproject_position(pt)
+	var r := minf(sz.x, sz.y) * 0.36   # (hud.gd _draw_binos: two round lenses side by side)
+	var c := sz * 0.5
+	return sp.distance_to(c - Vector2(r * 0.72, 0)) < r or sp.distance_to(c + Vector2(r * 0.72, 0)) < r
+
+## a hider tagged: where they stand now shows on every seeker's minimap for TAG_SHOW (ui/minimap.gd), and seeker bots
+## head there (bot_brain.gd _tag_spot); the tagger hears it and a tagged you is told
+func tag(by: Node, h: Node) -> void:
+	for t in tags:
+		if t.who == h and float(t.t) > TAG_SHOW - TAG_AGAIN:
+			return
+	tags.append({"at": h.global_position, "t": TAG_SHOW, "who": h, "by": by})
+	tags_made += 1
+	var p: Node = _player()
+	if by.is_player:
+		game.center_msg.emit("TAGGED %s" % String(h.display_name).to_upper(), "On the seekers' map for %d s" % roundi(TAG_SHOW), 1.2)
+		Sfx.play_ui(game, "bing", -6.0, 1.3)
+	elif p != null and seekers.has(p):
+		Sfx.play_ui(game, "bing", -14.0, 1.5)   # (a bot's tag: look at the map)
+	elif h == p:
+		game.center_msg.emit("SPOTTED", "A seeker tagged you · move!", 1.2)
 
 ## (the HUD) the clock: the hiding time, then the hunt's, counting down
 func time_left() -> float:
@@ -212,12 +291,16 @@ func tick(dt: float) -> void:
 					_next_round()
 	if bats:
 		bats.tick(dt)
+	for t in tags:
+		t.t = float(t.t) - dt
+	tags = tags.filter(func(t): return float(t.t) > 0.0)
 	_tick_rings()
 
 func _next_round() -> void:
 	round_i += 1
 	_round_hidden.clear()
 	spots.clear()
+	tags.clear()
 	if bats:
 		bats.clear()
 	for f in seekers.duplicate():
@@ -343,6 +426,9 @@ func _finish() -> void:
 		bats.clear()
 	for f in seekers.duplicate():
 		_set_seeker(f, false)
+	for f in game.fighters:
+		_binos(f, false)
+	tags.clear()
 	game._win(best())
 
 ## most points; a tie goes to whoever was hidden longest (plan §2)
@@ -368,10 +454,16 @@ func _set_seeker(f: Node, on_: bool) -> void:
 		_kit(f, false)
 	f._refresh_weapon_models()
 
-## (Pete, 12 Dec: "make it so the seekers in the hide and seek mode have a red uniform and give all seekers
-## binoculars") the red uniform over their clothes (uniform.gd) and the binoculars round their neck (binoculars.gd)
+## (Pete, 12 Dec: "make it so the seekers in the hide and seek mode have a red uniform") the red uniform over their
+## clothes (uniform.gd)
 func _kit(f: Node, on_: bool) -> void:
 	Uniform.dress(f.model, on_)
+	f._shown_weapon = ""   # (your first-person sleeves go red with the uniform, and back)
+
+## the binoculars round their neck (binoculars.gd): seekers' first (Pete, 12 Dec), everyone's for the match since 13 Dec
+func _binos(f: Node, on_: bool) -> void:
+	if on_ == is_instance_valid(f.binos):
+		return
 	if is_instance_valid(f.binos):
 		f.binos.queue_free()
 	f.binos = null
@@ -380,7 +472,6 @@ func _kit(f: Node, on_: bool) -> void:
 		b.setup(f)
 		f.add_child(b)
 		f.binos = b
-	f._shown_weapon = ""   # (your first-person sleeves go red with the uniform, and back)
 
 ## the seekers' mark (plan §2): a small glowing red ring over the head, seen only in sight (no through-walls look)
 func _make_ring(f: Node) -> MeshInstance3D:

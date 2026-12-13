@@ -1377,8 +1377,9 @@ func _process(dt: float) -> void:
 		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
 		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
-	if is_instance_valid(player.binos):   # (Hide & Seek: a seeker's binoculars, held up on this key)
-		gl.append("%s  BINOCULARS" % _key_of("use_mine"))
+	if is_instance_valid(player.binos):   # (Hide & Seek: everyone's binoculars, held up on this key; a seeker tags through them)
+		var hs_b: Node = game.get("hide_seek") if game else null
+		gl.append("%s  BINOCULARS%s" % [_key_of("use_mine"), ("  ·  %s TAG" % _btn_of("aim")) if hs_b and hs_b.is_seeker(player) else ""])
 	# (the boost's time left is its ring now: ui/boost_hud.gd)
 	if player.daze_t > 0.0:
 		gl.append("STUNNED")
@@ -1749,6 +1750,15 @@ func _draw_binos(c: Vector2, k: float) -> void:
 		var zp := c + Vector2(-tw * 0.5, r * 0.82)
 		_optic.draw_string(_font, zp + Vector2(0, 2.0 * u), zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5 * ke))
 		_optic.draw_string(_font, zp, zt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.9 * ke))
+		# a seeker in the hunt: how to tag who they see (Pete, 13 Dec)
+		var hs_t: Node = game.get("hide_seek") if game else null
+		if hs_t and hs_t.on and hs_t.phase == "seek" and hs_t.is_seeker(player):
+			var tt := "%s  TAG" % _btn_of("aim")
+			var fs2 := roundi(22.0 * u)
+			var tw2 := _font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+			var tp := c + Vector2(-tw2 * 0.5, r * 0.82 + 30.0 * u)   # (under the zoom, on the dark where the lenses meet)
+			_optic.draw_string(_font, tp + Vector2(0, 2.0 * u), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(0, 0, 0, 0.5 * ke))
+			_optic.draw_string(_font, tp, tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 0.55, 0.5, 0.9 * ke))
 
 ## an enemy right under the crosshair and in reach: guns 150 m, the bat (or fists) its reach
 func _enemy_in_sights() -> bool:

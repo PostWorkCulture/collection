@@ -1,7 +1,9 @@
 extends Node3D
-## Hide & Seek: a seeker's binoculars (Pete, 12 Dec: "give all seekers binoculars"). hide_mode.gd gives every seeker a
-## pair and takes it back when the round ends. They hang on the chest; held up, both hands bring them to the eyes.
-## - You: hold Q (Lay mine; seekers carry none) or the d-pad's left to look through them: the view closes to two round
+## Hide & Seek: binoculars (Pete, 12 Dec: "give all seekers binoculars"; 13 Dec: "Give Binoculars to both hiders and
+## seekers"). hide_mode.gd gives everyone a pair as the match starts and takes them back at its end. They hang on the
+## chest; held up, both hands bring them to the eyes. A seeker's right click with them up tags the hider it sees
+## (hide_mode.gd tag_look).
+## - You: hold Q (Lay mine; nobody carries mines in this mode) or the d-pad's left to look through them: the view closes to two round
 ##   lenses and zooms 4x, and the wheel or the d-pad up and down zooms 2x to 6x a notch at a time, as the snipers do.
 ##   Over the shoulder the view goes to the eyes while they're up. You can't swing or throw the bat with them up.
 ## - Bots: a seeker with nobody in sight stops now and then to look round with them (bot_brain.gd "glass"); held up,

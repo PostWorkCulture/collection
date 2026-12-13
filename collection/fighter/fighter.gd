@@ -102,7 +102,7 @@ var display_name := "You"
 var band_color := Color(0.18, 0.5, 0.88)
 var character := ""              # rigged model id (characters/<id>/); "" = from the display name
 var model: Node3D = null         # the rigged, motion-captured body when this character has one (AAA phase 1)
-var binos: Node = null           # Hide & Seek: a seeker's binoculars (game/modes/binoculars.gd; Pete, 12 Dec)
+var binos: Node = null           # Hide & Seek: everyone's binoculars (game/modes/binoculars.gd; Pete, 12 and 13 Dec)
 var game: Node = null            # the match (main.gd's CollectionGame node), set before add_child
 var home: Variant = null         # test dummies respawn at their own spot: [Vector3, yaw]
 
@@ -539,7 +539,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		_fire_ads_t = 0.0
 		_aim_eaten = true
 	elif e.is_action_pressed("aim") and game != null and game.get("hide_seek") != null and game.hide_seek.is_seeker(self):
-		game.hide_seek.throw_bat(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd)
+		game.hide_seek.seeker_aim(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd; with
+		# the binoculars up it tags the hider seen through them, Pete, 13 Dec)
 		_aim_eaten = true
 	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed and daze_t <= 0.0:
 		if item_next() == "stun":

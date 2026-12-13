@@ -185,6 +185,20 @@ func _draw() -> void:
 				s = s.normalized() * (rad - 9.0)
 			draw_circle(c + s, 5.0, SEEK_RED)
 			draw_arc(c + s, 5.0, 0, TAU, 16, Color(0.2, 0.02, 0.0), 1.5, true)
+		# (Pete, 13 Dec) a seeker's binocular tag: where the hider was seen, for 2 s, to every seeker: a white-edged red dot
+		# with a ring spreading out from it twice a second, fading at the end, pinned to the rim when far
+		if me_seek:
+			for t in hs.tags:
+				var dt: Vector3 = (t.at as Vector3) - me
+				var st := Vector2(dt.x * r.x + dt.z * r.z, -(dt.x * f.x + dt.z * f.z)) * k
+				if st.length() > rad - 9.0:
+					st = st.normalized() * (rad - 9.0)
+				var left := float(t.t)
+				var a := minf(1.0, left / 0.4)
+				var grow := fmod(hs.TAG_SHOW - left, 0.5) / 0.5
+				draw_arc(c + st, 6.0 + grow * 14.0, 0, TAU, 32, Color(SEEK_RED, (1.0 - grow) * 0.9 * a), 2.0, true)
+				draw_circle(c + st, 6.0, Color(SEEK_RED, a))
+				draw_arc(c + st, 6.0, 0, TAU, 20, Color(1, 1, 1, 0.9 * a), 1.5, true)
 	# (King of the Hill) the Hill as a gold ring to scale and the loose crown as a gold dot, pinned to the rim when far
 	var kg: Node = game.get("king") if game else null
 	if kg and kg.on:

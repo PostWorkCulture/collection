@@ -325,6 +325,10 @@ func _perceive() -> void:
 			visible_foes.append(o)
 			known_foes.append(o)
 			_last_seen[o] = [o.global_position, _now()]
+	# (Hide & Seek, Pete 13 Dec) a seeker looking through its binoculars tags a hider it sees in them, out to TAG_SIGHT
+	# times its sight, for the others and itself (_tag_spot)
+	if hs != null and is_instance_valid(f.binos) and f.binos.up() and hs.tag_look(f, see_far * TAG_SIGHT) != null:
+		glass_sees += 1
 
 func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
 	if src == f or not f.alive or f.global_position.distance_to(pos) > radius:
@@ -642,6 +646,26 @@ var glass_looks := 0               # (the checks) times a seeker stopped to look
 var _glass_t := 6.0                # till it next stops to look through them
 var _glass_left := 0.0             # this look's time left
 var _glass_yaw := 0.0              # the way it faced as it stopped (it sweeps either side of it)
+const TAG_GO := 45.0               # a seeker heads for a tag this close (Pete, 13 Dec)
+const TAG_SIGHT := 3.0             # and tags through its binoculars out to this many times its sight
+const TAG_KEEP := 8.0              # and keeps on there this long after the tag shows
+var tag_follows := 0               # (the checks) tags it set off for
+var glass_sees := 0                # (the checks) times it saw a hider with its binoculars up
+var _tag_go := Vector3.INF
+var _tag_until := 0.0
+## where another seeker's tag sends it: the nearest fresh one within TAG_GO, kept TAG_KEEP s or till it gets there
+func _tag_spot(hs: Node) -> Vector3:
+	for t in hs.tags:
+		var at: Vector3 = t.at
+		if float(t.t) > hs.TAG_SHOW - 1.0 and f.global_position.distance_to(at) < TAG_GO \
+				and (_tag_go == Vector3.INF or at.distance_to(_tag_go) > 2.0) \
+				and (_tag_go == Vector3.INF or f.global_position.distance_to(at) < f.global_position.distance_to(_tag_go)):
+			_tag_go = at
+			_tag_until = _now() + TAG_KEEP
+			tag_follows += 1
+	if _tag_go != Vector3.INF and (_now() > _tag_until or f.global_position.distance_to(_tag_go) < 2.5):
+		_tag_go = Vector3.INF
+	return _tag_go
 func _hide_goal(hs: Node) -> void:
 	if hs.is_seeker(f):
 		if hs.phase != "seek":
@@ -658,6 +682,8 @@ func _hide_goal(hs: Node) -> void:
 			if state != "chase":
 				chases += 1
 			_set_state("chase", _chase_spot())
+		elif _tag_spot(hs) != Vector3.INF:   # a seeker's tag (Pete, 13 Dec): off to where they were seen
+			_set_state("chase", _tag_go)
 		elif _heard_t > 0.0:
 			_set_state("listen", _heard)
 		else:

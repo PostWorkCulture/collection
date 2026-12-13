@@ -4764,10 +4764,50 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 	await _wait(0.3)
 	var z5: int = player.binos.zoom
 	await _snap("hide_03_binoculars.png")
+	# (Pete, 13 Dec) a tag: a hider stood in clear sight ahead, right click with them up; then one behind you
+	var tag_txt := "no hider"
+	if h != null:
+		var h_was: Vector3 = h.global_position
+		# turn to a way with 8 m clear and floor under its end
+		var sp := player.get_world_3d().direct_space_state
+		var clear := false
+		var ahead := Vector3.ZERO
+		var yaw0: float = player.yaw
+		for off in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, PI]:
+			player.yaw = yaw0 + float(off)
+			var fw0: Vector3 = player.forward()
+			var end: Vector3 = player.global_position + fw0 * 8.0
+			var floor_hit := sp.intersect_ray(PhysicsRayQueryParameters3D.create(end + Vector3.UP * 1.0, end + Vector3.DOWN * 1.0, 1))
+			if sp.intersect_ray(PhysicsRayQueryParameters3D.create(player.eye_pos(), end + Vector3.UP * 0.5, 1)).is_empty() and not floor_hit.is_empty():
+				clear = true
+				ahead = floor_hit.position
+				break
+		var fw: Vector3 = player.forward()
+		h.place(ahead + Vector3.UP * 0.05, 0.0)
+		await _wait(0.3)
+		var n0: int = hs.tags_made
+		var aim_ev := InputEventAction.new()
+		aim_ev.action = "aim"
+		aim_ev.pressed = true
+		player._unhandled_input(aim_ev)
+		var thrown_out: bool = hs.bats.bat_down(player) != Vector3.INF
+		var tagged: bool = hs.tags_made == n0 + 1 and not hs.tags.is_empty() and hs.tags[-1].who == h
+		var at_ok: bool = tagged and (hs.tags[-1].at as Vector3).distance_to(h.global_position) < 0.5
+		await _snap("hide_03b_tag.png")
+		var again: bool = hs.tag_look(player) != null and hs.tags_made > n0 + 1   # (not twice in a row)
+		h.place(player.global_position - fw * 6.0, 0.0)
+		await _wait(0.2)
+		var n1: int = hs.tags_made
+		player._unhandled_input(aim_ev)
+		var behind: bool = hs.tags_made > n1
+		await _wait(2.2)
+		tag_txt = "ahead clear=%s: tagged=%s at their spot=%s, the bat stayed in hand=%s, again at once=%s; behind you tagged=%s; gone after 2 s=%s" % [clear, tagged, at_ok, not thrown_out, again, behind, hs.tags.is_empty()]
+		h.place(h_was, 0.0)
 	Input.action_release("use_mine")
 	await _wait(0.5)
 	player.force_input = false
-	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: the same=%s, a hider %s neither=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, kit.call(d0), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and h.binos == null, up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
+	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: the same=%s, a hider %s binoculars but no uniform=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, kit.call(d0), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and is_instance_valid(h.binos), up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
+	_log("AUTOTEST hide tag: %s (want true: true, true, true, false; false; true)" % tag_txt)
 
 ## Hide & Seek's thrown bat (Pete, 11 Dec: "right click should throw the bat ... it should glow for you to automatically
 ## picking it up again before people able to use it again (ensure it's not too easy to hit someone throwing it)"):
@@ -5204,8 +5244,9 @@ func _hide_checks() -> void:
 	var p2: Vector3 = player.global_position
 	_log("AUTOTEST hide round 2: round %d %s, seeker %s at the pen, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, someone else, true, false, 1, false)" % [hs.round_i, hs.phase, r2_seek.display_name, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
 	_log("AUTOTEST hide round 2 ok=%s" % r2)
-	var kits: int = game.fighters.filter(func(f): return Uniform.worn(f.model) or is_instance_valid(f.binos)).size()
-	_log("AUTOTEST hide round 2 kit: you out of the uniform, no binoculars=%s; the seeker in it with them=%s; anyone else=%d (want true, true, 1)" % [not Uniform.worn(player.model) and player.binos == null, Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits])
+	var kits: int = game.fighters.filter(func(f): return Uniform.worn(f.model)).size()
+	var binos_n: int = game.fighters.filter(func(f): return is_instance_valid(f.binos)).size()
+	_log("AUTOTEST hide round 2 kit: you out of the uniform, binoculars kept=%s; the seeker in it with them=%s; in uniform %d, with binoculars %d (want true, true, 1, 8)" % [not Uniform.worn(player.model) and is_instance_valid(player.binos), Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits, binos_n])
 	await _lie_checks()
 	# the clock runs out with hiders left: they win it, +5 each
 	hs.phase_t = 0.02
@@ -6518,7 +6559,14 @@ func _bots_match(cfg: Dictionary) -> void:
 			for c in f.get_children():
 				if c.get("glass_looks") != null:
 					glass += int(c.get("glass_looks"))
-		_log("AUTOTEST bots match (Hide & Seek): seekers stopped to look through their binoculars %d times" % glass)
+		var follows := 0
+		var g_sees := 0
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("tag_follows") != null:
+					follows += int(c.get("tag_follows"))
+					g_sees += int(c.get("glass_sees"))
+		_log("AUTOTEST bots match (Hide & Seek): seekers stopped to look through their binoculars %d times, saw a hider through them %d times, tagged a hider %d times, set off for another's tag %d times" % [glass, g_sees, game.hide_seek.tags_made, follows])
 		var bt: Node = game.hide_seek.bats
 		_log("AUTOTEST bots match (Hide & Seek): bats thrown by bots %d (all %d), catches by a throw %d of %d catches, picked up again %d, came back by themselves %d, still out at the end %d" % [throws, bt.thrown, bt.throw_catches, game.hide_seek.catches, bt.taken_back, bt.came_back, bt.bats.size()])
 		var cv: Node = game.hide_seek.covers
