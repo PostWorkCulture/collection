@@ -732,41 +732,28 @@ func _house(nm: String, cx: float, cz: float, sx: float, sz: float, spec: Dictio
 	if fy == INF:
 		fy = _floor_for(cx, cz, sx, sz)
 	var b: Dictionary = kit.building(cx, cz, sx, sz, fy, spec)
-	_door_steps(cx, cz, sx, sz, fy, spec.get("doors", []))
+	_door_steps(fy, b.openings)
 	inside_spots.append_array(b.inside)
 	if spec.get("top", true):
 		top_spots.append_array(b.top)
 	places[nm] = Vector3(cx, fy, cz)
 	return b
 
-## a step up to each ground-floor door that stands above the ground outside it (a building on a slope, on its plinth)
-func _door_steps(cx: float, cz: float, sx: float, sz: float, fy: float, doors: Array) -> void:
-	for d in doors:
-		if d.size() > 2 and int(d[2]) > 0:
+## a step up to each ground-floor door that stands above the ground outside it (a building on a slope, on its plinth);
+## from the building's own openings (13 Dec: a door slides along its wall to fit, Kit.building)
+func _door_steps(fy: float, openings: Array) -> void:
+	for op in openings:
+		if not op.door or (op.at as Vector3).y > fy + 0.05:
 			continue
-		var u := float(d[1])
-		var out: Vector3
-		var at: Vector3
-		match String(d[0]):
-			"n":
-				out = Vector3(0, 0, -1)
-				at = Vector3(cx + u * sx, 0, cz - sz * 0.5)
-			"s":
-				out = Vector3(0, 0, 1)
-				at = Vector3(cx + u * sx, 0, cz + sz * 0.5)
-			"w":
-				out = Vector3(-1, 0, 0)
-				at = Vector3(cx - sx * 0.5, 0, cz + u * sz)
-			_:
-				out = Vector3(1, 0, 0)
-				at = Vector3(cx + sx * 0.5, 0, cz + u * sz)
+		var out: Vector3 = op.n
+		var at: Vector3 = op.at
 		var g := height_raw(at.x + out.x * 1.5, at.z + out.z * 1.5)
 		if fy - g < 0.25:
 			continue
 		var run := maxf(1.2, (fy - g) / tan(deg_to_rad(30.0)))
 		var foot := at + out * (run + 0.1)
 		foot.y = height_raw(foot.x, foot.z)
-		kit.stair(Vector3(at.x, fy, at.z) + out * 0.05, foot, float(d[3]) + 0.4 if d.size() > 3 else Kit.DOOR_W + 0.6, "stone", foot.y - 0.5)
+		kit.stair(Vector3(at.x, fy, at.z) + out * 0.05, foot, float(op.w) + 0.6, "stone", foot.y - 0.5)
 
 const HARBOUR_ROW := 38.5   # the harbour cottages' middle (x), 7 m deep, their backs to the lane
 const MIDDLE_ROW := -54.0   # (their backs against the upper terrace's wall: a metre's slot behind them trapped bots)
@@ -788,8 +775,9 @@ func _village() -> void:
 	places["the cellar"] = Vector3(-37.0, cy, -27.0)
 	# the net loft by the beach: a store below, the loft above, a flat roof (a zip up its quay side); 8 m deep, so the
 	# stairs inside have room at their foot. No stars on its roof: the bots' map doesn't carry them up its zip (Known issues)
+	# (13 Dec: its stairs up the east wall, were the west's: its west door opened onto their side)
 	_cottages["loft"] = _house("the net loft", -30.0, -37.5, 6.0, 8.0, {"storeys": 2, "finish": "wood_dark", "roof": "flat", "hatch": "e", "top": false,
-			"stair_side": "w", "doors": [["s", 0.0], ["w", 0.2]], "windows": [["s", 0.0, 1], ["n", 0.0, 1]]})
+			"stair_side": "e", "doors": [["s", 0.0], ["w", 0.2]], "windows": [["s", 0.0, 1], ["n", 0.0, 1]]})
 	# the harbour row: two cottages between the pub and the green, their fronts on the quay, their backs on the lane
 	_cottages["h1a"] = _house("harbour cottage 1", -HARBOUR_ROW, -11.5, 7.0, 9.0, {"finish": "blue", "doors": [["e", -0.25], ["w", 0.25]], "windows": [["e", 0.2], ["s", 0.0]]}, H1)
 	_cottages["h1b"] = _house("harbour cottage 2", -HARBOUR_ROW, 2.5, 7.0, 9.0, {"finish": "coral", "doors": [["e", -0.25], ["w", 0.2]], "windows": [["e", 0.2], ["n", 0.0]]}, H1)
@@ -1238,7 +1226,7 @@ func _beach_and_caves() -> void:
 	# the café on the clifftop, over cave A
 	_house("the café", -8.0, -57.5, 10.0, 6.0, {"finish": "yellow", "top": false, "doors": [["s", -0.25], ["e", 0.0]], "windows": [["s", 0.2], ["w", 0.0]]}, TOP + 0.02)
 	# the chapel on the clifftop's east end, its door towards the sea (Pete, 10 Dec: buildings on the east side too)
-	var chapel := _house("the chapel", 40.0, -57.0, 7.0, 10.0, {"finish": "white", "top": false, "doors": [["s", 0.0, 0, 2.2, 3.2]], "windows": [["e", 0.0], ["w", 0.0]]}, TOP + 0.02)
+	var chapel := _house("the chapel", 40.0, -57.0, 7.0, 10.0, {"finish": "white", "top": false, "doors": [["s", 0.0, 0, 3.0, 3.2]], "windows": [["e", 0.0], ["w", 0.0]]}, TOP + 0.02)   # (its door 3 m, was 2.2: Pete, 13 Dec)
 	# its bell-cote on the south gable: two white piers, a little slate roof, the bell between
 	var bc := Vector3(40.0, (chapel.ridge as Vector3).y, -52.35)
 	kit.box(bc + Vector3(0, 0.1, 0), Vector3(1.7, 0.3, 0.8), "white", Basis(), false)
@@ -1518,7 +1506,8 @@ func _wreck() -> void:
 
 func _headland() -> void:
 	# the keeper's cottage on the top (one of the shops stood by it until 11 Dec: now it's at the fish cellar below)
-	_house("the keeper's cottage", 65.0, 12.0, 7.0, 6.0, {"finish": "white", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["n", 0.0], ["s", -0.25]]})
+	# (13 Dec: its south window went round to the east wall, where its south door had no room to be wider)
+	_house("the keeper's cottage", 65.0, 12.0, 7.0, 6.0, {"finish": "white", "top": false, "doors": [["w", 0.0], ["s", 0.25]], "windows": [["n", 0.0], ["e", 0.0]]})
 	# the coastguard house on the top, over the cove and the wreck: two floors and a flat roof to watch the bay from (a
 	# zip up its west wall to the hatch); with the fish cellar and the chapel it puts buildings on the east side too
 	var cg := _house("the coastguard house", 67.0, -9.0, 8.0, 10.0, {"storeys": 2, "finish": "blue", "roof": "flat", "hatch": "w",

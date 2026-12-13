@@ -5,7 +5,15 @@ extends RefCounted
 ## The buildings (walls with doors and windows cut out, floors, gable and flat roofs, stairs inside) are made from the
 ## same pieces, so every cottage is different but they belong together.
 
-const DOOR_W := 1.6
+## (Pete, 13 Dec: "Make the doorways wider on cove so it's easier to get in and out of buildings") 2.6 m, was 1.6; where
+## a window, the stairs inside or the wall's end leave less room a door is as wide as fits and slides along to it
+## (building(): DOOR_GAP clear of the next opening or stair, DOOR_END of the corner), never narrower than DOOR_W_MIN,
+## the old width
+const DOOR_W := 2.6
+const DOOR_W_MIN := 1.6
+const DOOR_GAP := 0.4         # (the frames: 0.16 a side, and some wall between)
+const DOOR_END := 0.95        # (the corner's quoins, 0.71 along each face, and the frame)
+const STAIR_NEAR := 1.2       # (a stair or the cellar's hole this near a wall's inside face is in the way of a door in it)
 const DOOR_H := 2.6
 ## windows people use are the Mansion's size (DESIGN.md §9c, plan section "What doesn't change")
 const WIN_W := 4.4
@@ -399,17 +407,63 @@ func building(cx: float, cz: float, sx: float, sz: float, fy: float, spec: Dicti
 		"e": [Vector3(x1, fy, z0), Vector3(x1, fy, z1)],
 	}
 	var open := {"n": [], "s": [], "e": [], "w": []}
+	var wide: Array = []   # (the doors at the standard width, fitted to the room they have below)
 	for dd in spec.get("doors", []):
 		var len_s: float = sx if dd[0] in ["n", "s"] else sz
 		var u := (float(dd[1]) + 0.5) * len_s
 		var w: float = float(dd[3]) if dd.size() > 3 else DOOR_W
 		var y0 := STOREY * float(dd[2]) if dd.size() > 2 else 0.0
-		open[dd[0]].append([u - w * 0.5, u + w * 0.5, y0, y0 + (float(dd[4]) if dd.size() > 4 else DOOR_H)])
+		var o := [u - w * 0.5, u + w * 0.5, y0, y0 + (float(dd[4]) if dd.size() > 4 else DOOR_H)]
+		open[dd[0]].append(o)
+		if dd.size() <= 3:
+			wide.append([dd[0], o, len_s])
 	for ww in spec.get("windows", []):
 		var len_w: float = sx if ww[0] in ["n", "s"] else sz
 		var uw := (float(ww[1]) + 0.5) * len_w
 		var y0w := STOREY * float(ww[2]) + SILL if ww.size() > 2 else SILL
 		open[ww[0]].append([uw - WIN_W * 0.5, uw + WIN_W * 0.5, y0w, y0w + WIN_H])
+	# (Pete, 13 Dec) each wide door kept DOOR_GAP clear of the openings either side of it on its storey, of the stairs up
+	# and the cellar's hole on the ground floor, and DOOR_END off the corners: as wide as the room there lets it (up to
+	# DOOR_W), slid along from where the spec puts it only as far as it must; with less room than DOOR_W_MIN it stays
+	# the old door, where the spec puts it
+	var blocks: Array[Rect2] = []
+	if storeys > 1:
+		blocks.append(_stair_hole(x0, z0, sx, sz, spec.get("stair_side", "w")))
+	if spec.has("cellar"):
+		blocks.append(_stair_hole(x0, z0, sx, sz, spec.get("cellar_side", spec.get("stair_side", "w"))))
+	for wd in wide:
+		var o: Array = wd[1]
+		var sd: String = wd[0]
+		var um := (float(o[0]) + float(o[1])) * 0.5
+		var lo := DOOR_END
+		var hi := float(wd[2]) - DOOR_END
+		var spans: Array = []
+		for o2 in open[sd]:
+			if not is_same(o2, o) and float(o2[2]) < float(o[3]) and float(o2[3]) > float(o[2]):
+				spans.append([float(o2[0]), float(o2[1])])
+		if float(o[2]) < 0.05:
+			for r in blocks:
+				var near: float
+				match sd:
+					"n": near = r.position.y - (z0 + WALL)
+					"s": near = (z1 - WALL) - r.end.y
+					"w": near = r.position.x - (x0 + WALL)
+					_: near = (x1 - WALL) - r.end.x
+				if near < STAIR_NEAR:
+					spans.append([r.position.x - x0, r.end.x - x0] if sd in ["n", "s"] else [r.position.y - z0, r.end.y - z0])
+		for s in spans:
+			if (float(s[0]) + float(s[1])) * 0.5 < um:
+				lo = maxf(lo, float(s[1]) + DOOR_GAP)
+			else:
+				hi = minf(hi, float(s[0]) - DOOR_GAP)
+		if hi - lo < DOOR_W_MIN:
+			o[0] = um - DOOR_W_MIN * 0.5
+			o[1] = um + DOOR_W_MIN * 0.5
+			continue
+		var dw := minf(DOOR_W, hi - lo)
+		var dm := clampf(um, lo + dw * 0.5, hi - dw * 0.5)
+		o[0] = dm - dw * 0.5
+		o[1] = dm + dw * 0.5
 	for sd in sides:
 		var p0: Vector3 = sides[sd][0]
 		var p1: Vector3 = sides[sd][1]
@@ -548,11 +602,24 @@ func _dress(sides: Dictionary, open: Dictionary, dirs: Dictionary, fin: String, 
 			box(foot + Vector3.UP * (hh + fr * 0.5) + n * 0.04, Vector3(w + fr * 2.0, fr, 0.1), "trim", bs, false)
 			if door:
 				if y0 < 0.05:
-					# a slate hood on two white brackets
-					var top := foot + Vector3.UP * (hh + 0.55)
-					ramp(top + n * 0.05, top + n * 0.85 + Vector3.DOWN * 0.3, w + 0.8, 0.1, "slate", false)
+					# a slate hood on two white brackets, 0.4 past the door each side (13 Dec, the doors wider: less where
+					# a window's frame or the corner's quoins come nearer, so it doesn't cut through them)
+					var el := minf(0.4, u0 - 0.75)
+					var er := minf(0.4, len_s - u1 - 0.75)
+					for o2 in ops:
+						if is_same(o2, o) or float(o2[2]) > hh + 0.6:
+							continue
+						if float(o2[1]) <= u0:
+							el = minf(el, u0 - float(o2[1]) - fr - 0.04)
+						elif float(o2[0]) >= u1:
+							er = minf(er, float(o2[0]) - u1 - fr - 0.04)
+					el = maxf(el, fr + 0.02)
+					er = maxf(er, fr + 0.02)
+					var top := foot + along * (er - el) * 0.5 + Vector3.UP * (hh + 0.55)
+					ramp(top + n * 0.05, top + n * 0.85 + Vector3.DOWN * 0.3, w + el + er, 0.1, "slate", false)
 					for e in [-1.0, 1.0]:
-						box(foot + along * e * (w * 0.5 + 0.2) + Vector3.UP * (hh + 0.25) + n * 0.3, Vector3(0.12, 0.4, 0.55), "trim", bs, false)
+						var ex: float = el if e < 0.0 else er
+						box(foot + along * e * (w * 0.5 + minf(0.2, ex - 0.06)) + Vector3.UP * (hh + 0.25) + n * 0.3, Vector3(0.12, 0.4, 0.55), "trim", bs, false)
 				continue
 			# a sill
 			box(foot + Vector3.DOWN * 0.06 + n * 0.1, Vector3(w + 0.4, 0.12, 0.26), "trim", bs, false)
