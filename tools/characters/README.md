@@ -81,6 +81,27 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
    - Looping clips start at their first key (retarget.py keys from frame 1, which left a frame's hold at every
      loop), and loops whose last pose isn't their first are eased to join.
 
+8. **The mouth and eyes** — `draw_face.py <collection/characters/<id>/<id>.glb> [<check picture .png> [dry]]` (plain
+   Python, numpy, Pillow), after the clean-up. The mouths in the 1024 textures are about four texels thick, jagged
+   close up, and the eyes are soft lumpy blobs, some cut by a seam, so the game draws them itself
+   (`characters/blink.gdshader`): the mouth a curve with round ends, each eye a rounded oval, sharp at any distance,
+   over patches of the face's own skin colour that cover the old ones. The script finds the drawn mouth (the biggest
+   dark mark under the eyes with skin all round it) and fits the curve; finds each eye's mark where `find_eyes.py`
+   put it and measures its middle, size and roundness (both eyes share the size; one a fringe or a seam hides is the
+   other mirrored); and writes what the shader needs. Into the .glb: a second UV set that says where each vertex of
+   the face's front is on the face (x across, y up from the mouth's middle, in the model's units; every other vertex
+   is sent 8 units up, and by the eyes anything standing further out than they do, a fringe, is not the face), with
+   the face round the mouth pressed onto its smooth sheet as `MOUTH_FLAT` does. Into the json: `_mouth` (the curve,
+   its ends and thickness, its colour, how far the patch reaches, a skin texel and how the skin's shade runs across
+   the patch relative to it) and `drawn` in `_eyes` (the same for the eyes). The check picture shows the face from in
+   front as the texture has it and as it will be drawn; `dry` writes only that. Read the lines it prints: an eye
+   "measured" with a low number, or a skin fit far off, wants its check picture looked at. Run it once on a clean
+   file (a second run measures again but leaves the face's shape alone). The template's characters are measured as
+   the game recolours them, so run it on each (`new_from_template.py` copies the template's, which is right until
+   the skin colour changes much; run it again then).
+   `make_template.py <source> <out> --only=regions` rewrites just a template's colour map (the soft edges of the
+   face's dark marks are skin there, not the jacket's slot).
+
 Checking in the game: `godot --path collection --fixed-fps 60 --resolution 900x900 res://characters/character_review.tscn
 -- --out=<folder>` puts each character alone in the menu's studio and writes stills (body, face close-ups, every
 menu pose, the head turned and tipped, walk, run, guard, crouch, crawl; `--near=0.55` moves the body cameras in

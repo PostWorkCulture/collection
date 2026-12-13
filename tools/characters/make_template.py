@@ -18,7 +18,9 @@ recolour it without touching the rig:
 
 Slots come from each texel's colour (skin tones, light, dark, a saturated accent) and the body part the mesh puts
 there (each triangle goes to the bone that carries most of it), so light on the head is hair and light elsewhere is
-trim. Dark marks on the face (eyes, mouth, brows) are slot 0 and never recoloured.
+trim. Dark marks on the face (eyes, mouth, brows) are slot 0 and never recoloured; their soft edges are skin, as
+dark as they were, so a mark's outline takes the skin's colour and not the jacket's (13 Dec: the specks of teal,
+pink and white round the template characters' eyes and mouths).
 
 Needs Python 3 with numpy and Pillow. Re-run it after re-rigging or cleaning the source character.
 """
@@ -200,6 +202,26 @@ def classify(rgb, part):
     return slot, f
 
 
+FACE_DARK = 0.10        # a face mark's texel darker than this stays black (slot 0); lighter, it is the mark's soft edge
+FACE_EDGE = 3           # ... and so is anything of another slot within this many texels of the mark
+
+
+def face_edges(slot, part, lum, shade):
+    """the soft edges of the face's dark marks become skin, shaded as dark as they were. Without it they landed in
+    whatever slot their grey matched (the top's, mostly) or stayed as kept greys: specks of the jacket's colour round
+    the eyes and mouth, and a pale outline on dark skin."""
+    skin = (slot == 1) & (part == 1)
+    if skin.sum() < 16:
+        return 0
+    ref = float(np.median(lum[skin]))
+    near_skin = box_blur(skin.astype(np.float32), 7)
+    by_mark = box_blur(((slot == 0) & (part == 1)).astype(np.float32), FACE_EDGE) > 0   # (not the jaw's underside or the hairline)
+    edge = (part == 1) & by_mark & (near_skin > 0.3) & ((slot >= 3) | ((slot == 0) & (lum > FACE_DARK)))
+    slot[edge] = 1
+    shade[edge] = np.clip(lum[edge] / max(ref, 0.02), 0.15, 2.0)
+    return int(edge.sum())
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
@@ -230,6 +252,16 @@ def main():
         ref = float(np.median(lum[m]))
         ratio = lum[m] / max(ref, 0.02)
         shade[m] = np.clip(1.0 + (ratio - 1.0) * SHADE_KEEP, 0.15, 2.0)
+    n_edge = face_edges(slot, part, lum, shade)
+
+    reg = np.zeros((size, size, 3), np.uint8)
+    reg[..., 0] = slot * 32
+    reg[..., 1] = np.clip(shade * 127.5 + 0.5, 0, 255).astype(np.uint8)
+    reg[..., 2] = part * 40
+    Image.fromarray(reg).save(odir / f"{out_id}_regions.png", optimize=True)
+    if opts.get("only") == "regions":   # --only=regions: just the colour map again, the model and its texture left alone
+        print(f"{out_id}: regions only, from {src}; {n_edge} texels are the face marks' soft edges")
+        return
 
     grey = np.repeat(lum[..., None], 3, 2)                       # slot 0 (face marks) keeps its own light, in grey
     for s, name in enumerate(SLOTS):
@@ -247,12 +279,6 @@ def main():
     mat["name"] = out_id
     j.setdefault("asset", {})["extras"] = {"made_by": "tools/characters/make_template.py", "from": src}
     write_glb(odir / f"{out_id}.glb", j, bin_)
-
-    reg = np.zeros((size, size, 3), np.uint8)
-    reg[..., 0] = slot * 32
-    reg[..., 1] = np.clip(shade * 127.5 + 0.5, 0, 255).astype(np.uint8)
-    reg[..., 2] = part * 40
-    Image.fromarray(reg).save(odir / f"{out_id}_regions.png", optimize=True)
 
     guide = np.zeros((size, size, 3), np.uint8)
     for s, c in GUIDE.items():

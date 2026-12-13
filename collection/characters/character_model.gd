@@ -109,7 +109,8 @@ var _emote := ""                   # playing a celebration, dance or pose ("" = 
 var _emote_t := 0.0
 var _emote_next := ""              # after a one-off celebration ends, this plays (a dance)
 var _stance := 0.0
-var _lid_mat: ShaderMaterial = null # the blink, drawn over the face (characters/blink.gdshader)
+var _lid_mat: ShaderMaterial = null # the blink and the mouth, drawn over the face (characters/blink.gdshader)
+var _mouth_on := false              # the mouth is drawn by it, so it stays on (the json's "_mouth")
 var _eyes_rest: Array[Vector3] = [] # the eyes in the rest pose (skeleton space)
 var _blink_t := 3.0
 var _prev_hv := Vector2.ZERO
@@ -906,23 +907,30 @@ func is_emoting() -> bool:
 	return _emote != ""
 
 ## blinking (Pete, 27 Nov; 1v1 blinks; reworked after the 27 Nov review): every few seconds a lid comes down over
-## each eye and goes back up, drawn on the face itself by characters/blink.gdshader as the body's overlay (only while
-## blinking, and on a dead body, whose eyes stay shut). The eyes were found on each face by tools/characters/find_eyes.py,
-## in the texture's own coordinates ("uv_eyes"), so the lid is lit like the face and the hair stays in front of it.
+## each eye and goes back up, drawn on the face itself by characters/blink.gdshader as the body's overlay (a dead
+## body's eyes stay shut; the overlay is on all the time, since it draws the mouth and eyes too: _setup_mouth).
+## The eyes were found on each face by tools/characters/find_eyes.py; the lid is drawn on the face's own surface, so
+## it is lit like the face and the hair stays in front of it (on a drawn eye over the eye's patch; without one, in
+## the texture's own coordinates, "uv_eyes").
 const BlinkShader := preload("res://characters/blink.gdshader")
 func _setup_lids() -> void:
 	var ed: Dictionary = meta.get("_eyes", {})
 	var ue: Array = ed.get("uv_eyes", [])
-	if ue.is_empty() or meshes.is_empty() or _mats.is_empty():
+	var md: Dictionary = meta.get("_mouth", {})
+	if (ue.is_empty() and md.is_empty()) or meshes.is_empty() or _mats.is_empty():
 		return
 	var sm := ShaderMaterial.new()
 	sm.shader = BlinkShader
 	sm.set_shader_parameter("albedo_tex", _mats[0].albedo_texture)
-	sm.set_shader_parameter("skin_uv", Vector2(float(ed.uv[0]), float(ed.uv[1])))
 	sm.set_shader_parameter("roughness_v", _mats[0].roughness)
 	sm.set_shader_parameter("metallic_v", _mats[0].metallic)
 	sm.set_shader_parameter("rim_v", _mats[0].rim)
 	sm.set_shader_parameter("rim_tint_v", _mats[0].rim_tint)
+	var drawn := _setup_mouth(sm, md, ed.get("drawn", {}))
+	if ue.is_empty():
+		_lid_mat = sm
+		return
+	sm.set_shader_parameter("skin_uv", Vector2(float(ed.uv[0]), float(ed.uv[1])))
 	var cs := PackedVector2Array()
 	var rs := PackedVector2Array()
 	var us := PackedVector2Array()
@@ -934,7 +942,7 @@ func _setup_lids() -> void:
 		cs.append(Vector2(-9, -9))
 		rs.append(Vector2(1, 0))
 		us.append(Vector2(0, 1))
-	sm.set_shader_parameter("eye_count", mini(ue.size(), 2))
+	sm.set_shader_parameter("eye_count", 0 if drawn else mini(ue.size(), 2))
 	sm.set_shader_parameter("eye_c", cs)
 	sm.set_shader_parameter("eye_r", rs)
 	sm.set_shader_parameter("eye_u", us)
@@ -942,6 +950,53 @@ func _setup_lids() -> void:
 	for e in ed.get("eyes", []):
 		_eyes_rest.append(Vector3(float(e.pos[0]), float(e.pos[1]), float(e.pos[2])))
 	_blink_t = randf_range(1.0, 4.0)
+
+## the mouth and eyes (Pete, 13 Dec: "Some of the characters mouths have rough edges, check those and any other
+## flaws that could be smoothed out"): drawn by the same overlay, a clean curve and two rounded ovals over patches of
+## the face's own skin, in place of the texture's four-texel mouth and blurred eyes. The shapes, their colours and
+## where each vertex is on the face (the mesh's second UV set) come from tools/characters/draw_face.py. true if
+## the eyes are drawn (then the lids are theirs, not the texture's).
+func _setup_mouth(sm: ShaderMaterial, md: Dictionary, dd: Dictionary) -> bool:
+	var am := meshes[0].mesh as ArrayMesh
+	if md.is_empty() or am == null or (am.surface_get_format(0) & Mesh.ARRAY_FORMAT_TEX_UV2) == 0:
+		return false
+	var sk: Array = md.skin
+	var shade := PackedVector3Array()
+	for i in 6:
+		shade.append(Vector3(float(sk[0][i]), float(sk[1][i]), float(sk[2][i])))
+	sm.set_shader_parameter("mouth_curve", Vector3(float(md.curve[0]), float(md.curve[1]), float(md.curve[2])))
+	sm.set_shader_parameter("mouth_x", Vector2(float(md.x[0]), float(md.x[1])))
+	sm.set_shader_parameter("mouth_half", float(md.half))
+	sm.set_shader_parameter("mouth_patch", Vector2(float(md.patch[0]), float(md.patch[1])))
+	sm.set_shader_parameter("mouth_dark", Vector3(float(md.dark[0]), float(md.dark[1]), float(md.dark[2])))
+	sm.set_shader_parameter("mouth_ref", Vector2(float(md.ref[0]), float(md.ref[1])))
+	sm.set_shader_parameter("mouth_skin", shade)
+	sm.set_shader_parameter("mouth_on", true)
+	_mouth_on = true
+	meshes[0].material_overlay = sm
+	var dc: Array = dd.get("c", [])
+	if dc.is_empty():
+		return false
+	var cs := PackedVector2Array()
+	var sh := PackedVector3Array()
+	for e in mini(dc.size(), 2):
+		cs.append(Vector2(float(dc[e][0]), float(dc[e][1])))
+		var es: Array = dd.skin[e]
+		for i in 6:
+			sh.append(Vector3(float(es[0][i]), float(es[1][i]), float(es[2][i])))
+	var n_eyes := cs.size()
+	while cs.size() < 2:
+		cs.append(Vector2(-9, -9))
+	while sh.size() < 12:
+		sh.append(Vector3.ONE)
+	sm.set_shader_parameter("drawn_eyes", n_eyes)
+	sm.set_shader_parameter("drawn_c", cs)
+	sm.set_shader_parameter("drawn_ab", Vector2(float(dd.ab[0]), float(dd.ab[1])))
+	sm.set_shader_parameter("drawn_n", float(dd.n))
+	sm.set_shader_parameter("drawn_patch", Vector2(float(dd.patch[0]), float(dd.patch[1])))
+	sm.set_shader_parameter("drawn_dark", Vector3(float(dd.dark[0]), float(dd.dark[1]), float(dd.dark[2])))
+	sm.set_shader_parameter("drawn_skin", sh)
+	return true
 
 ## where the eyes are now (world), for close-up shots
 func eye_points() -> Array[Vector3]:
@@ -966,7 +1021,7 @@ func _blink(dt: float, dead: bool) -> void:
 			shut = clampf(t / 0.06, 0.0, 1.0) if t < 0.06 else (1.0 if t < 0.1 else clampf(1.0 - (t - 0.1) / 0.08, 0.0, 1.0))
 			if t > 0.18:
 				_blink_t = randf_range(1.8, 5.5) if randf() > 0.15 else 0.25   # now and then a double blink
-	var on := shut > 0.01
+	var on := shut > 0.01 or _mouth_on
 	var mi: MeshInstance3D = meshes[0]
 	if on != (mi.material_overlay != null):
 		mi.material_overlay = _lid_mat if on else null
