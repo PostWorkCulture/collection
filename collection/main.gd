@@ -1976,6 +1976,75 @@ func _movement_checks(cfg: Dictionary) -> void:
 		Input.action_release("move_forward")
 		_log("AUTOTEST walk %s: ended at %v, biggest step in one frame %.2f m" % [s.name, player.global_position, pop])
 	await _roof_zip_checks()
+	await _zip_grab_checks()
+
+## (Pete, 13 Dec: "Ziplines are still quite awkward to use and have to stand perfectly to activate them") the easier
+## grab (ziplines.gd _wants): a jump at the edge of the ring, a jump already in the air over it, stopping in it with no
+## keys, a jump while the handle's still on its way back down; and none from running past along the wall or from
+## standing inside the house just through the wall from a roof zip
+func _zip_grab_checks() -> void:
+	var roof: Dictionary = {}
+	var hall: Dictionary = {}
+	for line in ziplines.lines:
+		if line.roof and roof.is_empty() and (line.pad as Vector3).y < 1.0 and not line.has("stand"):
+			roof = line
+		elif not line.roof and hall.is_empty() and line.pane_at != null:
+			hall = line
+	var res: Array = []
+	if not roof.is_empty():
+		var n: Vector3 = roof.pad - roof.a
+		n.y = 0.0
+		n = n.normalized()
+		var side := Vector3(n.z, 0, -n.x)
+		var at: Vector3 = roof.get("ring_at", roof.pad)
+		var rr: float = float(roof.get("ring_r", roof.pad_r))
+		res.append(await _zip_try(roof, "roof zip, a jump at the ring's edge", at + side * (rr - 0.15), "jump", true))
+		res.append(await _zip_try(roof, "roof zip, a jump in the air over the ring", at - side * (rr - 0.3) + Vector3.UP * 1.3, "jump", true))
+		res.append(await _zip_try(roof, "roof zip, a jump as the handle comes back down", at + side * 0.6, "back", true))
+		res.append(await _zip_try(roof, "roof zip, stopped in the ring, no keys", at + side * (rr - 0.4), "stand", true))
+		res.append(await _zip_try(roof, "roof zip, running past along the wall", roof.pad + side * 5.0, "run", false))
+		res.append(await _zip_try(roof, "roof zip, standing inside the house through the wall", roof.pad - n * 1.5, "stand", false))
+	if not hall.is_empty():
+		var hat: Vector3 = hall.get("ring_at", hall.pad)
+		var hr: float = float(hall.get("ring_r", hall.pad_r))
+		res.append(await _zip_try(hall, "hall zip, stopped in the ring, no keys", hat + Vector3.RIGHT * (hr - 0.4), "stand", true))
+		res.append(await _zip_try(hall, "hall zip, a jump at the ring's edge", hat - Vector3.RIGHT * (hr - 0.15), "jump", true))
+	var ok := res.all(func(r): return bool(r[0]))
+	_log("AUTOTEST zip grab: %s: %s" % ["PASS" if ok else "FAIL", "; ".join(res.map(func(r): return String(r[1])))])
+
+## one try at a zip: placed at `at`, then a jump, stopping there, a jump with the handle half way back, or a run past
+## (along -side, through the ring); [as wanted, what happened]
+func _zip_try(line: Dictionary, what: String, at: Vector3, how: String, want: bool) -> Array:
+	ziplines.drop(player)
+	ziplines.reset_match()
+	await _wait(0.2)
+	var yaw := float(line.yaw)
+	if how == "run":
+		var n: Vector3 = (line.pad as Vector3) - (line.a as Vector3)
+		n.y = 0.0
+		var dir := Vector3(-n.z, 0, n.x).normalized()   # along the wall, back through the ring
+		yaw = atan2(dir.x, dir.z)
+	player.place(at + Vector3.UP * 0.05, yaw)
+	await get_tree().physics_frame
+	var p0 := player.global_position
+	if how == "back":
+		line.t = 0.6   # (the handle part way up, on its way back down)
+	if how == "jump" or how == "back":
+		Input.action_press("jump")
+		await _wait(0.15)
+		Input.action_release("jump")
+	elif how == "run":
+		Input.action_press("move_forward")
+	var t0 := Time.get_ticks_msec()
+	var secs := 1.0 if how != "run" else 1.8
+	while not player.zip_ride and Time.get_ticks_msec() - t0 < int(secs * 1000.0):
+		await get_tree().physics_frame
+	Input.action_release("move_forward")
+	var rode: bool = player.zip_ride
+	var took := (Time.get_ticks_msec() - t0) / 1000.0
+	ziplines.drop(player)
+	ziplines.reset_match()
+	return [rode == want, "%s: grabbed=%s%s (want %s), from %.1f m off the ring's middle, %.1f m up" % [what, rode, (" after %.2f s" % took) if rode else "", want, Vector2(p0.x - line.pad.x, p0.z - line.pad.z).length(), p0.y - (line.pad as Vector3).y]]
 
 ## (the Valley) the Fort in the pond: the old island gone, the roof, the cave's goodies (taken), its dragon (always there
 ## and asleep, even with you in the cave; woken all of a sudden: its fire hurting you in the open but not behind a pillar,

@@ -13,6 +13,15 @@ extends Node3D
 ## to come. The Mansion's zips are unchanged (asked for the Valley).
 ## The Valley's kit is simple (Pete, 4 Dec: "less space, less architecture ... super simple"): no pads, one cable and
 ## a handle, a slim timber post with a short arm at the top of each lift, a slim pole at each end of a cross zip.
+## Easier to get on (Pete, 13 Dec: "Ziplines are still quite awkward to use and have to stand perfectly to activate
+## them - improve it so it's easier/quicker to activate"), every zip on every map the same way (_wants):
+## - jump anywhere over the ring, from the ground or already in the air, up to the handle's height: on at once;
+## - walk into the wall at a zip up a wall (the Mansion's roof zips, the rocks' lifts): on at once, as before;
+## - stop anywhere in the ring (slower than a walk) for STAND_WAIT: on (was the Valley's only, 0.5 s);
+## - the rings are wider (GRAB_R) and the handle comes back down at 20 m/s (was 6): a grab asked for while it's still
+##   on its way is kept for WAIT_GRAB and happens the moment it's back, if you're still there.
+## Nothing grabs you through a wall (a ray from the ring's middle to you, knee high), and after a ride only the rings
+## near where you let go wait STAND_CD for a stand or a walk (the far end of a cross zip), not every zip.
 
 const Sfx := preload("res://audio/sfx.gd")
 
@@ -20,26 +29,35 @@ const SPEED := 11.0
 const HANG := 2.15            # from the handle down to the rider's feet
 ## (Pete, 10 Dec: "make the activation space a bit bigger") every zip's grab area half as wide again: the hall's
 ## lines 1.0 → 1.5 m, the roof zips 0.7 → 1.0, the Valley's 1.2 → 1.8; the floor rings follow (_marker)
-const PAD_R := 1.5
+## (Pete, 13 Dec: easier still) the hall's 1.5 → 2.0, the roof zips 1.0 → 1.6, the Valley's 1.8 → 2.2
+const PAD_R := 2.0
 const GLASS_BACK := 5.0       # (Pete, 26 Nov)
 ## the roof zips: the rider hangs this far out from the middle of the old ladder (0.72 m clear of the wall face, so
 ## the body doesn't touch the bricks); the cable runs a little nearer the wall, just in front of the rider's chest
 const ROOF_OUT := 0.6
 const ROOF_CABLE := 0.25
-const ROOF_PAD_R := 1.0
+const ROOF_PAD_R := 1.6
 const ROOF_OVER := 0.5        # the rider's feet end this far above the roof, then step in through the gap
 const STEP_OVER := 0.3        # seconds for that step, onto the roof 1 m in from the old ladder's middle
 const WALK_IN := 1.0          # m/s towards the wall (or pushing that way) on a roof zip's pad takes you up, no jump (Pete, 4 Dec)
+const INTO := 0.35            # how square to the wall the push has to be (about 70° either side; 0.5 until 13 Dec)
 ## the Valley's zips grab as 1v1's do (Pete, 1 Dec: "ziplines don't work on Valley": he stood on the pad, as in 1v1, and
 ## ours wanted a jump right under the handle): half a second anywhere on the pad and you're on, or jump for it at once;
 ## after a ride no zip takes you by standing for 3 s (1v1's, so the far pad doesn't send you straight back)
-const STAND_WAIT := 0.5
+## (13 Dec) every zip now, after 0.3 s, once you're slower than a walk (running through a ring doesn't take you); the
+## 3 s after a ride only holds at rings within STAND_CD_R of where you let go
+const STAND_WAIT := 0.3
+const STAND_SLOW := 2.5       # m/s across the ground: under this you're stopping in it, not running through
 const STAND_CD := 3.0
-const VALLEY_PAD_R := 1.8     # under the handle (no pad since 4 Dec; 1v1's was 2.8 m square, x 1.3; 1.2 until 10 Dec)
+const STAND_CD_R := 8.0
+const VALLEY_PAD_R := 2.2     # under the handle (no pad since 4 Dec; 1v1's was 2.8 m square, x 1.3; 1.2 until 10 Dec, 1.8 until 13 Dec)
+const GRAB_UP := 0.4          # a jump grabs from the ground up to this over the handle's height (feet HANG + this over the ring)
+const GRAB_DOWN := 0.6        # and from this far below the ring (a stair or a slope under its edge)
+const WAIT_GRAB := 1.2        # seconds a grab asked for while the handle's still coming back is kept
 const JUMP_OFF_UP := 9.0      # a jump off: this much up (a hop of about 1.1 m; the press is used up, so no jump on top)
 const JUMP_OFF_KEEP := 0.6    # and this share of the ride's speed along it (out from the wall on a lift)
 const REGRAB := 0.6           # seconds after letting go before a jump grabs a handle again
-const BACK := 6.0             # the handle's way back down, m/s
+const BACK := 20.0            # the handle's way back down, m/s (6 until 13 Dec: 2-3 s you couldn't grab it)
 const VALLEY_BACK := 25.0     # (the Valley's long cables: back in under 2 s, not 7.5)
 const GRAB_EASE := 0.18       # seconds to swing in under the handle from where you grabbed it
 ## per side: the pad (feet) at the top of the stairs, the handle's start and end, and the skylight pane it goes through
@@ -54,7 +72,8 @@ var lines: Array = []          # {a (handle start), b (handle end), pad, pad_r, 
                                #  yaw (rider's facing), exit (velocity on letting go at the top), pane (its glass body,
                                #  hall lines only), pane_at, handle (Node3D), t (handle along the line), rider, roof}
 var rides := 0
-var _cd := {}                  # fighter (instance id) → the time (ms) until which standing on a pad doesn't grab
+var _cd := {}                  # fighter (instance id) → [the time (ms) until which a stand or a walk-in near where they
+                               #  let go doesn't grab, where they let go] (_held_off)
 var _look_t := 0.0
 var _steel: StandardMaterial3D
 var _dark: StandardMaterial3D
@@ -529,41 +548,86 @@ func _physics_process(dt: float) -> void:
 			# the handle slides back down to the pad once it's been ridden
 			if float(line.t) > 0.0:
 				line.t = maxf(0.0, float(line.t) - float(line.get("back", BACK)) * dt / length)
-			elif float(line.t) <= 0.0:
-				var stood := false
-				for o in game.fighters:
-					if not o.alive or o.downed or o.zip_ride:
-						continue
-					var d: Vector3 = o.global_position - (line.pad as Vector3)
-					if Vector2(d.x, d.z).length() >= float(line.pad_r) or absf(d.y) >= 0.8:
-						continue
-					if o.in_jump and Time.get_ticks_msec() >= int(_jcd.get(o.get_instance_id(), 0)):
-						_grab(line, o)
-						break
-					# (the roof zips, where the ladders were) walking into the wall here takes you up, no jump needed
-					# (Pete, 4 Dec: "Ensure you automatically climb ladders")
-					var into: Vector3 = line.get("into", Vector3.ZERO)
-					if into != Vector3.ZERO and o.is_on_floor() and Time.get_ticks_msec() >= int(_cd.get(o.get_instance_id(), 0)) \
-							and ((o.wish_dir as Vector3).dot(into) > 0.5 or Vector2(o.velocity.x, o.velocity.z).dot(Vector2(into.x, into.z)) > WALK_IN):
-						_grab(line, o)
-						break
-					# (the Valley) standing on the pad: on after half a second
-					var id: int = o.get_instance_id()
-					if float(line.get("stand", 0.0)) > 0.0 and o.is_on_floor() and Time.get_ticks_msec() >= int(_cd.get(id, 0)):
-						stood = true
-						line.on_t = (float(line.get("on_t", 0.0)) + dt) if int(line.get("on", 0)) == id else dt
-						line.on = id
-						if float(line.on_t) >= STAND_WAIT:
-							_grab(line, o)
-						break
-				if not stood:
-					line.on = 0
+			var now := Time.get_ticks_msec()
+			var want: Node = _wants(line, dt, now)
+			if float(line.t) <= 0.0:
+				# (13 Dec) a grab asked for while it was on its way back down, if they're still there for it
+				var q: Variant = line.get("queued")
+				if want == null and is_instance_valid(q) and now < int(line.get("queued_until", 0)) \
+						and not q.zip_ride and q.alive and not q.downed and _in_ring(line, q, 0.5, true):
+					want = q
+				line.queued = null
+				if want != null:
+					_grab(line, want)
+			elif want != null:
+				line.queued = want
+				line.queued_until = now + int(WAIT_GRAB * 1000.0)
 			if line.pane == null and line.pane_at != null:   # it rebuilds 5 s after breaking: look for the new one now and then
 				_look_t -= dt
 				if _look_t <= 0.0:
 					_look_t = 0.5
 					line.pane = _pane_near(line.pane_at)
 		_place_handle(line)
+
+## who's taking this zip now, or null (Pete, 13 Dec: easier to get on): a jump anywhere over its ring, from the ground
+## or already in the air up to the handle; a push into the wall at a zip up a wall; or stopping in the ring (slower than
+## a walk) for STAND_WAIT. Bots always jump for it on purpose (bot_brain.gd), so standing about in a ring (a bot's
+## hiding spot, a fight) never takes one up by itself.
+func _wants(line: Dictionary, dt: float, now: int) -> Node:
+	var stood := false
+	var want: Node = null
+	for o in game.fighters:
+		if not o.alive or o.downed or o.zip_ride:
+			continue
+		if not _in_ring(line, o, 0.0, o.in_jump):
+			continue
+		var id: int = o.get_instance_id()
+		if o.in_jump and now >= int(_jcd.get(id, 0)):
+			want = o
+			break
+		if not o.is_on_floor() or _held_off(o, line, now):
+			continue
+		# (the roof zips, where the ladders were, and the rocks' lifts) walking into the wall here takes you up, no jump
+		# needed (Pete, 4 Dec: "Ensure you automatically climb ladders")
+		var into: Vector3 = line.get("into", Vector3.ZERO)
+		if into != Vector3.ZERO and ((o.wish_dir as Vector3).dot(into) > INTO or Vector2(o.velocity.x, o.velocity.z).dot(Vector2(into.x, into.z)) > WALK_IN):
+			want = o
+			break
+		if not o.is_player or Vector2(o.velocity.x, o.velocity.z).length() >= STAND_SLOW:
+			continue
+		stood = true
+		line.on_t = (float(line.get("on_t", 0.0)) + dt) if int(line.get("on", 0)) == id else dt
+		line.on = id
+		if float(line.on_t) >= STAND_WAIT:
+			want = o
+		break
+	if not stood:
+		line.on = 0
+	return want
+
+## whether f is over this zip's ring (`extra` m wider): on the ground in it (a metre up or down), or, `air`, from a
+## metre under it up to the handle's height; and nothing solid between the ring's middle and them past the old grab's
+## 0.8 m (the wider ring of a roof zip reaches through the house wall: nobody inside is taken up through it)
+func _in_ring(line: Dictionary, f: Node, extra: float, air: bool) -> bool:
+	var pad: Vector3 = line.pad
+	var d: Vector3 = (f.global_position as Vector3) - pad
+	var r := Vector2(d.x, d.z).length()
+	if r >= float(line.pad_r) + extra or d.y <= -1.0 or d.y >= (HANG + GRAB_UP if air else 1.0):
+		return false
+	if r > 0.8:
+		var from := pad + Vector3.UP * 1.0
+		var q := PhysicsRayQueryParameters3D.create(from, Vector3(f.global_position.x, from.y + maxf(0.0, d.y), f.global_position.z), 1)
+		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return false
+	return true
+
+## after a ride, a stand or a walk into a ring near where you let go doesn't take you for STAND_CD (the far end of a
+## cross zip would send you straight back); every other ring takes you at once
+func _held_off(f: Node, line: Dictionary, now: int) -> bool:
+	var cd: Variant = _cd.get(f.get_instance_id())
+	if cd == null or now >= int(cd[0]):
+		return false
+	return (line.pad as Vector3).distance_to(cd[1]) < STAND_CD_R
 
 func _grab(line: Dictionary, f: Node) -> void:
 	line.rider = f
@@ -599,7 +663,7 @@ func _let_go(line: Dictionary, at_top: bool) -> void:
 		return
 	f.zip_ride = false
 	f.zip_handle = Vector3.INF
-	_cd[f.get_instance_id()] = Time.get_ticks_msec() + int(STAND_CD * 1000.0)
+	_cd[f.get_instance_id()] = [Time.get_ticks_msec() + int(STAND_CD * 1000.0), f.global_position]
 	if at_top:   # off at the top: a little forward onto the roof (in through the parapet gap for a roof zip)
 		f.velocity = line.exit
 
@@ -620,6 +684,7 @@ func reset_match() -> void:
 		line.rider = null
 		line.t = 0.0
 		line.on = 0
+		line.queued = null
 		var run: Variant = line.get("run")
 		if run != null and is_instance_valid(run):
 			(run as AudioStreamPlayer3D).stop()
