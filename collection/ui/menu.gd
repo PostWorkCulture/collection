@@ -707,9 +707,17 @@ func refresh_start() -> void:
 		_start_sub.text = "8 PLAYERS · " + ("RANDOM MAP" if m == "random" else LevelBuilder.map_text(m, "name").to_upper())
 	if _start_blurb and is_instance_valid(_start_blurb):
 		_start_blurb.text = _mode_blurb()
+	_role_shown()
+
+## the Start as row only with Hide & Seek chosen; its room stays (role_slot) so nothing moves
+func _role_shown() -> void:
+	if role_row and is_instance_valid(role_row):
+		(role_row.get_parent() as Control).visible = String(Settings.mode) == "hide"
 
 var mode_row: Button   # (main.gd's checks press them)
 var map_row: Button
+var role_row: Button
+var role_slot: VBoxContainer
 func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
@@ -759,6 +767,14 @@ func show_start() -> void:
 	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
 	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots", "bots", 46)
+	# (Pete, 13 Dec: "Add a choice of choosing to start as hider or seeker in that mode") Hide & Seek's own row: who you are
+	# in round 1 (hide_mode.gd _pick_first). Its room is kept in the other modes so the column doesn't move.
+	role_slot = VBoxContainer.new()
+	items.add_child(role_slot)
+	role_row = _choice(role_slot, "Start as", [["hider", "Hider"], ["seeker", "Seeker"], ["random", "Random"]], "hide_role", "", 46)
+	(role_row.get_parent() as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	role_slot.custom_minimum_size.y = role_slot.get_combined_minimum_size().y
+	_role_shown()
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)
 	_item(items, "Quit", func(): get_tree().quit(), 46)
@@ -767,7 +783,7 @@ func show_start() -> void:
 			(c as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
 		elif c is Button:
 			(c as Button).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_line_up([mode_row, map_row, bots_row])
+	_line_up([mode_row, map_row, bots_row, role_row])
 	_first = p
 	_hints()
 	_focus()

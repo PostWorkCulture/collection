@@ -5072,6 +5072,34 @@ func _hide_checks() -> void:
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
 	await _wait(0.3)
+	# the start screen's Start as row (Pete, 13 Dec): round 1's pick as chosen, round 2 yours if you hid in round 1
+	var role_was: String = Settings.hide_role
+	var started_was: Array = hs._started.duplicate()
+	var picks := {}
+	for role in ["seeker", "hider", "random"]:
+		Settings.hide_role = role
+		var yours := 0
+		for i in 40:
+			hs._started.clear()
+			if hs._pick_first() == player:
+				yours += 1
+		picks[role] = yours
+	Settings.hide_role = "hider"
+	hs._started = [hs.first_seeker if hs.first_seeker != player else game.fighters[1]]
+	hs.round_i = 2
+	var r2_you: bool = hs._pick_first() == player
+	hs.round_i = 1
+	hs._started = started_was
+	Settings.hide_role = role_was
+	var row_seen := {}
+	if menu.role_row:
+		for m in ["hide", "king"]:
+			Settings.mode = m
+			menu.refresh_start()
+			row_seen[m] = (menu.role_row.get_parent() as Control).visible
+		Settings.mode = "hide"
+		menu.refresh_start()
+	_log("AUTOTEST hide start as: you picked in round 1 of 40, seeker %d, hider %d, random %d; hider then round 2 yours=%s; row shown %s (want 40, 0, some, true, hide true king false)" % [picks.seeker, picks.hider, picks.random, r2_you, str(row_seen)])
 	# you seek first (the pick is random between you and a bot in round 1)
 	if hs.first_seeker != player:
 		hs._set_seeker(hs.first_seeker, false)

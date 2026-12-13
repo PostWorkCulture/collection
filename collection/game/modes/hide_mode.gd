@@ -265,13 +265,17 @@ func start_count() -> void:
 					quick_placed += 1
 				break
 
-## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2)
+## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2): round 1's
+## as you chose on the start screen's Start as row (Pete, 13 Dec: Settings.hide_role, an even chance on Random), else
+## round 2's
 func _pick_first() -> Node:
 	var p: Node = _player()
 	var fresh: Array = game.fighters.filter(func(f): return not _started.has(f))
 	if fresh.is_empty():
 		fresh = game.fighters.duplicate()
-	if p != null and fresh.has(p) and (round_i >= 2 or randf() < 0.5):
+	var role := String(Settings.hide_role)
+	var you_first: bool = role == "seeker" or (role != "hider" and randf() < 0.5)
+	if p != null and fresh.has(p) and (round_i >= 2 or you_first):
 		return p
 	var bots: Array = fresh.filter(func(f): return f != p)
 	return bots.pick_random() if not bots.is_empty() else fresh.pick_random()
