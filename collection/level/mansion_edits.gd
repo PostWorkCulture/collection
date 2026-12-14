@@ -25,6 +25,7 @@ extends RefCounted
 ## - Gym (3 Dec): the blue and red bouncy trampolines are taken out; the launch one stays (GONE_TRAMPS).
 ## - Glass floor panels (8 Dec): the six upstairs are breakable glass, as the roof skylights (FLOOR_GLASS).
 ## - Pool (8 Dec): the three sun loungers turned round, their backs against the back wall (LOUNGERS).
+## - Deck screens (14 Dec): the three screens over the decks upstairs read "FUNTAZEEYAH FM" (they read "IMOK FM").
 ## Things are found by where they stand (centre within 0.3 m), not by box number, so a re-export doesn't break this.
 
 const UF := 5.8
@@ -145,6 +146,50 @@ static func move_lounger_box(b: Dictionary) -> Dictionary:
 	var out := b.duplicate()
 	out.b = [a[0], a[1], a[2] + LOUNGER_BACK, a[3], a[4], a[5] + LOUNGER_BACK]
 	return out
+
+## the deck screens' label (Pete, 14 Dec: "Yes, rename"; nothing a player sees says "imok", CLAUDE.md): the web game
+## drew "IMOK FM · NOW PLAYING" on the three screens over the decks upstairs, and the export baked that into
+## mansion.glb's pictures. Each screen's picture (the only ones 256 x 186) gets the new label row painted over the old
+## one, here and not in the .glb, so a re-export doesn't bring the old name back. The row is
+## level/mansion_fm_label.png, drawn by tools/mansion_export/fm_label.py (upside down, as the pictures are stored).
+## Returns how many screens were done (3).
+const FM_LABEL := "res://level/mansion_fm_label.png"
+const FM_AT := Vector3(21.7, 7.1, 15.4)     # the middle screen
+const FM_SIZE := Vector2i(256, 186)
+const FM_ROW := 140                          # the picture's row the label strip starts at
+static func _rename_fm(meshes: Array) -> int:
+	var strip_tex := load(FM_LABEL) as Texture2D
+	if strip_tex == null:
+		return 0
+	var strip := strip_tex.get_image()
+	if strip.is_compressed():
+		strip.decompress()
+	strip.convert(Image.FORMAT_RGBA8)
+	var done := 0
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or (mi.global_transform * mi.get_aabb()).get_center().distance_to(FM_AT) > 3.0:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(s) as BaseMaterial3D
+			if m == null or m.albedo_texture == null or Vector2i(m.albedo_texture.get_size()) != FM_SIZE:
+				continue
+			var img := m.albedo_texture.get_image()
+			if img == null:
+				continue
+			if img.is_compressed():
+				img.decompress()
+			img.convert(Image.FORMAT_RGBA8)
+			img.blit_rect(strip, Rect2i(Vector2i.ZERO, strip.get_size()), Vector2i(0, FM_ROW))
+			img.generate_mipmaps()
+			var tex := ImageTexture.create_from_image(img)
+			var m2 := m.duplicate() as BaseMaterial3D
+			if m2.emission_texture == m2.albedo_texture:   # (a screen that glows with its own picture)
+				m2.emission_texture = tex
+			m2.albedo_texture = tex
+			mi.set_surface_override_material(s, m2)
+			done += 1
+	return done
 
 ## each lounger's look turned round about its own middle and pushed back with its box. Returns how many (3).
 static func _turn_loungers(level: Node3D) -> int:
@@ -324,6 +369,7 @@ static func apply(level: Node3D) -> Dictionary:
 	out["tramps_out"] = _take_out_tramps(level, meshes)
 	out["floor_glass_looks"] = _hide_floor_glass(meshes)
 	out["loungers_turned"] = _turn_loungers(level)
+	out["fm_screens"] = _rename_fm(meshes)
 	var tub := Node3D.new()
 	tub.name = "TerraceTub"
 	level.add_child(tub)

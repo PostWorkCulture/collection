@@ -1557,7 +1557,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	_test_no_pause = true
 	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s; nav bake %d ms)" % [load_ms, _t_start, ", ".join(load_steps), game.nav_ms])
 	_log("AUTOTEST load, the map's build in parts (ms): %s" % ", ".join(level.build_parts))
-	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size()])
+	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d, deck screens renamed %s (want 3)" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size(), str(level.edits.get("fm_screens", 0))])
 	while game.state != "fight":   # the 3 s countdown
 		await get_tree().physics_frame
 	if cfg.get("quit_menu", false):   # (ends the run)

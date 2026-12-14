@@ -30,3 +30,5 @@ moving parts (`lift_car`, `tramp_mat`, `tramp_arrow`, `disco_ball`, `disco_floor
 `portal_swirl`) for `level/mansion_features.gd`. `boxes` in its output must match `mansion_layout.json` (1,074 boxes).
 
 `gltf_exporter.js` is three.js r158's GLTFExporter (MIT, © three.js authors) with its imports pointed at `three-shim.js`.
+
+`fm_label.py` draws `collection/level/mansion_fm_label.png`, the "FUNTAZEEYAH FM · NOW PLAYING" row that `level/mansion_edits.gd` paints over the deck screens' pictures at load (the export bakes the web game's own station name into them). It doesn't touch `mansion.glb`.
