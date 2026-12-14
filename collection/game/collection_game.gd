@@ -371,15 +371,28 @@ func mode_name() -> String:
 		"splat": return "Sniper Splat!"
 	return "Star Hunt"   # (Pete, 11 Dec: Collection renamed Star Hunt; the code still calls the mode "collection")
 
-## the match's goal in a line (the countdown, the HUD's loading card)
+## the match's goal in a line (the countdown's message)
 func goal_text() -> String:
-	if mode == "king":
-		return "Start with a bat · grab the crown and keep it · 1 point a second, 2 in the gold Hill · first to %d, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]
-	if mode == "hide":   # (plan_modes.md §3's line)
-		return "Hide, or seek · anyone caught joins the hunt · %d rounds of %d minutes · most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]
-	if mode == "splat":
-		return "Start with a bat · find a paint sniper in a purple crate · most eliminations in %d minutes · the rainbow sniper at 1:00" % int(SplatMode.TIME / 60.0)
-	return level.text("goal")
+	return " · ".join(rules())
+
+## the match's rules, one short line each: the HUD's loading card shows them big through the countdown (Pete, 14 Dec:
+## "much bigger and crystal clear, 1 line per rule")
+func rules() -> PackedStringArray:
+	match mode:
+		"king":
+			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
+				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
+		"hide":
+			return PackedStringArray(["One seeker counts while everyone else hides", "A seeker's bat catches you: then you seek too",
+				"Hiders score for staying hidden", "%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
+		"splat":
+			return PackedStringArray(["Find a paint sniper in a purple crate", "Splat players to eliminate them",
+				"At 1:00 left, grab the rainbow sniper", "Most eliminations in %d minutes wins" % int(SplatMode.TIME / 60.0)])
+	var out := PackedStringArray()   # (Star Hunt: the map's own line, as maps.gd words it, minus "Start with a bat")
+	for r in String(level.text("goal")).split(" · "):
+		if r != "Start with a bat":
+			out.append(r[0].to_upper() + r.substr(1))
+	return out
 
 ## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill, and in Hide &
 ## Seek the hiding time, then the hunt's

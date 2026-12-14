@@ -434,22 +434,37 @@ func _build_phase3() -> void:
 	_cash_bar.color = GOLD
 	_cash_bar.size = Vector2(0, 4)
 	cb.add_child(_cash_bar)
-	# loading card during the countdown
+	# loading card during the countdown: the mode, then its rules big, one numbered line each (Pete, 14 Dec), under the
+	# countdown's number
 	_load_card = _card()
-	_pin(_load_card, Control.PRESET_CENTER, -330, -150, false, false)
-	_load_card.custom_minimum_size.x = 660
+	_pin(_load_card, Control.PRESET_CENTER_TOP, -LOAD_W * 0.5, 300, false, false)
+	_load_card.custom_minimum_size.x = LOAD_W
+	var ls := _load_card.get_theme_stylebox("panel") as StyleBoxFlat
+	ls.bg_color.a = 0.78   # (darker than the other cards: the rules are read over a bright map)
+	ls.content_margin_top = 18
+	ls.content_margin_bottom = 16
 	add_child(_load_card)
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 6)
+	lv.add_theme_constant_override("separation", 4)
 	_load_card.add_child(lv)
-	_load_l1 = _label(11, GOLD, "cap")
+	_load_l0 = _label(48, GOLD, "num")
+	_load_l0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.add_child(_load_l0)
+	_load_l1 = _label(13, GREY, "cap")
 	_load_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(_load_l1)
-	_load_l2 = _label(15, Color(1, 1, 1, 0.8))
-	_load_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lv.add_child(_load_l2)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 14
+	lv.add_child(gap)
+	_load_rules = VBoxContainer.new()
+	_load_rules.add_theme_constant_override("separation", 12)
+	_load_rules.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lv.add_child(_load_rules)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size.y = 10
+	lv.add_child(gap2)
 	refresh_mode()
-	_load_bots = _label(10, GREY, "cap")
+	_load_bots = _label(11, GREY, "cap")
 	_load_bots.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lv.add_child(_load_bots)
 	# win screen and results
@@ -1200,8 +1215,10 @@ func _splat_banner(sp: Node) -> bool:
 var _head_score: Label
 var _head_k: Label
 var _head_d: Label
+var _load_l0: Label
 var _load_l1: Label
-var _load_l2: Label
+var _load_rules: VBoxContainer
+const LOAD_W := 900.0
 func refresh_mode() -> void:
 	var hm := _hide_mode()
 	var sm := _splat_mode()
@@ -1215,9 +1232,27 @@ func refresh_mode() -> void:
 	if _goal_lbl:
 		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SNIPER SPLAT!" if sm else "CASH IN 10 STARS"))
 	if _load_l1:
-		_load_l1.text = (String(game.mode_name()).to_upper() if game else "STAR HUNT") + " · 8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
-	if _load_l2:
-		_load_l2.text = String(game.goal_text()) if _king_mode() or hm or sm else "Start with a bat · find 10 hidden stars · cash them in at the open shop outside · first to cash in wins"
+		_load_l0.text = String(game.mode_name()).to_upper() if game else "STAR HUNT"
+		_load_l1.text = "8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
+	if _load_rules:
+		for c in _load_rules.get_children():
+			c.queue_free()
+		var rules: PackedStringArray = game.rules() if game and game.level else PackedStringArray(["Find 10 hidden stars", "Cash them in at the shop", "First to cash in wins"])
+		for i in rules.size():
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 16)
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var n := _label(36, GOLD, "num")
+			n.text = str(i + 1)
+			n.custom_minimum_size.x = 22
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(n)
+			var t := _label(30, WHITE, "strong")
+			t.text = rules[i]
+			t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(t)
+			_load_rules.add_child(row)
 	_last_stars = -1   # (the plate's pips are redrawn)
 	_splat_was = -1
 	for pip in _pips:   # (no pips in Splat Snipers)
@@ -1593,8 +1628,8 @@ func _process_phase3(dt: float) -> void:
 ## the crosshair (ui/crosshair.gd, set up in Settings → Crosshair & hits): its arms open with the gun's current spread;
 ## a dot with the bat; hidden when aiming down iron sights in first person; red over an enemy in reach; the hit marker
 func _draw_cross() -> void:
-	if player == null or not player.alive or (game and game.state == "won") or (_count_veil and _count_veil.visible):
-		return   # (and not over Hide & Seek's black counting screen)
+	if player == null or not player.alive or (game and game.state in ["won", "countdown"]) or (_count_veil and _count_veil.visible):
+		return   # (and not over Hide & Seek's black counting screen, nor over the countdown's rules)
 	if player.binos_k() > 0.3:
 		return   # (nor through the binoculars)
 	var c := _cross.size * 0.5
