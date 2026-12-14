@@ -105,7 +105,7 @@ func _ready() -> void:
 		panels = [
 			[map + "_hide_1", "Hide", "One seeker counts to 30 " + Maps.text(map, "pen_where") + ". Everyone else runs and hides.", "…28, 29, 30!", true, -1.6, 0.0],
 			[map + "_hide_2", "Seek", "Then the hunt is on: 2 minutes. Seekers wear a red ring. Crouch to sneak, and keep still.", "SHHH…", true, 1.2, 12.0],
-			[map + "_hide_3", "Caught!", "A hit with the seeker's bat catches you, and you join the hunt. No damage, nobody's out.", "FOUND YOU!", false, -0.8, 0.0],
+			[map + "_hide_3", "Caught!", "A hit with the seeker's bat sends you to jail. Another hider can smash its lock 10 times to break everyone out.", "FOUND YOU!", false, -0.8, 0.0],
 			["podium", "Last one hidden", "Points for every 15 s hidden and for lasting the round; 3 a catch. Most after 3 rounds wins.", "", false, 1.8, 8.0]]
 	if mode == "splat":   # (Splat Snipers, DESIGN §13: its words over the map's Collection pictures till its own are taken)
 		panels = [

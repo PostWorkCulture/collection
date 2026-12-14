@@ -4889,7 +4889,7 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 	_log("AUTOTEST hide binoculars weapon: Q -> %s; aim let go -> down=%s; Q again -> %s/%s, swing=%s, hold %.1f (want binos/binos, swing=false, hold 1.0, up=false; true, 1.0; melee/bat, true, 0.0)" % [in_hand, lowered, player.slot, player.current_weapon(), player.can_attack(), player.binos.hold_k])
 	player.force_input = false
 	player.autopilot = was_auto
-	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: the same=%s, a hider %s binoculars but no uniform=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, kit.call(d0), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and is_instance_valid(h.binos), up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
+	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: in jail, out of uniform=%s, a hider %s binoculars but no uniform=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, hs.is_jailed(d0) and not Uniform.worn(d0.model), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and is_instance_valid(h.binos), up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
 	_log("AUTOTEST hide tag: %s (want true: true, true, true, false; false; true)" % tag_txt)
 
 ## Hide & Seek's thrown bat (Pete, 11 Dec: "right click should throw the bat ... it should glow for you to automatically
@@ -4897,12 +4897,84 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 ## a throw 8° wide of a hider 4.5 m off (0.63 m wide; the pen faces the boundary hedge 6.4 m away) misses, the bat lies
 ## glowing and you've nothing to swing or throw till you walk over it; a throw on target (lobbed over the drop) catches;
 ## one left lying comes back by itself
+## (Pete, 14 Dec) the jail: the caught stand in it; a free hider's punches on its lock (fighter.gd _melee) break it at the
+## tenth and everyone walks free, a moment out of reach, the breaker +2 each; a dented lock mends left alone
+func _jail_checks(hs: Node) -> void:
+	var jl: Node3D = hs.jail
+	var n_in: int = hs.jailed.size()
+	var inside: int = hs.jailed.filter(func(f): return jl.inside(f.global_position)).size()
+	var held: bool = hs.jailed.all(func(f): return hs.holds(f))
+	var h: Node = hs.hiders()[0]
+	for c in h.get_children():   # (it stands still for it)
+		if c.has_method("hide_spot_now"):
+			c.process_mode = Node.PROCESS_MODE_DISABLED
+	h.in_move = Vector2.ZERO
+	var far_swing: bool = h.can_attack()
+	var st: Vector3 = jl.lock_stand()
+	var lp: Vector3 = jl.lock_pos()
+	var face: float = atan2(lp.x - st.x, lp.z - st.z)
+	h.place(st + Vector3.UP * 0.05, face)
+	await _wait(0.3)
+	var at: bool = hs.at_lock(h)
+	var near_swing: bool = h.can_attack()
+	var rescuer: String = hs.rescuer.display_name if hs.rescuer else "none"
+	# nine punches: dented, still shut
+	var hits0: int = hs.lock_hits
+	for i in 9:
+		h.place(st + Vector3.UP * 0.05, face)
+		h.fire_t = 0.0
+		h._attack()
+		await _wait(0.04)
+	var dents: int = jl.hits
+	var still: bool = hs.jailed.size() == n_in and jl.locked()
+	await _eye_snap("hide_05_lock.png", st + jl.fwd() * 2.2 + jl.global_basis.x * 0.8 + Vector3.UP * 1.6, lp)
+	for i in 50:   # left alone, it mends
+		jl.tick(0.1)
+	var mended: int = jl.hits
+	# ten: it breaks, everyone out, out of reach a moment, the breaker scores
+	var pts0: int = hs.points(h)
+	var out: Array = hs.jailed.duplicate()
+	for i in 10:
+		h.place(st + Vector3.UP * 0.05, face)
+		h.fire_t = 0.0
+		h._attack()
+		await _wait(0.04)
+	await _wait(0.3)
+	var free: bool = hs.jailed.is_empty() and out.all(func(f): return hs.hiders().has(f) and not jl.inside(f.global_position))
+	var safe: bool = not out.is_empty() and not hs.catchable(player, out[0])
+	var opened: bool = jl.open_k > 0.3 and not jl.locked()
+	await _eye_snap("hide_06_jailbreak.png", jl.global_position + jl.fwd() * 6.0 + jl.global_basis.x * 2.5 + Vector3.UP * 2.4, jl.global_position + Vector3.UP * 1.0)
+	hs.tick(hs.SAFE_T + 0.1)
+	var reach_again: bool = out.is_empty() or hs.catchable(player, out[0])
+	for i in 40:
+		jl.tick(0.1)
+	var shut: bool = jl.locked() and jl.hits == 0
+	for c in h.get_children():
+		if c.has_method("hide_spot_now"):
+			c.process_mode = Node.PROCESS_MODE_INHERIT
+	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, a bot sent to break it: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, breaker +%d; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, a name, false, true, true, 9, 9, true, under 9, true, true, true, +%d, true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, hs.points(h) - pts0, hs.SAFE_T, reach_again, shut, hs.RESCUE_PTS * out.size()])
+
 func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	var bt: Node = hs.bats
-	var ahead := Vector3(sin(hs.pen_yaw), 0, cos(hs.pen_yaw))   # (the pen faces out over the lawn)
+	# (14 Dec: the pen's by the jail in the middle of the map now, indoors on the Mansion) the way from it with 6 m clear
+	# at chest and lob height either side of the line and level floor 4.5 m out, nearest the way the pen faces
+	var yaw_t: float = hs.pen_yaw
+	var space := get_world_3d().direct_space_state
+	for i in 24:
+		var yw: float = hs.pen_yaw + (float((i + 1) / 2) * (1.0 if i % 2 == 0 else -1.0)) * TAU / 24.0
+		var dv := Vector3(sin(yw), 0, cos(yw))
+		var ok := true
+		for hy in [1.1, 1.6, 2.3]:
+			for sw in [-0.6, 0.0, 0.6]:
+				var o: Vector3 = hs.pen + Vector3.UP * float(hy) + dv.cross(Vector3.UP) * float(sw)
+				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + dv * 6.5, 1 | 2, [player.get_rid()])).is_empty():
+					ok = false
+		var fl := space.intersect_ray(PhysicsRayQueryParameters3D.create(hs.pen + dv * 4.5 + Vector3.UP, hs.pen + dv * 4.5 + Vector3.DOWN, 1))
+		if ok and not fl.is_empty() and absf(float(fl.position.y) - hs.pen.y) < 0.2:
+			yaw_t = yw
+			break
+	var ahead := Vector3(sin(yaw_t), 0, cos(yaw_t))
 	var side := Vector3.UP.cross(ahead)
-	for d in [d0, d1]:   # (the two seekers made just now, out of the bat's way: behind you, by the door)
-		d.place(hs.pen + Vector3(0, 0.05, 0) - ahead * 1.5 + side * float(2 if d == d0 else -2), d.yaw)
 	var h: Node = hs.hiders()[0]
 	var brain: Node = null   # (the hider stands still for it: a bot would see you 4.5 m off and run)
 	for c in h.get_children():
@@ -4911,7 +4983,7 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	if brain:
 		brain.process_mode = Node.PROCESS_MODE_DISABLED
 	h.in_move = Vector2.ZERO
-	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
+	player.place(hs.pen + Vector3(0, 0.05, 0), yaw_t)
 	player.teleported()
 	await _wait(0.8)
 	h.place(player.global_position + ahead * 4.5 + Vector3.UP * 0.05, player.yaw + PI)
@@ -4925,7 +4997,7 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	var t0: int = bt.thrown
 	var threw: bool = hs.throw_bat(player, (aim_at.call() as Vector3).rotated(Vector3.UP, deg_to_rad(8.0)))
 	await _wait(1.6)
-	var missed: bool = not hs.is_seeker(h)
+	var missed: bool = not hs.is_jailed(h)
 	var lies: Vector3 = bt.bat_down(player)
 	var glow := false
 	for b in bt.bats:
@@ -4941,14 +5013,14 @@ func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	var back: bool = player.has_bat and bt.bat_of(player) == null
 	_log("AUTOTEST hide bat throw: thrown=%s, 8 deg wide at 4.5 m caught=%s; it lies glowing=%s at %s; nothing to swing or throw meanwhile=%s; walked over it: back in hand=%s (picked up %d) (want true, false, true, a spot, true, true, 1)" % [threw, not missed, glow, str(lies), empty, back, bt.taken_back])
 	# on target, lobbed over the drop: caught
-	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
+	player.place(hs.pen + Vector3(0, 0.05, 0), yaw_t)
 	player.teleported()
 	h.place(player.global_position + ahead * 4.5 + Vector3.UP * 0.05, player.yaw + PI)
 	await _wait(0.7)
 	var c0: int = bt.throw_catches
 	hs.throw_bat(player, aim_at.call())
 	await _wait(1.2)
-	var hit: bool = hs.is_seeker(h) and bt.throw_catches == c0 + 1
+	var hit: bool = hs.is_jailed(h) and bt.throw_catches == c0 + 1
 	if brain:
 		brain.process_mode = Node.PROCESS_MODE_INHERIT
 	# left lying, it comes back by itself
@@ -5238,6 +5310,7 @@ func _hide_checks() -> void:
 	var at_pen: bool = player.global_position.distance_to(hs.pen) < 3.0
 	var far: Array = hs.hiders().filter(func(f): return f.global_position.distance_to(hs.pen) > 8.0)
 	var kit_ok: bool = player.has_bat and player.stuns == 0 and hs.hiders().all(func(f): return not f.has_bat and f.stuns == 1 and f.gun_id == "")
+	_log("AUTOTEST hide jail: at %v facing %.0f deg, the pen at its door %.1f m off" % [hs.jail.global_position, rad_to_deg(hs.jail.rotation.y), hs.pen.distance_to(hs.jail.global_position)])
 	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, ring on you=%s (want 1 hide 1 true true 7 7 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, hs._rings.has(player)])
 	# held while counting: pushing forward and turning don't move you; the black screen counts
 	player.autopilot = true
@@ -5270,7 +5343,7 @@ func _hide_checks() -> void:
 	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
 	await _wait(0.3)
 	var seeker_swing: bool = player.can_attack()
-	# caught by your bat: no damage, becomes a seeker at once, 3 points, the feed's line
+	# caught by your bat: no damage, off to jail at once (Pete, 14 Dec), 3 points, the feed's line
 	d0.place(player.global_position + player.forward() * 1.3 + Vector3.UP * 0.05, player.yaw + PI)
 	await _wait(0.4)
 	var pts0: int = hs.points(player)
@@ -5278,12 +5351,12 @@ func _hide_checks() -> void:
 	await _wait(0.25)
 	player.in_fire = false
 	await _wait(0.3)
-	var caught: bool = hs.is_seeker(d0) and d0.has_bat and d0.stuns == 0 and hs._rings.has(d0)
+	var caught: bool = hs.is_jailed(d0) and hs.jail.inside(d0.global_position) and not hs.is_seeker(d0) and not d0.has_bat and not hs.hiders().has(d0)
 	var found_line: String = ""
 	for l in lines:
 		if String(l).contains(" found "):
 			found_line = l
-	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (a seeker now with a bat and ring), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
+	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, no bat, not counted hidden), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
 	await _binos_checks(hs, d0)
 	var seeker_on_seeker: bool = hs.catchable(player, d0)
 	# a hider lying flat is caught the same (Pete, 10 Dec: hold crouch to lie flat)
@@ -5298,21 +5371,24 @@ func _hide_checks() -> void:
 	await _wait(0.25)
 	player.in_fire = false
 	await _wait(0.3)
-	_log("AUTOTEST hide lying catch: %s lay flat=%s (pose %s), your bat caught them=%s, up again=%s (want true, prone, true, true)" % [d1.display_name, d1_flat, d1_pose, hs.is_seeker(d1), not d1.lying])
+	_log("AUTOTEST hide lying catch: %s lay flat=%s (pose %s), your bat caught them=%s, up again=%s (want true, prone, true, true)" % [d1.display_name, d1_flat, d1_pose, hs.is_jailed(d1), not d1.lying])
 	await _bat_throw_checks(hs, d0, d1)
-	# points for staying hidden: 1 a 15 s
+	# points for staying hidden: 1 a 15 s, and none in jail
 	var h1: Node = hs.hiders()[0]
 	var hp1: int = hs.points(h1)
+	var jp1: int = hs.points(d0)
 	hs.tick(15.05)
-	_log("AUTOTEST hide points: a hider after 15 s +%d (hidden %.0f s), you can catch a seeker=%s (want +1, 15, false)" % [hs.points(h1) - hp1, float(hs.hidden_t.get(h1, 0.0)), seeker_on_seeker])
-	await _eye_snap("hide_02_ring.png", d0.global_position + d0.right() * 2.4 + d0.forward() * 1.6 + Vector3.UP * 3.0, d0.global_position + Vector3.UP * 1.8)
-	# everyone caught: the seekers win the round; you (the first seeker) get +4
+	_log("AUTOTEST hide points: a hider after 15 s +%d (hidden %.0f s), one in jail +%d, you can catch one in jail=%s (want +1, 15, 0, false)" % [hs.points(h1) - hp1, float(hs.hidden_t.get(h1, 0.0)), hs.points(d0) - jp1, seeker_on_seeker])
+	await _jail_checks(hs)
+	await _eye_snap("hide_02_jail.png", hs.jail.global_position + hs.jail.fwd() * 5.5 + hs.jail.global_basis.x * 2.0 + Vector3.UP * 2.6, hs.jail.global_position + Vector3.UP * 1.2)
+	# everyone caught: the seekers win the round; you (the first seeker) get +4 on top of +3 a catch
 	var you0: int = hs.points(player)
+	var n_left: int = hs.hiders().size()
 	for f in hs.hiders():
-		hs.catch(f, d0)
+		hs.catch(f, player)
 	await _wait(0.1)
-	var r1: bool = hs.phase == "card" and hs.round_win == "seekers" and hs.points(player) - you0 == hs.SWEEP_BONUS
-	_log("AUTOTEST hide round 1: all caught -> %s (%s), you +%d, catches %d (want card seekers, +4, 7)" % [hs.phase, hs.round_win, hs.points(player) - you0, hs.catches])
+	var r1: bool = hs.phase == "card" and hs.round_win == "seekers" and hs.points(player) - you0 == hs.SWEEP_BONUS + hs.CATCH_PTS * n_left
+	_log("AUTOTEST hide round 1: all in jail -> %s (%s), you +%d, catches %d, in jail %d (want card seekers, +%d, 7, 7)" % [hs.phase, hs.round_win, hs.points(player) - you0, hs.catches, hs.jailed.size(), hs.SWEEP_BONUS + hs.CATCH_PTS * n_left])
 	await _snap("hide_03_round_card.png")
 	# round 2: someone else seeks, you hide; fresh spots
 	hs.phase_t = 0.02
@@ -6663,6 +6739,13 @@ func _bots_match(cfg: Dictionary) -> void:
 		_log("AUTOTEST bots match (Hide & Seek): seekers stopped to look through their binoculars %d times, saw a hider through them %d times, tagged a hider %d times, set off for another's tag %d times" % [glass, g_sees, game.hide_seek.tags_made, follows])
 		var bt: Node = game.hide_seek.bats
 		_log("AUTOTEST bots match (Hide & Seek): bats thrown by bots %d (all %d), catches by a throw %d of %d catches, picked up again %d, came back by themselves %d, still out at the end %d" % [throws, bt.thrown, bt.throw_catches, game.hide_seek.catches, bt.taken_back, bt.came_back, bt.bats.size()])
+		var resc := 0
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("rescues") != null:
+					resc += int(c.get("rescues"))
+		var hs_m: Node = game.hide_seek
+		_log("AUTOTEST bots match (Hide & Seek): the jail at %v, hiders set off to break it %d times, punches on its lock %d, jailbreaks %d, hiders freed %d, in it at the end %d" % [hs_m.jail.global_position, resc, hs_m.lock_hits, hs_m.jailbreaks, hs_m.freed, hs_m.jailed.size()])
 		var cv: Node = game.hide_seek.covers
 		_log("AUTOTEST bots match (Hide & Seek): covers %d drapes and %d lean-tos (built in %.1f ms over frames, the most in one %.1f ms), hiders who hid in one %d times, seekers who looked in one %d times" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, in_cov, looks])
 	if not areas.is_empty():

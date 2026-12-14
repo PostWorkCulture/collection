@@ -1119,6 +1119,9 @@ func _melee(id: String, g: Dictionary) -> void:
 	var foes: Array = game.fighters.duplicate() if game else []
 	foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position))
 	var hs: Node = game.get("hide_seek") if game else null
+	if hs != null and not hs.is_seeker(self):   # (Hide & Seek: a hider's punch is only ever at the jail's lock, Pete 14 Dec)
+		hs.lock_hit(self)
+		return
 	for foe in foes:
 		if foe == self or not foe.alive:
 			continue

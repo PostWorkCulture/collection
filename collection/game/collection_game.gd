@@ -42,6 +42,7 @@ const Bolts := preload("res://weapons/bolts.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const KingMode := preload("res://game/modes/king_mode.gd")
 const HideMode := preload("res://game/modes/hide_mode.gd")
+const Jail := preload("res://game/modes/jail.gd")
 const SplatMode := preload("res://game/modes/splat_mode.gd")
 
 ## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), "king" (King of
@@ -383,8 +384,8 @@ func rules() -> PackedStringArray:
 			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
 		"hide":
-			return PackedStringArray(["One seeker counts while everyone else hides", "A seeker's bat catches you: then you seek too",
-				"Hiders score for staying hidden", "%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
+			return PackedStringArray(["One seeker counts while everyone else hides", "A seeker's bat sends you to jail",
+				"Smash the jail's lock 10 times to free everyone", "Hiders score for staying hidden","%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
 		"splat":
 			return PackedStringArray(["Find a paint sniper in a purple crate", "Splat players to eliminate them",
 				"At 1:00 left, grab the rainbow sniper", "Most eliminations in %d minutes wins" % int(SplatMode.TIME / 60.0)])
@@ -955,6 +956,7 @@ func _add_room_echo() -> void:
 # ---------------------------------------------------------------- navigation
 
 var nav_tides: Array = []   # the navigation meshes, one per water level (just the one on maps without a tide)
+var jail_at: Array = []     # Hide & Seek's jail: [floor centre, yaw] (game/modes/jail.gd spot), found before the bake
 
 ## the bots' map for water level i (0 the first; nav_levels' order after it)
 func nav_tide(i: int) -> void:
@@ -992,6 +994,8 @@ func _bake_nav() -> void:
 	NavigationServer3D.parse_source_geometry_data(nm, src, level)
 	if level.site and level.site.has_method("nav_carve"):   # (ground the bots keep off: Lighthouse Cove's deep water)
 		level.site.nav_carve(src)
+	jail_at = Jail.spot(self)   # (Hide & Seek's jail, Pete 14 Dec: paths go round it in every mode)
+	Jail.carve(src, jail_at)
 	NavigationServer3D.bake_from_source_geometry_data(nm, src)
 	nav_ms = Time.get_ticks_msec() - t_nav
 	var map := get_world_3d().navigation_map
@@ -1010,6 +1014,7 @@ func _bake_nav() -> void:
 			var src2 := NavigationMeshSourceGeometryData3D.new()
 			NavigationServer3D.parse_source_geometry_data(nm2, src2, level)
 			level.site.nav_carve(src2, float(lv))
+			Jail.carve(src2, jail_at)
 			NavigationServer3D.bake_from_source_geometry_data(nm2, src2)
 			var r2 := NavigationRegion3D.new()
 			r2.navigation_mesh = nm2

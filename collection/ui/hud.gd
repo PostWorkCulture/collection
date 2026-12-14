@@ -1149,7 +1149,7 @@ func _hide_plate(hs: Node) -> void:
 		p.color = ink if i < int(hs.round_i) else Color(ink, 0.22)
 	match String(hs.phase):
 		"hide": _goal_lbl.text = "COUNTING" if seek else "HIDE!"
-		"seek": _goal_lbl.text = "%d HIDDEN" % hs.hiders().size()
+		"seek": _goal_lbl.text = "%d HIDDEN" % hs.hiders().size() + ("  ·  %d IN JAIL" % hs.jailed.size() if not hs.jailed.is_empty() else "")
 		"card": _goal_lbl.text = "ROUND OVER"
 		"done": _goal_lbl.text = "MATCH OVER"
 		_: _goal_lbl.text = "HIDE OR SEEK"
@@ -1596,6 +1596,19 @@ func _process_phase3(dt: float) -> void:
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = WHITE
+	elif hs and game.state == "fight" and hs.phase == "seek" and (hs.is_jailed(player) or hs.at_lock(player)):
+		# (Pete, 14 Dec) in jail, waiting on a hider to smash the lock; or at its door, smashing it
+		var dents := "%d / %d" % [int(hs.jail.hits), int(hs.JAIL_HITS)]
+		if hs.is_jailed(player):
+			_ban_a.text = "IN JAIL"
+			_ban_b.text = "·  A HIDER CAN SMASH THE LOCK TO FREE YOU" + (("  ·  " + dents) if int(hs.jail.hits) > 0 else "")
+			bcol = SEEK_RED
+		else:
+			_ban_a.text = "SMASH THE LOCK"
+			_ban_b.text = "·  %s  ·  %s  ·  FREES %d" % [_btn_of("fire"), dents, hs.jailed.size()]
+			bcol = GOLD
+		_banner.modulate.a = 1.0
+		_banner.visible = true
 	elif sp and game.state == "fight" and sp.on and player.alive and _splat_banner(sp):
 		# Splat Snipers: find a sniper while you've none; the golden crate while it's out; the rainbow sniper in hand
 		_banner.modulate.a = 1.0

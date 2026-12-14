@@ -304,8 +304,8 @@ func _perceive() -> void:
 	for o in game.fighters:
 		if o == f or not o.alive:
 			continue
-		if hs != null and hs.is_seeker(o):
-			continue
+		if hs != null and (hs.is_seeker(o) or hs.is_jailed(o)):
+			continue   # (nor the caught, in jail)
 		var top: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else (0.35 if o.lying else 1.4))
 		var dist := eye.distance_to(top)
 		var near: float = see_far * (LIE_SEEN if o.lying else 1.0)   # (Hide & Seek: a hider flat on the floor is seen less far)
@@ -642,6 +642,7 @@ const COVER_CHANCE := 0.35
 var cover_hides := 0               # (the checks) rounds it hid in a cover
 var cover_looks := 0               # (the checks) times it went to look in one, seeking
 var hide_flees := 0                # (the checks) times a hider ran from a seeker
+var rescues := 0                   # (the checks) times a hider set off to break the jail's lock
 var glass_looks := 0               # (the checks) times a seeker stopped to look through its binoculars
 var _glass_t := 6.0                # till it next stops to look through them
 var _glass_left := 0.0             # this look's time left
@@ -709,7 +710,7 @@ func _hide_goal(hs: Node) -> void:
 					_explore_t = maxf(_explore_t, f.global_position.distance_to(spot) / 7.0 + 4.0)
 				_set_state("explore", spot if spot != null else f.global_position)
 		return
-	if _hide_round != int(hs.round_i):
+	if _hide_round != int(hs.round_i) or not hs.spots.has(f):   # (a new round, or just out of jail: a fresh spot)
 		_hide_round = int(hs.round_i)
 		_hide_spot = _pick_hide_spot(hs)
 		_hide_move_t = randf_range(30.0, 50.0)
@@ -722,6 +723,14 @@ func _hide_goal(hs: Node) -> void:
 			_hide_spot = _flee_spot(threat)
 		_set_state("flee", _hide_spot)
 		return
+	if hs.rescuer == f:   # (Pete, 14 Dec) sent to break the others out: to the jail's lock, and punch it (_physics_process)
+		if state != "rescue":
+			rescues += 1
+			f.set_lying(false, true)
+		_set_state("rescue", hs.jail.lock_stand())
+		return
+	if state == "rescue":   # (done, or another went) off to a fresh spot
+		_hide_round = -1
 	_hide_move_t -= THINK
 	if hs.phase == "seek" and _hide_move_t <= 0.0:
 		_hide_move_t = randf_range(30.0, 50.0)
@@ -1373,6 +1382,10 @@ func _physics_process(dt: float) -> void:
 		var d := aim_at - _eye()
 		want_yaw = atan2(d.x, d.z) + deg_to_rad(_aim_err.x)
 		want_pitch = atan2(d.y, Vector2(d.x, d.z).length()) + deg_to_rad(_aim_err.y)
+	elif state == "rescue" and game.hide_seek != null and Vector2(goal.x - f.global_position.x, goal.z - f.global_position.z).length() < 1.2:
+		var ld: Vector3 = game.hide_seek.jail.lock_pos() - f.global_position   # (at the jail's door: face the lock, punch it)
+		want_yaw = atan2(ld.x, ld.z)
+		fire = game.hide_seek.at_lock(f)
 	elif state == "glass":   # looking through its binoculars: a slow sweep either side of the way it faced
 		want_yaw = _glass_yaw + sin(_now() * 0.9) * 0.8
 	elif move_dir.length() > 0.1:
@@ -1453,7 +1466,7 @@ func _path_dir() -> Vector3:
 	if goal == Vector3.INF:
 		return Vector3.ZERO
 	var to_goal := goal - f.global_position
-	if (state == "shop" or state == "hide" or state == "heal") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
+	if (state == "shop" or state == "hide" or state == "heal" or state == "rescue") and Vector2(to_goal.x, to_goal.z).length() < 0.8:
 		return Vector3.ZERO   # on the pad: stand still to cash in (or, Hide & Seek, in its hiding spot)
 	if state == "hide" and f.lying:
 		return Vector3.ZERO   # (flat in its spot: it keeps still; it gets up to go anywhere)

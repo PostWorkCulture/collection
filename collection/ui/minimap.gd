@@ -185,6 +185,18 @@ func _draw() -> void:
 				s = s.normalized() * (rad - 9.0)
 			draw_circle(c + s, 5.0, SEEK_RED)
 			draw_arc(c + s, 5.0, 0, TAU, 16, Color(0.2, 0.02, 0.0), 1.5, true)
+		# (Pete, 14 Dec) the jail, while anyone's in it: a little barred gold cage, pinned to the rim when far
+		if not (hs.jailed as Array).is_empty() and hs.jail:
+			var dj: Vector3 = hs.jail.global_position - me
+			var sj := Vector2(dj.x * r.x + dj.z * r.z, -(dj.x * f.x + dj.z * f.z)) * k
+			if sj.length() > rad - 9.0:
+				sj = sj.normalized() * (rad - 9.0)
+			var p := c + sj
+			var pulse := 0.75 + 0.25 * sin(float(Time.get_ticks_msec()) * 0.008)
+			draw_circle(p, 8.0, Color(0.08, 0.06, 0.04, 0.85))
+			draw_arc(p, 8.0, 0, TAU, 24, Color(GOLD, pulse), 1.6, true)
+			for bx in [-3.0, 0.0, 3.0]:
+				draw_line(p + Vector2(bx, -4.5), p + Vector2(bx, 4.5), GOLD, 1.4, true)
 		# (Pete, 13 Dec) a seeker's binocular tag: where the hider was seen, for 2 s, to every seeker: a white-edged red dot
 		# with a ring spreading out from it twice a second, fading at the end, pinned to the rim when far
 		if me_seek:

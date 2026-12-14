@@ -1,17 +1,21 @@
 extends Node3D
-## Hide & Seek (Pete, 6 Dec; answers 8 Dec: caught hiders become seekers, 3 rounds of 3 minutes, all extras;
-## docs/collection/plan_modes.md §2, DESIGN §13). The match node (collection_game.gd) makes one of these when the mode
-## is "hide" and hands it the fight's ticks; stars, shops and every pickup but the speed boosts are off, and nobody
-## takes damage (fighter.gd take_damage).
-## - Each round: one seeker counts at the pen (the Mansion's porch, the Valley's Fort roof) with a black screen while
-##   the other seven hide (30 s; 10 s when you're the seeker, with the bots put straight in their spots), then hunts
-##   them (2:00). A seeker's bat hit catches a hider: no damage, no downing;
-##   the hider joins the hunt at once where they stand (infection), with a bat and the seekers' red ring.
-## - All caught: the seekers win the round. The clock runs out with anyone still hidden: they win it. 6 s on the
-##   round's card, then the next round with everyone at fresh spots. Three rounds; most points wins, a tie to whoever
-##   was hidden longest.
-## - Points: a hider 1 for every 15 s still hidden in the hunt, +5 for still being hidden at the end; a seeker 3 a
-##   catch; the round's first seeker +4 if every hider is caught.
+## Hide & Seek (Pete, 6 Dec; answers 8 Dec: 3 rounds of 3 minutes, all extras; docs/collection/plan_modes.md §2,
+## DESIGN §13). The match node (collection_game.gd) makes one of these when the mode is "hide" and hands it the
+## fight's ticks; stars, shops and every pickup but the speed boosts are off, and nobody takes damage (fighter.gd
+## take_damage).
+## - Each round: one seeker counts at the pen, the jail's door in the middle of the map (jail.gd), with a black screen
+##   while the other seven hide (30 s; 10 s when you're the seeker, with the bots put straight in their spots), then
+##   hunts them (2:00). A seeker's bat hit catches a hider: no damage, no downing.
+## - (Pete, 14 Dec: in place of caught hiders joining the hunt, which scored them for the other side) the caught go
+##   to jail, a cage in the middle of the map, and score nothing there. A free hider who punches the gold lock on its
+##   door JAIL_HITS times breaks it: everyone inside walks out free, SAFE_T s out of reach, and the breaker scores
+##   RESCUE_PTS for each. Hiders bots set off to do it once someone's been in there a little while (rescuer); the
+##   clanging is heard (seekers come to look).
+## - All hiders in jail at once: the seekers win the round. The clock runs out with anyone still free: they win it. 6 s
+##   on the round's card, then the next round with the jail empty and everyone at fresh spots. Three rounds; most
+##   points wins, a tie to whoever was hidden longest.
+## - Points: a hider 1 for every 15 s free in the hunt, +5 for still being free at the end, +2 for each hider they free;
+##   a seeker 3 a catch; the round's first seeker +4 if every hider ends up in jail.
 ## - Kit: seekers a bat, which right click throws (bat_throw.gd: it lies glowing till its thrower walks over it); hiders
 ##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw). Everyone a pair of binoculars
 ##   (Pete, 13 Dec); a seeker's right click with them up tags the hider it sees through them: where they stood shows on
@@ -25,6 +29,8 @@ const BatThrow := preload("res://game/modes/bat_throw.gd")
 const Covers := preload("res://covers/covers.gd")
 const Uniform := preload("res://game/modes/uniform.gd")
 const Binoculars := preload("res://game/modes/binoculars.gd")
+const Jail := preload("res://game/modes/jail.gd")
+const Effects := preload("res://weapons/effects.gd")
 
 const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
 const HIDE_T := 30.0           # the seekers count this long
@@ -47,6 +53,14 @@ const TAG_SHOW := 2.0          # a tag shows on the seekers' minimaps this long
 const TAG_FAR := 90.0          # the furthest a hider can be tagged
 const TAG_AGAIN := 1.5         # the same hider can't be tagged again for this long
 const COVER_LAYER := 1 << 6    # the covers' cloth hides you from a tag too (covers/sheet.gd, as bot_brain.gd _sees)
+# (Pete, 14 Dec: "jailed in the pen until another hider comes and unlocks you, they must smash the lock on the pen 10
+# times to release everyone")
+const JAIL_HITS := Jail.HITS   # punches to break the lock
+const RESCUE_PTS := 2          # the breaker's, for each hider freed
+const SAFE_T := 3.0            # the freed can't be caught again for this long
+const RESCUE_WAIT := 6.0       # a hider bot sets off to break someone out once they've been in this long
+const RESCUE_GIVE_UP := 45.0   # and another goes if it hasn't managed by then
+const LOCK_REACH := 1.9        # a punch reaches the lock from this close (flat), facing it
 
 var game: Node
 var on := false                # the fight has started
@@ -70,7 +84,17 @@ var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 1
 var covers: Node               # the sheets and covers to hide in (covers/covers.gd; Pete, 11 Dec), made the first time
                                # the mode is on
 var tags: Array = []           # [{at: where the hider stood, t: seconds left, who: the hider, by: the seeker}]
+var jail: Node3D               # jail.gd (Pete, 14 Dec)
+var jailed: Array = []         # hiders in it now
+var _safe := {}                # fighter -> seconds left out of reach, just freed
+var rescuer: Node = null       # the hider bot sent to break the lock (bot_brain.gd "rescue")
+var _jail_t := 0.0             # how long someone's been in jail this time
+var _rescue_from := 0.0        # _jail_t when the rescuer set off
+var _last_rescuer: Node = null
 # (the checks)
+var lock_hits := 0
+var jailbreaks := 0
+var freed := 0
 var tags_made := 0
 var catches := 0
 var rounds_done := 0
@@ -79,6 +103,12 @@ var sweeps := 0
 ## once the floor spots are ready (collection_game.start)
 func setup(g: Node) -> void:
 	game = g
+	jail = Jail.new()
+	jail.name = "Jail"
+	add_child(jail)
+	var at: Array = g.jail_at if not (g.jail_at as Array).is_empty() else Jail.spot(g)
+	jail.build(at[0], float(at[1]))
+	jail.set_on(false)
 	_find_pen()
 	bats = BatThrow.new()
 	bats.name = "ThrownBats"
@@ -95,6 +125,7 @@ func set_on(on_: bool) -> void:
 		covers.build(self)
 	if covers:
 		covers.set_on(on_)
+	jail.set_on(on_)
 
 ## (bot_brain.gd) where to hide in the covers
 func cover_spots() -> Array:
@@ -115,6 +146,10 @@ func reset() -> void:
 		_binos(f, false)
 	tags.clear()
 	tags_made = 0
+	_clear_jail()
+	lock_hits = 0
+	jailbreaks = 0
+	freed = 0
 	on = false
 	phase = "wait"
 	round_i = 0
@@ -160,21 +195,139 @@ func points(f: Node) -> int:
 func is_seeker(f: Node) -> bool:
 	return seekers.has(f)
 
+## the hiders still free (not in jail)
 func hiders() -> Array:
-	return game.fighters.filter(func(f): return not seekers.has(f))
+	return game.fighters.filter(func(f): return not seekers.has(f) and not jailed.has(f))
 
-## whether `by` may catch `f` now: a seeker, in the hunt, on a hider
+func is_jailed(f: Node) -> bool:
+	return jailed.has(f)
+
+## whether `by` may catch `f` now: a seeker, in the hunt, on a free hider not just let out
 func catchable(by: Node, f: Node) -> bool:
-	return on and phase == "seek" and seekers.has(by) and not seekers.has(f) and f != by
+	return on and phase == "seek" and seekers.has(by) and not seekers.has(f) and f != by and not jailed.has(f) \
+		and float(_safe.get(f, 0.0)) <= 0.0
 
-## (fighter.gd) whether this fighter is held still: a seeker counting, or anyone while the round's card is up
+## (fighter.gd) whether this fighter is held still: a seeker counting, anyone while the round's card is up, and a bot
+## in jail (you can walk about in there)
 func holds(f: Node) -> bool:
-	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
+	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done" \
+		or (jailed.has(f) and (not f.is_player or f.autopilot)))
 
-## (fighter.gd) hiders have nothing to swing, nor a seeker whose bat is out (thrown, bat_throw.gd), nor one with their
-## binoculars in hand (a weapon of their own since 14 Dec: fighter.gd can_attack)
+## (fighter.gd) hiders have nothing to swing but a punch at the jail's lock, nor does a seeker whose bat is out (thrown,
+## bat_throw.gd), nor one with their binoculars in hand (a weapon of their own since 14 Dec: fighter.gd can_attack)
 func can_swing(f: Node) -> bool:
-	return seekers.has(f) and phase == "seek" and f.has_bat and f.slot != "binos"
+	if not seekers.has(f):
+		return at_lock(f) and f.slot != "binos"
+	return phase == "seek" and f.has_bat and f.slot != "binos"
+
+## a free hider at the jail's door, facing its lock, with someone inside to free (Pete, 14 Dec)
+func at_lock(f: Node) -> bool:
+	if not on or phase != "seek" or jailed.is_empty() or seekers.has(f) or jailed.has(f) or not jail.locked():
+		return false
+	var lp: Vector3 = jail.lock_pos()
+	var flat := Vector2(lp.x - f.global_position.x, lp.z - f.global_position.z)
+	if flat.length() > LOCK_REACH or absf(lp.y - Jail.LOCK_Y - f.global_position.y) > 1.2:
+		return false
+	if jail.to_local(f.global_position).z < Jail.W * 0.5:
+		return false   # (round the front, outside)
+	return flat.length() < 0.5 or Vector2(sin(f.yaw), cos(f.yaw)).dot(flat.normalized()) > 0.5
+
+## (fighter.gd _melee) a hider's punch: on the lock, a hit; the tenth breaks it and everyone inside walks free
+func lock_hit(f: Node) -> void:
+	if not at_lock(f):
+		return
+	lock_hits += 1
+	game.make_noise(jail.lock_pos(), 30.0, f)   # (the clanging: seekers come to look, bot_brain.gd _on_noise)
+	var p: Node = _player()
+	if jail.hit():
+		_jailbreak(f)
+	elif jail.hits == 1 and p != null and seekers.has(p) and f != p:
+		game.center_msg.emit("THE JAIL!", "Someone's smashing the lock", 1.4)
+		Sfx.play_ui(game, "bing", -8.0, 0.8)
+
+## the lock broken: everyone in jail out of its door, a moment out of reach; the breaker's points
+func _jailbreak(by: Node) -> void:
+	var out: Array = jailed.duplicate()
+	jailed.clear()
+	jailbreaks += 1
+	freed += out.size()
+	pts[by] = points(by) + RESCUE_PTS * out.size()
+	rescuer = null
+	_jail_t = 0.0
+	for i in out.size():
+		var g: Node = out[i]
+		_put(g, jail.out_spot(i), jail.rotation.y)
+		g.velocity = jail.fwd() * 4.0
+		_safe[g] = SAFE_T
+		spots.erase(g)
+	game.feed("%s broke the jail · %d free" % ["You" if by.is_player else String(by.display_name), out.size()], by.is_player or out.has(_player()), true)
+	Sfx.play_ui(game, "gong", -8.0, 1.2)
+	var p: Node = _player()
+	if p == null:
+		return
+	if out.has(p):
+		game.center_msg.emit("FREE!", "%s broke you out · %d s head start, run!" % ["You" if by == p else String(by.display_name), roundi(SAFE_T)], 2.0)
+	elif by == p:
+		game.center_msg.emit("JAILBREAK!", "+%d · %d free" % [RESCUE_PTS * out.size(), out.size()], 1.8)
+	elif seekers.has(p):
+		game.center_msg.emit("JAILBREAK", "%d loose again" % out.size(), 1.6)
+
+## a caught hider into the jail, at the next place inside, facing out
+func _jail(f: Node) -> void:
+	var from: Vector3 = f.global_position
+	jailed.append(f)
+	f.set_lying(false, true)
+	if f.slot == "binos":
+		f.slot = "melee"
+	f._refresh_weapon_models()
+	_put(f, jail.slot(jailed.size() - 1), jail.rotation.y)
+	Effects.dust_puff(game, from + Vector3.UP * 0.8, 0.9)
+	Effects.dust_puff(game, f.global_position + Vector3.UP * 0.8, 0.7)
+	spots.erase(f)
+
+## the jail emptied and shut (a new round, a new match, the end)
+func _clear_jail() -> void:
+	jailed.clear()
+	_safe.clear()
+	rescuer = null
+	_last_rescuer = null
+	_jail_t = 0.0
+	if jail:
+		jail.reset()
+
+## (each tick of the hunt) a hider bot sets off to break the lock once someone's been in a while: the free one nearest
+## the jail, another if it hasn't managed in RESCUE_GIVE_UP; the jailed stay in
+func _tick_jail(dt: float) -> void:
+	for f in _safe.keys():
+		_safe[f] = float(_safe[f]) - dt
+		if float(_safe[f]) <= 0.0:
+			_safe.erase(f)
+	for i in jailed.size():   # (nobody slips out: a bump, a lift, a reset)
+		var g: Node = jailed[i]
+		if is_instance_valid(g) and not jail.inside(g.global_position):
+			_put(g, jail.slot(i), jail.rotation.y)
+	if phase != "seek" or jailed.is_empty():
+		_jail_t = 0.0
+		rescuer = null
+		return
+	_jail_t += dt
+	if rescuer != null and (not is_instance_valid(rescuer) or not hiders().has(rescuer) or _jail_t - _rescue_from > RESCUE_GIVE_UP):
+		_last_rescuer = rescuer
+		rescuer = null
+	if rescuer == null and _jail_t > RESCUE_WAIT:
+		var best: Node = null
+		var best_d := INF
+		for h in hiders():
+			if h.is_player or h == _last_rescuer or not h.alive:
+				continue
+			var d: float = h.global_position.distance_to(jail.global_position)
+			if d < best_d:
+				best_d = d
+				best = h
+		if best == null and _last_rescuer != null and hiders().has(_last_rescuer):
+			best = _last_rescuer
+		rescuer = best
+		_rescue_from = _jail_t
 
 ## (fighter.gd right click, bot_brain.gd) a seeker throws their bat (Pete, 11 Dec), along dir or their aim
 func throw_bat(f: Node, dir := Vector3.ZERO) -> bool:
@@ -288,6 +441,8 @@ func tick(dt: float) -> void:
 					_next_round()
 	if bats:
 		bats.tick(dt)
+	jail.tick(dt)
+	_tick_jail(dt)
 	for t in tags:
 		t.t = float(t.t) - dt
 	tags = tags.filter(func(t): return float(t.t) > 0.0)
@@ -300,6 +455,7 @@ func _next_round() -> void:
 	tags.clear()
 	if bats:
 		bats.clear()
+	_clear_jail()   # (everyone out for the new round, at fresh spots: _place_all)
 	for f in seekers.duplicate():
 		_set_seeker(f, false)
 	first_seeker = _pick_first()
@@ -366,11 +522,11 @@ func _start_hunt() -> void:
 	Sfx.play_ui(game, "count_go", -6.0)
 	var p: Node = _player()
 	if p != null and seekers.has(p):
-		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat catches · right click throws it", 2.2)
+		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat jails them · guard the jail", 2.2)
 	else:
-		game.center_msg.emit("HERE THEY COME", "Stay hidden · %d:%02d" % [int(SEEK_T) / 60, int(SEEK_T) % 60], 1.8)
+		game.center_msg.emit("HERE THEY COME", "Stay hidden · smash the jail's lock to free the caught", 2.0)
 
-## a seeker's bat hit on a hider (fighter.gd _melee): caught, and on the hunt from where they stand
+## a seeker's bat hit on a hider (fighter.gd _melee, bat_throw.gd): caught, and off to jail (Pete, 14 Dec)
 func catch(f: Node, by: Node) -> void:
 	if not catchable(by, f):
 		return
@@ -379,20 +535,16 @@ func catch(f: Node, by: Node) -> void:
 	caught[f] = int(caught.get(f, 0)) + 1
 	pts[by] = points(by) + CATCH_PTS
 	var secs: int = int(float(_round_hidden.get(f, 0.0)))
-	_set_seeker(f, true)
-	f.set_lying(false, true)   # (caught flat: up on your feet for the hunt, where there's room)
-	f.stuns = 0
-	f.slot = "melee"
-	f._refresh_weapon_models()
-	# it's this mode's elimination, so it's in the kill feed (Pete, 10 Dec: "just announce kills")
-	game.feed("%s found %s (hidden %d:%02d)" % [String(by.display_name), "you" if f.is_player else String(f.display_name), secs / 60, secs % 60], by.is_player or f.is_player, true)
 	Sfx.play(game, "swordhit", f.global_position + Vector3.UP, -4.0, 1.3, 18.0)
 	Sfx.play(game, "bing", f.global_position + Vector3.UP, -6.0, 1.2, 18.0)
+	_jail(f)
+	# it's this mode's elimination, so it's in the kill feed (Pete, 10 Dec: "just announce kills")
+	game.feed("%s found %s (hidden %d:%02d)" % [String(by.display_name), "you" if f.is_player else String(f.display_name), secs / 60, secs % 60], by.is_player or f.is_player, true)
 	if f.is_player:
 		f.flash_a = maxf(float(f.flash_a), 0.6)
-		game.center_msg.emit("FOUND", "You're a seeker now · right click throws your bat", 2.0)
+		game.center_msg.emit("CAUGHT", "In jail till a hider smashes the lock", 2.2)
 	elif by.is_player:
-		game.center_msg.emit("FOUND %s" % String(f.display_name).to_upper(), "+%d · %d still hidden" % [CATCH_PTS, hiders().size()], 1.2)
+		game.center_msg.emit("FOUND %s" % String(f.display_name).to_upper(), "+%d · to jail · %d still hidden" % [CATCH_PTS, hiders().size()], 1.2)
 
 func _end_round(who: String) -> void:
 	round_win = who
@@ -410,7 +562,7 @@ func _end_round(who: String) -> void:
 	var left: Array = hiders()
 	var sub := ""
 	if who == "seekers":
-		sub = "Everyone found · %s +%d" % [String(first_seeker.display_name), SWEEP_BONUS]
+		sub = "Everyone in jail · %s +%d" % [String(first_seeker.display_name), SWEEP_BONUS]
 	else:
 		var names: Array = left.map(func(f): return String(f.display_name))
 		sub = "Still hidden: %s · +%d each" % [", ".join(names), END_BONUS]
@@ -426,6 +578,7 @@ func _finish() -> void:
 	for f in game.fighters:
 		_binos(f, false)
 	tags.clear()
+	_clear_jail()
 	game._win(best())
 
 ## most points; a tie goes to whoever was hidden longest (plan §2)
@@ -542,24 +695,13 @@ func _pen_spot(k: int) -> Vector3:
 	var side := Vector3(cos(pen_yaw), 0, -sin(pen_yaw))
 	return pen + side * (float(k % 4) - 1.5) * 1.1 + Vector3.UP * 0.05
 
-## the pen (plan §2): the Mansion's porch (just out of the front door, facing the lawn), else the map's own (its
-## builder's pen_at: the Valley's Fort roof)
+## the pen (plan §2), where the seekers count: in front of the jail's door in the middle of the map, facing away from
+## it (Pete, 14 Dec: "jailed in the pen ... in a visible place in the middle of the map"; it was the Mansion's porch
+## and the maps' own pen_at)
 func _find_pen() -> void:
-	var lv: Node3D = game.level
 	var space := get_world_3d().direct_space_state
-	var c := Vector3.ZERO
-	if lv.site:
-		var pa: Array = lv.site.pen_at()
-		c = pa[0]
-		pen_yaw = float(pa[1])
-	else:
-		var door := Vector3(0, 0, -27)
-		for d in lv.layout.get("doors", []):
-			if bool(d.get("ax", false)) and float(d.z) < 0.0 and float(d.get("y", 0.0)) < 1.0:
-				door = Vector3(float(d.x), float(d.get("y", 0.0)), float(d.z))
-				break
-		c = door + Vector3(0, 0, -2.6)
-		pen_yaw = PI   # facing out over the lawn (-z)
+	var c: Vector3 = jail.global_position + jail.fwd() * (Jail.W * 0.5 + 2.6)
+	pen_yaw = jail.rotation.y
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 4.0, 1))
 	pen = hit.position if not hit.is_empty() else c
 
