@@ -5253,11 +5253,11 @@ func _covers_tour(kinds: Array = []) -> void:   # (kinds: only those pictured, e
 		all.blit_rect(im, Rect2i(0, 0, tw - 4, th - 4), Vector2i((k % cols) * tw + 2, (k / cols) * th + 2))
 	all.save_png(ProjectSettings.globalize_path("res://shots/covers_%s_all.png" % mp))
 
-## Hide & Seek ("hide_seek" in the autotest file, with "mode": "hide"; plan_modes.md §2), with you as round 1's seeker:
-## the set-up (one seeker at the pen, seven hiders, only speed boosts out, no stars or shop), the counting seeker held
-## still on a black screen, no damage, a bat hit catching (infection, points, the feed's line), hiders unable to swing,
-## points for time hidden, the round won by catching everyone, round 2 with someone else seeking and you hiding, the
-## round won by the clock, and the match's end after round 3
+## Hide & Seek ("hide_seek" in the autotest file, with "mode": "hide"; plan_modes.md §2), with your team seeking round 1:
+## the set-up (two teams of 4, your team at the pen, the other hiding, only speed boosts out, no stars or shop), the
+## counting seeker held still on a black screen, no damage, a bat hit catching (jail, points, the feed's line), hiders
+## unable to swing, points for time hidden, the round won by catching everyone, round 2 with the teams swapped and you
+## hiding, a stun back after a minute, HERE THEY COME!!, the round won by the clock, and the match's end after round 4
 func _hide_checks() -> void:
 	var hs: Node = game.hide_seek
 	var lines: Array = []
@@ -5265,24 +5265,23 @@ func _hide_checks() -> void:
 	Settings.camera_mode = "third"
 	player.apply_camera_mode()
 	await _wait(0.3)
-	# the start screen's Start as row (Pete, 13 Dec): round 1's pick as chosen, round 2 yours if you hid in round 1
+	# the start screen's Start as row (Pete, 13 Dec): since the teams (14 Dec) whether your team seeks first
 	var role_was: String = Settings.hide_role
-	var started_was: Array = hs._started.duplicate()
+	var teams_was: Array = hs.teams.duplicate(true)
 	var picks := {}
+	var sizes_ok := true
 	for role in ["seeker", "hider", "random"]:
 		Settings.hide_role = role
 		var yours := 0
 		for i in 40:
-			hs._started.clear()
-			if hs._pick_first() == player:
+			hs.make_teams()
+			if hs.team_of(player) == 0:
 				yours += 1
+			if (hs.teams[0] as Array).size() != hs.TEAM_N or (hs.teams[1] as Array).size() != hs.TEAM_N:
+				sizes_ok = false
 		picks[role] = yours
-	Settings.hide_role = "hider"
-	hs._started = [hs.first_seeker if hs.first_seeker != player else game.fighters[1]]
-	hs.round_i = 2
-	var r2_you: bool = hs._pick_first() == player
-	hs.round_i = 1
-	hs._started = started_was
+	hs.teams = teams_was
+	var r2_you: bool = (hs.teams[1] as Array).has(player) != (hs.teams[0] as Array).has(player)   # (on one team only)
 	Settings.hide_role = role_was
 	var row_seen := {}
 	if menu.role_row:
@@ -5292,18 +5291,12 @@ func _hide_checks() -> void:
 			row_seen[m] = (menu.role_row.get_parent() as Control).visible
 		Settings.mode = "hide"
 		menu.refresh_start()
-	_log("AUTOTEST hide start as: you picked in round 1 of 40, seeker %d, hider %d, random %d; hider then round 2 yours=%s; row shown %s (want 40, 0, some, true, hide true king false)" % [picks.seeker, picks.hider, picks.random, r2_you, str(row_seen)])
-	# you seek first (the pick is random between you and a bot in round 1)
-	if hs.first_seeker != player:
-		hs._set_seeker(hs.first_seeker, false)
-		hs._started.erase(hs.first_seeker)
-		hs.first_seeker = player
-		hs._started.append(player)
-		hs._set_seeker(player, true)
-		hs._place_all()
-		hs.start_count()
-		for f in game.fighters:
-			f.stuns = 0 if hs.is_seeker(f) else 1
+	_log("AUTOTEST hide start as: your team seeks first, of 40: seeker %d, hider %d, random %d; teams %d v %d every time=%s, you on one team=%s; row shown %s (want 40, 0, some, true, true, hide true king false)" % [picks.seeker, picks.hider, picks.random, hs.TEAM_N, hs.TEAM_N, sizes_ok, r2_you, str(row_seen)])
+	# your team seeks first (round 1 again with the teams the other way round if not)
+	if not hs.is_seeker(player):
+		hs.teams.reverse()
+		hs.round_i = 0
+		hs._next_round()
 	await _wait(0.4)
 	var guns_out: int = game.pickups.filter(func(p): return String(p.kind) != "boost").size()
 	var boosts: int = game.pickups.filter(func(p): return String(p.kind) == "boost").size()
@@ -5311,7 +5304,7 @@ func _hide_checks() -> void:
 	var far: Array = hs.hiders().filter(func(f): return f.global_position.distance_to(hs.pen) > 8.0)
 	var kit_ok: bool = player.has_bat and player.stuns == 0 and hs.hiders().all(func(f): return not f.has_bat and f.stuns == 1 and f.gun_id == "")
 	_log("AUTOTEST hide jail: at %v facing %.0f deg, the pen at its door %.1f m off" % [hs.jail.global_position, rad_to_deg(hs.jail.rotation.y), hs.pen.distance_to(hs.jail.global_position)])
-	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, ring on you=%s (want 1 hide 1 true true 7 7 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, hs._rings.has(player)])
+	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, ring on you=%s (want 1 hide 4 true true 4 4 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, hs._rings.has(player)])
 	# held while counting: pushing forward and turning don't move you; the black screen counts
 	player.autopilot = true
 	var p0: Vector3 = player.global_position
@@ -5332,7 +5325,7 @@ func _hide_checks() -> void:
 	await _wait(0.2)
 	var hunt: bool = hs.phase == "seek" and absf(hs.phase_t - hs.SEEK_T) < 1.0 and not hud._count_veil.visible
 	# no damage at all
-	var d0: Node = dummies[0]
+	var d0: Node = hs.hiders()[0]   # (one of the other team)
 	var hp0: float = d0.hp
 	var fin: bool = d0.take_damage(500.0, player)
 	await _wait(0.05)
@@ -5381,33 +5374,50 @@ func _hide_checks() -> void:
 	_log("AUTOTEST hide points: a hider after 15 s +%d (hidden %.0f s), one in jail +%d, you can catch one in jail=%s (want +1, 15, 0, false)" % [hs.points(h1) - hp1, float(hs.hidden_t.get(h1, 0.0)), hs.points(d0) - jp1, seeker_on_seeker])
 	await _jail_checks(hs)
 	await _eye_snap("hide_02_jail.png", hs.jail.global_position + hs.jail.fwd() * 5.5 + hs.jail.global_basis.x * 2.0 + Vector3.UP * 2.6, hs.jail.global_position + Vector3.UP * 1.2)
-	# everyone caught: the seekers win the round; you (the first seeker) get +4 on top of +3 a catch
+	# everyone caught: the seekers win the round; every seeker gets +4, you on top of +3 a catch
 	var you0: int = hs.points(player)
+	var mate: Node = hs.seekers.filter(func(f): return f != player)[0]
+	var mate0: int = hs.points(mate)
 	var n_left: int = hs.hiders().size()
 	for f in hs.hiders():
 		hs.catch(f, player)
 	await _wait(0.1)
-	var r1: bool = hs.phase == "card" and hs.round_win == "seekers" and hs.points(player) - you0 == hs.SWEEP_BONUS + hs.CATCH_PTS * n_left
-	_log("AUTOTEST hide round 1: all in jail -> %s (%s), you +%d, catches %d, in jail %d (want card seekers, +%d, 7, 7)" % [hs.phase, hs.round_win, hs.points(player) - you0, hs.catches, hs.jailed.size(), hs.SWEEP_BONUS + hs.CATCH_PTS * n_left])
+	_log("AUTOTEST hide round 1: all in jail -> %s (%s), you +%d, teammate %s +%d, catches %d, in jail %d (want card seekers, +%d, +%d, 7 (with the 3 again after the jailbreak), 4)" % [hs.phase, hs.round_win, hs.points(player) - you0, mate.display_name, hs.points(mate) - mate0, hs.catches, hs.jailed.size(), hs.SWEEP_BONUS + hs.CATCH_PTS * n_left, hs.SWEEP_BONUS])
 	await _snap("hide_03_round_card.png")
-	# round 2: someone else seeks, you hide; fresh spots
+	# round 2: the teams swap, you hide with your teammates, the other team seeks; fresh spots
+	var r1_seekers: Array = hs.seekers.duplicate()
 	hs.phase_t = 0.02
 	await _wait(0.3)
 	var r2_seek: Node = hs.first_seeker
-	var r2: bool = hs.round_i == 2 and hs.phase == "hide" and hs.seekers.size() == 1 and r2_seek != player and not hs.is_seeker(player) and r2_seek.global_position.distance_to(hs.pen) < 3.0 and not player.has_bat and player.stuns == 1
+	var swapped: bool = hs.seekers.size() == hs.TEAM_N and hs.seekers.all(func(f): return not r1_seekers.has(f)) and r1_seekers.all(func(f): return not hs.is_seeker(f))
+	var at_pen_n: int = hs.seekers.filter(func(f): return f.global_position.distance_to(hs.pen) < 4.0).size()
+	var r2: bool = hs.round_i == 2 and hs.phase == "hide" and swapped and at_pen_n == hs.TEAM_N and not hs.is_seeker(player) and not player.has_bat and player.stuns == 1
 	player.autopilot = false
 	await _wait(0.6)
 	await _snap("hide_04_hider_hud.png")
 	var p2: Vector3 = player.global_position
-	_log("AUTOTEST hide round 2: round %d %s, seeker %s at the pen, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, someone else, true, false, 1, false)" % [hs.round_i, hs.phase, r2_seek.display_name, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
+	_log("AUTOTEST hide round 2: round %d %s, the teams swapped=%s, seekers at the pen %d, you hide=%s, bat %s, stun %d, black screen=%s, you at %v (want 2 hide, true, 4, true, false, 1, false)" % [hs.round_i, hs.phase, swapped, at_pen_n, not hs.is_seeker(player), player.has_bat, player.stuns, hud._count_veil.visible, p2])
 	_log("AUTOTEST hide round 2 ok=%s" % r2)
 	var kits: int = game.fighters.filter(func(f): return Uniform.worn(f.model)).size()
 	var binos_n: int = game.fighters.filter(func(f): return is_instance_valid(f.binos)).size()
-	_log("AUTOTEST hide round 2 kit: you out of the uniform, binoculars kept=%s; the seeker in it with them=%s; in uniform %d, with binoculars %d (want true, true, 1, 8)" % [not Uniform.worn(player.model) and is_instance_valid(player.binos), Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits, binos_n])
+	_log("AUTOTEST hide round 2 kit: you out of the uniform, binoculars kept=%s; a seeker in it with them=%s; in uniform %d, with binoculars %d (want true, true, 4, 8)" % [not Uniform.worn(player.model) and is_instance_valid(player.binos), Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits, binos_n])
+	# your stun back a minute after it's thrown (Pete, 14 Dec), not while you've got it; the HUD says how long
+	player.stuns = 0
+	hs._tick_stuns(30.0)
+	var half: float = hs.stun_wait(player)
+	hs._tick_stuns(30.5)
+	var back: bool = player.stuns == 1
+	var backs0: int = hs.stun_backs
+	hs._tick_stuns(61.0)
+	_log("AUTOTEST hide stun back: 30 s after throwing it %.0f s to go, back after 60 s=%s, none extra while held=%s (want 30, true, true)" % [half, back, player.stuns == 1 and hs.stun_backs == backs0])
+	# HERE THEY COME!! fills the screen as the hunt starts, for a hider (Pete, 14 Dec)
+	var shouts0: int = hud.shouts
 	await _lie_checks()
 	# the clock runs out with hiders left: they win it, +5 each
 	hs.phase_t = 0.02
 	await _wait(0.2)
+	await _snap("hide_05_here_they_come.png")
+	_log("AUTOTEST hide shout: HERE THEY COME!! as the hunt started=%s, up=%s, %d words (want true, true, 3)" % [hud.shouts == shouts0 + 1, hud._shout.visible, hud._shout_words.size()])
 	var left: Array = hs.hiders()
 	var lp: Dictionary = {}
 	for f in left:
@@ -5415,23 +5425,24 @@ func _hide_checks() -> void:
 	hs.phase_t = 0.02
 	await _wait(0.2)
 	var bonus_ok: bool = left.all(func(f): return hs.points(f) - int(lp[f]) == hs.END_BONUS)
-	_log("AUTOTEST hide round 2 end: time up -> %s (%s), %d still hidden got +%d each=%s (want card hiders, 7, true)" % [hs.phase, hs.round_win, left.size(), hs.END_BONUS, bonus_ok])
-	# round 3, then the end of the match
+	_log("AUTOTEST hide round 2 end: time up -> %s (%s), %d still hidden got +%d each=%s (want card hiders, 4, true)" % [hs.phase, hs.round_win, left.size(), hs.END_BONUS, bonus_ok])
+	# round 3 your team seeks again, round 4 hides, then the end of the match
 	hs.phase_t = 0.02
 	await _wait(0.2)
-	var r3_seek: Node = hs.first_seeker
-	var fresh: bool = r3_seek != player and r3_seek != r2_seek
-	hs.phase_t = 0.02
-	await _wait(0.2)
-	hs.phase_t = 0.02
-	await _wait(0.2)
-	hs.phase_t = 0.02
-	await _wait(0.4)
+	var r3_ok: bool = hs.round_i == 3 and hs.is_seeker(player) and hs.seekers.size() == r1_seekers.size() and r1_seekers.all(func(f): return hs.is_seeker(f))
+	for i in 3:
+		hs.phase_t = 0.02
+		await _wait(0.2)
+	var r4_ok: bool = hs.round_i == 4 and hs.phase == "hide" and not hs.is_seeker(player)
+	var fresh: bool = r3_ok and r4_ok
+	for i in 3:
+		hs.phase_t = 0.02
+		await _wait(0.4 if i == 2 else 0.2)
 	var fell_ok := true
 	for f in game.fighters:
 		if not f.alive:
 			fell_ok = false
-	_log("AUTOTEST hide match: round 3 seeker new=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 3, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
+	_log("AUTOTEST hide match: round 3 your team seeking and round 4 hiding=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 4, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
 	_log("AUTOTEST hide feed: %s" % [str(lines)])
 
 ## lying flat yourself, by the real crouch key (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to
@@ -6713,7 +6724,7 @@ func _bots_match(cfg: Dictionary) -> void:
 			for c in f.get_children():
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
-		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 1 to 3 rounds, 7 each), lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
+		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 2 rounds, 4 each), stun grenades come back %d, lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, game.hide_seek.stun_backs, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
 		# (Pete, 11 Dec) the thrown bats and the sheets and covers
 		var throws := 0
 		var in_cov := 0

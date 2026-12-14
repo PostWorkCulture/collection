@@ -210,6 +210,7 @@ func _ready() -> void:
 	add_child(_fps)
 	add_child(_help)
 	_build_veil()
+	_build_shout()
 	_build_phase3()
 	for l in [_win_title, _win_sub]:
 		_float(l)
@@ -1181,6 +1182,64 @@ func _build_veil() -> void:
 	_pin(_veil_sub, Control.PRESET_CENTER, -300, 110, false, false)
 	_count_veil.add_child(_veil_sub)
 
+## (Hide & Seek) as the hunt starts, a hider gets HERE / THEY / COME!! in huge letters over most of the screen, a word at
+## a time slamming in, then gone (Pete, 14 Dec: "should appear in huge letters that take up most of the screen")
+const SHOUT_T := 2.2
+const SHOUT_WORDS := ["HERE", "THEY", "COME!!"]
+var _shout: VBoxContainer
+var _shout_words: Array = []
+var _shout_t := -1.0
+var _hs_phase_was := ""
+var shouts := 0   # (the checks)
+func _build_shout() -> void:
+	_shout = VBoxContainer.new()
+	_shout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shout.alignment = BoxContainer.ALIGNMENT_CENTER
+	_shout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shout.visible = false
+	add_child(_shout)
+	for w in SHOUT_WORDS:
+		var l := _label(100, WHITE, "num")
+		l.text = w
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.add_theme_color_override("font_outline_color", Color(0.42, 0.03, 0.03))
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+		_shout.add_child(l)
+		_shout_words.append(l)
+
+func _tick_shout(dt: float, hs: Node) -> void:
+	var ph := String(hs.phase) if hs else ""
+	if ph == "seek" and _hs_phase_was == "hide" and not hs.is_seeker(player) and not hs.is_jailed(player):
+		_start_shout()
+	_hs_phase_was = ph
+	if _shout_t < 0.0:
+		return
+	_shout_t += dt
+	if _shout_t >= SHOUT_T or game.state != "fight":
+		_shout_t = -1.0
+		_shout.visible = false
+		return
+	for i in _shout_words.size():
+		var l: Label = _shout_words[i]
+		var k := clampf((_shout_t - i * 0.14) / 0.16, 0.0, 1.0)   # (each word slams in, a beat after the last)
+		l.pivot_offset = l.size * 0.5
+		l.scale = Vector2.ONE * lerpf(1.7, 1.0, 1.0 - pow(1.0 - k, 3.0))
+		l.modulate.a = k * clampf((SHOUT_T - _shout_t) / 0.35, 0.0, 1.0)
+
+func _start_shout() -> void:
+	shouts += 1
+	_shout_t = 0.0
+	var h: float = get_viewport().get_visible_rect().size.y
+	var big := int(h * 0.29)   # (three lines filling most of the screen's height)
+	for l in _shout_words:
+		(l as Label).add_theme_font_size_override("font_size", big)
+		(l as Label).add_theme_constant_override("outline_size", maxi(4, int(big * 0.07)))
+		(l as Label).add_theme_constant_override("shadow_offset_y", maxi(3, int(big * 0.04)))
+		(l as Label).add_theme_constant_override("line_spacing", -int(big * 0.25))
+		(l as Label).modulate.a = 0.0
+	_shout.add_theme_constant_override("separation", -int(big * 0.3))
+	_shout.visible = true
+
 ## Hide & Seek (asked of the mode, like King of the Hill)
 func _hide_mode() -> bool:
 	return game != null and String(game.get("mode")) == "hide"
@@ -1414,6 +1473,11 @@ func _process(dt: float) -> void:
 		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
 		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
+	else:   # (Hide & Seek: a hider's used stun comes back after a minute, Pete, 14 Dec: how long)
+		var hs_s: Node = game.get("hide_seek") if game else null
+		var back: float = hs_s.stun_wait(player) if hs_s and hs_s.on else 0.0
+		if back > 0.0:
+			gl.append("STUN BACK IN %d" % ceili(back))
 	if is_instance_valid(player.binos):   # (Hide & Seek: everyone's binoculars, a weapon of their own: flicked to on this
 		# key, looked through on aim; a seeker tags through them with fire)
 		var hs_b: Node = game.get("hide_seek") if game else null
@@ -1515,6 +1579,7 @@ func _process_phase3(dt: float) -> void:
 	var sp: Node = game.splat   # (Splat Snipers: the plate counts your eliminations; no pips, no goal)
 	var n: int = game.score_of(player)
 	var pipn: int = n / 10 if kg else (0 if sp else n)
+	_tick_shout(dt, hs)
 	if hs:
 		_hide_plate(hs)
 	else:
@@ -1592,7 +1657,7 @@ func _process_phase3(dt: float) -> void:
 	elif hs and game.state == "fight" and hs.phase == "hide" and not hs.is_seeker(player):
 		# Hide & Seek: a big HIDE while the seeker counts (plan_modes.md §2)
 		_ban_a.text = "HIDE"
-		_ban_b.text = "·  %s  ·  THE SEEKER IS COUNTING" % hs.clock_text()
+		_ban_b.text = "·  %s  ·  THE SEEKERS ARE COUNTING" % hs.clock_text()   # (a team of them since 14 Dec)
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = WHITE
@@ -1640,6 +1705,9 @@ func _process_phase3(dt: float) -> void:
 		elif _msg_t > 0.0:
 			_center.text = _msg_title
 			_center_sub.text = _msg_sub
+	if _shout and _shout.visible:   # (HERE THEY COME!! fills the screen: nothing else in the middle)
+		_center.text = ""
+		_center_sub.text = ""
 	if _win_t >= 0.0:
 		_win_t += dt
 		_center.text = ""

@@ -384,8 +384,8 @@ func rules() -> PackedStringArray:
 			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
 		"hide":
-			return PackedStringArray(["One seeker counts while everyone else hides", "A seeker's bat sends you to jail",
-				"Smash the jail's lock 10 times to free everyone", "Hiders score for staying hidden","%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
+			return PackedStringArray(["Two teams of %d: one seeks, one hides, then swap" % HideMode.TEAM_N, "A seeker's bat sends you to jail",
+				"Smash the jail's lock 10 times to free your team", "Hiders: your stun comes back every minute", "%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
 		"splat":
 			return PackedStringArray(["Find a paint sniper in a purple crate", "Splat players to eliminate them",
 				"At 1:00 left, grab the rainbow sniper", "Most eliminations in %d minutes wins" % int(SplatMode.TIME / 60.0)])

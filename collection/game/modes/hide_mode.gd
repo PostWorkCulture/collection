@@ -3,19 +3,25 @@ extends Node3D
 ## DESIGN §13). The match node (collection_game.gd) makes one of these when the mode is "hide" and hands it the
 ## fight's ticks; stars, shops and every pickup but the speed boosts are off, and nobody takes damage (fighter.gd
 ## take_damage).
-## - Each round: one seeker counts at the pen, the jail's door in the middle of the map (jail.gd), with a black screen
-##   while the other seven hide (30 s; 10 s when you're the seeker, with the bots put straight in their spots), then
+## - (Pete, 14 Dec: "there should be 2 teams ... all seek and all hide at the same time so the teams are clear"; 4 v 4,
+##   his pick of the sizes) two teams of TEAM_N, made at the start and kept all match: one team seeks, the other hides,
+##   and they swap each round, ROUNDS in all so each hides as often. Which team you're on seeks first as the start
+##   screen's Start as row says.
+## - Each round: the seeking team counts at the pen, the jail's door in the middle of the map (jail.gd), with a black
+##   screen while the other team hides (30 s; 10 s when you're seeking, with the bots put straight in their spots), then
 ##   hunts them (2:00). A seeker's bat hit catches a hider: no damage, no downing.
+## - (Pete, 14 Dec: "Your stun should recharge every minute in this mode") a free hider who's used their stun grenade
+##   has it back STUN_BACK s later.
 ## - (Pete, 14 Dec: in place of caught hiders joining the hunt, which scored them for the other side) the caught go
 ##   to jail, a cage in the middle of the map, and score nothing there. A free hider who punches the gold lock on its
 ##   door JAIL_HITS times breaks it: everyone inside walks out free, SAFE_T s out of reach, and the breaker scores
 ##   RESCUE_PTS for each. Hiders bots set off to do it once someone's been in there a little while (rescuer); the
 ##   clanging is heard (seekers come to look).
 ## - All hiders in jail at once: the seekers win the round. The clock runs out with anyone still free: they win it. 6 s
-##   on the round's card, then the next round with the jail empty and everyone at fresh spots. Three rounds; most
-##   points wins, a tie to whoever was hidden longest.
+##   on the round's card, then the next round with the teams swapped, the jail empty and everyone at fresh spots. Four
+##   rounds; most points wins, a tie to whoever was hidden longest.
 ## - Points: a hider 1 for every 15 s free in the hunt, +5 for still being free at the end, +2 for each hider they free;
-##   a seeker 3 a catch; the round's first seeker +4 if every hider ends up in jail.
+##   a seeker 3 a catch; every seeker +4 if every hider ends up in jail.
 ## - Kit: seekers a bat, which right click throws (bat_throw.gd: it lies glowing till its thrower walks over it); hiders
 ##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw). Everyone a pair of binoculars
 ##   (Pete, 13 Dec); a seeker's right click with them up tags the hider it sees through them: where they stood shows on
@@ -32,7 +38,9 @@ const Binoculars := preload("res://game/modes/binoculars.gd")
 const Jail := preload("res://game/modes/jail.gd")
 const Effects := preload("res://weapons/effects.gd")
 
-const ROUNDS := 3              # (Pete, 8 Dec: "3 rounds of 3 mins")
+const ROUNDS := 4              # (Pete, 8 Dec: "3 rounds of 3 mins"; 4 since the teams, 14 Dec, so each team hides twice)
+const TEAM_N := 4              # (Pete, 14 Dec: 4 v 4)
+const STUN_BACK := 60.0        # a used stun grenade comes back this long after (Pete, 14 Dec)
 const HIDE_T := 30.0           # the seekers count this long
 # (Pete, 10 Dec: "Hide and seek games feel too long, I think when bots hide we can probably just do a 10 second
 # countdown (and they're all hidden). Maybe 2mins a round?") With you seeking, every hider's a bot: they're put
@@ -67,8 +75,11 @@ var on := false                # the fight has started
 var phase := "wait"            # wait → hide → seek → card → hide (next round) … → done
 var round_i := 0               # 1..ROUNDS
 var phase_t := 0.0
-var seekers: Array = []
-var first_seeker: Node = null  # this round's
+var seekers: Array = []        # this round's seeking team
+var first_seeker: Node = null  # one of them: you if you're seeking (the messages)
+var teams: Array = [[], []]    # the two teams, kept all match; teams[0] seeks in odd rounds
+var _stun_t := {}              # hider -> seconds since their stun grenade went
+var stun_backs := 0            # (the checks) stun grenades come back
 var pen := Vector3.ZERO        # where the counting seekers stand
 var pen_yaw := 0.0
 var round_win := ""            # "seekers" or "hiders": who took the round just ended
@@ -77,7 +88,6 @@ var hidden_t := {}             # fighter -> seconds hidden in hunts, all rounds 
 var found := {}                # fighter -> hiders caught
 var caught := {}               # fighter -> times caught
 var _round_hidden := {}        # fighter -> seconds hidden in this round's hunt
-var _started: Array = []       # who has been a round's first seeker
 var _rings := {}               # seeker -> its red ring
 var spots := {}                # hider bot -> the spot it picked this round (bot_brain.gd: they spread out)
 var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 11 Dec)
@@ -161,7 +171,9 @@ func reset() -> void:
 	found.clear()
 	caught.clear()
 	_round_hidden.clear()
-	_started.clear()
+	teams = [[], []]
+	_stun_t.clear()
+	stun_backs = 0
 	spots.clear()
 	catches = 0
 	rounds_done = 0
@@ -185,9 +197,38 @@ func begin() -> void:
 				var mi := f.model.meshes[i] as MeshInstance3D
 				if mi and mi.skin:
 					Uniform.shell_for(f.model, mi, i)
-	_started.clear()
+	make_teams()
 	round_i = 0
 	_next_round()
+
+## the two teams (Pete, 14 Dec), the bots shared out at random; yours seeks first as the start screen's Start as row
+## says (Settings.hide_role; an even chance on Random)
+func make_teams() -> void:
+	var p: Node = _player()
+	var bots: Array = game.fighters.filter(func(f): return f != p)
+	bots.shuffle()
+	teams = [[], []]
+	var role := String(Settings.hide_role)
+	var yours: int = 0 if role == "seeker" else (1 if role == "hider" else randi() % 2)
+	if p != null:
+		teams[yours].append(p)
+	var half: int = mini(TEAM_N, ceili(game.fighters.size() / 2.0))
+	for b in bots:   # (shuffled: your teammates are any of them)
+		teams[yours if (teams[yours] as Array).size() < half else 1 - yours].append(b)
+
+## which team a fighter is on (0 or 1), -1 if none
+func team_of(f: Node) -> int:
+	return 0 if (teams[0] as Array).has(f) else (1 if (teams[1] as Array).has(f) else -1)
+
+## (the HUD, bots) on the same team
+func same_team(a: Node, b: Node) -> bool:
+	return team_of(a) >= 0 and team_of(a) == team_of(b)
+
+## (the HUD) seconds till a hider's used stun grenade is back; 0 when it's in hand or they're seeking
+func stun_wait(f: Node) -> float:
+	if not _stun_t.has(f) or jailed.has(f):   # (in jail it waits: not shown)
+		return 0.0
+	return maxf(0.0, STUN_BACK - float(_stun_t[f]))
 
 func points(f: Node) -> int:
 	return int(pts.get(f, 0))
@@ -439,6 +480,8 @@ func tick(dt: float) -> void:
 					_finish()
 				else:
 					_next_round()
+	if phase in ["hide", "seek"]:
+		_tick_stuns(dt)
 	if bats:
 		bats.tick(dt)
 	jail.tick(dt)
@@ -448,8 +491,26 @@ func tick(dt: float) -> void:
 	tags = tags.filter(func(t): return float(t.t) > 0.0)
 	_tick_rings()
 
+## a free hider's used stun grenade back STUN_BACK s later (Pete, 14 Dec); the clock stops in jail
+func _tick_stuns(dt: float) -> void:
+	for f in hiders():
+		if int(f.stuns) >= 1:
+			_stun_t.erase(f)
+			continue
+		var t: float = float(_stun_t.get(f, 0.0)) + dt
+		if t < STUN_BACK:
+			_stun_t[f] = t
+			continue
+		_stun_t.erase(f)
+		f.stuns = 1
+		stun_backs += 1
+		if f.is_player:
+			game.center_msg.emit("STUN READY", "%s to throw it" % _key("use_stun"), 1.2)
+			Sfx.play_ui(game, "pick_item", -6.0)
+
 func _next_round() -> void:
 	round_i += 1
+	_stun_t.clear()
 	_round_hidden.clear()
 	spots.clear()
 	tags.clear()
@@ -458,9 +519,11 @@ func _next_round() -> void:
 	_clear_jail()   # (everyone out for the new round, at fresh spots: _place_all)
 	for f in seekers.duplicate():
 		_set_seeker(f, false)
-	first_seeker = _pick_first()
-	_started.append(first_seeker)
-	_set_seeker(first_seeker, true)
+	var team: Array = (teams[(round_i - 1) % 2] as Array).filter(func(f): return is_instance_valid(f))   # (the teams swap)
+	for f in team:
+		_set_seeker(f, true)
+	var p0: Node = _player()
+	first_seeker = p0 if team.has(p0) else (team[0] if not team.is_empty() else null)
 	_place_all()
 	for f in game.fighters:
 		f.has_bat = seekers.has(f)        # hiders carry nothing
@@ -478,7 +541,12 @@ func _next_round() -> void:
 	start_count()
 	var p: Node = _player()
 	var you_seek: bool = p != null and seekers.has(p)
-	game.center_msg.emit("ROUND %d OF %d" % [round_i, ROUNDS], ("You're seeking · count to %d" % roundi(phase_t)) if you_seek else ("%s is seeking · hide! Hold %s to lie flat" % [String(first_seeker.display_name), _key("crouch")]), 2.4)
+	var mates: Array = []   # (your team, named, so it's clear who's with you)
+	for f in (teams[team_of(p)] if p != null and team_of(p) >= 0 else []):
+		if f != p:
+			mates.append(String(f.display_name))
+	var w_mates := (" with " + ", ".join(mates)) if not mates.is_empty() else ""
+	game.center_msg.emit("ROUND %d OF %d · YOUR TEAM %s" % [round_i, ROUNDS, "SEEKS" if you_seek else "HIDES"], ("Count to %d%s" % [roundi(phase_t), w_mates]) if you_seek else ("Hide%s! Hold %s to lie flat" % [w_mates, _key("crouch")]), 2.8)
 	Sfx.play_ui(game, "gong", -8.0)
 
 ## the count: 10 s with you seeking, the bot hiders put straight in the spots they'd have run to (bot_brain.gd
@@ -501,30 +569,16 @@ func start_count() -> void:
 					quick_placed += 1
 				break
 
-## each round's first seeker is someone who hasn't started one yet; you're one of the first two (plan §2): round 1's
-## as you chose on the start screen's Start as row (Pete, 13 Dec: Settings.hide_role, an even chance on Random), else
-## round 2's
-func _pick_first() -> Node:
-	var p: Node = _player()
-	var fresh: Array = game.fighters.filter(func(f): return not _started.has(f))
-	if fresh.is_empty():
-		fresh = game.fighters.duplicate()
-	var role := String(Settings.hide_role)
-	var you_first: bool = role == "seeker" or (role != "hider" and randf() < 0.5)
-	if p != null and fresh.has(p) and (round_i >= 2 or you_first):
-		return p
-	var bots: Array = fresh.filter(func(f): return f != p)
-	return bots.pick_random() if not bots.is_empty() else fresh.pick_random()
-
 func _start_hunt() -> void:
 	phase = "seek"
 	phase_t = SEEK_T
 	Sfx.play_ui(game, "count_go", -6.0)
 	var p: Node = _player()
 	if p != null and seekers.has(p):
-		game.center_msg.emit("READY OR NOT", "Find them · a hit with the bat jails them · guard the jail", 2.2)
+		game.center_msg.emit("READY OR NOT", "Find all %d · a hit with the bat jails them · guard the jail" % hiders().size(), 2.2)
 	else:
-		game.center_msg.emit("HERE THEY COME", "Stay hidden · smash the jail's lock to free the caught", 2.0)
+		# (the HUD shouts HERE THEY COME!! over the whole screen first: hud.gd _tick_shout, Pete, 14 Dec; this line after)
+		game.center_msg.emit("", "Stay hidden · smash the jail's lock to free your team", 4.2)
 
 ## a seeker's bat hit on a hider (fighter.gd _melee, bat_throw.gd): caught, and off to jail (Pete, 14 Dec)
 func catch(f: Node, by: Node) -> void:
@@ -550,8 +604,8 @@ func _end_round(who: String) -> void:
 	round_win = who
 	rounds_done += 1
 	if who == "seekers":
-		if is_instance_valid(first_seeker):
-			pts[first_seeker] = points(first_seeker) + SWEEP_BONUS
+		for s in seekers:   # (the whole seeking team)
+			pts[s] = points(s) + SWEEP_BONUS
 		sweeps += 1
 	else:
 		for f in hiders():
@@ -562,11 +616,11 @@ func _end_round(who: String) -> void:
 	var left: Array = hiders()
 	var sub := ""
 	if who == "seekers":
-		sub = "Everyone in jail · %s +%d" % [String(first_seeker.display_name), SWEEP_BONUS]
+		sub = "Everyone in jail · seekers +%d each" % SWEEP_BONUS
 	else:
 		var names: Array = left.map(func(f): return String(f.display_name))
 		sub = "Still hidden: %s · +%d each" % [", ".join(names), END_BONUS]
-	var more := ("  ·  round %d of %d next" % [round_i + 1, ROUNDS]) if round_i < ROUNDS else "  ·  that's the match"
+	var more := ("  ·  round %d of %d next, teams swap" % [round_i + 1, ROUNDS]) if round_i < ROUNDS else "  ·  that's the match"
 	game.center_msg.emit("SEEKERS WIN THE ROUND" if who == "seekers" else "HIDERS WIN THE ROUND", sub + more, CARD_T - 0.4)
 
 func _finish() -> void:

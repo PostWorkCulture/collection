@@ -664,7 +664,7 @@ func _map_text(what: String) -> String:
 const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
 const BLURB_SIZE := 22
 const BLURB_W := 720
-const HIDE_BLURB := "One seeker counts while everyone else hides. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. Stay hidden for points. Most points after three rounds wins."
+const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. Stay hidden for points. Most points after four rounds wins."
 const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
 const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Star Hunt, Hide & Seek, King of the Hill or Sniper Splat! The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:
@@ -768,7 +768,8 @@ func show_start() -> void:
 	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
 	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots", "bots", 46)
 	# (Pete, 13 Dec: "Add a choice of choosing to start as hider or seeker in that mode") Hide & Seek's own row: who you are
-	# in round 1 (hide_mode.gd _pick_first). Its room is kept in the other modes so the column doesn't move.
+	# in round 1: since the teams (14 Dec) whether your team seeks or hides first (hide_mode.gd make_teams). Its room is kept
+	# in the other modes so the column doesn't move.
 	role_slot = VBoxContainer.new()
 	items.add_child(role_slot)
 	role_row = _choice(role_slot, "Start as", [["hider", "Hider"], ["seeker", "Seeker"], ["random", "Random"]], "hide_role", "", 46)
