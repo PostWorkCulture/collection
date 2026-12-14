@@ -664,7 +664,7 @@ func _map_text(what: String) -> String:
 const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
 const BLURB_SIZE := 22
 const BLURB_W := 720
-const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. Stay hidden for points. Most points after four rounds wins."
+const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. Stay hidden for points. The team with the most points after four rounds wins."
 const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
 const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Star Hunt, Hide & Seek, King of the Hill or Sniper Splat! The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:

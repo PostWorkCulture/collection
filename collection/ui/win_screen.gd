@@ -153,9 +153,15 @@ func _build(winner: Node, rows: Array, stars: int) -> void:
 	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	margin.add_child(col)
 	var you_won: bool = winner.is_player
-	_label(col, ("You win" if you_won else "Winner").to_upper(), 13, UI.GOLD, UI.spaced(UI.text(600), 3))
-	_gap(col, 10)
+	var top := "You win" if you_won else "Winner"
 	var title := "Victory" if you_won else String(winner.display_name) + " wins"
+	var hs := _hs()
+	if hs and hs.winning_team() >= 0:   # (Hide & Seek: the winning team wins, Pete, 14 Dec)
+		you_won = hs.won_by(hs._player())
+		top = "Your team wins" if you_won else "The other team wins"
+		title = "Victory" if you_won else "Defeat"
+	_label(col, top.to_upper(), 13, UI.GOLD, UI.spaced(UI.text(600), 3))
+	_gap(col, 10)
 	var size := 124 if title.length() <= 9 else (100 if title.length() <= 13 else 82)
 	_label(col, title.to_upper(), size, UI.WHITE, UI.tight(UI.title(), -roundi(size * 0.18), -roundi(size * 0.14)))
 	_gap(col, 6)
@@ -248,6 +254,9 @@ func _build_results() -> void:
 		bits.insert(1, "King of the Hill")
 		bits.append("the crown changed heads %d time%s" % [game.king.takes, "" if game.king.takes == 1 else "s"])
 	elif _hs():
+		var wt: int = _hs().winning_team()
+		if wt >= 0:   # (the winning team, Pete, 14 Dec)
+			bits[2] = "%s won, %d points to %d" % ["Your team" if _hs().won_by(_hs()._player()) else "The other team", _hs().team_points(wt), _hs().team_points(1 - wt)]
 		bits.insert(1, "Hide & Seek")
 		bits.append("%d found in %d rounds" % [int(_hs().catches), int(_hs().ROUNDS)])
 	elif _sp():

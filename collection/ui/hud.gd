@@ -520,6 +520,9 @@ func _on_won(f: Node) -> void:
 	_win.visible = true
 	_win_t = 0.0
 	_win_title.text = "VICTORY" if f.is_player else "%s WINS" % String(f.display_name).to_upper()
+	var hs_w: Node = game.get("hide_seek") if game else null
+	if hs_w and hs_w.winning_team() >= 0:   # (Pete, 14 Dec: the winning team wins)
+		_win_title.text = "YOUR TEAM WINS" if hs_w.won_by(player) else "THEIR TEAM WINS"
 	_win_sub.text = String(game.how_won()).to_upper()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

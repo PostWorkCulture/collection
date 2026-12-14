@@ -385,7 +385,7 @@ func rules() -> PackedStringArray:
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
 		"hide":
 			return PackedStringArray(["Two teams of %d: one seeks, one hides, then swap" % HideMode.TEAM_N, "A seeker's bat sends you to jail",
-				"Smash the jail's lock 10 times to free your team", "Hiders: your stun comes back every minute", "%d rounds of %d minutes: most points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
+				"Smash the jail's lock 10 times to free your team", "Hiders: your stun comes back every minute", "%d rounds of %d minutes: most team points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
 		"splat":
 			return PackedStringArray(["Find a paint sniper in a purple crate", "Splat players to eliminate them",
 				"At 1:00 left, grab the rainbow sniper", "Most eliminations in %d minutes wins" % int(SplatMode.TIME / 60.0)])
@@ -902,14 +902,23 @@ func _win(f: Node) -> void:
 		_cash_sound_stop(g)
 	if not hide_seek:
 		Sfx.play_ui(self, "crown_take" if (king or splat) else "cash", 1.5 if (king or splat) else -2.0)
-	Sfx.play_ui(self, "win" if f.is_player else "lose", -4.0)
-	feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
+	var you_won: bool = f.is_player
+	if hide_seek:   # (Pete, 14 Dec: the winning team wins)
+		you_won = hide_seek.won_by(hide_seek._player())
+	Sfx.play_ui(self, "win" if you_won else "lose", -4.0)
+	if hide_seek:
+		feed("%s won, %d points to %d" % ["Your team" if you_won else "The other team", hide_seek.team_points(hide_seek.winning_team()), hide_seek.team_points(1 - hide_seek.winning_team())], true)
+	else:
+		feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
 
 ## how the match was won, after the winner's name (the feed, the podium, the results)
 func how_won() -> String:
 	if hide_seek:
-		return "had the most points after %d rounds, %d" % [HideMode.ROUNDS, hide_seek.points(winner) if winner else 0]
+		var wt: int = hide_seek.winning_team()   # (Pete, 14 Dec: the team wins; the winner shown is its top scorer)
+		if wt < 0:
+			return "had the most points after %d rounds, %d" % [HideMode.ROUNDS, hide_seek.points(winner) if winner else 0]
+		return "won as a team, %d points to %d" % [hide_seek.team_points(wt), hide_seek.team_points(1 - wt)]
 	if king:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
 	if splat:

@@ -19,7 +19,7 @@ extends Node3D
 ##   clanging is heard (seekers come to look).
 ## - All hiders in jail at once: the seekers win the round. The clock runs out with anyone still free: they win it. 6 s
 ##   on the round's card, then the next round with the teams swapped, the jail empty and everyone at fresh spots. Four
-##   rounds; most points wins, a tie to whoever was hidden longest.
+##   rounds; the team with the most points between them wins (Pete, 14 Dec), a tie to the team hidden longest.
 ## - Points: a hider 1 for every 15 s free in the hunt, +5 for still being free at the end, +2 for each hider they free;
 ##   a seeker 3 a catch; every seeker +4 if every hider ends up in jail.
 ## - Kit: seekers a bat, which right click throws (bat_throw.gd: it lies glowing till its thrower walks over it); hiders
@@ -621,6 +621,8 @@ func _end_round(who: String) -> void:
 		var names: Array = left.map(func(f): return String(f.display_name))
 		sub = "Still hidden: %s · +%d each" % [", ".join(names), END_BONUS]
 	var more := ("  ·  round %d of %d next, teams swap" % [round_i + 1, ROUNDS]) if round_i < ROUNDS else "  ·  that's the match"
+	if score_line() != "":
+		more += "\n" + score_line()
 	game.center_msg.emit("SEEKERS WIN THE ROUND" if who == "seekers" else "HIDERS WIN THE ROUND", sub + more, CARD_T - 0.4)
 
 func _finish() -> void:
@@ -635,11 +637,50 @@ func _finish() -> void:
 	_clear_jail()
 	game._win(best())
 
-## most points; a tie goes to whoever was hidden longest (plan §2)
+## the winner's place on the podium: the top scorer of the winning team (Pete, 14 Dec: "winning team"), a tie inside it to
+## whoever was hidden longest (plan §2); with no teams yet, the top scorer of all
 func best() -> Node:
-	var l: Array = game.fighters.duplicate()
+	var t := winning_team()
+	var l: Array = (teams[t] as Array).filter(func(f): return is_instance_valid(f)) if t >= 0 else []
+	if l.is_empty():
+		l = game.fighters.duplicate()
 	l.sort_custom(func(a, b): return points(a) > points(b) or (points(a) == points(b) and float(hidden_t.get(a, 0.0)) > float(hidden_t.get(b, 0.0))))
 	return l[0]
+
+## a team's points: all its players' added up
+func team_points(t: int) -> int:
+	var n := 0
+	for f in (teams[t] as Array):
+		n += points(f)
+	return n
+
+func _team_hidden(t: int) -> float:
+	var s := 0.0
+	for f in (teams[t] as Array):
+		s += float(hidden_t.get(f, 0.0))
+	return s
+
+## (Pete, 14 Dec) the team with the most points wins the match; a tie to the team hidden longest in all; -1 with no teams
+func winning_team() -> int:
+	if (teams[0] as Array).is_empty() and (teams[1] as Array).is_empty():
+		return -1
+	var a := team_points(0)
+	var b := team_points(1)
+	if a != b:
+		return 0 if a > b else 1
+	return 0 if _team_hidden(0) >= _team_hidden(1) else 1
+
+## whether f's team won (the end of the match)
+func won_by(f: Node) -> bool:
+	return f != null and team_of(f) >= 0 and team_of(f) == winning_team()
+
+## "Your team 64 · theirs 51", for you (the round cards, the HUD); "" with no teams
+func score_line() -> String:
+	var p: Node = _player()
+	var t: int = team_of(p) if p != null else -1
+	if t < 0:
+		return ""
+	return "Your team %d · theirs %d" % [team_points(t), team_points(1 - t)]
 
 # ---------------------------------------------------------------- roles and places
 

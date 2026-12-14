@@ -5442,6 +5442,17 @@ func _hide_checks() -> void:
 	for f in game.fighters:
 		if not f.alive:
 			fell_ok = false
+	# the winning team wins (Pete, 14 Dec): the team with more points; the winner shown is its top scorer; and the other
+	# way round when the other team has more
+	var wt: int = hs.winning_team()
+	var t_ok: bool = wt >= 0 and hs.team_points(wt) >= hs.team_points(1 - wt) and hs.team_of(game.winner) == wt
+	var mine: int = hs.team_of(player)
+	var pts_was: Dictionary = hs.pts.duplicate()
+	for f in hs.teams[1 - mine]:
+		hs.pts[f] = 1000
+	var flip: bool = hs.winning_team() == 1 - mine and not hs.won_by(player) and hs.team_of(hs.best()) == 1 - mine
+	hs.pts = pts_was
+	_log("AUTOTEST hide team win: teams %d to %d, the winning team %d is the winner's=%s, you won=%s, title \"%s\"; the other team ahead: they win=%s (want -, true, -, YOUR/THEIR TEAM WINS, true)" % [hs.team_points(0), hs.team_points(1), wt, t_ok, hs.won_by(player), hud._win_title.text, flip])
 	_log("AUTOTEST hide match: round 3 your team seeking and round 4 hiding=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 4, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
 	_log("AUTOTEST hide feed: %s" % [str(lines)])
 
