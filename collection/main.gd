@@ -4821,7 +4821,16 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 		shells += (s as MeshInstance3D).mesh.get_surface_count()
 	var fov0: float = player.cam.fov
 	player.force_input = true
-	Input.action_press("use_mine")
+	var was_auto: bool = player.autopilot
+	player.autopilot = false   # (your keys, not the bot brain you play the rest of the test with)
+	# (Pete, 14 Dec) a weapon of their own: Q flicks to them (in both hands, nothing to swing), aim held looks through them
+	var q_ev := InputEventAction.new()
+	q_ev.action = "use_mine"
+	q_ev.pressed = true
+	player._unhandled_input(q_ev)
+	await _wait(0.4)
+	var in_hand := "%s/%s, swing=%s, hold %.1f, up=%s" % [player.slot, player.current_weapon(), player.can_attack(), player.binos.hold_k, player.binos.up()]
+	Input.action_press("aim")
 	await _wait(0.5)
 	var up: bool = player.binos.up()
 	var fov_up: float = player.cam.fov
@@ -4855,8 +4864,8 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 		h.place(ahead + Vector3.UP * 0.05, 0.0)
 		await _wait(0.3)
 		var n0: int = hs.tags_made
-		var aim_ev := InputEventAction.new()
-		aim_ev.action = "aim"
+		var aim_ev := InputEventAction.new()   # (the tag is a left click since the binoculars became a weapon, 14 Dec)
+		aim_ev.action = "fire"
 		aim_ev.pressed = true
 		player._unhandled_input(aim_ev)
 		var thrown_out: bool = hs.bats.bat_down(player) != Vector3.INF
@@ -4872,9 +4881,14 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 		await _wait(2.2)
 		tag_txt = "ahead clear=%s: tagged=%s at their spot=%s, the bat stayed in hand=%s, again at once=%s; behind you tagged=%s; gone after 2 s=%s" % [clear, tagged, at_ok, not thrown_out, again, behind, hs.tags.is_empty()]
 		h.place(h_was, 0.0)
-	Input.action_release("use_mine")
+	Input.action_release("aim")
 	await _wait(0.5)
+	var lowered := "%s, hold %.1f" % [not player.binos.up(), player.binos.hold_k]
+	player._unhandled_input(q_ev)   # (Q again: the bat back)
+	await _wait(0.4)
+	_log("AUTOTEST hide binoculars weapon: Q -> %s; aim let go -> down=%s; Q again -> %s/%s, swing=%s, hold %.1f (want binos/binos, swing=false, hold 1.0, up=false; true, 1.0; melee/bat, true, 0.0)" % [in_hand, lowered, player.slot, player.current_weapon(), player.can_attack(), player.binos.hold_k])
 	player.force_input = false
+	player.autopilot = was_auto
 	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: the same=%s, a hider %s binoculars but no uniform=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, kit.call(d0), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and is_instance_valid(h.binos), up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
 	_log("AUTOTEST hide tag: %s (want true: true, true, true, false; false; true)" % tag_txt)
 

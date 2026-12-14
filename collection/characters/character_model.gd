@@ -531,7 +531,7 @@ func tick(dt: float, f) -> void:
 	var aspeed := _av.length()
 	var ground: bool = f.is_on_floor()
 	var w: String = f.current_weapon()
-	var gun := w != "fists" and w != "bat"
+	var gun := w != "fists" and w != "bat" and w != "binos"   # (Hide & Seek's binoculars in hand: fighter.gd holds them)
 	_combat = maxf(0.0, _combat - dt)
 	_fire_t = maxf(0.0, _fire_t - dt)
 	var aiming: bool = f.ads or _fire_t > 0.0

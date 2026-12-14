@@ -74,7 +74,7 @@ func _pick(f, body_yaw: float) -> void:
 			threat = true
 			s += 3.0
 		var o_aim: Vector3 = o.aim_forward()
-		if (o.ads or o.current_weapon() not in ["fists", "bat"]) and o_aim.dot(-d / dist) > 0.96:
+		if (o.ads or o.current_weapon() not in ["fists", "bat", "binos"]) and o_aim.dot(-d / dist) > 0.96:
 			threat = true   # pointing a gun at her
 			s += 2.0 if o.ads else 1.0
 		if not threat and dist > RANGE:

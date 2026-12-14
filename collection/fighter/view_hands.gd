@@ -28,6 +28,9 @@ const GUN_SIZE := 0.76                          # the hand on a gun, against the
 const ELBOW_R := Vector3(0.42, -0.64, 0.02)     # the elbows with a gun, in the camera's space (low, wide, behind the glass)
 const ELBOW_L := Vector3(-0.30, -0.64, -0.04)
 const BAT_REST := Vector3(0.30, -0.27, -0.47)   # the bat's handle at rest, in the camera's space
+const BINOS_HAND := Vector3(0.036, -0.012, -0.02)   # (Hide & Seek's binoculars) the right hand under the right barrel, in their space
+const BINOS_GRIP := Vector3(0.033, 0.031, 0.8)       # its half width, half height and size
+const BINOS_ELBOW := Vector3(0.3, -0.64, 0.05)       # the right elbow, in the camera's space
 
 ## Where the hands go on each gun, in the gun's own space (it points down -Z; metres), from cutting each model:
 ## "r": the right hand on the grip: [height, how far back, the grip's rake in degrees (its foot further back), half
@@ -432,6 +435,17 @@ static func add(view_model: Node3D, id: String, cols: Dictionary) -> Array:
 		if bat:
 			var h := make(cols, Vector3(0.52, -0.62, -0.02))
 			bat.add_child(h)
+			out.append(h)
+		return out
+	if id == "binos":   # (Hide & Seek) a hand under each barrel, holding it as the guns' left hand holds a handguard
+		var lb := Basis(Vector3(-cos(0.42), 0.0, sin(0.42)), Vector3(-sin(0.42), 0.0, -cos(0.42)), Vector3.ZERO)
+		lb.z = lb.x.cross(lb.y)
+		var mir := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
+		for left in [true, false]:
+			var h := make(cols, BINOS_ELBOW * Vector3(-1 if left else 1, 1, 1), {"a": BINOS_GRIP.x, "b": BINOS_GRIP.y, "s": BINOS_GRIP.z, "wrap": 222.0, "along": true, "left": left})
+			var b: Basis = lb if left else mir * lb * mir
+			h.transform = Transform3D(b, BINOS_HAND * Vector3(-1 if left else 1, 1, 1))
+			view_model.add_child(h)
 			out.append(h)
 		return out
 	if not GUNS.has(id):

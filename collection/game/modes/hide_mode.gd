@@ -172,26 +172,23 @@ func holds(f: Node) -> bool:
 	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
 
 ## (fighter.gd) hiders have nothing to swing, nor a seeker whose bat is out (thrown, bat_throw.gd), nor one with their
-## binoculars up (both hands on them)
+## binoculars in hand (a weapon of their own since 14 Dec: fighter.gd can_attack)
 func can_swing(f: Node) -> bool:
-	return seekers.has(f) and phase == "seek" and f.has_bat and not _glassing(f)
+	return seekers.has(f) and phase == "seek" and f.has_bat and f.slot != "binos"
 
 ## (fighter.gd right click, bot_brain.gd) a seeker throws their bat (Pete, 11 Dec), along dir or their aim
 func throw_bat(f: Node, dir := Vector3.ZERO) -> bool:
-	return bats != null and not _glassing(f) and bats.throw(f, dir)
+	return bats != null and f.slot != "binos" and bats.throw(f, dir)
 
-func _glassing(f: Node) -> bool:
-	return is_instance_valid(f.binos) and f.binos.up_k > 0.3
+## (fighter.gd) left click with the binoculars in hand: up at a seeker's eyes in the hunt, it tags (Pete, 13 Dec); a
+## click on nobody is a soft click
+func binos_fire(f: Node) -> void:
+	if not seekers.has(f) or phase != "seek" or not f.binos.up():
+		return
+	if tag_look(f) == null and f.is_player:
+		Sfx.play_ui(f, "ui_back", -10.0)   # (nobody there)
 
-## (fighter.gd) a seeker's right click: with the binoculars up it tags, else it throws the bat
-func seeker_aim(f: Node) -> void:
-	if _glassing(f):
-		if tag_look(f) == null and f.is_player:
-			Sfx.play_ui(f, "ui_back", -10.0)   # (nobody there)
-	else:
-		throw_bat(f)
-
-## (right click, or bot_brain.gd) a seeker with its binoculars up tags the hider it sees through them nearest the middle
+## (left click, or bot_brain.gd) a seeker with its binoculars up tags the hider it sees through them nearest the middle
 ## of the view: some of them in the lenses (yours as the HUD draws them; a bot's straight ahead, binoculars.gd CONE), in
 ## clear sight (no wall or cover's cloth between), within TAG_FAR (a bot's own reach, bot_brain.gd). Returns who, or null.
 func tag_look(by: Node, far := TAG_FAR) -> Node:
@@ -467,6 +464,9 @@ func _binos(f: Node, on_: bool) -> void:
 	if is_instance_valid(f.binos):
 		f.binos.queue_free()
 	f.binos = null
+	if f.slot == "binos":   # (in hand as they're taken back: the bat again)
+		f.slot = "melee"
+		f._refresh_weapon_models()
 	if on_:
 		var b := Binoculars.new()
 		b.setup(f)

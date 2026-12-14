@@ -367,6 +367,15 @@ static func make(id: String, skin := "classic", view := false) -> Node3D:
 			_bat(root, skin)
 		"rainbow":   # Splat Snipers' rainbow sniper: the HDR, always gold
 			_add_gun(root, "sniper", "gold", view)
+		"binos":   # Hide & Seek's binoculars (game/modes/binoculars.gd): only in first person; over the shoulder and on
+			# everyone else the pair itself is in their hands
+			if view:
+				var mi := MeshInstance3D.new()
+				mi.name = "Binoculars"
+				mi.mesh = load("res://game/modes/binoculars.gd").mesh()
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+				root.add_child(mi)
 		_:
 			if id in GUN_IDS:
 				_add_gun(root, id, skin, view)

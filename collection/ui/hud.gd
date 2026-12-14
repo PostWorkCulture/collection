@@ -1374,6 +1374,8 @@ func _process(dt: float) -> void:
 	var skin: String = player.bat_skin if id == "bat" else player.gun_skin
 	var sk: String = String(WeaponModel.SKIN_NAMES.get(skin, "")) if id != "fists" else ""
 	_wpn_name.text = ((sk + " ") if sk != "" else "").to_upper() + String(g.name).to_upper()
+	if id == "binos":   # (Hide & Seek's binoculars in hand: a weapon of their own, Pete, 14 Dec)
+		_wpn_name.text = "BINOCULARS"
 	_wpn_name.add_theme_color_override("font_color", GOLD if skin == "gold" and sk != "" else WHITE)   # the gold bat glows gold
 	# (Hide & Seek, Pete, 11 Dec) a seeker's bat thrown: it says so, not "fists", till they pick it up again
 	var hs_: Node = game.get("hide_seek") if game else null
@@ -1400,11 +1402,11 @@ func _process(dt: float) -> void:
 		_mag.custom_minimum_size.x = maxf(0.0, ceili(float(full) / per) * 6.0 - 2.0)
 		_mag.queue_redraw()
 	var melee_name := "BAT" if player.has_bat else ("BAT THROWN" if thrown else "FISTS")   # (everyone carries a bat now)
-	var gun_name := String(Weapons.stat(player.gun_id).name).to_upper() if player.gun_id != "" else "—"
+	var gun_name := String(Weapons.stat(player.gun_id).name).to_upper() if player.gun_id != "" else ("BINOCULARS" if is_instance_valid(player.binos) else "—")
 	(_slot_m.get_child(0) as Label).text = "1  " + melee_name
 	(_slot_g.get_child(0) as Label).text = "2  " + gun_name
-	_chip_on(_slot_m, melee)
-	_chip_on(_slot_g, not melee)
+	_chip_on(_slot_m, player.slot == "melee")
+	_chip_on(_slot_g, player.slot != "melee")
 	var gl: Array[String] = []
 	# right click uses the item picked up last (or the only one), so its key line says so
 	var rmb := "stun" if player.has_stun and (player.last_item == "stun" or not player.has_mine) else "mine"
@@ -1412,9 +1414,13 @@ func _process(dt: float) -> void:
 		gl.append("%s%s  MINE%s" % [_key_of("use_mine"), (" / " + _btn_of("aim")) if rmb == "mine" else "", (" ×%d" % player.mines) if player.mines > 1 else ""])
 	if player.has_stun:
 		gl.append("%s%s  STUN%s" % [_key_of("use_stun"), (" / " + _btn_of("aim")) if rmb == "stun" else "", (" ×%d" % player.stuns) if player.stuns > 1 else ""])
-	if is_instance_valid(player.binos):   # (Hide & Seek: everyone's binoculars, held up on this key; a seeker tags through them)
+	if is_instance_valid(player.binos):   # (Hide & Seek: everyone's binoculars, a weapon of their own: flicked to on this
+		# key, looked through on aim; a seeker tags through them with fire)
 		var hs_b: Node = game.get("hide_seek") if game else null
-		gl.append("%s  BINOCULARS%s" % [_key_of("use_mine"), ("  ·  %s TAG" % _btn_of("aim")) if hs_b and hs_b.is_seeker(player) else ""])
+		if player.slot == "binos":
+			gl.append("%s  LOOK%s     %s  %s" % [_btn_of("aim"), ("  ·  %s TAG" % _btn_of("fire")) if hs_b and hs_b.is_seeker(player) else "", _key_of("use_mine"), "BAT" if player.has_bat else "PUT AWAY"])
+		else:
+			gl.append("%s  BINOCULARS" % _key_of("use_mine"))
 	# (the boost's time left is its ring now: ui/boost_hud.gd)
 	if player.daze_t > 0.0:
 		gl.append("STUNNED")
@@ -1788,7 +1794,7 @@ func _draw_binos(c: Vector2, k: float) -> void:
 		# a seeker in the hunt: how to tag who they see (Pete, 13 Dec)
 		var hs_t: Node = game.get("hide_seek") if game else null
 		if hs_t and hs_t.on and hs_t.phase == "seek" and hs_t.is_seeker(player):
-			var tt := "%s  TAG" % _btn_of("aim")
+			var tt := "%s  TAG" % _btn_of("fire")
 			var fs2 := roundi(22.0 * u)
 			var tw2 := _font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
 			var tp := c + Vector2(-tw2 * 0.5, r * 0.82 + 30.0 * u)   # (under the zoom, on the dark where the lenses meet)

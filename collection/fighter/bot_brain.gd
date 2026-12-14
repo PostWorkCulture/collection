@@ -1319,8 +1319,12 @@ func _physics_process(dt: float) -> void:
 		_think_t = THINK
 		_think()
 	var move_dir := _path_dir()
-	if is_instance_valid(f.binos):   # (Hide & Seek) its binoculars up while it stops to look
+	if is_instance_valid(f.binos) and not (f.is_player and not f.autopilot):   # (Hide & Seek) it takes its binoculars in hand and up while it stops to look (a
+		# weapon of their own: fighter.gd slot "binos"), and the bat again after
 		f.binos.want = state == "glass"
+		var sl: String = "binos" if state == "glass" else "melee"
+		if f.slot != sl and (sl == "binos" or f.slot == "binos"):
+			f.select_slot(sl)
 		if state == "glass":
 			move_dir = Vector3.ZERO
 	var aim_at := Vector3.INF

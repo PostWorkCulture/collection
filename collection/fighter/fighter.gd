@@ -231,7 +231,7 @@ var _fire_was := false            # fire was held last tick (single-shot weapons
 var _fire_ads_t := 0.0            # firing aims for you (Pete, 26 Nov): you stay aimed this long after letting go
 var _draw_id := ""                # the bow or launcher being held ready (fires on letting go)
 var _draw_cancel := false         # right click called the drawn shot off: fire stays down without aiming till let go
-var slot := "melee"              # "melee" (fists or bat) or "gun"
+var slot := "melee"              # "melee" (fists or bat), "gun" or (Hide & Seek) "binos"
 var fire_t := 0.0
 var swap_t := 0.0
 var bloom := 0.0
@@ -433,6 +433,8 @@ func first_person() -> bool:
 	return is_player and Settings.camera_mode == "first" and not downed
 
 func current_weapon() -> String:
+	if slot == "binos" and is_instance_valid(binos):   # (Hide & Seek: the binoculars as a weapon of their own, Pete, 14 Dec)
+		return "binos"
 	if slot == "gun" and gun_id != "":
 		return gun_id
 	return "bat" if has_bat else "fists"
@@ -538,11 +540,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_draw_cancel = true
 		_fire_ads_t = 0.0
 		_aim_eaten = true
-	elif e.is_action_pressed("aim") and game != null and game.get("hide_seek") != null and game.hide_seek.is_seeker(self):
-		game.hide_seek.seeker_aim(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd; with
-		# the binoculars up it tags the hider seen through them, Pete, 13 Dec)
+	elif e.is_action_pressed("aim") and slot != "binos" and game != null and game.get("hide_seek") != null and game.hide_seek.is_seeker(self):
+		game.hide_seek.throw_bat(self)   # (Hide & Seek: right click throws a seeker's bat, Pete, 11 Dec; bat_throw.gd)
 		_aim_eaten = true
-	elif e.is_action_pressed("aim") and (has_mine or has_stun) and not downed and daze_t <= 0.0:
+	elif e.is_action_pressed("aim") and slot != "binos" and (has_mine or has_stun) and not downed and daze_t <= 0.0:
 		if item_next() == "stun":
 			throw_aim = true   # (4 Dec) held: the arc shows; let go to throw (_read_player_input)
 		else:
@@ -550,6 +551,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_aim_eaten = true
 	elif e.is_action_pressed("aim") and Settings.aim_toggle:
 		_aim_on = not _aim_on
+	# (Hide & Seek: with the binoculars in your hands and up at your eyes, left click tags the hider seen through them,
+	# Pete, 13 Dec; it was right click till they became a weapon of their own, 14 Dec)
+	if e.is_action_pressed("fire") and slot == "binos" and is_instance_valid(binos) and game != null and game.get("hide_seek") != null:
+		game.hide_seek.binos_fire(self)
 	var zd := _zoom_step(e)
 	if zd != 0:   # (a sniper scoped: the wheel or d-pad up and down zoom it, not swap weapons)
 		scope_zoom(zd)
@@ -563,12 +568,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 	if e.is_action_pressed("weapon_melee"):
 		select_slot("melee")
-	elif e.is_action_pressed("weapon_gun"):
-		select_slot("gun")
+	elif e.is_action_pressed("weapon_gun"):   # (with no gun and binoculars, Hide & Seek: the binoculars)
+		select_slot("binos" if gun_id == "" and is_instance_valid(binos) else "gun")
 	elif e.is_action_pressed("weapon_next"):
-		select_slot("gun" if slot == "melee" else "melee")
+		select_slot(_next_slot())
 	elif e.is_action_pressed("interact") and is_instance_valid(swap_offer) and swap_offer_t > 0.0:
 		swap_offer.swap(self)
+	elif e.is_action_pressed("use_mine") and is_instance_valid(binos) and not has_mine:
+		select_slot("melee" if slot == "binos" else "binos")   # (Q flicks to the binoculars and back)
 	elif e.is_action_pressed("use_mine"):
 		use_mine()
 	elif e.is_action_pressed("use_stun") and has_stun and not downed and daze_t <= 0.0:
@@ -590,7 +597,7 @@ func _read_player_input(dt: float) -> void:
 	if not Input.is_action_pressed("aim"):
 		_aim_eaten = false
 	if Settings.aim_toggle:
-		_aim_on = _aim_on and not Weapons.is_melee(current_weapon()) and not downed and alive
+		_aim_on = _aim_on and (slot == "binos" or not Weapons.is_melee(current_weapon())) and not downed and alive
 		in_aim = _aim_on
 	else:
 		in_aim = Input.is_action_pressed("aim") and not _aim_eaten
@@ -722,8 +729,19 @@ func _aim_assist(dt: float) -> void:
 	yaw += clampf(wrapf(want_yaw - yaw, -PI, PI), -1.2 * dt, 1.2 * dt)
 	pitch = move_toward(pitch, want_pitch, 0.8 * dt)
 
+## the wheel's or RB's next weapon: the bat, your gun, then (Hide & Seek) the binoculars, round again
+func _next_slot() -> String:
+	var all := ["melee"]
+	if gun_id != "":
+		all.append("gun")
+	if is_instance_valid(binos):
+		all.append("binos")
+	return all[(all.find(slot) + 1) % all.size()]
+
 func select_slot(s: String) -> void:
 	if s == "gun" and gun_id == "":
+		return
+	if s == "binos" and not is_instance_valid(binos):
 		return
 	if s == slot:
 		return
@@ -1019,6 +1037,8 @@ func _set_pose_downed() -> void:
 # ---------------------------------------------------------------- attacking
 
 func can_attack() -> bool:
+	if slot == "binos":
+		return false   # (binoculars in your hands: nothing to swing)
 	if game != null and game.get("hide_seek") != null and not game.hide_seek.can_swing(self):
 		return false   # (Hide & Seek: hiders have nothing to swing, and seekers only swing in the hunt)
 	return alive and not downed and not lying and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
@@ -2149,7 +2169,16 @@ func _update_view(dt: float) -> void:
 				if not _hands.is_empty() and is_instance_valid(_hands[0]):
 					(_hands[0] as Node3D).set_meta("elbow", pose.elbow)
 			var vm_off := Vector3(0, 0, 0.045 * kick_t) + bob
-			if current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
+			if current_weapon() == "binos":
+				# (Hide & Seek) held low in both hands in the middle, tipped down; aimed, they come up to the eyes
+				# and the HUD's lenses take over (hidden from 0.3 up, above)
+				var bu := binos_k()
+				var bue := bu * bu * (3.0 - 2.0 * bu)
+				hip = BINOS_LOW.lerp(BINOS_EYE, bue)
+				aimed = hip
+				_view_model.rotation = Vector3(lerpf(BINOS_TIP, 0.0, bue) + _sway.y * sway_k, _sway.x * sway_k, _sway.x * 0.4 * sway_k)
+				_view_model.scale = Vector3.ONE * BINOS_VIEW_SIZE
+			elif current_weapon() != "bat":   # each gun kicks back and tips up its own amount, and lags your turns
 				# (aimed through a reflex sight the gun comes back a third as far and hardly tips: kicked right back to
 				# the eye and tipped up, its front and its flash rose into the sight's window on every shot. Found
 				# playing it, 7 Dec; the view's own jolt and climb still carry the recoil)
@@ -2239,9 +2268,13 @@ const PISTOL_GRIP := Vector3(0.0, -0.05, 0.0)
 const SIGHT_EYE := 0.085                         # first person, aimed: how far in front of the eye the rear sight sits (1v1's)
 const HIP_TURN := Vector3(0.0, 0.16, 0.06)       # first person, at the hip: the gun turned in towards the centre
 const BAT_TILT := 0.52                           # the bat model points this far above its -Z
+const BINOS_LOW := Vector3(0.0, -0.17, -0.32)    # first person: the binoculars held low in the middle
+const BINOS_EYE := Vector3(0.0, -0.02, -0.1)     # and on their way up to the eyes
+const BINOS_TIP := -0.2                          # held low, tipped down this far
+const BINOS_VIEW_SIZE := 1.0
 func _hold_in_hand() -> void:
 	var w := current_weapon()
-	if w == "fists":
+	if w == "fists" and not (is_instance_valid(binos) and binos.hold_k > 0.0):
 		return
 	var r: Vector3 = model.palm(true)
 	var l: Vector3 = model.palm(false)
@@ -2258,12 +2291,14 @@ func _hold_in_hand() -> void:
 		return
 	if model._climbing or downed or lying:
 		return
-	if is_instance_valid(binos) and binos.up_k > 0.15:   # Hide & Seek: both hands up on the binoculars, the bat put by
+	if is_instance_valid(binos) and binos.hold_k > 0.05:   # Hide & Seek: both hands on the binoculars, the bat put by
 		var bh: Array = binos.hands()
 		_held.visible = false
 		model.hik.targets = [(bh[0] as Vector3) - (model.hand_dir(true) as Vector3) * 0.07, (bh[1] as Vector3) - (model.hand_dir(false) as Vector3) * 0.07]
 		model.hik.weights = [bh[2], bh[2]]
 		model.hik.grips = [Vector3.ZERO, Vector3.ZERO]
+		return
+	if w == "binos" or w == "fists":
 		return
 	if w == "bat":
 		_hold_bat(r, l, rw, lw)
