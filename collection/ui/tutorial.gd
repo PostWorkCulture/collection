@@ -247,17 +247,17 @@ func _tip(id: String) -> Array:
 			return ["Move", "The crown waits on its stand " + Maps.text(mp, "crown_where_long") + ". Get there first.",
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
 		"crown":
-			return ["Grab the crown", "Run into it to wear it. While it's loose, a gold marker on screen shows where it is.", []]
+			return ["Grab the crown", "Run into it to wear it. Knocked off a king, it turns up somewhere else: a gold marker shows where 10 seconds later.", []]
 		"hill":
 			return ["Hold it", "You score 1 point a second wearing it, 2 in the gold Hill: get in the ring. The Hill moves every minute. Everyone sees you through walls, so keep moving: 20 seconds in one place outside the Hill and it slips off.", []]
 		"king_other":
-			return ["%s is king" % _marked_name, "They show through walls and on your minimap. Put them down and the crown flies off their head: grab it.", []]
+			return ["%s is king" % _marked_name, "They show through walls and on your minimap. Put them down and the crown flies off and turns up somewhere else: find it first.", []]
 		"lost":
-			return ["Crown lost", "It flew off where you went down. Anyone can grab it; you can after a second. Left lying 10 seconds, it goes back to its stand.", []]
+			return ["Crown lost", "It flew off and turned up somewhere else on the map. Anyone can grab it. After 10 seconds it flashes up on the minimap.", []]
 		"down" when king != null:
 			return ["You're down", "Crawl to cover: you're back up in 5 seconds unless someone finishes you. A king who goes down loses the crown.", []]
 		"respawn" when king != null:
-			return ["Back in", "Your points are kept: only the crown is lost. Find the gold marker and take it back.", []]
+			return ["Back in", "Your points are kept: only the crown is lost. Find it, or follow the gold marker once it shows, and take it back.", []]
 		"move":
 			return ["Move", Maps.text(mp, "tip_move"),
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]

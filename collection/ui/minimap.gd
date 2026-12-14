@@ -211,11 +211,17 @@ func _draw() -> void:
 				draw_arc(c + sh, 5.0, 0, TAU, 16, GOLD, 2.0, true)
 			else:
 				draw_arc(c + sh, kg.HILL_R * k, 0, TAU, 32, GOLD, 2.0, true)
-		if kg.holder == null and kg.crown_at != Vector3.INF:
+		if kg.crown_shown():   # (14 Dec) a dropped crown only 10 s after the drop: it flashes as it comes on
 			var dc: Vector3 = (kg.crown_at as Vector3) - me
 			var sc := Vector2(dc.x * r.x + dc.z * r.z, -(dc.x * f.x + dc.z * f.z)) * k
 			if sc.length() > rad - 9.0:
 				sc = sc.normalized() * (rad - 9.0)
+			var age: float = kg.shown_for()
+			if age < float(kg.FLASH):   # gold rings spreading from it, and the dot blinking white
+				var grow := fmod(age, 0.5) / 0.5
+				var fade := minf(1.0, (float(kg.FLASH) - age) / 0.4)
+				draw_arc(c + sc, 5.5 + grow * 16.0, 0, TAU, 32, Color(GOLD, (1.0 - grow) * 0.9 * fade), 2.5, true)
+				draw_circle(c + sc, 7.5, Color(1, 1, 1, (0.5 + 0.5 * sin(age * 18.0)) * 0.8 * fade))
 			draw_circle(c + sc, 5.5, GOLD)
 			draw_arc(c + sc, 5.5, 0, TAU, 16, Color(0.15, 0.1, 0.0), 1.5, true)
 	# (Splat Snipers) the rainbow sniper's golden crate: a gold diamond, pinned to the rim when far (DESIGN §13)

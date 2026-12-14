@@ -6,8 +6,9 @@ extends Node3D
 ##   wear it: you score 1 point a second, 2 while you stand in the Hill. First to 100 wins, or the most points when the
 ##   6-minute clock runs out (Pete, 6 Dec); a tie there goes to overtime, played on till one of them is ahead.
 ## - The king is marked: outlined through walls and pinned on every minimap.
-## - Going down or dying knocks the crown off: it flies a metre or two and lands, and anyone can take it (the one who
-##   lost it after a moment). Left lying 10 s, or knocked out of the grounds, it goes back to its stand.
+## - Going down or dying knocks the crown off: it flies a metre or two, bursts into sparkles as it lands and turns up
+##   somewhere else on the map, picked at random (Pete, 14 Dec). Anyone can take it there, but it only shows on the
+##   minimap (and by its screen marker) 10 s after it was dropped. It no longer goes back to its stand.
 ## - The Hill: a gold ring 8 m across, one of six open spots spread over the map, moving every 60 s (Pete, 6 Dec: kept).
 ## - No hiding with it: a king who stays within 4 m of one place for 20 s outside the Hill has the crown slip off.
 ## - From 80 the heartbeat plays while that king wears it; at 90 the alarm lights flash and the siren sounds, once each.
@@ -16,6 +17,7 @@ extends Node3D
 
 const Sfx := preload("res://audio/sfx.gd")
 const ShopOutline := preload("res://shop/shop_outline.gd")
+const StarBurst := preload("res://stars/star_burst.gd")
 
 const WIN := 100              # points to win (Pete, 6 Dec)
 const TIME := 360.0           # or the most points when this runs out (Pete, 6 Dec: "8 minutes is still too long so let's try 6")
@@ -25,7 +27,12 @@ const HILL_UP := 3.0          # how far above its floor still counts as in it (a
 const HILL_MOVE := 60.0       # it moves on after this long
 const HILL_SPOTS := 6
 const HILL_GAP := 12.0        # Hill spots at least this far from the crown's stand
-const LOOSE_HOME := 10.0      # a loose crown left alone goes home after this long
+const REVEAL := 10.0          # (Pete, 14 Dec) a dropped crown shows on the minimap and by its marker this long after the drop
+const FLASH := 3.0            # and flashes on the minimap for this long as it does
+const MOVE_GAP := 18.0        # it turns up at least this far from where it was dropped
+const MOVE_CLEAR := 16.0      # and this far from anyone, where there's such a spot (further than SPOT_R: nobody sees it land)
+const SPOT_R := 14.0          # (bots) one this near a crown not yet shown, with a clear line to it, has seen it and goes for it
+const FLY_MAX := 1.5          # a knocked crown still in the air after this long moves anyway
 const SLIP := 20.0            # no hiding with it: this long within SLIP_R of one place, outside the Hill
 const SLIP_R := 4.0
 const GRAB_R := 1.3           # reach to take it, across
@@ -66,10 +73,14 @@ var drops := 0
 var homes := 0
 var slips := 0
 var hill_moves := 0
+var moves := 0                # dropped crowns that turned up somewhere else (crown.gd pops it in again on each)
+var reveals := 0              # and came onto the minimap, nobody having found them first
 
 var _vel := Vector3.ZERO
 var _flying := false
-var _loose_t := 0.0
+var _fly_t := 0.0
+var _hide_t := 0.0            # seconds before a dropped crown shows on the minimap; 0 once it does (and on its stand)
+var _shown_t := 99.0          # seconds since it came onto the minimap (the flash)
 var _block := {}              # fighter -> seconds before they can take it back
 var _reign_t := 0.0
 var _power_t := -1.0          # the new king's shield time left before the power comes; < 0 once it has
@@ -112,7 +123,9 @@ func reset() -> void:
 	loose = false
 	_flying = false
 	_vel = Vector3.ZERO
-	_loose_t = 0.0
+	_fly_t = 0.0
+	_hide_t = 0.0
+	_shown_t = 99.0
 	pts.clear()
 	for f in game.fighters:
 		pts[f] = 0.0
@@ -138,6 +151,8 @@ func reset() -> void:
 	homes = 0
 	slips = 0
 	hill_moves = 0
+	moves = 0
+	reveals = 0
 	guarded_moves = 0
 	_hill.visible = false
 	_halo.visible = false
@@ -181,6 +196,19 @@ func crown_pos() -> Vector3:
 		return holder.global_position
 	return crown_at
 
+## (the minimap, the HUD's marker and banner, the bots) whether everyone is told where a crown nobody wears is: on its
+## stand always; after a drop only once REVEAL has passed (Pete, 14 Dec)
+func crown_shown() -> bool:
+	return holder == null and crown_at != Vector3.INF and _hide_t <= 0.0
+
+## seconds before a dropped crown shows (the HUD's banner counts them)
+func hide_left() -> float:
+	return maxf(0.0, _hide_t)
+
+## seconds since it came onto the minimap (it flashes for the first FLASH)
+func shown_for() -> float:
+	return _shown_t
+
 func hill_pos() -> Vector3:
 	return hill_spots[hill_i] if hill_i >= 0 else Vector3.INF
 
@@ -216,12 +244,14 @@ func tick(dt: float) -> void:
 		if game.state != "fight":
 			return   # (won at 100)
 	else:
+		if _hide_t > 0.0:
+			_hide_t -= dt
+			if _hide_t <= 0.0:
+				_reveal()
+		else:
+			_shown_t += dt
 		if _flying:
 			_fly(dt)
-		elif loose:
-			_loose_t -= dt
-			if _loose_t <= 0.0:
-				_go_home()
 		if crown_at != Vector3.INF and not _flying:
 			_try_grab()
 	hill_t -= dt
@@ -319,6 +349,7 @@ func _take(f: Node) -> void:
 	holder = f
 	loose = false
 	_flying = false
+	_hide_t = 0.0
 	crown_at = Vector3.INF
 	_chase_t = 0.0   # (pick who goes after the new king straight away)
 	_reign_t = 0.0
@@ -337,7 +368,8 @@ func _take(f: Node) -> void:
 	else:
 		game.feed("%s took the crown" % f.display_name, false)
 
-## the crown comes off f's head and flies (why: "" a down or a death, "slip" no hiding with it)
+## the crown comes off f's head and flies (why: "" a down or a death, "slip" no hiding with it); where it lands it
+## bursts and turns up somewhere else (_move), unseen on the minimap till REVEAL after this
 func _knock(f: Node, src: Node, why: String) -> void:
 	if holder != f:
 		return
@@ -358,8 +390,9 @@ func _knock(f: Node, src: Node, why: String) -> void:
 	_vel = Vector3(cos(a), 0, sin(a)) * randf_range(1.6, 2.6) + Vector3.UP * 4.2
 	crown_at = at
 	_flying = true
+	_fly_t = 0.0
 	loose = true
-	_loose_t = LOOSE_HOME
+	_hide_t = REVEAL
 	Sfx.play(game, "crown_lost", at, -2.0, 1.0, 32.0)
 	var who: String = "you" if f.is_player else String(f.display_name)
 	if why == "slip":
@@ -370,7 +403,7 @@ func _knock(f: Node, src: Node, why: String) -> void:
 	else:
 		game.feed("%s lost the crown" % ("You" if f.is_player else String(f.display_name)), f.is_player)
 	if f.is_player:
-		game.center_msg.emit("CROWN LOST", "Grab it back" if why != "slip" else "Keep moving or lose it", 1.8)
+		game.center_msg.emit("CROWN LOST", "It turns up somewhere else · on the minimap in 10 s" if why != "slip" else "Keep moving or lose it", 2.2)
 
 ## the king's power on (double health, filled, and 1.5x speed) or off (back to 100 at most, normal speed)
 func _power(f: Node, on_: bool) -> void:
@@ -388,8 +421,10 @@ func _end_reign() -> void:
 		reign_best[holder] = maxf(float(reign_best.get(holder, 0.0)), _reign_t)
 	_reign_t = 0.0
 
-## a loose crown's flight: an arc under gravity, glancing off walls, landing on the first floor it meets
+## a knocked crown's flight: an arc under gravity, glancing off walls; on the first floor it meets (or out of the
+## grounds, or still in the air after FLY_MAX) it bursts and turns up somewhere else
 func _fly(dt: float) -> void:
+	_fly_t += dt
 	_vel.y -= GRAVITY * dt
 	var nxt := crown_at + _vel * dt
 	var space := get_world_3d().direct_space_state
@@ -398,14 +433,73 @@ func _fly(dt: float) -> void:
 		var n: Vector3 = hit.normal
 		if n.y > 0.6:
 			crown_at = (hit.position as Vector3)
-			_flying = false
+			_move()
 			return
 		crown_at = (hit.position as Vector3) + n * 0.05
 		_vel = _vel.bounce(n) * 0.4
 	else:
 		crown_at = nxt
-	if _out(crown_at):
+	if _out(crown_at) or _fly_t > FLY_MAX:
+		_move()
+
+## (Pete, 14 Dec: "when someone drops the crown it should appear somewhere else at random, only flashing up on the
+## mini map after 10 seconds") the dropped crown bursts into gold sparkles where it landed and waits at a floor spot
+## picked at random somewhere else; it's there to be found and taken at once, but the minimap, the screen marker and
+## the bots out of sight of it only learn where REVEAL after the drop
+func _move() -> void:
+	var from := crown_at
+	_flying = false
+	_vel = Vector3.ZERO
+	if not _out(from):
+		StarBurst.spawn(game, from + Vector3.UP * 0.3)
+	var to := _pick_spot(from)
+	if to == Vector3.INF:   # (a map with no floor spots: back on its stand, where everyone knows it is)
 		_go_home()
+		return
+	crown_at = to
+	loose = true
+	moves += 1
+	_chase_t = 0.0
+
+## a floor spot for the dropped crown: one of the map's own (inside, the roofs, outside), one a bot can walk to, at
+## least MOVE_GAP from where it was dropped and MOVE_CLEAR from anyone alive (else the one furthest from everyone)
+func _pick_spot(from: Vector3) -> Vector3:
+	var pool: Array[Vector3] = []
+	pool.append_array(game.cand_in)
+	pool.append_array(game.cand_roof)
+	pool.append_array(game.cand_out)
+	if pool.is_empty():
+		return Vector3.INF
+	var map := get_world_3d().navigation_map
+	var best := Vector3.INF
+	var best_clear := -1.0
+	for t in 80:
+		var p: Vector3 = pool[randi() % pool.size()]
+		if Vector2(p.x - from.x, p.z - from.z).length() < MOVE_GAP:
+			continue
+		if NavigationServer3D.map_get_closest_point(map, p).distance_to(p) > 0.8:
+			continue
+		var clear := INF
+		for f in game.fighters:
+			if f.alive:
+				clear = minf(clear, (f.global_position as Vector3).distance_to(p))
+		if clear >= MOVE_CLEAR:
+			return p
+		if clear > best_clear:
+			best_clear = clear
+			best = p
+	return best
+
+## REVEAL after the drop and nobody has found it: it comes onto the minimap (flashing) and gets its screen marker
+func _reveal() -> void:
+	_hide_t = 0.0
+	_shown_t = 0.0
+	_chase_t = 0.0
+	if holder != null or crown_at == Vector3.INF:
+		return
+	reveals += 1
+	Sfx.play_ui(game, "crown_home", -6.0)
+	game.feed("The crown is on the map", false)
 
 func _out(p: Vector3) -> bool:
 	if p.y < -6.0:
@@ -419,6 +513,8 @@ func _go_home() -> void:
 	crown_at = _stand_top()
 	loose = false
 	_flying = false
+	_hide_t = 0.0
+	_shown_t = 0.0
 	_chase_t = 0.0
 	homes += 1
 	Sfx.play(game, "crown_home", crown_at, -4.0, 1.0, 30.0)
@@ -478,8 +574,14 @@ func _pick_chasers() -> void:
 	else:
 		_guards.clear()
 	var kp: Vector3 = holder.global_position if holder != null else crown_at
-	if kp == Vector3.INF:
+	if kp == Vector3.INF or (holder == null and _flying):   # (a crown in the air is about to be somewhere else)
 		return
+	if holder == null and _hide_t > 0.0:   # (14 Dec) not on the minimap yet: only bots near enough to see it, and who can
+		var space := get_world_3d().direct_space_state
+		var see := kp + Vector3.UP * 0.5
+		bots = bots.filter(func(b):
+			var eye: Vector3 = (b.global_position as Vector3) + Vector3.UP * 1.5
+			return eye.distance_to(see) < SPOT_R and space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, see, 1)).is_empty())
 	bots.sort_custom(func(a, b): return a.global_position.distance_to(kp) < b.global_position.distance_to(kp))
 	_chasers = bots.slice(0, int(CHASE.get(String(Settings.bots), 5)))
 

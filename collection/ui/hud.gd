@@ -1269,7 +1269,7 @@ func _draw_marks() -> void:
 	if kg == null or not kg.on or game.state != "fight" or player.cam == null or not player.alive:
 		return
 	var cam: Camera3D = player.cam
-	if kg.holder == null and kg.crown_at != Vector3.INF:
+	if kg.crown_shown():   # (14 Dec: a dropped crown gets its marker when the minimap shows it, 10 s after the drop)
 		_mark_at(cam, (kg.crown_at as Vector3) + Vector3.UP * 0.9, "crown", 1.0)
 	var hp: Vector3 = kg.hill_pos()
 	if hp != Vector3.INF and not kg.in_hill(player):
@@ -1577,9 +1577,15 @@ func _process_phase3(dt: float) -> void:
 		if kg.holder == player:
 			_ban_a.text = "YOU HAVE THE CROWN"
 			_ban_b.text = "·  IN THE HILL · DOUBLE POINTS" if kg.in_hill(player) else "·  HOLD IT · THE GOLD HILL SCORES DOUBLE"
-		else:
-			_ban_a.text = "CROWN DOWN" if kg.loose else "THE CROWN"
-			_ban_b.text = "·  GRAB IT" if kg.loose else "·  ON ITS STAND · GRAB IT"
+		elif not kg.loose:
+			_ban_a.text = "THE CROWN"
+			_ban_b.text = "·  ON ITS STAND · GRAB IT"
+		elif kg.crown_shown():
+			_ban_a.text = "CROWN DOWN"
+			_ban_b.text = "·  ON THE MAP · GRAB IT"
+		else:   # (14 Dec) dropped: it's somewhere else, and not on the minimap yet
+			_ban_a.text = "THE CROWN MOVED"
+			_ban_b.text = "·  FIND IT · ON THE MAP IN %d" % int(ceilf(kg.hide_left()))
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = GOLD

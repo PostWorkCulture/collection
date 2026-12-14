@@ -5421,8 +5421,9 @@ func _crouch_key(down: bool) -> void:
 
 ## King of the Hill ("king" in the autotest file, with "mode": "king"; plan_modes.md §1): the crown on its stand, taken
 ## by walking into it, scoring 1 a second and 2 in the Hill, knocked off by a down (the knock counted, the one who lost
-## it blocked a moment), taken by someone else, knocked off by a death, home after 10 s lying, slipping off a king who
-## stays put 20 s, the heartbeat from 80, the alarm at 90, and the win at 100
+## it blocked a moment) and turning up somewhere else, off the minimap (14 Dec), taken there by someone else, knocked
+## off by a death, on the minimap 10 s after that drop and still out (no going home), slipping off a king who stays put
+## 20 s, the heartbeat from 80, the alarm at 90, and the win at 100
 func _king_checks() -> void:
 	var kg: Node = game.king
 	var alarms := [0]
@@ -5488,6 +5489,7 @@ func _king_checks() -> void:
 	# knocked off by a down
 	var other: Node = dummies[2]
 	var k0: int = int(kg.knocks.get(other, 0))
+	var m0: int = kg.moves
 	player.take_damage(500.0, other)
 	await _wait(0.05)
 	var dropped: bool = kg.holder == null and kg.loose and not player.marked
@@ -5495,26 +5497,37 @@ func _king_checks() -> void:
 	while kg._flying and t < 3.0:
 		await get_tree().physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
+	# (Pete, 14 Dec) where it lands it bursts and turns up somewhere else, at random, off the minimap for 10 s
 	var landed_d: float = Vector2(kg.crown_at.x - hp.x, kg.crown_at.z - hp.z).length()
-	_log("AUTOTEST king knock: dropped on a down=%s, landed after %.2f s %.1f m off, knock counted to %s=%s" % [dropped, t, landed_d, other.display_name, int(kg.knocks.get(other, 0)) == k0 + 1])
+	var near := INF
+	for f in game.fighters:
+		if f.alive:
+			near = minf(near, (f.global_position as Vector3).distance_to(kg.crown_at))
+	_log("AUTOTEST king knock: dropped on a down=%s, in the air %.2f s, then turned up %.1f m off (want over %.0f) and %.1f m from anyone (want over %.0f), moved once=%s, off the minimap=%s with %.1f s to go, knock counted to %s=%s" % [dropped, t, landed_d, kg.MOVE_GAP, near, kg.MOVE_CLEAR, kg.moves == m0 + 1, not kg.crown_shown(), kg.hide_left(), other.display_name, int(kg.knocks.get(other, 0)) == k0 + 1])
 	await _eye_snap("king_04_loose.png", kg.crown_at + Vector3(2.4, 1.8, 2.4), kg.crown_at + Vector3.UP * 0.4)
 	player.place(kg.home + Vector3(-4.0, 0.05, 0), 0.0)   # (out of the way, so it doesn't take the crown back when it gets up)
 	# someone else takes it, then dies with it
 	other.place(kg.crown_at + Vector3(0.2, 0.05, 0), 0.0)
 	await _wait(0.3)
 	var other_took: bool = kg.holder == other and other.marked
+	var homes0: int = kg.homes
+	var reveals0: int = kg.reveals
+	var from2: Vector3 = other.global_position
 	other._die(player)
 	await _wait(1.6)
-	var dropped2: bool = kg.holder == null and kg.loose
-	var homes0: int = kg.homes
-	await _wait(kg.LOOSE_HOME + 0.3)
-	var went_home: bool = kg.homes == homes0 + 1 and not kg.loose and kg.crown_at.distance_to(kg.home + Vector3.UP * (kg.STAND_H + kg.FLOAT)) < 0.01
-	_log("AUTOTEST king hand-over: %s took it=%s, dropped on a death=%s, back on its stand after 10 s=%s" % [other.display_name, other_took, dropped2, went_home])
+	var dropped2: bool = kg.holder == null and kg.loose and not kg._flying
+	var moved2: float = Vector2(kg.crown_at.x - from2.x, kg.crown_at.z - from2.z).length()
+	await _wait(kg.REVEAL - 1.6 - 1.0)
+	var hidden_9: bool = not kg.crown_shown()
+	await _wait(1.3)
+	var shown_10: bool = kg.crown_shown() and kg.reveals == reveals0 + 1 and kg.shown_for() < kg.FLASH
+	var stayed: bool = kg.homes == homes0 and kg.loose
+	_log("AUTOTEST king hand-over: %s took it where it turned up=%s, dropped on a death=%s and moved %.1f m, off the minimap at 9 s=%s, on it (flashing) at 10.3 s=%s, still out, not gone home=%s" % [other.display_name, other_took, dropped2, moved2, hidden_9, shown_10, stayed])
 	# no hiding with it: 20 s in one place outside the Hill
 	if player.downed:
 		player._get_up()
 	await _wait(0.3)
-	player.place(kg.home + Vector3(0.3, 0.05, 0), 0.0)
+	player.place(kg.crown_at - Vector3.UP * (kg.STAND_H + kg.FLOAT if not kg.loose else 0.0) + Vector3(0.2, 0.05, 0), 0.0)   # (where it lies now)
 	await _wait(0.3)
 	var spot: Vector3 = kg.home + Vector3(5, 0.05, 2)
 	player.place(spot, 0.0)
@@ -5563,7 +5576,7 @@ func _king_checks() -> void:
 	var alarm_90: bool = alarms[0] == a0 + 1
 	kg.pts[player] = 99.5
 	await _wait(1.0)
-	_log("AUTOTEST king end: took it back=%s, heartbeat at 84 %.0f bpm, the alarm at 90=%s, state %s, winner %s (want true, >0, true, won, You); takes %d, drops %d, homes %d" % [retook, beat_80, alarm_90, game.state, game.winner.display_name if game.winner else "none", kg.takes, kg.drops, kg.homes])
+	_log("AUTOTEST king end: took it back=%s, heartbeat at 84 %.0f bpm, the alarm at 90=%s, state %s, winner %s (want true, >0, true, won, You); takes %d, drops %d, moves %d, homes %d" % [retook, beat_80, alarm_90, game.state, game.winner.display_name if game.winner else "none", kg.takes, kg.drops, kg.moves, kg.homes])
 	# and a win on time: the match put back into play, the most points (one ahead) when the clock runs out
 	var won_100: String = game.how_won()
 	game.state = "fight"

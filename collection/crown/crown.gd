@@ -31,6 +31,7 @@ var _shown := 0.0                     # 0 gone .. 1 full size
 var _t := 0.0
 var _body: Node3D
 var _at := Vector3.ZERO
+var _moves_seen := 0                  # (King of the Hill) the mode's count of dropped crowns moved, as last seen
 
 func setup(g: Node, v: Node) -> void:
 	game = g
@@ -200,6 +201,9 @@ func _king_process(dt: float) -> void:
 	if at == Vector3.INF or not k.on:
 		visible = false
 		return
+	if int(k.moves) != _moves_seen:   # (14 Dec) a dropped crown has turned up somewhere else: it pops in there
+		_moves_seen = int(k.moves)
+		_shown = 0.0
 	visible = true
 	var flying: bool = k._flying
 	var lift := 0.0 if flying else (0.0 if not k.loose else 0.35)
