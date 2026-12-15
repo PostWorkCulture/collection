@@ -6963,7 +6963,7 @@ func _limit_checks() -> void:
 func _bot_refill_check() -> void:
 	var b: Node = null
 	for f in game.fighters:
-		if _brain(f) and f.alive and not f.downed:
+		if _brain(f) and f.alive and not f.downed and not f.is_player:   # (you keep your empty gun in hand, 7 Dec: a bot's goes)
 			b = f
 			break
 	if b == null:
