@@ -363,6 +363,33 @@ func lock_pos() -> Vector3:
 func lock_stand() -> Vector3:
 	return to_global(Vector3(LOCK_X, 0.05, W * 0.5 + 0.85))
 
+## (Pete, 15 Dec: "you can hit the bars to make cling sounds") where a swing from `from` along `dir` (flat) meets the
+## bars from inside, within reach; INF if it doesn't
+func bar_hit(from: Vector3, dir: Vector3, reach: float) -> Vector3:
+	var p := to_local(from)
+	var d := global_basis.inverse() * Vector3(dir.x, 0, dir.z).normalized()
+	var t := INF
+	for ax in [0, 2]:
+		var v: float = d[ax]
+		if absf(v) > 0.001:
+			t = minf(t, (signf(v) * (W * 0.5 - 0.04) - p[ax]) / v)
+	if t < 0.0 or t > reach:
+		return Vector3.INF
+	return to_global(Vector3(p.x + d.x * t, clampf(p.y, 0.3, H - 0.3), p.z + d.z * t))
+
+## a bat on the bars at `at`: a clang heard across the map, a few sparks
+func clang(at: Vector3) -> void:
+	Sfx.play(self, "bar_clang1" if randf() < 0.5 else "bar_clang2", at, 0.0, randf_range(0.94, 1.06), 45.0, 0.05)
+	var out := (Vector3(global_position.x, at.y, global_position.z) - at).normalized()
+	Effects._burst(get_parent(), at + out * 0.05, Effects._drop_mesh(0.012, Color(1.0, 0.88, 0.55), true), 5, 0.25, Vector2(1.4, 3.0), 9.0, out + Vector3.UP * 0.3, 70.0)
+
+## the way to face the bars nearest p (a bot calling for help)
+func wall_yaw(p: Vector3) -> float:
+	var l := to_local(p)
+	var d := Vector3(signf(l.x), 0, 0) if absf(l.x) > absf(l.z) else Vector3(0, 0, signf(l.z) if l.z != 0.0 else -1.0)
+	var g := global_basis * d
+	return atan2(g.x, g.z)
+
 ## shut and locked (not while it stands open after a break)
 func locked() -> bool:
 	return _open_t <= 0.0 and open_k < 0.05

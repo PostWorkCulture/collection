@@ -1774,8 +1774,8 @@ func _process(dt: float) -> void:
 	var hs_g: Node = game.get("hide_seek") if game else null
 	var hm: bool = hs_g != null and hs_g.on
 	_gadget_lbl.visible = not gl.is_empty() and not hm
-	var badge: bool = hm and game.state == "fight" and not hs_g.is_seeker(player) and not hs_g.is_jailed(player) \
-		and (player.has_stun or hs_g.stun_wait(player) > 0.0)
+	var badge: bool = hm and game.state == "fight" and not hs_g.is_seeker(player) \
+		and (player.has_stun or hs_g.stun_wait(player) > 0.0)   # (in jail too since 15 Dec: it comes back there)
 	_stun_icon.visible = badge
 	if badge:
 		_stun_ready = player.has_stun
@@ -1789,6 +1789,9 @@ func _process(dt: float) -> void:
 	elif not player.alive:
 		_center.text = "ELIMINATED"
 		_center_sub.text = "Respawning in %.0f" % ceilf(maxf(0.0, player.respawn_t))
+	elif player.downed and hs_g != null and hs_g.is_jailed(player):   # (Pete, 15 Dec: batted down in jail, 2 s)
+		_center.text = "KNOCKED DOWN"
+		_center_sub.text = "Back up in %.1f s" % maxf(0.0, player.GET_UP * (1.0 - player.revive))
 	elif player.downed:
 		_center.text = "YOU'RE DOWN"
 		_center_sub.text = "Crawl to cover · back up in %.1f s" % maxf(0.0, 5.0 * (1.0 - player.revive))
@@ -1956,8 +1959,9 @@ func _process_phase3(dt: float) -> void:
 		# (Pete, 14 Dec) in jail, waiting on a hider to smash the lock; or at its door, smashing it
 		var dents := "%d / %d" % [int(hs.jail.hits), int(hs.JAIL_HITS)]
 		if hs.is_jailed(player):
+			# (Pete, 15 Dec: a bat in jail, for your team-mates and the bars, which call your team)
 			_ban_a.text = "IN JAIL"
-			_ban_b.text = "·  A HIDER CAN SMASH THE LOCK TO FREE YOU" + (("  ·  " + dents) if int(hs.jail.hits) > 0 else "")
+			_ban_b.text = ("·  LOCK %s" % dents) if int(hs.jail.hits) > 0 else "·  %s  BAT YOUR TEAM  ·  BANG THE BARS TO CALL FOR HELP" % _btn_of("fire")
 			bcol = SEEK_RED
 		else:
 			_ban_a.text = "SMASH THE LOCK"

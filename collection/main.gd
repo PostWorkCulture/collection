@@ -5039,7 +5039,8 @@ func _jail_checks(hs: Node) -> void:
 	var jl: Node3D = hs.jail
 	var n_in: int = hs.jailed.size()
 	var inside: int = hs.jailed.filter(func(f): return jl.inside(f.global_position)).size()
-	var held: bool = hs.jailed.all(func(f): return hs.holds(f))
+	var held: bool = hs.jailed.all(func(f): return hs.penned(f) and not hs.holds(f))
+	await _jail_play_checks(hs)
 	var h: Node = hs.hiders()[0]
 	for c in h.get_children():   # (it stands still for it)
 		if c.has_method("hide_spot_now"):
@@ -5090,6 +5091,71 @@ func _jail_checks(hs: Node) -> void:
 		if c.has_method("hide_spot_now"):
 			c.process_mode = Node.PROCESS_MODE_INHERIT
 	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, rescue rules: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, news \"%s\"; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, ok, false, true, true, 9, 9, true, under 9, true, true, true, \"... BROKE THE JAIL OPEN / n hiders free again\", true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, break_news, hs.SAFE_T, reach_again, shut])
+
+## (Pete, 15 Dec: "something to do while standing in jail") two in jail: each has a bat; 3 hits on the other leave them
+## up, the 4th downs them, up again 2 s later; a swing at the bars clangs and the jail calls (a bot goes for the lock
+## sooner); a used stun comes back in jail and can be thrown from it; the binoculars can be taken there
+func _jail_play_checks(hs: Node) -> void:
+	if hs.jailed.size() < 2:
+		_log("AUTOTEST hide jail play: only %d in jail (want 2+)" % hs.jailed.size())
+		return
+	var a: Node = hs.jailed[0]
+	var b: Node = hs.jailed[1]
+	var jl: Node3D = hs.jail
+	var bats: bool = a.has_bat and b.has_bat and a.current_weapon() == "bat"
+	var swing: bool = a.can_attack()
+	# a faces b from 1.2 m, inside
+	var c: Vector3 = jl.global_position + Vector3.UP * 0.12
+	var side: Vector3 = jl.global_basis.x
+	a.place(c - side * 0.6, atan2(side.x, side.z))
+	b.place(c + side * 0.6, atan2(side.x, side.z))
+	await _wait(0.2)
+	var k0: int = hs.knockdowns
+	var downs: Array = []
+	for i in 4:
+		a.place(c - side * 0.6, atan2(side.x, side.z))
+		b.place(c + side * 0.6, atan2(side.x, side.z))
+		b.velocity = Vector3.ZERO
+		a.fire_t = 0.0
+		a._attack()
+		await _wait(0.05)
+		downs.append(b.downed)
+	await _eye_snap("hide_07_jail_bonk.png", jl.global_position + jl.fwd() * 4.2 + side * 1.6 + Vector3.UP * 2.2, jl.global_position + Vector3.UP * 0.6)
+	await _wait(1.3)
+	var still_down: bool = b.downed
+	await _wait(1.0)
+	var up_again: bool = not b.downed and b.alive
+	# the bars: a faces the back wall from 0.7 m
+	var back: Vector3 = -jl.fwd()
+	a.place(c + back * (jl.W * 0.5 - 0.7), atan2(back.x, back.z))
+	await _wait(0.1)
+	var cl0: int = hs.clangs
+	var wait0: float = hs.rescue_wait()
+	a.fire_t = 0.0
+	a._attack()
+	var clanged: bool = hs.clangs == cl0 + 1 and hs.calling()
+	var wait1: float = hs.rescue_wait()
+	hs.call_t = 0.0
+	# the stun: used, back after a minute in jail, thrown from it
+	a.stuns = 0
+	hs._stun_t.erase(a)
+	hs._tick_stuns(20.0)
+	var waiting: float = hs.stun_wait(a)
+	hs._tick_stuns(41.0)
+	var back_in: bool = a.has_stun
+	var st0: int = game.gadgets.stuns.size()
+	a.place(c, atan2(jl.fwd().x, jl.fwd().z))
+	var thrown: bool = a.use_stun() and game.gadgets.stuns.size() == st0 + 1
+	if thrown:   # (taken back before it goes off: the checks after want nobody stunned)
+		var sg: Dictionary = game.gadgets.stuns.pop_back()
+		(sg.mesh as Node).queue_free()
+	# the binoculars
+	a.select_slot("binos")
+	await _wait(0.6)
+	var binos: bool = a.slot == "binos" and not a.can_attack()
+	a.select_slot("melee")
+	await _wait(0.6)
+	_log("AUTOTEST hide jail play: bats in jail=%s, can swing=%s; 4 hits on %s: down after each %s, knockdowns +%d, still down at 1.4 s=%s, up at 2.4 s=%s; the bars: clang + calling=%s, a bot goes for the lock after %.0f s -> %.0f s; stun: back in %.0f s, back after 60 s in jail=%s, thrown from jail=%s; binoculars in jail=%s (want true, true; [false, false, false, true], 1, true, true; true, 20 -> 10; 40, true, true; true)" % [bats, swing, b.display_name, str(downs), hs.knockdowns - k0, still_down, up_again, clanged, wait0, wait1, waiting, back_in, thrown, binos])
 
 ## (Pete, 15 Dec: bots break the jail less often, and not while a seeker's by it) with everyone in the same frame: a
 ## seeker by the jail, so none goes however long they've been in; the seekers away, one goes; a seeker back before it
@@ -5525,7 +5591,7 @@ func _hide_checks() -> void:
 	await _wait(0.25)
 	player.in_fire = false
 	await _wait(0.3)
-	var caught: bool = hs.is_jailed(d0) and hs.jail.inside(d0.global_position) and not hs.is_seeker(d0) and not d0.has_bat and not hs.hiders().has(d0)
+	var caught: bool = hs.is_jailed(d0) and hs.jail.inside(d0.global_position) and not hs.is_seeker(d0) and d0.has_bat and not hs.hiders().has(d0)
 	var found_line: String = ""
 	for l in lines:
 		if String(l).contains(" found "):
@@ -5533,7 +5599,7 @@ func _hide_checks() -> void:
 	var catch_news: String = hud.news_last if hud.news_shown > news0 else "-"
 	var news_cards: int = hud._news_box.get_child_count() if not hud.news_last_side else -1   # (-1: it went on the right, not the middle)
 	await _snap("hide_02a_found_news.png")
-	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, no bat, not counted hidden), hurt=%s, found %d, feed \"%s\" logged, feed lines shown %d; news \"%s\", cards up %d (want false, true, true, false, 1, \"You found ...\", 0, \"YOU FOUND <name> / Off to jail · 3 still hiding\", 1)" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, int(hs.found.get(player, 0)), found_line, hud._feed.get_child_count(), catch_news, news_cards])
+	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, the jail's bat in hand (Pete, 15 Dec), not counted hidden), hurt=%s, found %d, feed \"%s\" logged, feed lines shown %d; news \"%s\", cards up %d (want false, true, true, false, 1, \"You found ...\", 0, \"YOU FOUND <name> / Off to jail · 3 still hiding\", 1)" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, int(hs.found.get(player, 0)), found_line, hud._feed.get_child_count(), catch_news, news_cards])
 	await _binos_checks(hs, d0)
 	var seeker_on_seeker: bool = hs.catchable(player, d0)
 	# a hider lying flat is caught the same (Pete, 10 Dec: hold crouch to lie flat)
@@ -6972,6 +7038,14 @@ func _bots_match(cfg: Dictionary) -> void:
 					resc += int(c.get("rescues"))
 		var hs_m: Node = game.hide_seek
 		_log("AUTOTEST bots match (Hide & Seek): the jail at %v, hiders set off to break it %d times, punches on its lock %d, jailbreaks %d, hiders freed %d, in it at the end %d" % [hs_m.jail.global_position, resc, hs_m.lock_hits, hs_m.jailbreaks, hs_m.freed, hs_m.jailed.size()])
+		var j_calls := 0
+		var j_back := 0
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("jail_calls") != null:
+					j_calls += int(c.get("jail_calls"))
+					j_back += int(c.get("jail_hits_back"))
+		_log("AUTOTEST bots match (Hide & Seek): in jail (Pete, 15 Dec) bots set about the bars %d times, clangs %d, bat hits on team-mates %d, knocked down %d, hit back %d, stuns back %d" % [j_calls, hs_m.clangs, hs_m.bonks, hs_m.knockdowns, j_back, hs_m.stun_backs])
 		var cv: Node = game.hide_seek.covers
 		_log("AUTOTEST bots match (Hide & Seek): covers %d drapes and %d lean-tos (built in %.1f ms over frames, the most in one %.1f ms), hiders who hid in one %d times, seekers who looked in one %d times" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, in_cov, looks])
 	if not areas.is_empty():

@@ -74,6 +74,17 @@ const RESCUE_GIVE_UP := 30.0   # it gives up after this long
 const RESCUE_REST := 25.0      # and no bot goes again for this long after one gave up or turned back
 const GUARD_R := 14.0          # none sets off while a seeker stands this close to the jail; one on its way turns back
 const LOCK_REACH := 1.9        # a punch reaches the lock from this close (flat), facing it
+# (Pete, 15 Dec: "We need something to do while standing in jail, maybe everyone should get a bat to beat your team mates
+# up, you can get downed after 4 hits but only for 2 seconds then get back up. Also you can hit the bars to make cling
+# sounds to ask for people to come and find you quicker. You can also still use you recharging stuns & binoculars.")
+const BONK_DOWN := 4           # bat hits in jail that down you
+const BONK_DOWN_T := 2.0       # and for this long
+const BONK_FORGET := 6.0       # the count starts again after this long without a hit (my call)
+const BONK_REACH := 2.4        # a swing in jail reaches a team-mate this close (the bat's own 3.6 is most of the cage)
+const BAR_REACH := 1.9         # and the bars this close (from the middle of the cage too)
+const CALL_T := 8.0            # a clang on the bars calls for this long: the jail rings on the hiders' minimaps
+const RESCUE_CALLED := 10.0    # and a hider bot sets off after this long in jail, not RESCUE_WAIT
+const CALL_NEWS_GAP := 15.0    # "<NAME> IS BANGING ON THE BARS" at most this often
 
 var game: Node
 var on := false                # the fight has started
@@ -109,7 +120,13 @@ var _rescue_from := 0.0        # _jail_t when the rescuer set off
 var _last_rescuer: Node = null
 var _rescue_rest := 0.0        # till a bot may set off for the lock again
 var _revealed := false         # the last REVEAL_T s' news given this round
+var _bonks := {}               # jailed fighter -> [bat hits taken, when the last was, who by] (Pete, 15 Dec)
+var call_t := 0.0              # the jail's still calling (a clang on its bars) this long
+var _call_news_at := -100.0
 # (the checks)
+var bonks := 0
+var knockdowns := 0
+var clangs := 0
 var rescue_turns := 0          # a rescuer turned back, a seeker at the jail
 var rescues_sent := 0
 var lock_hits := 0
@@ -170,6 +187,9 @@ func reset() -> void:
 	lock_hits = 0
 	jailbreaks = 0
 	freed = 0
+	bonks = 0
+	knockdowns = 0
+	clangs = 0
 	on = false
 	phase = "wait"
 	round_i = 0
@@ -236,9 +256,10 @@ func team_of(f: Node) -> int:
 func same_team(a: Node, b: Node) -> bool:
 	return team_of(a) >= 0 and team_of(a) == team_of(b)
 
-## (the HUD) seconds till a hider's used stun grenade is back; 0 when it's in hand or they're seeking
+## (the HUD) seconds till a hider's used stun grenade is back; 0 when it's in hand or they're seeking. It comes back in
+## jail too (Pete, 15 Dec: "You can also still use you recharging stuns"; it waited there till then)
 func stun_wait(f: Node) -> float:
-	if not _stun_t.has(f) or jailed.has(f):   # (in jail it waits: not shown)
+	if not _stun_t.has(f):
 		return 0.0
 	return maxf(0.0, STUN_BACK - float(_stun_t[f]))
 
@@ -271,15 +292,20 @@ func catchable(by: Node, f: Node) -> bool:
 	return on and phase == "seek" and seekers.has(by) and not seekers.has(f) and f != by and not jailed.has(f) \
 		and float(_safe.get(f, 0.0)) <= 0.0
 
-## (fighter.gd) whether this fighter is held still: a seeker counting, anyone while the round's card is up, and a bot
-## in jail (you can walk about in there)
+## (fighter.gd) whether this fighter is held still: a seeker counting, anyone while the round's card is up
 func holds(f: Node) -> bool:
-	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done" \
-		or (jailed.has(f) and (not f.is_player or f.autopilot)))
+	return on and ((phase == "hide" and seekers.has(f)) or phase == "card" or phase == "done")
+
+## (fighter.gd) a bot in jail stands where it was put, but turns, swings and throws (you can walk about in there)
+func penned(f: Node) -> bool:
+	return on and jailed.has(f) and (not f.is_player or f.autopilot)
 
 ## (fighter.gd) hiders have nothing to swing but a punch at the jail's lock, nor does a seeker whose bat is out (thrown,
-## bat_throw.gd), nor one with their binoculars in hand (a weapon of their own since 14 Dec: fighter.gd can_attack)
+## bat_throw.gd), nor one with their binoculars in hand (a weapon of their own since 14 Dec: fighter.gd can_attack). In
+## jail everyone has a bat (Pete, 15 Dec): for their team-mates and the bars.
 func can_swing(f: Node) -> bool:
+	if jailed.has(f):
+		return phase == "seek" and f.has_bat and f.slot != "binos"
 	if not seekers.has(f):
 		return at_lock(f) and f.slot != "binos"
 	return phase == "seek" and f.has_bat and f.slot != "binos"
@@ -310,6 +336,68 @@ func lock_hit(f: Node) -> void:
 		if p != null and seekers.has(p) and f != p:
 			Sfx.play_ui(game, "bing", -8.0, 0.8)
 
+## (fighter.gd _melee) a swing in jail (Pete, 15 Dec): the nearest team-mate in jail in front and in reach takes it,
+## else the bars ring if they're in reach. Nobody outside the bars is touched.
+func jail_swing(f: Node, arc: float) -> void:
+	var mates: Array = jailed.filter(func(g): return g != f and is_instance_valid(g) and g.alive and not g.downed)
+	mates.sort_custom(func(a, b): return a.global_position.distance_squared_to(f.global_position) < b.global_position.distance_squared_to(f.global_position))
+	for g in mates:
+		var d: Vector3 = g.global_position - f.global_position
+		if Vector2(d.x, d.z).length() > BONK_REACH or absf(d.y) > 1.5:
+			continue
+		if absf(wrapf(atan2(d.x, d.z) - f.yaw, -PI, PI)) > arc:
+			continue
+		bonk(f, g)
+		return
+	var at: Vector3 = jail.bar_hit(f.global_position + Vector3.UP * 1.2, f.forward(), BAR_REACH)
+	if at != Vector3.INF:
+		clang(f, at)
+
+## a bat hit on a team-mate in jail: no harm, a spray and a shove; the BONK_DOWN-th in a row downs them BONK_DOWN_T s
+func bonk(by: Node, g: Node) -> void:
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	var was: Array = _bonks.get(g, [0, -100.0, null])
+	var n: int = (int(was[0]) if now - float(was[1]) < BONK_FORGET else 0) + 1
+	_bonks[g] = [n, now, by]
+	bonks += 1
+	var d: Vector3 = g.global_position - by.global_position
+	var hd: Vector3 = Vector3(d.x, 0, d.z).normalized() if Vector2(d.x, d.z).length() > 0.01 else by.forward()
+	g.velocity += hd * 3.5
+	Effects.hit_spray(game, g.global_position + Vector3.UP * 1.4, hd)
+	Sfx.play(game, "swordhit", g.global_position + Vector3.UP, -2.0, randf_range(1.05, 1.2), 22.0, 0.06)
+	if g.model:
+		g.model.hurt(false)
+	if g.is_player:
+		g.shake(0.35)
+	if n >= BONK_DOWN:
+		_bonks.erase(g)
+		knockdowns += 1
+		g.knock_down(by, BONK_DOWN_T)
+	by.dealt_hit.emit(g, n, false, n >= BONK_DOWN)   # (your hit marker; the number over them counts to 4)
+
+## who last hit a jailed fighter with the bat, if it was in the last `secs` (a bot hits back: bot_brain.gd)
+func bonked_by(g: Node, secs := 3.0) -> Node:
+	var was: Array = _bonks.get(g, [0, -100.0, null])
+	if float(Time.get_ticks_msec()) / 1000.0 - float(was[1]) > secs or not is_instance_valid(was[2]) or not jailed.has(was[2]):
+		return null
+	return was[2]
+
+## a bat on the bars: the clang carries across the map (jail.gd clang), and the jail calls the caught's team for
+## CALL_T: it rings on their minimaps, hider bots come sooner (_tick_jail), and a free hider you is told who's calling
+func clang(f: Node, at: Vector3) -> void:
+	clangs += 1
+	jail.clang(at)
+	call_t = CALL_T
+	var p: Node = _player()
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	if p != null and p != f and not seekers.has(p) and not jailed.has(p) and now - _call_news_at > CALL_NEWS_GAP:
+		_call_news_at = now
+		news([f, "IS BANGING ON THE BARS"], "Come and smash the jail's lock")
+
+## the jail's calling: someone's banged on its bars in the last CALL_T s
+func calling() -> bool:
+	return call_t > 0.0 and not jailed.is_empty()
+
 ## the lock broken: everyone in jail out of its door, a moment out of reach
 func _jailbreak(by: Node) -> void:
 	var out: Array = jailed.duplicate()
@@ -318,8 +406,11 @@ func _jailbreak(by: Node) -> void:
 	freed += out.size()
 	rescuer = null
 	_jail_t = 0.0
+	_bonks.clear()
+	call_t = 0.0
 	for i in out.size():
 		var g: Node = out[i]
+		_unjail_kit(g)
 		_put(g, jail.out_spot(i), jail.rotation.y)
 		g.velocity = jail.fwd() * 4.0
 		_safe[g] = SAFE_T
@@ -338,15 +429,31 @@ func _jail(f: Node) -> void:
 	f.set_lying(false, true)
 	if f.slot == "binos":
 		f.slot = "melee"
+	f.has_bat = true   # (Pete, 15 Dec: a bat in jail, for your team-mates and the bars)
 	f._refresh_weapon_models()
 	_put(f, jail.slot(jailed.size() - 1), jail.rotation.y)
 	Effects.dust_puff(game, from + Vector3.UP * 0.8, 0.9)
 	Effects.dust_puff(game, f.global_position + Vector3.UP * 0.8, 0.7)
 	spots.erase(f)
 
+## out of jail: on their feet, the jail's bat taken back (hiders carry nothing)
+func _unjail_kit(g: Node) -> void:
+	if not is_instance_valid(g):
+		return
+	if g.downed and g.alive:
+		g._get_up()
+	if not seekers.has(g):
+		g.has_bat = false
+		g.slot = "melee"
+		g._refresh_weapon_models()
+
 ## the jail emptied and shut (a new round, a new match, the end)
 func _clear_jail() -> void:
+	for g in jailed:
+		_unjail_kit(g)
 	jailed.clear()
+	_bonks.clear()
+	call_t = 0.0
 	_safe.clear()
 	rescuer = null
 	_last_rescuer = null
@@ -360,6 +467,7 @@ func _clear_jail() -> void:
 ## or gives up after RESCUE_GIVE_UP; then none goes for RESCUE_REST (Pete, 15 Dec). The jailed stay in.
 func _tick_jail(dt: float) -> void:
 	_rescue_rest = maxf(0.0, _rescue_rest - dt)
+	call_t = maxf(0.0, call_t - dt)
 	for f in _safe.keys():
 		_safe[f] = float(_safe[f]) - dt
 		if float(_safe[f]) <= 0.0:
@@ -383,7 +491,7 @@ func _tick_jail(dt: float) -> void:
 			_last_rescuer = rescuer
 			rescuer = null
 			_rescue_rest = RESCUE_REST
-	if rescuer == null and _jail_t > RESCUE_WAIT and _rescue_rest <= 0.0 and not guarded:
+	if rescuer == null and _jail_t > rescue_wait() and _rescue_rest <= 0.0 and not guarded:
 		var best: Node = null
 		var best_d := INF
 		for h in hiders():
@@ -399,6 +507,10 @@ func _tick_jail(dt: float) -> void:
 		_rescue_from = _jail_t
 		if best != null:
 			rescues_sent += 1
+
+## how long someone's in jail before a hider bot sets off for the lock: sooner while it's calling (a clang on its bars)
+func rescue_wait() -> float:
+	return RESCUE_CALLED if calling() else RESCUE_WAIT
 
 ## a seeker standing guard: within GUARD_R of the jail
 func jail_guarded() -> bool:
@@ -527,9 +639,9 @@ func tick(dt: float) -> void:
 	tags = tags.filter(func(t): return float(t.t) > 0.0)
 	_tick_rings()
 
-## a free hider's used stun grenade back STUN_BACK s later (Pete, 14 Dec); the clock stops in jail
+## a hider's used stun grenade back STUN_BACK s later (Pete, 14 Dec); in jail too since 15 Dec (it stopped there)
 func _tick_stuns(dt: float) -> void:
-	for f in hiders():
+	for f in game.fighters.filter(func(g): return not seekers.has(g)):
 		if int(f.stuns) >= 1:
 			_stun_t.erase(f)
 			continue

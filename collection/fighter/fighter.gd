@@ -878,9 +878,19 @@ func _go_down(src: Node) -> void:
 	apply_camera_mode()
 	went_down.emit(src)
 
+## (Hide & Seek's jail, Pete 15 Dec: "you can get downed after 4 hits but only for 2 seconds then get back up") down
+## as usual, but up again after secs (nothing can finish you in that mode)
+func knock_down(src: Node, secs: float) -> void:
+	if downed or not alive:
+		return
+	_go_down(src)
+	revive = clampf(1.0 - secs / GET_UP, 0.0, 1.0)
+
 func _get_up() -> void:
 	downed = false
 	hp = maxf(1.0, roundf(dhp))   # back up with whatever downed health was left; regen waits the usual 3 s
+	if game != null and game.get("hide_seek") != null:
+		hp = hp_max   # (Hide & Seek's jail knockdowns: nothing hurts in that mode, so up again whole)
 	last_hurt = _now()
 	revive = 0.0
 	collision_layer = LAYER_BODY
@@ -1135,12 +1145,15 @@ func _melee(id: String, g: Dictionary) -> void:
 	var reach: float = g.reach
 	var arc: float = g.arc
 	var eye := eye_pos()
-	var foes: Array = game.fighters.duplicate() if game else []
-	foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position))
 	var hs: Node = game.get("hide_seek") if game else null
+	if hs != null and hs.is_jailed(self):   # (Hide & Seek, Pete 15 Dec: in jail, a team-mate or the bars)
+		hs.jail_swing(self, arc)
+		return
 	if hs != null and not hs.is_seeker(self):   # (Hide & Seek: a hider's punch is only ever at the jail's lock, Pete 14 Dec)
 		hs.lock_hit(self)
 		return
+	var foes: Array = game.fighters.duplicate() if game else []
+	foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position))
 	for foe in foes:
 		if foe == self or not foe.alive:
 			continue
@@ -1596,6 +1609,9 @@ func _physics_process(dt: float) -> void:
 		in_jump = false
 		in_fire = false
 		in_aim = false
+	elif game != null and game.get("hide_seek") != null and game.hide_seek.penned(self):
+		in_move = Vector2.ZERO   # (a bot in jail stays where it was put, but turns and swings: Pete, 15 Dec)
+		in_jump = false
 	if not alive:
 		respawn_t -= dt
 		if model:   # the death fall plays out until the respawn

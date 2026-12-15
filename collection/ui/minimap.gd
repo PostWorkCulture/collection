@@ -193,6 +193,9 @@ func _draw() -> void:
 				sj = sj.normalized() * (rad - 9.0)
 			var p := c + sj
 			var pulse := 0.75 + 0.25 * sin(float(Time.get_ticks_msec()) * 0.008)
+			if hs.calling() and not hs.is_seeker(player):   # (Pete, 15 Dec) someone's banging on its bars: it rings out to their team
+				var gr := fmod(float(Time.get_ticks_msec()) / 1000.0, 0.7) / 0.7
+				draw_arc(p, 9.0 + gr * 16.0, 0, TAU, 32, Color(GOLD, (1.0 - gr) * 0.9), 2.2, true)
 			draw_circle(p, 8.0, Color(0.08, 0.06, 0.04, 0.85))
 			draw_arc(p, 8.0, 0, TAU, 24, Color(GOLD, pulse), 1.6, true)
 			for bx in [-3.0, 0.0, 3.0]:

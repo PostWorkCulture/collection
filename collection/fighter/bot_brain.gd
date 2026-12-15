@@ -724,6 +724,9 @@ func _hide_goal(hs: Node) -> void:
 					_explore_t = maxf(_explore_t, f.global_position.distance_to(spot) / 7.0 + 4.0)
 				_set_state("explore", spot if spot != null else f.global_position)
 		return
+	if hs.is_jailed(f):   # (Pete, 15 Dec) in jail: bang the bars for help, hit back, a stun at a seeker by the bars
+		_jail_think(hs)
+		return
 	if _hide_round != int(hs.round_i) or not hs.spots.has(f):   # (a new round, or just out of jail: a fresh spot)
 		_hide_round = int(hs.round_i)
 		_hide_spot = _pick_hide_spot(hs)
@@ -755,6 +758,52 @@ func _hide_goal(hs: Node) -> void:
 	if _hide_lie and not f.lying and _hide_spot != Vector3.INF and f.global_position.distance_to(_hide_spot) < 1.2 \
 			and Vector2(f.velocity.x, f.velocity.z).length() < 0.5:
 		f.set_lying(true)
+
+## Hide & Seek's jail (Pete, 15 Dec: a bat in jail "to beat your team mates up ... hit the bars to make cling sounds to
+## ask for people to come and find you quicker ... still use you recharging stuns"): it stays where it was put
+## (hide_mode.gd penned) and every 5-11 s bangs the bars beside it a few times, or now and then bats a team-mate next
+## to it; one that bats it is hit back 70% of the time; a seeker it can see 4-13 m off gets its stun grenade.
+var _jail_at: Node = null          # who it's swinging at
+var _jail_until := 0.0             # till when (the bars too)
+var _jail_bars := false            # banging the bars
+var _jail_next := 0.0              # its next go
+var _jail_stun: Node = null        # a seeker to throw its stun at
+var jail_calls := 0                # (the checks) times it set about the bars
+var jail_hits_back := 0            # (the checks) times it hit back
+func _jail_think(hs: Node) -> void:
+	_set_state("jail", f.global_position)
+	f.set_lying(false, true)
+	var now := _now()
+	var by: Node = hs.bonked_by(f, 1.5)
+	if by != null and _jail_at != by and randf() < 0.7:
+		_jail_at = by
+		_jail_bars = false
+		_jail_until = now + randf_range(1.2, 2.4)
+		jail_hits_back += 1
+	if now > _jail_until:
+		_jail_at = null
+		_jail_bars = false
+	if _jail_next <= 0.0:
+		_jail_next = now + randf_range(1.0, 4.0)   # (just caught: a moment first)
+	if _jail_at == null and not _jail_bars and now > _jail_next:
+		_jail_next = now + randf_range(5.0, 11.0)
+		var near: Array = hs.jailed.filter(func(g): return g != f and g.alive and not g.downed and g.global_position.distance_to(f.global_position) < hs.BONK_REACH)
+		if not near.is_empty() and randf() < 0.25:
+			_jail_at = near.pick_random()
+			_jail_until = now + randf_range(0.8, 1.6)
+		else:
+			_jail_bars = true
+			_jail_until = now + randf_range(0.9, 2.2)
+			jail_calls += 1
+	_jail_stun = null
+	if f.has_stun and hs.phase == "seek" and randf() < 0.2:
+		var eye := _eye()
+		for s in hs.seekers:
+			if is_instance_valid(s) and s.alive and not s.downed and s.daze_t <= 0.0:
+				var d: float = eye.distance_to(s.global_position + Vector3.UP * 1.2)
+				if d > 4.0 and d < 13.0 and _sees(eye, s.global_position + Vector3.UP * 1.2):
+					_jail_stun = s
+					break
 
 ## Hide & Seek: a seeker throws its bat at a hider it sees running, 4.5–14 m off (Pete, 11 Dec: "right click should
 ## throw the bat"; bat_throw.gd), a look every 1.5–3 s and then only sometimes, leading the runner and lobbing it over
@@ -1400,6 +1449,21 @@ func _physics_process(dt: float) -> void:
 		var ld: Vector3 = game.hide_seek.jail.lock_pos() - f.global_position   # (at the jail's door: face the lock, punch it)
 		want_yaw = atan2(ld.x, ld.z)
 		fire = game.hide_seek.at_lock(f)
+	elif state == "jail" and game.hide_seek != null:   # (Pete, 15 Dec) in jail: _jail_think's swing, bars or stun
+		move_dir = Vector3.ZERO
+		if is_instance_valid(_jail_stun):
+			var sd: Vector3 = _jail_stun.global_position + Vector3.UP * 1.2 - _eye()
+			want_yaw = atan2(sd.x, sd.z)
+			want_pitch = atan2(sd.y, Vector2(sd.x, sd.z).length()) + 0.12
+			if absf(wrapf(want_yaw - f.yaw, -PI, PI)) < 0.12 and absf(f.pitch - want_pitch) < 0.12 and f.use_stun():
+				_jail_stun = null
+		elif is_instance_valid(_jail_at):
+			var jd: Vector3 = _jail_at.global_position - f.global_position
+			want_yaw = atan2(jd.x, jd.z)
+			fire = absf(wrapf(want_yaw - f.yaw, -PI, PI)) < 0.3 and Vector2(jd.x, jd.z).length() < game.hide_seek.BONK_REACH
+		elif _jail_bars:
+			want_yaw = game.hide_seek.jail.wall_yaw(f.global_position)
+			fire = absf(wrapf(want_yaw - f.yaw, -PI, PI)) < 0.3
 	elif state == "glass":   # looking through its binoculars: a slow sweep either side of the way it faced
 		want_yaw = _glass_yaw + sin(_now() * 0.9) * 0.8
 	elif move_dir.length() > 0.1:

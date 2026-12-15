@@ -31,6 +31,7 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - Sniper Splat! (12 Dec): paint_shot, a cartoon pop-gun "thwup" for every paint shot in place of the rifles' crack
   (Pete's pick, B of four)
 - the stun grenade (12 Dec): stun_ring, your ears ringing with soft cartoon tweets while you're stunned
+- Hide & Seek's jail (15 Dec): bar_clang1-2, a bat on the jail's iron bars, calling your team to come and free you
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1407,6 +1408,38 @@ def shot_aug():
 GUNS = (shot_mp5, shot_uzi, shot_vector, shot_p90, shot_ump, shot_sting, shot_aug)
 
 
+# ---------------------------------------------------------------- Hide & Seek's jail (15 Dec)
+
+def _clang(seed, f0, rattle):
+    """a bat on the jail's iron bars: a woody knock, the struck bar ringing (inharmonic, like a rod) and the bars beside
+    it buzzing against their rails"""
+    r = np.random.default_rng(seed)
+    secs = 1.1
+    out = np.zeros(int(SR * secs))
+    t = t_of(0.05)
+    knock = lowpass(r.normal(0, 1, len(t)), 2600) * env_ad(t, 0.0006, 90) + np.sin(2 * np.pi * 230 * t) * env_ad(t, 0.001, 70) * 0.7
+    place(out, knock * 0.8, 0.0)
+    # a free bar's modes go as 1 : 2.76 : 5.40 : 8.93
+    place(out, bell(f0, 1.05, 4.2, ((1, 1.0), (2.76, 0.55), (5.40, 0.3), (8.93, 0.14))) * 0.75, 0.002)
+    place(out, bell(f0 * 1.37, 0.8, 6.0, ((1, 1.0), (2.76, 0.4), (5.40, 0.2))) * 0.3, 0.006)
+    t = t_of(0.35)
+    buzz = highpass(r.normal(0, 1, len(t)), 2500) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 38 * t))) * env_ad(t, 0.002, 11.0)
+    place(out, buzz * rattle, 0.01)
+    return finish(out, 0.85, 0.1)
+
+
+def bar_clang1():
+    """(Pete, 15 Dec: "you can hit the bars to make cling sounds to ask for people to come and find you quicker")"""
+    return _clang(401, 612.0, 0.12)
+
+
+def bar_clang2():
+    return _clang(402, 547.0, 0.16)
+
+
+JAIL = (bar_clang1, bar_clang2)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1426,7 +1459,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")
