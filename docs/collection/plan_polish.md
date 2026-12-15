@@ -1,6 +1,6 @@
 # Polish plan: from the whole-game review (15 Dec 2026)
 
-**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. Tiers 2 and 3 are ideas only (DESIGN.md → Parking lot) until Pete picks them.
+**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. **Tier 2 started 15 Dec (Pete: "Let's move to tier 2"):** effects first, see its ticks and order. Tier 3 is ideas only (DESIGN.md → Parking lot) until Pete picks it.
 
 Pete asked for a review of the whole game against a top-tier stylised game ("recommend how and where we can improve graphics, sounds, menus, gameplay, rules or other improvements to make this a AAA game that would impress world leading experts"). Four code audits (graphics, sound, menus, gameplay) and a look at the start screen, the Cove and the Valley in play. What an expert would mark down first:
 
@@ -20,13 +20,15 @@ Each line is one commit; values picked while building are logged in DESIGN.md's 
 - [x] **Rules** (Star Hunt gets a time limit with sudden death; spawns out of enemies' sight; the guns' roles widened). The guns: a first step only (run speed by class, the P90); damage, fire rate and ammo are Pete's 10 Dec numbers and were left, see the Decision log.
 - [x] **Open items** (Sniper Splat!'s tips and loading frames, the Random-map loading-screen bug). The tips and the nine frames were made 15 Dec; the Random-map bug was fixed by another session the same day (`83f9646`). Hide & Seek's bots and its tips are left to the session working on Hide & Seek.
 
-## Tier 2: weeks (not approved)
-- One art style: the Valley's as the standard, the Cove's buildings and sea rebuilt to it, the Mansion pulled towards it; ink outlines on characters and pickups (a style call).
-- Effects: muzzle flashes, tracers, explosions and impact bursts in place of the small bursts and the box tracer.
-- Characters: the animation sign-off (8 of 10 pass), more hit reactions, facial expressions, emotes in play.
-- Music and voice: match music per map that builds in the endgame (changes §2's "no music in a match"), an announcer, character shouts, ambient beds and reverb on the Valley and the Cove.
-- Frame rate: 120 fps with bots (the Mansion's slowest spots run 70–85, the Valley dips to 50–64); the drawing thread Godot calls experimental.
-- Bots: lead moving targets, swap guns, difficulty that adapts to you.
+## Tier 2: weeks (Pete, 15 Dec: "Let's move to tier 2")
+In this order: what needs nothing from Pete first, what needs his call last. One commit a task, as tier 1.
+
+- [ ] **Effects:** muzzle flashes, tracers, explosions and impact bursts in place of the small bursts and the box tracer.
+- [ ] **Bots:** lead moving targets, swap guns. Difficulty that adapts to you changes what Easy, Normal and Hard mean: asked before it is built.
+- [ ] **Frame rate:** 120 fps with bots (the Mansion's slowest spots run 70–85, the Valley dips to 50–64); the drawing thread Godot calls experimental.
+- [ ] **Characters:** the animation sign-off (8 of 10 pass), more hit reactions, facial expressions, emotes in play.
+- [ ] **Music and voice:** match music per map that builds in the endgame, an announcer, character shouts, ambient beds and reverb on the Valley and the Cove. Needs Pete: music in a match changes §2's "no music in a match" and the heartbeat's place; the music and the voices have to come from somewhere (files to download or to have made), which is his yes each time.
+- [ ] **One art style:** the Valley's as the standard, the Cove's buildings and sea rebuilt to it, the Mansion pulled towards it; ink outlines on characters and pickups. Needs Pete: the outlines are a style call (a preview first), and the Cove is another session's map in work.
 
 ## Tier 3: big (not approved)
 - Online multiplayer (already in the Parking lot).
