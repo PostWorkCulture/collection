@@ -101,6 +101,10 @@ func _ready() -> void:
 	# itself); everything else here moves the way it always has
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	UI.thread_safe_default()   # before any text is drawn (8 Dec, the drawing thread)
+	# (Pete, 15 Dec: the loading screen's photo cards "a little bit rough around the white edges") 4x MSAA on everything
+	# 2D: the cards' tilted edges, and every shape the HUD, minimap and menus draw (arrows, diamonds, the stun badge's
+	# bolt, the title's marks, the PLAY arrow) come out smooth. Measured live at 1600x900: about 0.05 ms of GPU a frame.
+	get_tree().root.msaa_2d = Viewport.MSAA_4X
 	# the loading screen goes up first and is drawn before the heavy building starts (AAA phase 6)
 	loading = LoadingScreen.new()
 	loading.map = _map_choice()

@@ -184,6 +184,8 @@ func _panel(n: int, p: Array) -> Control:
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_splat_", "_")
 	if ResourceLoader.exists(path):
 		pic.texture = load(path)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (15 Dec: shrunk to the card without shimmering
+	# grain; the pictures import with mipmaps)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -233,6 +235,7 @@ func _panel(n: int, p: Array) -> Control:
 		_label(b, String(p[3]), 21, INK, UI.title())
 		var tail := Polygon2D.new()
 		tail.color = INK
+		tail.antialiased = true
 		tail.polygon = PackedVector2Array([Vector2(22, 0), Vector2(40, 0), Vector2(18, 18)])
 		b.add_child(tail)
 		b.resized.connect(func(): tail.position = Vector2(0, b.size.y - 2))
