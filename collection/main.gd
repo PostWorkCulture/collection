@@ -178,6 +178,10 @@ func _ready() -> void:
 		player.place(Vector3(-8, 0.05, -32), 0.0)
 	var auto := _autotest()
 	var testing: bool = auto.get("enabled", false)
+	# (frame rate, 15 Dec) bodies out of the picture aren't animated (fighter.gd _in_view); the checks look at bodies
+	# the camera isn't on, so there it's off, but for the bots' whole matches
+	Fighter.view_cull = not testing or bool(auto.get("bots_match", false))
+	Fighter.view_skips = 0
 	if testing and auto.has("difficulty"):
 		Settings.bots = auto.difficulty   # for this run only (not saved)
 	var use_dummies: bool = testing and (auto.get("combat", false) or auto.get("stars", false) or auto.get("colours", false) or auto.get("captions", false) or auto.get("crown", false) or auto.get("king", false) or auto.get("hide_seek", false) or auto.get("dummies", false)) and not auto.get("bots_match", false)
@@ -1674,6 +1678,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _feel_checks()
 		await _fx_checks()
 		_bot_gun_checks()
+		await _view_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
@@ -6777,6 +6782,40 @@ func _star_checks() -> void:
 ## (15 Dec: the guns' roles) every pickup gun's run speed and its time to down someone at full health with body shots
 ## at 5, 20 and 40 m, worked out from its numbers. None that needs more than one shot may down in under 0.5 s (Pete,
 ## 10 Dec: the slower time to kill), and none runs slower than 1.03 or faster than the bat
+## bodies out of the picture aren't animated (frame rate, 15 Dec; fighter.gd _in_view): a dummy stood behind you
+## stops, in front of you or at your shoulder it doesn't, and with the switch off nobody does
+func _view_checks() -> void:
+	var d: Node = null
+	for x in dummies:
+		if x.alive and not x.downed and x.model != null and x.model.tree != null:
+			d = x
+			break
+	if d == null:
+		_log("AUTOTEST view: no dummy standing with a character model")
+		return
+	var was_p: Vector3 = player.global_position
+	var was_d: Vector3 = d.global_position
+	var at: Vector3 = Vector3(-8, 0.05, -30)
+	player.place(at, 0.0)
+	player.pitch = 0.0
+	Fighter.view_cull = true
+	var got: Array = []
+	for dz: float in [-14.0, 7.0, -2.0, -14.0]:   # behind you (and the camera behind you), in front, at your shoulder, behind again
+		d.place(at + Vector3(0, 0, dz), 0.0)
+		for i in 4:
+			await get_tree().physics_frame
+		got.append([d.model.seen, d.model.tree.active])
+	Fighter.view_cull = false
+	for i in 3:
+		await get_tree().physics_frame
+	var all_on := true
+	for f in game.fighters:
+		if f.model and f.model.tree and not (f.model.seen and f.model.tree.active):
+			all_on = false
+	_log("AUTOTEST view (15 Dec): a dummy 14 m behind you, 7 m in front, 2 m behind, 14 m behind again: seen and animated %s (want [false, false], [true, true], [true, true], [false, false]); with the switch off everyone animated=%s (want true)" % [str(got), all_on])
+	player.place(was_p, 0.0)
+	d.place(was_d, 0.0)
+
 ## the bots' aim ahead of a moving target with a bolt or rocket, and which guns they'd swap theirs for (tier 2, 15 Dec):
 ## a brain of each level on a standing dummy, asked directly
 func _bot_gun_checks() -> void:
@@ -7373,6 +7412,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	_log("AUTOTEST cash-in runs (11 Dec): %d, heals before the run %d, shop pings heard %d; %s" % [carrier_ends.size() + carrying.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).heals if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).pings if _brain(f) else 0), 0), "; ".join(carrier_ends)])
 	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])
 	_log("AUTOTEST gun swaps (15 Dec): bots that changed their gun for one lying about %d (Normal and Hard; want some in a long match)" % game.fighters.reduce(func(a, f): return a + (_brain(f).gun_swaps if _brain(f) else 0), 0))
+	_log("AUTOTEST view (15 Dec): bodies out of the picture went without their animation for %d%% of the others' steps (want some: about a third to a half)" % roundi(100.0 * Fighter.view_skips / maxf(1.0, Engine.get_physics_frames() * 7.0)))
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
 	for f in game.fighters:

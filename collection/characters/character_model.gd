@@ -802,8 +802,32 @@ func tick(dt: float, f) -> void:
 	twist.look_up = glance.up
 	twist.look_w = glance.w
 
+## (frame rate, 15 Dec) a body the picture's camera can't show isn't animated: its animation tree stops (and with it
+## the bones' turns and IK, which run only when the tree moves the skeleton), and its fighter skips tick() and the
+## weapon hold, till it's back in view (fighter.gd _in_view, which is wider than the picture). Swings and flinches
+## asked for meanwhile aren't kept: they'd play, late, as it came back.
+var seen := true
+func set_seen(on: bool) -> void:
+	if on == seen:
+		return
+	seen = on
+	if tree:
+		tree.active = on
+	if on:   # back in view: facing where it faces now and running at the speed it runs now, not easing there from
+		var f := get_parent() as CharacterBody3D   # wherever it was when it left
+		if f:
+			var hv := Vector2(f.velocity.x, f.velocity.z)
+			var w: String = f.current_weapon()
+			var free: bool = (w == "fists" or w == "bat") and _combat <= 0.0 and hv.length() > 1.0
+			body_yaw = atan2(hv.x, hv.y) if free else float(f.yaw)
+			_yaw_w = 0.0
+			_av = hv
+			_prev_hv = hv
+			_fire_t = 0.0
+			_hit_t = -1.0
+
 func attack(weapon: String, _left: bool) -> void:
-	if not tree:
+	if not tree or not seen:
 		return
 	_combat = COMBAT_HOLD
 	var kind := "bat"
@@ -879,7 +903,7 @@ func fired() -> void:
 
 ## a flinch: a light one for most hits, a bigger one for a heavy hit (bat, headshot)
 func hurt(big := false) -> void:
-	if tree and _state == "ground":
+	if tree and seen and _state == "ground":
 		tree.set("parameters/hit_kind/transition_request", "medium" if big else "light")
 		tree.set("parameters/hit_seek/seek_request", 0.0)
 		_hit_t = 0.0

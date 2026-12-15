@@ -1615,6 +1615,7 @@ func _physics_process(dt: float) -> void:
 	if not alive:
 		respawn_t -= dt
 		if model:   # the death fall plays out until the respawn
+			model.set_seen(true)
 			model.tick(dt, self)
 			# the camera follows the limp body (it can tumble a few metres from where she died)
 			if model.rag != null and model.rag.on and model.rag.bodies.has("Hips"):
@@ -2268,10 +2269,13 @@ func _update_view(dt: float) -> void:
 					if hands_on:
 						ViewHands.aim(h as Node3D, _view_model, zoom_k)
 	if model:
-		model.tick(dt, self)
-		if reel != Vector2.ZERO and not downed and not lying:   # (tick sets it upright each frame)
-			model.rotation += Vector3(reel.x, 0.0, reel.y)
-		_hold_in_hand()
+		var vis := _in_view()
+		model.set_seen(vis)
+		if vis:   # (a body out of the picture isn't animated: _in_view)
+			model.tick(dt, self)
+			if reel != Vector2.ZERO and not downed and not lying:   # (tick sets it upright each frame)
+				model.rotation += Vector3(reel.x, 0.0, reel.y)
+			_hold_in_hand()
 	# third person: the bat sweeps across from the right shoulder when swung; at rest it's held up and back
 	elif current_weapon() == "bat" and swing_t > 0.0:
 		var u2 := 1.0 - swing_t / SWING
@@ -2284,6 +2288,40 @@ func _update_view(dt: float) -> void:
 		_shell_mat.albedo_color.a = 0.22 * clampf(shield_t / SHIELD, 0.0, 1.0)
 	_dizzy_stars(dt)
 	_track_swing(dt)
+
+## (frame rate, 15 Dec) could the picture's camera show this body? Yours always, and anyone down, crawling or on a
+## zip. Anyone else when they're inside a cone round the camera's view: the picture's corners and VIEW_MARGIN m
+## more all round, so a body is moving again before any of it, or of its shadow, comes into the picture. Bodies
+## outside it aren't animated (character_model.gd set_seen): with eight playing, most are behind you or off to a
+## side at any moment, and their animation, bone turns, IK and weapon holds were about a quarter of each frame's
+## work on the main thread. The checks switch it off (view_cull): they look at bodies the camera isn't on.
+const VIEW_MARGIN := 4.0
+static var view_cull := true
+static var view_skips := 0        # (the checks) steps a body went without its animation
+static var _view_frame := -1
+static var _view_cam: Camera3D
+static var _view_tan := 2.0
+func _in_view() -> bool:
+	if is_player or not view_cull or downed or lying or zip_ride:
+		return true
+	var fr := Engine.get_physics_frames()
+	if fr != _view_frame:   # (the camera, once a step for everyone)
+		_view_frame = fr
+		var vp := get_viewport()
+		_view_cam = vp.get_camera_3d() if vp else null
+		if _view_cam:
+			var sz := vp.get_visible_rect().size
+			var asp := sz.x / maxf(sz.y, 1.0)
+			_view_tan = tan(deg_to_rad(_view_cam.fov) * 0.5) * sqrt(1.0 + asp * asp)   # (out to the picture's corners)
+	if _view_cam == null or not is_instance_valid(_view_cam):
+		return true
+	var ct := _view_cam.global_transform
+	var to := global_position + Vector3.UP - ct.origin
+	var depth := -to.dot(ct.basis.z)
+	if depth > -VIEW_MARGIN and (to + ct.basis.z * depth).length() < maxf(depth, 0.0) * _view_tan + VIEW_MARGIN:
+		return true
+	view_skips += 1
+	return false
 
 ## stunned: the body sways from the feet (x forward and back, y side to side, radians), easing off over its last second
 func _reel() -> Vector2:
