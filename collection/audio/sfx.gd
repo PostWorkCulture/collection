@@ -8,11 +8,25 @@ extends RefCounted
 ## - Room echo: each room is an audio area that sends a share of every sound inside it to its echo bus (set up by
 ##   the match from the floor plan): the grand hall rings, ground-floor rooms have some echo, upstairs is soft,
 ##   outside is dry.
+## - The mix (15 Dec, the review's tier 1): the looping beds (fire, fountains, waterfall, mill, surf, the vacuum, a
+##   zip's ride) play on their own Beds bus, which sends to SFX (so the Effects volume still sets them) and ducks
+##   under gunfire: a compressor keyed from the Weapons bus takes up to about 9 dB off them while guns are loud near
+##   you and lets them back over half a second. The Music bus (the heartbeat, the Mansion's decks) gives way the same
+##   way, less: up to about 4 dB. A limiter on the Master holds the whole mix under 0 dB, so a rocket over a burst
+##   over the alarm can't clip.
 
 const DIR := "res://audio/sfx/"
-const WEAPON_SOUNDS := ["smgnova", "pistol", "pistol_shot", "revolver_shot", "akm", "m4", "hdr", "kar", "paint_shot", "fistwhoosh", "fisthit", "batswing", "swordhit", "dry", "swap"]
+const WEAPON_SOUNDS := ["smgnova", "shot_mp5", "shot_uzi", "shot_vector", "shot_p90", "shot_ump", "shot_sting", "shot_aug", "pistol", "pistol_shot", "revolver_shot", "akm", "m4", "hdr", "kar", "spas", "rpg", "crossbow", "paint_shot", "fistwhoosh", "fisthit", "batswing", "swordhit", "dry", "swap"]
+## (15 Dec) 1v1's files that were far quieter than the rest, as measured held down at their fire rate (the loudest
+## 400 ms, EBU R128): the HDR -23.3 LUFS and the Kar98 -25.6, under every pistol (-14.5) and SMG (-17); the M4 -20.8
+## against the AKM's -16.8. The files are left as they are; this many dB is added when one plays.
+const TRIM_DB := {"hdr": 9.0, "kar": 9.0, "m4": 4.0}
 const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
+const BEDS := "Beds"                # the looping beds' bus (looping())
+const DUCK := {"threshold": -22.0, "ratio": 2.5, "attack_us": 15000.0, "release_ms": 500.0}   # Beds, keyed from Weapons (-24 and 3 took 11.5 dB off with your own MP5 held: too much)
+const MUSIC_DUCK := {"threshold": -20.0, "ratio": 1.6, "attack_us": 20000.0, "release_ms": 700.0}   # Music, the same way
+const CEILING_DB := -0.8            # the Master limiter's
 
 static var _streams := {}
 static var listener := Callable()   # told of every sound played (name, where, range): the subtitles, ui/captions.gd
@@ -43,6 +57,39 @@ static func setup() -> void:
 			rv.dry = 0.0
 			rv.spread = 0.8
 			AudioServer.add_bus_effect(j, rv)
+	if AudioServer.get_bus_index(BEDS) < 0:   # (15 Dec) the beds, ducked under the guns
+		AudioServer.add_bus()
+		var bi := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bi, BEDS)
+		AudioServer.set_bus_send(bi, "SFX")
+		var duck := AudioEffectCompressor.new()
+		duck.threshold = DUCK.threshold
+		duck.ratio = DUCK.ratio
+		duck.attack_us = DUCK.attack_us
+		duck.release_ms = DUCK.release_ms
+		duck.sidechain = "Weapons"
+		AudioServer.add_bus_effect(bi, duck)
+	var mi := AudioServer.get_bus_index("Music")
+	var music_ducked := false
+	for fx in AudioServer.get_bus_effect_count(mi):
+		if AudioServer.get_bus_effect(mi, fx) is AudioEffectCompressor:
+			music_ducked = true
+	if not music_ducked:
+		var md := AudioEffectCompressor.new()
+		md.threshold = MUSIC_DUCK.threshold
+		md.ratio = MUSIC_DUCK.ratio
+		md.attack_us = MUSIC_DUCK.attack_us
+		md.release_ms = MUSIC_DUCK.release_ms
+		md.sidechain = "Weapons"
+		AudioServer.add_bus_effect(mi, md)
+	var has_limit := false   # (15 Dec) and a limiter on the whole mix
+	for fx in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, fx) is AudioEffectHardLimiter:
+			has_limit = true
+	if not has_limit:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = CEILING_DB
+		AudioServer.add_bus_effect(0, lim)
 	# (12 Dec) a stun dulls the guns and everything else while your ears ring: a low-pass on each, off till muffle()
 	for b in ["Weapons", "SFX"]:
 		var k := AudioServer.get_bus_index(b)
@@ -146,7 +193,7 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
 	p.bus = "Weapons" if WEAPON_SOUNDS.has(name) else "SFX"
-	p.volume_db = vol_db
+	p.volume_db = vol_db + float(TRIM_DB.get(name, 0.0))
 	p.pitch_scale = maxf(0.1, rate + (randf() - 0.5) * 2.0 * jitter)
 	p.max_distance = range
 	p.unit_size = range * 0.18
@@ -184,7 +231,7 @@ static func looping(parent: Node, name: String, vol_db := 0.0, range := 30.0) ->
 	var p := AudioStreamPlayer3D.new()
 	p.name = name.capitalize().replace(" ", "")
 	p.stream = s
-	p.bus = "SFX"
+	p.bus = BEDS
 	p.volume_db = vol_db
 	p.max_distance = range
 	p.unit_size = range * 0.18
@@ -192,6 +239,28 @@ static func looping(parent: Node, name: String, vol_db := 0.0, range := 30.0) ->
 	p.area_mask = AREA_LAYER
 	parent.add_child(p)
 	return p
+
+## (the checks) the mix as it stands: the Beds bus and what it's keyed from, and the Master's limiter
+static func mix_report() -> String:
+	setup()
+	var bi := AudioServer.get_bus_index(BEDS)
+	var key := "none"
+	for fx in AudioServer.get_bus_effect_count(bi):
+		var e := AudioServer.get_bus_effect(bi, fx)
+		if e is AudioEffectCompressor:
+			key = String((e as AudioEffectCompressor).sidechain)
+	var mi := AudioServer.get_bus_index("Music")
+	var mkey := "none"
+	for fx in AudioServer.get_bus_effect_count(mi):
+		var e := AudioServer.get_bus_effect(mi, fx)
+		if e is AudioEffectCompressor:
+			mkey = String((e as AudioEffectCompressor).sidechain)
+	var ceiling := 99.0
+	for fx in AudioServer.get_bus_effect_count(0):
+		var e := AudioServer.get_bus_effect(0, fx)
+		if e is AudioEffectHardLimiter:
+			ceiling = (e as AudioEffectHardLimiter).ceiling_db
+	return "Beds sends to %s, ducked by %s; Music ducked by %s; Master limited at %.1f dB" % [AudioServer.get_bus_send(bi), key, mkey, ceiling]
 
 ## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues
 static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX") -> void:

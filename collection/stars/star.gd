@@ -32,6 +32,7 @@ func _ready() -> void:
 	add_child(_spin)
 	_player = AudioStreamPlayer3D.new()
 	_player.stream = hum_stream()
+	_player.bus = "SFX"   # (15 Dec: it played on the Master, so the Effects volume didn't reach it)
 	_player.volume_db = -16.0
 	_player.unit_size = 1.6
 	_player.max_distance = 11.0

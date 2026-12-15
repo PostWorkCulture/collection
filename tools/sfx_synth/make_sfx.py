@@ -1314,6 +1314,99 @@ def low_health():
 FEEL = (kill_confirm, low_health)
 
 
+# ---------------------------------------------------------------- 15 Dec: a shot of its own for each SMG and the AUG
+# (the review's tier 1). All seven played 1v1's smgnova.mp3 at seven pitches. Each is now built from the same four
+# parts as the pistols' (_shot above): a crack, a thump, a body of filtered noise and a short room tail, plus the
+# gun's own action; what differs is where each part sits and how long it rings. Their own random numbers.
+# Loudness is set as you hear the gun, held down at its own fire rate (the loudest 400 ms of that, EBU R128): one shot
+# of an SMG measures about -27 LUFS but 18 a second of them -16 to -20, which is what sits next to the Pistol's -14.5.
+
+GUN_RATE = {"mp5": 0.055, "uzi": 0.07, "vector": 0.045, "p90": 0.06, "ump": 0.095, "sting": 0.036, "aug": 0.1}   # weapons.gd
+HELD_LUFS = {"mp5": -17.0, "uzi": -17.0, "vector": -17.5, "p90": -17.5, "ump": -16.5, "sting": -18.5, "aug": -16.0}
+
+
+def _held(x, rate):
+    """the shot fired at its rate for 1.2 s"""
+    out = np.zeros(int(SR * 1.2) + len(x))
+    at = 0.0
+    while at < 1.2:
+        i = int(at * SR)
+        out[i:i + len(x)] += x
+        at += rate
+    return out
+
+
+def _auto(name, seed, secs, crack, thump, body, tail, action=(), drive=2.0, buzz=0.0):
+    """crack (high-pass Hz, decay, level), thump (from Hz, to Hz, decay, level), body (low-pass Hz, decay, level),
+    tail (low-pass Hz, decay, level), action ((Hz, seconds in, level, decay), ...): the bolt or the case"""
+    r = np.random.default_rng(seed)
+
+    def nz(s):
+        return r.normal(0, 1, int(SR * s))
+
+    out = np.zeros(int(SR * secs))
+    t = t_of(0.012)
+    place(out, _sos(nz(0.012), crack[0], "high") * np.exp(-t * crack[1]) * crack[2], 0.0)
+    t = t_of(0.2)
+    ph = 2 * np.pi * np.cumsum(thump[1] + (thump[0] - thump[1]) * np.exp(-t * 42)) / SR
+    place(out, np.sin(ph) * np.exp(-t * thump[2]) * np.minimum(1, t / 0.0012) * thump[3], 0.0)
+    t = t_of(0.12)
+    place(out, _sos(nz(0.12), body[0], "low") * np.exp(-t * body[1]) * np.minimum(1, t / 0.001) * body[2], 0.0)
+    if buzz > 0.0:   # the P90's: a narrow band that rings a moment, so a burst hums
+        place(out, _sos(_sos(nz(0.12), 1500, "high"), 2600, "low") * np.exp(-t * 55) * buzz, 0.0)
+    t = t_of(secs - 0.01)
+    place(out, _sos(nz(secs - 0.01), tail[0], "low") * np.exp(-t * tail[1]) * np.minimum(1, t / 0.008) * tail[2], 0.006)
+    out = np.tanh(out * drive) / np.tanh(drive)
+    metal = ((1, 1.0), (2.31, 0.6), (3.87, 0.35), (5.93, 0.2))
+    for f, at, level, decay in action:
+        t = t_of(0.05)
+        place(out, (bell(f, 0.05, decay, metal) + _sos(nz(0.05), 3200, "high") * np.exp(-t * 320) * 0.5) * level, at)
+    n = int(SR * 0.04)
+    out[-n:] *= np.linspace(1, 0, n) ** 2
+    out = _sos(out, 14000, "low", 4)
+    for _ in range(3):
+        out = _limit(out * 10 ** ((HELD_LUFS[name] - _max_momentary(_held(out, GUN_RATE[name]))) / 20))
+    return out
+
+
+def shot_mp5():
+    """the middle one: a tight, even crack and a short thump, its bolt a small click"""
+    return _auto("mp5", 201, 0.34, (4500, 560, 0.9), (175, 62, 30, 1.0), (2800, 46, 0.55), (1500, 14, 0.12), ((2100, 0.034, 0.10, 90),))
+
+
+def shot_uzi():
+    """open bolt: lower and rattlier, the heavy bolt slamming after each shot"""
+    return _auto("uzi", 202, 0.38, (3600, 480, 0.8), (150, 54, 26, 1.0), (2200, 38, 0.6), (1300, 12, 0.13), ((1450, 0.030, 0.22, 70), (1900, 0.052, 0.10, 110)), 2.4)
+
+
+def shot_vector():
+    """the fastest: bright and very short, a snap more than a bang"""
+    return _auto("vector", 203, 0.24, (6200, 700, 1.0), (215, 84, 46, 0.85), (3500, 72, 0.5), (1900, 22, 0.09), ((2900, 0.022, 0.07, 140),), 1.8)
+
+
+def shot_p90():
+    """smooth: a small sharp round, a hiss on top and a band that rings, so a burst hums"""
+    return _auto("p90", 204, 0.28, (5600, 620, 0.85), (200, 72, 40, 0.8), (3900, 60, 0.42), (1700, 18, 0.10), (), 1.7, 0.5)
+
+
+def shot_ump():
+    """the .45: slow, deep thuds with more room after each"""
+    return _auto("ump", 205, 0.46, (3900, 500, 0.85), (132, 45, 21, 1.15), (1900, 31, 0.62), (1200, 9, 0.16), ((1800, 0.045, 0.09, 80),), 2.3)
+
+
+def shot_sting():
+    """the little one: a quick high pop, nearly a buzz when held"""
+    return _auto("sting", 206, 0.18, (7000, 800, 0.9), (265, 112, 62, 0.7), (4300, 95, 0.42), (2300, 30, 0.07), (), 1.6)
+
+
+def shot_aug():
+    """the rifle: a harder crack, a low thump and the longest tail of the seven"""
+    return _auto("aug", 207, 0.6, (5000, 430, 1.1), (160, 50, 19, 1.1), (2400, 27, 0.6), (1400, 6.5, 0.2), ((2400, 0.05, 0.08, 100),), 2.5)
+
+
+GUNS = (shot_mp5, shot_uzi, shot_vector, shot_p90, shot_ump, shot_sting, shot_aug)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1333,7 +1426,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")

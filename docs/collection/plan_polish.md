@@ -15,7 +15,7 @@ Each line is one commit; values picked while building are logged in DESIGN.md's 
 - [x] **Feel: jump forgiveness** (a jump just after running off an edge, or pressed just before landing, still counts).
 - [x] **Feel: hit-stop, shake, kill confirm** (a held frame on your downs and bat hits, the view shaken by explosions, a sound of your own when you eliminate someone; a setting to turn shake off).
 - [x] **Feel: low health and the winning moment** (a low-health state you can see and hear; slow motion on the win).
-- [ ] **Sound mix** (a limiter on the master, the quiet beds ducked under gunfire, the old 1v1 files matched for loudness, a shot sound per gun).
+- [x] **Sound mix** (a limiter on the master, the quiet beds ducked under gunfire, the old 1v1 files matched for loudness, a shot sound per gun).
 - [ ] **Menus** (the UI scaled to the window, a hold-to-show scoreboard, a quit confirmation, pause when the window loses focus, the game's icon and version on the .exe).
 - [ ] **Rules** (Star Hunt gets a time limit with sudden death; spawns out of enemies' sight; the guns' roles widened).
 - [ ] **Open items** (Sniper Splat!'s tips and loading frames, the Random-map loading-screen bug). Hide & Seek's bots and its tips are left to the session working on Hide & Seek.

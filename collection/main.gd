@@ -1295,6 +1295,32 @@ func _sound_checks() -> void:
 	await _wait(0.2)
 	var failed := heard.has("cash_fail")
 	var snd_off: bool = not game._cash_snd.has(player)
+	var bed_buses := {}
+	for n in find_children("*", "AudioStreamPlayer3D", true, false):
+		var sp := n as AudioStreamPlayer3D
+		if sp.stream is AudioStreamOggVorbis and (sp.stream as AudioStreamOggVorbis).loop:
+			bed_buses[String(sp.bus)] = int(bed_buses.get(String(sp.bus), 0)) + 1
+	_log("AUTOTEST mix: %s; looping beds by bus %s (want Beds sends to SFX, ducked by Weapons; Music ducked by Weapons; Master limited at -0.8 dB; every bed on Beds)" % [Sfx.mix_report(), str(bed_buses)])
+	var shot_of := {}      # shot sound -> the guns that play it at pitch 1
+	var no_file: Array = []
+	var off_bus: Array = []
+	for id in Weapons.STATS:
+		var ws: Dictionary = Weapons.STATS[id]
+		if not ws.has("sound"):
+			continue
+		var sn: String = ws.sound[0]
+		if Sfx._stream(sn) == null:
+			no_file.append(id)
+		if not Sfx.WEAPON_SOUNDS.has(sn):
+			off_bus.append(id)
+		if not shot_of.has(sn):
+			shot_of[sn] = []
+		shot_of[sn].append(id)
+	var shared: Array = []
+	for sn in shot_of:
+		if shot_of[sn].size() > 1:
+			shared.append("%s: %s" % [sn, ", ".join(shot_of[sn])])
+	_log("AUTOTEST gun sounds: %d guns, %d shot files; no file %s, not on the Weapons bus %s; shared by more than one gun: %s (want none missing, none off the bus; only the Splat snipers share hdr and kar)" % [Weapons.STATS.size() - 2, shot_of.size(), str(no_file), str(off_bus), "; ".join(shared)])
 	_log("AUTOTEST sounds: 10th star chime=%s, 9th the usual=%s; cash-in depositing=%s (playing %s), stepped off: fail=%s, depositing stopped=%s (want all true)" % [tenth, ninth, depositing, snd_on, failed, snd_off])
 	# the aim warning: a dummy with a gun behind you, then ahead
 	var live: Array = dummies.filter(func(d): return d.alive and not d.downed)
