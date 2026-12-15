@@ -27,6 +27,7 @@ signal won(f: Node)
 signal shop_moved(i: int)            # the open shop is now shop i (level.shop_spots)
 signal item_revealed(f: Node, kind: String, id: String, skin: String)   # f burst a pickup's crate (hud: crates/item_reveal.gd)
 signal noise(pos: Vector3, radius: float, src: Node)   # gunshots and punches; bots within earshot may go and look
+signal hide_news(parts: Array, sub: String)   # (Hide & Seek) found, spotted, the jail: big on screen (hud.gd), words and fighters
 
 const Weapons := preload("res://weapons/weapons.gd")
 const Effects := preload("res://weapons/effects.gd")
@@ -385,7 +386,7 @@ func rules() -> PackedStringArray:
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
 		"hide":
 			return PackedStringArray(["Two teams of %d: one seeks, one hides, then swap" % HideMode.TEAM_N, "A seeker's bat sends you to jail",
-				"Smash the jail's lock 10 times to free your team", "Hiders: your stun comes back every minute", "%d rounds of %d minutes: most team points wins" % [HideMode.ROUNDS, int(HideMode.SEEK_T / 60.0)]])
+				"Smash the jail's lock 10 times to free your team", "Hiders: your stun comes back every minute", "Seekers win a round only by finding everyone", "Best of %d rounds: first team to %d wins" % [HideMode.ROUNDS, HideMode.WIN_ROUNDS]])
 		"splat":
 			return PackedStringArray(["Find a paint sniper in a purple crate", "Splat players to eliminate them",
 				"At 1:00 left, grab the rainbow sniper", "Most eliminations in %d minutes wins" % int(SplatMode.TIME / 60.0)])
@@ -407,8 +408,8 @@ func clock_text() -> String:
 
 ## what the standings count: stars, the crown's points, Hide & Seek's, or Splat Snipers' eliminations
 func score_of(f: Node) -> int:
-	if hide_seek:
-		return hide_seek.points(f)
+	if hide_seek:   # (no points since 15 Dec: the team's rounds are the score; here, who they found)
+		return int(hide_seek.found.get(f, 0))
 	if splat:
 		return splat.points(f)
 	return king.points(f) if king else int(f.stars)
@@ -907,7 +908,7 @@ func _win(f: Node) -> void:
 		you_won = hide_seek.won_by(hide_seek._player())
 	Sfx.play_ui(self, "win" if you_won else "lose", -4.0)
 	if hide_seek:
-		feed("%s won, %d points to %d" % ["Your team" if you_won else "The other team", hide_seek.team_points(hide_seek.winning_team()), hide_seek.team_points(1 - hide_seek.winning_team())], true)
+		feed("%s won, %d rounds to %d" % ["Your team" if you_won else "The other team", hide_seek.team_wins(hide_seek.winning_team()), hide_seek.team_wins(1 - hide_seek.winning_team())], true)
 	else:
 		feed("%s %s" % ["You" if f.is_player else f.display_name, how_won()], f.is_player)
 	won.emit(f)
@@ -915,10 +916,10 @@ func _win(f: Node) -> void:
 ## how the match was won, after the winner's name (the feed, the podium, the results)
 func how_won() -> String:
 	if hide_seek:
-		var wt: int = hide_seek.winning_team()   # (Pete, 14 Dec: the team wins; the winner shown is its top scorer)
+		var wt: int = hide_seek.winning_team()   # (Pete, 14-15 Dec: the team wins, best of 3; the winner shown is its best)
 		if wt < 0:
-			return "had the most points after %d rounds, %d" % [HideMode.ROUNDS, hide_seek.points(winner) if winner else 0]
-		return "won as a team, %d points to %d" % [hide_seek.team_points(wt), hide_seek.team_points(1 - wt)]
+			return "won Hide & Seek"
+		return "won as a team, %d rounds to %d" % [hide_seek.team_wins(wt), hide_seek.team_wins(1 - wt)]
 	if king:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
 	if splat:
@@ -2405,9 +2406,8 @@ func reset_match() -> void:
 ## everyone, most stars (or crown points) first, then most kills
 func standings() -> Array:
 	var l := fighters.duplicate()
-	if hide_seek:   # (Hide & Seek: a tie goes to whoever was hidden longest)
-		var ht: Dictionary = hide_seek.hidden_t
-		l.sort_custom(func(a, b): return score_of(a) > score_of(b) or (score_of(a) == score_of(b) and float(ht.get(a, 0.0)) > float(ht.get(b, 0.0))))
+	if hide_seek:   # (Hide & Seek: the team ahead first, then who found most, then who hid longest)
+		l.sort_custom(hide_seek.rank)
 		return l
 	l.sort_custom(func(a, b): return score_of(a) > score_of(b) or (score_of(a) == score_of(b) and a.kills > b.kills))
 	return l

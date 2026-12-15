@@ -664,7 +664,7 @@ func _map_text(what: String) -> String:
 const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
 const BLURB_SIZE := 22
 const BLURB_W := 720
-const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. Stay hidden for points. The team with the most points after four rounds wins."
+const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. The seekers take a round only by finding everyone. Best of three rounds."
 const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
 const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Star Hunt, Hide & Seek, King of the Hill or Sniper Splat! The countdown tells you which, and what it takes to win."
 func _mode_blurb() -> String:
@@ -1199,9 +1199,11 @@ func _pause_meta() -> String:
 		bits.append("King: " + ("you" if k == player else (String(k.display_name) if k else "nobody")))
 	if game.hide_seek:   # Hide & Seek: the round, the clock and your role (plan_modes.md §3)
 		var hs: Node = game.hide_seek
-		bits[1] = "Round %d / %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
+		bits[1] = "Round %d · best of %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
 		bits.append("Seeker" if hs.is_seeker(player) else "Hider")
-		bits.append("%d pts" % game.score_of(player))
+		var mt: int = hs.team_of(player)
+		if mt >= 0:   # (the team's rounds are the score since 15 Dec)
+			bits.append("Rounds: you %d, them %d" % [hs.team_wins(mt), hs.team_wins(1 - mt)])
 	if game.splat:   # Splat Snipers: your eliminations and the leader's
 		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
 		bits[1] = "%d eliminations" % game.score_of(player)
@@ -1217,18 +1219,23 @@ func _score_card(parent: Node) -> void:
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 5)
-	var hs: Node = game.hide_seek   # (Hide & Seek: found and caught in place of K and D)
-	var heads := ["Player", "Pts", "Found", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]
+	var hs: Node = game.hide_seek   # (Hide & Seek: the team and times caught, names in their team's colour; Pete, 15 Dec)
+	var heads := ["Player", "Team", "", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]
 	if game.splat:   # (Splat Snipers: the eliminations are the score; K would say it twice, so the paint landed)
 		heads = ["Player", "Elims", "Hits", "D"]
 	for t in heads:
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
 		var col: Color = UI.col("you") if f == player else (Color(1, 1, 1, 0.4) if not f.alive else Color(1, 1, 1, 0.9))
-		var n := _label(g, String(f.display_name), 14, col, UI.text(600 if f == player else 400))
+		var ncol: Color = hs.team_col(f) if hs and hs.team_of(f) >= 0 else col
+		var n := _label(g, String(f.display_name), 14, ncol, UI.text(600 if f == player else 400))
 		n.custom_minimum_size.x = 250
-		_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
-		_label(g, str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if game.splat else str(f.kills)), 14, col, UI.text(400))
+		if hs:
+			_label(g, "BLUE" if hs.team_col(f) == hs.TEAM_BLUE else "RED", 14, ncol, UI.text(600))
+			_label(g, "", 14, col, UI.text(400))
+		else:
+			_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
+			_label(g, str(game.splat.hits.get(f, 0)) if game.splat else str(f.kills), 14, col, UI.text(400))
 		_label(g, str(hs.caught.get(f, 0)) if hs else str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)
 

@@ -282,11 +282,13 @@ func _ready() -> void:
 	_swap_card.add_child(_swap_text)
 	_swap_card.visible = false
 	add_child(_swap_card)
+	_build_news()
 	if player:
 		player.dealt_hit.connect(_on_dealt_hit)
 		player.hurt.connect(_on_hurt)
 	if game:
 		game.feed_msg.connect(add_feed)
+		game.hide_news.connect(_on_hide_news)
 	reveal = ItemReveal.new()   # what came out of your crate, spinning under the crosshair
 	add_child(reveal)
 	reveal.setup(game, player)
@@ -753,6 +755,15 @@ func _build_ammo() -> void:
 	_gadget_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_float(_gadget_lbl)
 	wv.add_child(_gadget_lbl)
+	# (Hide & Seek, Pete, 15 Dec: "Create a stun logo by the ammo info on screen to show how long left until stun refills")
+	# the stun grenade's round badge, left of the weapon pill: lit with its key when you have it, dim with a gold ring
+	# filling and the seconds left while it comes back (_draw_stun)
+	_stun_icon = Control.new()
+	_stun_icon.custom_minimum_size = Vector2(STUN_ICON, STUN_ICON)
+	_stun_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stun_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stun_icon.draw.connect(_draw_stun)
+	_stun_icon.visible = false
 	var slots := HBoxContainer.new()
 	slots.alignment = BoxContainer.ALIGNMENT_END
 	slots.add_theme_constant_override("separation", 5)
@@ -763,7 +774,13 @@ func _build_ammo() -> void:
 	slots.add_child(_slot_g)
 	var pill := _pill()
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_END
-	wv.add_child(pill)
+	var prow := HBoxContainer.new()   # the stun badge, then the pill
+	prow.alignment = BoxContainer.ALIGNMENT_END
+	prow.add_theme_constant_override("separation", 10)
+	prow.size_flags_horizontal = Control.SIZE_SHRINK_END
+	wv.add_child(prow)
+	prow.add_child(_stun_icon)
+	prow.add_child(pill)
 	_wpn_pill = pill
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -786,6 +803,52 @@ func _build_ammo() -> void:
 	_wpn_of = _label(22, Color(1, 1, 1, 0.55), "num")
 	_wpn_of.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nr.add_child(_wpn_of)
+
+const STUN_ICON := 64.0
+var _stun_icon: Control
+var _stun_ready := false   # (what _draw_stun draws, set each frame in _process)
+var _stun_back := 0.0      # seconds till it's back, 0 when ready
+## the stun badge: a dark round plate edged white like the pills, a round grenade on it (body, cap, lever and pin ring)
+## with flash rays when it's ready and a key chip under it; while it comes back the grenade is dim, a gold ring fills
+## round the edge from the top and the seconds left sit big in the middle
+func _draw_stun() -> void:
+	var sz := _stun_icon.size
+	var c := sz * 0.5
+	var r := minf(sz.x, sz.y) * 0.5 - 2.0
+	_stun_icon.draw_circle(c, r, Color(0.085, 0.09, 0.115, 0.92))
+	var hs: Node = game.get("hide_seek") if game else null
+	var frac := 1.0 if _stun_ready else clampf(1.0 - _stun_back / float(hs.STUN_BACK if hs else 60.0), 0.0, 1.0)
+	if _stun_ready:   # a gold edge, breathing
+		var t := float(Time.get_ticks_msec()) / 1000.0
+		_stun_icon.draw_arc(c, r, 0, TAU, 48, GOLD, 3.0, true)
+		_stun_icon.draw_arc(c, r + 2.0, 0, TAU, 48, Color(GOLD, 0.25 + 0.2 * sin(t * 4.0)), 3.0, true)
+	else:
+		_stun_icon.draw_arc(c, r, 0, TAU, 48, Color(1, 1, 1, 0.25), 2.0, true)
+		_stun_icon.draw_arc(c, r - 1.5, -PI * 0.5, -PI * 0.5 + TAU * frac, 48, GOLD, 4.0, true)
+	var body := Color(1, 1, 1) if _stun_ready else Color(1, 1, 1, 0.2)
+	var br := r * 0.46
+	var g := c + Vector2(0, br * 0.22)
+	_stun_icon.draw_rect(Rect2(g + Vector2(-br * 0.36, -br * 1.36), Vector2(br * 0.72, br * 0.5)), body)   # the cap
+	_stun_icon.draw_line(g + Vector2(br * 0.36, -br * 1.25), g + Vector2(br * 0.92, -br * 0.45), body, 3.0, true)   # the lever
+	_stun_icon.draw_arc(g + Vector2(-br * 0.72, -br * 1.15), br * 0.3, 0, TAU, 16, body, 2.0, true)   # the pin's ring
+	_stun_icon.draw_circle(g, br, body)
+	if _stun_ready:   # a lightning bolt on it: the stun
+		var bolt := PackedVector2Array()
+		for p in [Vector2(0.18, -0.78), Vector2(-0.42, 0.1), Vector2(-0.04, 0.1), Vector2(-0.2, 0.8), Vector2(0.44, -0.14), Vector2(0.05, -0.14)]:
+			bolt.append(g + (p as Vector2) * br * 0.95)
+		_stun_icon.draw_colored_polygon(bolt, INK)
+		var key := _key_of("use_stun")   # the key, on a small gold chip at the bottom
+		var kf: Font = UI.title()
+		var kw := kf.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var kr := Rect2(Vector2(c.x - kw * 0.5 - 5.0, sz.y - 15.0), Vector2(kw + 10.0, 15.0))
+		_stun_icon.draw_rect(kr, GOLD)
+		_stun_icon.draw_string(kf, Vector2(kr.position.x + 5.0, kr.end.y - 2.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+	else:
+		var n := str(ceili(_stun_back))
+		var f: Font = UI.title()
+		var w := f.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		_stun_icon.draw_string_outline(f, Vector2(c.x - w * 0.5, c.y + 9.0), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 4, Color(0, 0, 0, 0.7))
+		_stun_icon.draw_string(f, Vector2(c.x - w * 0.5, c.y + 9.0), n, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, WHITE)
 
 ## out of ammo (Pete, 8 Dec: "Out of ammo should shake your ammo info box to remind you you are out"): when your last
 ## bullet goes, and each time you pull the trigger on the empty gun, the weapon corner shakes side to side for half a
@@ -826,7 +889,7 @@ func _draw_mag() -> void:
 		_mag.draw_rect(Rect2(i * 6.0, 0.0, 4.0, _mag.size.y), col if i < on else Color(1, 1, 1, 0.2))
 
 ## a player plate for the list (top left): name, MARKED, stars, kills, deaths
-func _player_row() -> Dictionary:
+func _player_row(parent: Node = null) -> Dictionary:
 	var p := _plate(PLATE, 13, 3)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 9)
@@ -849,11 +912,20 @@ func _player_row() -> Dictionary:
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(l)
 		d[k] = l
-	_lb_box.add_child(p)
+	(parent if parent else _lb_box).add_child(p)
 	return d
 
 ## everyone by stars (then kills): the leader on gold, you edged blue, the marked tagged, the dead dimmed
 func _fill_players() -> void:
+	var hs_t: Node = game.hide_seek
+	var teams_on: bool = hs_t != null and not (hs_t.teams[0] as Array).is_empty()
+	if _team_box:
+		_team_box.visible = teams_on
+	if teams_on:   # (Hide & Seek: the two teams, _fill_teams)
+		for r in _lb_rows:
+			(r.plate as PanelContainer).visible = false
+		_fill_teams(hs_t)
+		return
 	var list: Array = game.standings()
 	while _lb_rows.size() < list.size():
 		_lb_rows.append(_player_row())
@@ -949,6 +1021,8 @@ func _star_pop() -> void:
 ## a feed line: a slanted chip, edged gold for star news and red for eliminations and lost stars (since 10 Dec only
 ## eliminations reach it: collection_game.gd FEED_KILLS_ONLY)
 func add_feed(text: String, mine: bool) -> void:
+	if _hide_mode():   # (Hide & Seek: its news pops up big in the feed's place, _on_hide_news; Pete, 15 Dec)
+		return
 	var low := text.to_lower()
 	var edge := Color(0, 0, 0, 0)
 	if "eliminated" in low or " lost " in low:
@@ -1134,6 +1208,7 @@ func _hide_plate(hs: Node) -> void:
 			_star_of.add_theme_color_override("font_color", Color(INK, 0.55))
 			for p in _pips:
 				(p as ColorRect).visible = true
+				(p as ColorRect).custom_minimum_size.x = 12.0
 		return
 	var seek: bool = hs.is_seeker(player)
 	var role := "seeker" if seek else "hider"
@@ -1146,11 +1221,16 @@ func _hide_plate(hs: Node) -> void:
 		_star_num.add_theme_color_override("font_color", ink)
 		_star_of.add_theme_color_override("font_color", Color(ink, 0.6))
 	_star_num.text = "SEEKER" if seek else "HIDER"
-	_star_of.text = "ROUND %d / %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
-	for i in _pips.size():
+	_star_of.text = "ROUND %d · BEST OF %d" % [maxi(1, int(hs.round_i)), int(hs.ROUNDS)]
+	var mine: int = maxi(0, hs.team_of(player))
+	for i in _pips.size():   # (a pip a round, in the colour of the team that won it: blue yours, red theirs; Pete, 15 Dec)
 		var p: ColorRect = _pips[i]
 		p.visible = i < int(hs.ROUNDS)
-		p.color = ink if i < int(hs.round_i) else Color(ink, 0.22)
+		p.custom_minimum_size.x = 22.0 if p.visible else 12.0
+		if i < (hs.results as Array).size():
+			p.color = hs.TEAM_BLUE if int(hs.results[i]) == mine else hs.TEAM_RED
+		else:
+			p.color = Color(ink, 0.5) if i == int(hs.round_i) - 1 else Color(ink, 0.22)
 	match String(hs.phase):
 		"hide": _goal_lbl.text = "COUNTING" if seek else "HIDE!"
 		"seek": _goal_lbl.text = "%d HIDDEN" % hs.hiders().size() + ("  ·  %d IN JAIL" % hs.jailed.size() if not hs.jailed.is_empty() else "")
@@ -1243,6 +1323,170 @@ func _start_shout() -> void:
 	_shout.add_theme_constant_override("separation", -int(big * 0.3))
 	_shout.visible = true
 
+## (Hide & Seek, Pete, 15 Dec: "much bigger, clearer text that pops up on your screen when someone is spotted/found/jail
+## etc (in same style as the rules on count down at start). This info should replace the kill feed for this mode") a
+## stack of dark cards low in the middle, the newest at the bottom: one big line, names in their team's colour, a smaller
+## line under it; each slams in, stays NEWS_T and fades. NEWS_MAX at once.
+const NEWS_T := 3.4
+const NEWS_MAX := 3
+var _news_box: VBoxContainer
+var news_shown := 0        # (the checks)
+var news_last := ""        # (the checks) the newest card's words
+func _build_news() -> void:
+	_news_box = VBoxContainer.new()
+	_news_box.add_theme_constant_override("separation", 8)
+	_news_box.alignment = BoxContainer.ALIGNMENT_END
+	_news_box.custom_minimum_size.x = 1000
+	_pin(_news_box, Control.PRESET_CENTER_BOTTOM, -500, -150, false, true)
+	add_child(_news_box)
+
+func _on_hide_news(parts: Array, sub: String) -> void:
+	if game == null or game.hide_seek == null or game.state != "fight":
+		return
+	var hs: Node = game.hide_seek
+	var card := _card()
+	var cs := card.get_theme_stylebox("panel") as StyleBoxFlat
+	cs.bg_color.a = 0.8   # (as the countdown's rules card)
+	cs.content_margin_left = 26
+	cs.content_margin_right = 26
+	cs.content_margin_top = 10
+	cs.content_margin_bottom = 12
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	card.add_child(v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(row)
+	var words: Array[String] = []
+	for p in parts:
+		var l: Label
+		if p is Node and is_instance_valid(p):
+			l = _label(40, hs.team_col(p), "num")
+			l.text = "YOU" if p == player else String(p.display_name).to_upper()
+		else:
+			l = _label(32, WHITE, "strong")
+			l.text = String(p)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(l)
+		words.append(l.text)
+	if sub != "":
+		var s := _label(18, Color(1, 1, 1, 0.72), "text")
+		s.text = sub
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(s)
+	_news_box.add_child(card)
+	while _news_box.get_child_count() > NEWS_MAX:
+		_news_box.get_child(0).free()
+	news_shown += 1
+	news_last = " ".join(words) + (" / " + sub if sub != "" else "")
+	card.modulate.a = 0.0
+	card.scale = Vector2(1.25, 1.25)
+	_news_pivot.call_deferred(card)
+	var tw := card.create_tween().set_parallel(true)
+	tw.tween_property(card, "modulate:a", 1.0, 0.12)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var out := card.create_tween()
+	out.tween_interval(NEWS_T)
+	out.tween_property(card, "modulate:a", 0.0, 0.45)
+	out.tween_callback(card.queue_free)
+
+## a news card grows from its middle (once it's laid out; it may be gone by then, pushed off by newer ones)
+func _news_pivot(card: Variant) -> void:   # (untyped: a freed card can't be passed as a Control)
+	if is_instance_valid(card):
+		(card as Control).pivot_offset = (card as Control).size * 0.5
+
+## (Hide & Seek, Pete, 15 Dec: "It should be more obvious who is on the red and blue team ... List the 2 teams separately
+## with a gap between them"; no points, no found) the players' list as two teams: yours (blue) on top, the other (red)
+## under a gap; each under its own title with whether it's seeking or hiding and the rounds it's won; names in the team's
+## colour, you first and edged white, a SEEKER or IN JAIL tag, times caught
+var _team_box: VBoxContainer
+var _team_heads: Array = []   # per place (0 yours, 1 theirs): {name, role, wins}
+var _team_rows: Array = [[], []]
+func _build_teams() -> void:
+	_team_box = VBoxContainer.new()
+	_team_box.add_theme_constant_override("separation", 3)
+	_team_box.visible = false
+	_lb_box.add_child(_team_box)
+	for k in 2:
+		if k == 1:
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 14
+			_team_box.add_child(gap)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		_team_box.add_child(h)
+		var nm := _label(15, WHITE, "num")
+		nm.add_theme_font_override("font", UI.spaced(UI.title(), 2))
+		nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_float(nm)
+		h.add_child(nm)
+		var role := _label(9, Color(1, 1, 1, 0.75), "cap")
+		role.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		role.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_float(role)
+		h.add_child(role)
+		var wl := _label(9, Color(1, 1, 1, 0.75), "cap")
+		wl.text = "ROUNDS WON"
+		wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_float(wl)
+		h.add_child(wl)
+		var w := _label(22, GOLD, "num")
+		w.custom_minimum_size.x = 30
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_float(w)
+		h.add_child(w)
+		_team_heads.append({"name": nm, "role": role, "wins": w})
+
+func _fill_teams(hs: Node) -> void:
+	if _team_box == null:
+		_build_teams()
+	_team_box.visible = true
+	var mine: int = hs.team_of(player)
+	if mine < 0:
+		mine = 0
+	for k in 2:
+		var t: int = mine if k == 0 else 1 - mine
+		var col: Color = hs.TEAM_BLUE if k == 0 else hs.TEAM_RED
+		var members: Array = (hs.teams[t] as Array).filter(func(f): return is_instance_valid(f))
+		members.sort_custom(func(a, b): return a.is_player or (not b.is_player and String(a.display_name) < String(b.display_name)))
+		var hd: Dictionary = _team_heads[k]
+		(hd.name as Label).text = "BLUE TEAM" if k == 0 else "RED TEAM"
+		(hd.name as Label).add_theme_color_override("font_color", col)
+		var seeking: bool = members.any(func(f): return hs.is_seeker(f))
+		(hd.role as Label).text = "·  SEEKING" if seeking else "·  HIDING"
+		(hd.wins as Label).text = str(hs.team_wins(t))
+		var rows: Array = _team_rows[k]
+		var at: int = _team_box.get_children().find(_team_heads[k].name.get_parent()) + 1
+		while rows.size() < members.size():
+			var r := _player_row(_team_box)
+			_team_box.move_child(r.plate, at + rows.size())
+			for c in ["stars", "k"]:
+				(r[c] as Label).visible = false
+			rows.append(r)
+		for i in rows.size():
+			var r: Dictionary = rows[i]
+			var plate: PanelContainer = r.plate
+			plate.visible = i < members.size()
+			if not plate.visible:
+				continue
+			var f: Node = members[i]
+			var st := plate.get_theme_stylebox("panel") as StyleBoxFlat
+			st.bg_color = Color(PLATE, 0.74)
+			st.border_width_left = 4 if f.is_player else 0
+			st.border_color = WHITE
+			(r.name as Label).text = String(f.display_name)
+			(r.name as Label).add_theme_color_override("font_color", col)
+			var jailed: bool = hs.is_jailed(f)
+			(r.mk as Label).visible = hs.is_seeker(f) or jailed
+			(r.mk as Label).text = "SEEKER" if hs.is_seeker(f) else "IN JAIL"
+			(r.mk as Label).add_theme_color_override("font_color", SEEK_RED if hs.is_seeker(f) else Color(1, 1, 1, 0.6))
+			(r.d as Label).text = str(hs.caught.get(f, 0))
+			(r.d as Label).custom_minimum_size.x = HIDE_COL_W
+			plate.modulate.a = 0.75 if jailed else 1.0
+
 ## Hide & Seek (asked of the mode, like King of the Hill)
 func _hide_mode() -> bool:
 	return game != null and String(game.get("mode")) == "hide"
@@ -1285,9 +1529,11 @@ func refresh_mode() -> void:
 	var hm := _hide_mode()
 	var sm := _splat_mode()
 	if _head_score:
-		_head_score.text = "PTS" if _king_mode() or hm else ("ELIM" if sm else "★")
+		_head_score.text = "PTS" if _king_mode() else ("ELIM" if sm else "★")
+		_head_score.visible = not hm   # (Hide & Seek: no points, no found since 15 Dec: only times caught)
 	if _head_k:
-		_head_k.text = "FOUND" if hm else "K"
+		_head_k.text = "K"
+		_head_k.visible = not hm
 		_head_d.text = "CAUGHT" if hm else "D"
 		for l in [_head_k, _head_d]:
 			l.custom_minimum_size.x = HIDE_COL_W if hm else 18.0
@@ -1492,7 +1738,18 @@ func _process(dt: float) -> void:
 	if player.daze_t > 0.0:
 		gl.append("STUNNED")
 	_gadget_lbl.text = "     ".join(gl)
-	_gadget_lbl.visible = not gl.is_empty()
+	# (Hide & Seek, Pete, 15 Dec: "Remove the stun/rmb etc yellow writing above ammo") the stun badge in its place, for a
+	# free hider
+	var hs_g: Node = game.get("hide_seek") if game else null
+	var hm: bool = hs_g != null and hs_g.on
+	_gadget_lbl.visible = not gl.is_empty() and not hm
+	var badge: bool = hm and game.state == "fight" and not hs_g.is_seeker(player) and not hs_g.is_jailed(player) \
+		and (player.has_stun or hs_g.stun_wait(player) > 0.0)
+	_stun_icon.visible = badge
+	if badge:
+		_stun_ready = player.has_stun
+		_stun_back = 0.0 if _stun_ready else hs_g.stun_wait(player)
+		_stun_icon.queue_redraw()
 	_white.color.a = player.flash_a
 	# centre messages
 	if not player.alive and death_card:   # the "who got you" card says it (ui/death_card.gd)

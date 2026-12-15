@@ -667,6 +667,17 @@ func _tag_spot(hs: Node) -> Vector3:
 	if _tag_go != Vector3.INF and (_now() > _tag_until or f.global_position.distance_to(_tag_go) < 2.5):
 		_tag_go = Vector3.INF
 	return _tag_go
+## (the hunt's last 20 s, Pete, 15 Dec) the nearest hider still free, as they show on the minimap
+var reveal_chases := 0             # (the checks) thinks spent heading for a revealed hider
+func _reveal_spot(hs: Node) -> Vector3:
+	var best := Vector3.INF
+	var best_d := INF
+	for h in hs.hiders():
+		var d: float = f.global_position.distance_to(h.global_position)
+		if d < best_d:
+			best_d = d
+			best = h.global_position
+	return best
 func _hide_goal(hs: Node) -> void:
 	if hs.is_seeker(f):
 		if hs.phase != "seek":
@@ -685,6 +696,9 @@ func _hide_goal(hs: Node) -> void:
 			_set_state("chase", _chase_spot())
 		elif _tag_spot(hs) != Vector3.INF:   # a seeker's tag (Pete, 13 Dec): off to where they were seen
 			_set_state("chase", _tag_go)
+		elif hs.revealing() and _reveal_spot(hs) != Vector3.INF:   # (Pete, 15 Dec) the last 20 s, everyone on the map
+			reveal_chases += 1
+			_set_state("chase", _reveal_spot(hs))
 		elif _heard_t > 0.0:
 			_set_state("listen", _heard)
 		else:

@@ -197,6 +197,24 @@ func _draw() -> void:
 			draw_arc(p, 8.0, 0, TAU, 24, Color(GOLD, pulse), 1.6, true)
 			for bx in [-3.0, 0.0, 3.0]:
 				draw_line(p + Vector2(bx, -4.5), p + Vector2(bx, 4.5), GOLD, 1.4, true)
+		# (Pete, 15 Dec: "When there's 20 seconds left of the round anyone left hiding flashes up on the minimap") to
+		# everyone: each free hider as a dot in their team's colour (blue yours, red theirs), blinking, a white ring spreading
+		# from it, pinned to the rim when far
+		if hs.revealing():
+			var tt := float(Time.get_ticks_msec()) / 1000.0
+			for o in hs.hiders():
+				if o == player or not is_instance_valid(o):
+					continue
+				var dh: Vector3 = o.global_position - me
+				var sh := Vector2(dh.x * r.x + dh.z * r.z, -(dh.x * f.x + dh.z * f.z)) * k
+				if sh.length() > rad - 9.0:
+					sh = sh.normalized() * (rad - 9.0)
+				var blink := 0.55 + 0.45 * sin(tt * 12.0)
+				var grow := fmod(tt, 0.6) / 0.6
+				var col: Color = hs.team_col(o)
+				draw_arc(c + sh, 5.5 + grow * 13.0, 0, TAU, 28, Color(1, 1, 1, (1.0 - grow) * 0.8), 2.0, true)
+				draw_circle(c + sh, 6.0, Color(col, blink))
+				draw_arc(c + sh, 6.0, 0, TAU, 18, Color(1, 1, 1, blink), 1.5, true)
 		# (Pete, 13 Dec) a seeker's binocular tag: where the hider was seen, for 2 s, to every seeker: a white-edged red dot
 		# with a ring spreading out from it twice a second, fading at the end, pinned to the rim when far
 		if me_seek:

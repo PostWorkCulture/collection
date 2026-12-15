@@ -4871,6 +4871,7 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 		var thrown_out: bool = hs.bats.bat_down(player) != Vector3.INF
 		var tagged: bool = hs.tags_made == n0 + 1 and not hs.tags.is_empty() and hs.tags[-1].who == h
 		var at_ok: bool = tagged and (hs.tags[-1].at as Vector3).distance_to(h.global_position) < 0.5
+		var tag_news: String = hud.news_last
 		await _snap("hide_03b_tag.png")
 		var again: bool = hs.tag_look(player) != null and hs.tags_made > n0 + 1   # (not twice in a row)
 		h.place(player.global_position - fw * 6.0, 0.0)
@@ -4879,7 +4880,7 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 		player._unhandled_input(aim_ev)
 		var behind: bool = hs.tags_made > n1
 		await _wait(2.2)
-		tag_txt = "ahead clear=%s: tagged=%s at their spot=%s, the bat stayed in hand=%s, again at once=%s; behind you tagged=%s; gone after 2 s=%s" % [clear, tagged, at_ok, not thrown_out, again, behind, hs.tags.is_empty()]
+		tag_txt = "ahead clear=%s: tagged=%s at their spot=%s, the bat stayed in hand=%s, again at once=%s; behind you tagged=%s; gone after 2 s=%s; news \"%s\"" % [clear, tagged, at_ok, not thrown_out, again, behind, hs.tags.is_empty(), tag_news]
 		h.place(h_was, 0.0)
 	Input.action_release("aim")
 	await _wait(0.5)
@@ -4890,7 +4891,7 @@ func _binos_checks(hs: Node, d0: Node) -> void:
 	player.force_input = false
 	player.autopilot = was_auto
 	_log("AUTOTEST hide seeker kit: you red uniform and binoculars=%s (%d surfaces), %s caught: in jail, out of uniform=%s, a hider %s binoculars but no uniform=%s; held up=%s, view %.0f -> %.0f deg, can swing with them up=%s, the wheel: %dx, down again=%s, view back %.0f, can swing=%s (want true, 1+, true, true, true, about a quarter, false, 5, true, the same, true)" % [kit.call(player), shells, d0.display_name, hs.is_jailed(d0) and not Uniform.worn(d0.model), h.display_name if h else "-", h != null and not Uniform.worn(h.model) and is_instance_valid(h.binos), up, fov0, fov_up, swing_up, z5, not player.binos.up(), player.cam.fov, player.can_attack()])
-	_log("AUTOTEST hide tag: %s (want true: true, true, true, false; false; true)" % tag_txt)
+	_log("AUTOTEST hide tag: %s (want true: true, true, true, false; false; true; \"YOU SPOTTED <name> / On the seekers' map for 2 s\")" % tag_txt)
 
 ## Hide & Seek's thrown bat (Pete, 11 Dec: "right click should throw the bat ... it should glow for you to automatically
 ## picking it up again before people able to use it again (ensure it's not too easy to hit someone throwing it)"):
@@ -4917,7 +4918,7 @@ func _jail_checks(hs: Node) -> void:
 	await _wait(0.3)
 	var at: bool = hs.at_lock(h)
 	var near_swing: bool = h.can_attack()
-	var rescuer: String = hs.rescuer.display_name if hs.rescuer else "none"
+	var rescuer: String = _rescue_checks(hs)
 	# nine punches: dented, still shut
 	var hits0: int = hs.lock_hits
 	for i in 9:
@@ -4931,8 +4932,8 @@ func _jail_checks(hs: Node) -> void:
 	for i in 50:   # left alone, it mends
 		jl.tick(0.1)
 	var mended: int = jl.hits
-	# ten: it breaks, everyone out, out of reach a moment, the breaker scores
-	var pts0: int = hs.points(h)
+	# ten: it breaks, everyone out, out of reach a moment, the news on screen
+	var news0: int = hud.news_shown
 	var out: Array = hs.jailed.duplicate()
 	for i in 10:
 		h.place(st + Vector3.UP * 0.05, face)
@@ -4943,6 +4944,7 @@ func _jail_checks(hs: Node) -> void:
 	var free: bool = hs.jailed.is_empty() and out.all(func(f): return hs.hiders().has(f) and not jl.inside(f.global_position))
 	var safe: bool = not out.is_empty() and not hs.catchable(player, out[0])
 	var opened: bool = jl.open_k > 0.3 and not jl.locked()
+	var break_news: String = hud.news_last if hud.news_shown > news0 else "-"
 	await _eye_snap("hide_06_jailbreak.png", jl.global_position + jl.fwd() * 6.0 + jl.global_basis.x * 2.5 + Vector3.UP * 2.4, jl.global_position + Vector3.UP * 1.0)
 	hs.tick(hs.SAFE_T + 0.1)
 	var reach_again: bool = out.is_empty() or hs.catchable(player, out[0])
@@ -4952,7 +4954,50 @@ func _jail_checks(hs: Node) -> void:
 	for c in h.get_children():
 		if c.has_method("hide_spot_now"):
 			c.process_mode = Node.PROCESS_MODE_INHERIT
-	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, a bot sent to break it: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, breaker +%d; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, a name, false, true, true, 9, 9, true, under 9, true, true, true, +%d, true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, hs.points(h) - pts0, hs.SAFE_T, reach_again, shut, hs.RESCUE_PTS * out.size()])
+	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, rescue rules: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, news \"%s\"; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, ok, false, true, true, 9, 9, true, under 9, true, true, true, \"... BROKE THE JAIL OPEN / n hiders free again\", true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, break_news, hs.SAFE_T, reach_again, shut])
+
+## (Pete, 15 Dec: bots break the jail less often, and not while a seeker's by it) with everyone in the same frame: a
+## seeker by the jail, so none goes however long they've been in; the seekers away, one goes; a seeker back before it
+## gets there, it turns back, and none goes for RESCUE_REST after. Returns "ok" or what went wrong.
+func _rescue_checks(hs: Node) -> String:
+	var keep: Array = []
+	for s in hs.seekers:
+		keep.append([s, s.global_position, s.yaw])
+	var far := Vector3.INF
+	var far_d := 0.0
+	for sp in level.spawns:
+		var p := Vector3(float(sp.x), float(sp.y) + 0.05, float(sp.z))
+		if p.distance_to(hs.jail.global_position) > far_d:
+			far_d = p.distance_to(hs.jail.global_position)
+			far = p
+	hs.rescuer = null
+	hs._rescue_rest = 0.0
+	hs._jail_t = 0.0
+	player.place(hs.pen + Vector3.UP * 0.05, hs.pen_yaw)   # (you by the jail: guarding)
+	hs._tick_jail(hs.RESCUE_WAIT + 5.0)
+	var guarded_none: bool = hs.rescuer == null and hs.jail_guarded()
+	for s in hs.seekers:
+		s.place(far, 0.0)
+	hs._tick_jail(0.1)
+	var r: Node = hs.rescuer
+	var sent: bool = r != null and hs.rescues_sent > 0
+	if r:   # (it's far from the jail: a seeker turns up there first)
+		r.place(far + Vector3(2, 0, 0), 0.0)
+	player.place(hs.pen + Vector3.UP * 0.05, hs.pen_yaw)
+	var turns0: int = hs.rescue_turns
+	hs._tick_jail(0.1)
+	var turned: bool = hs.rescuer == null and hs.rescue_turns == turns0 + 1
+	for s in hs.seekers:
+		s.place(far, 0.0)
+	hs._tick_jail(5.0)
+	var rested: bool = hs.rescuer == null
+	hs._tick_jail(hs.RESCUE_REST)
+	var again: bool = hs.rescuer != null
+	for k in keep:
+		(k[0] as Node).place(k[1], k[2])
+	hs.rescuer = null
+	_log("AUTOTEST hide rescue: guarded, none sent after %.0f s=%s; unguarded one sent=%s (%s); a seeker back, it turned back=%s; none for a while after=%s; then one again=%s (want true, true, a name, true, true, true)" % [hs.RESCUE_WAIT + 5.0, guarded_none, sent, r.display_name if r else "-", turned, rested, again])
+	return "ok" if guarded_none and sent and turned and rested and again else "FAILED"
 
 func _bat_throw_checks(hs: Node, d0: Node, d1: Node) -> void:
 	var bt: Node = hs.bats
@@ -5336,10 +5381,11 @@ func _hide_checks() -> void:
 	player.place(hs.pen + Vector3(0, 0.05, 0), hs.pen_yaw)
 	await _wait(0.3)
 	var seeker_swing: bool = player.can_attack()
-	# caught by your bat: no damage, off to jail at once (Pete, 14 Dec), 3 points, the feed's line
+	# caught by your bat: no damage, off to jail at once (Pete, 14 Dec), the news big on screen (Pete, 15 Dec), the feed's
+	# line logged but not shown
 	d0.place(player.global_position + player.forward() * 1.3 + Vector3.UP * 0.05, player.yaw + PI)
 	await _wait(0.4)
-	var pts0: int = hs.points(player)
+	var news0: int = hud.news_shown
 	player.in_fire = true
 	await _wait(0.25)
 	player.in_fire = false
@@ -5349,7 +5395,10 @@ func _hide_checks() -> void:
 	for l in lines:
 		if String(l).contains(" found "):
 			found_line = l
-	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, no bat, not counted hidden), hurt=%s, your points +%d, found %d, feed \"%s\" (want false, true, true, false, +3, 1, \"You found ...\")" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, hs.points(player) - pts0, int(hs.found.get(player, 0)), found_line])
+	var catch_news: String = hud.news_last if hud.news_shown > news0 else "-"
+	var news_cards: int = hud._news_box.get_child_count()
+	await _snap("hide_02a_found_news.png")
+	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, no bat, not counted hidden), hurt=%s, found %d, feed \"%s\" logged, feed lines shown %d; news \"%s\", cards up %d (want false, true, true, false, 1, \"You found ...\", 0, \"YOU FOUND <name> / Off to jail · 3 still hiding\", 1)" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, int(hs.found.get(player, 0)), found_line, hud._feed.get_child_count(), catch_news, news_cards])
 	await _binos_checks(hs, d0)
 	var seeker_on_seeker: bool = hs.catchable(player, d0)
 	# a hider lying flat is caught the same (Pete, 10 Dec: hold crouch to lie flat)
@@ -5366,23 +5415,30 @@ func _hide_checks() -> void:
 	await _wait(0.3)
 	_log("AUTOTEST hide lying catch: %s lay flat=%s (pose %s), your bat caught them=%s, up again=%s (want true, prone, true, true)" % [d1.display_name, d1_flat, d1_pose, hs.is_jailed(d1), not d1.lying])
 	await _bat_throw_checks(hs, d0, d1)
-	# points for staying hidden: 1 a 15 s, and none in jail
-	var h1: Node = hs.hiders()[0]
-	var hp1: int = hs.points(h1)
-	var jp1: int = hs.points(d0)
-	hs.tick(15.05)
-	_log("AUTOTEST hide points: a hider after 15 s +%d (hidden %.0f s), one in jail +%d, you can catch one in jail=%s (want +1, 15, 0, false)" % [hs.points(h1) - hp1, float(hs.hidden_t.get(h1, 0.0)), hs.points(d0) - jp1, seeker_on_seeker])
+	# (Pete, 15 Dec) the players' list as two teams, yours blue on top, theirs red under a gap; no points or found
+	await _wait(0.35)
+	var rows_ok := true
+	var shown := [0, 0]
+	for k in 2:
+		for r in hud._team_rows[k]:
+			if not (r.plate as Control).visible:
+				continue
+			shown[k] += 1
+			if (r.name as Label).get_theme_color("font_color") != (hs.TEAM_BLUE if k == 0 else hs.TEAM_RED):
+				rows_ok = false
+	var you_top: bool = not (hud._team_rows[0] as Array).is_empty() and (hud._team_rows[0][0].name as Label).text == String(player.display_name)
+	var heads_txt: String = "%s %s %s / %s %s %s" % [hud._team_heads[0].name.text, hud._team_heads[0].role.text, hud._team_heads[0].wins.text, hud._team_heads[1].name.text, hud._team_heads[1].role.text, hud._team_heads[1].wins.text]
+	_log("AUTOTEST hide scoreboard: teams shown=%s, rows %d + %d, names in team colours=%s, you first=%s, heads \"%s\", points and found columns hidden=%s, the old list hidden=%s (want true, 4 + 4, true, true, \"BLUE TEAM SEEKING  ·  YOU 0 / RED TEAM HIDING 0\", true, true)" % [hud._team_box.visible, shown[0], shown[1], rows_ok, you_top, heads_txt, not hud._head_score.visible and not hud._head_k.visible, hud._lb_rows.all(func(r): return not (r.plate as Control).visible)])
+	_log("AUTOTEST hide in jail: you can catch one in jail=%s (want false)" % seeker_on_seeker)
+	await _snap("hide_02b_scoreboard.png")
 	await _jail_checks(hs)
 	await _eye_snap("hide_02_jail.png", hs.jail.global_position + hs.jail.fwd() * 5.5 + hs.jail.global_basis.x * 2.0 + Vector3.UP * 2.6, hs.jail.global_position + Vector3.UP * 1.2)
-	# everyone caught: the seekers win the round; every seeker gets +4, you on top of +3 a catch
-	var you0: int = hs.points(player)
-	var mate: Node = hs.seekers.filter(func(f): return f != player)[0]
-	var mate0: int = hs.points(mate)
-	var n_left: int = hs.hiders().size()
+	# everyone caught: your team (seeking) wins the round (Pete, 15 Dec: the team's round is the score)
 	for f in hs.hiders():
 		hs.catch(f, player)
 	await _wait(0.1)
-	_log("AUTOTEST hide round 1: all in jail -> %s (%s), you +%d, teammate %s +%d, catches %d, in jail %d (want card seekers, +%d, +%d, 7 (with the 3 again after the jailbreak), 4)" % [hs.phase, hs.round_win, hs.points(player) - you0, mate.display_name, hs.points(mate) - mate0, hs.catches, hs.jailed.size(), hs.SWEEP_BONUS + hs.CATCH_PTS * n_left, hs.SWEEP_BONUS])
+	var mt: int = hs.team_of(player)
+	_log("AUTOTEST hide round 1: all in jail -> %s (%s), rounds your team %d theirs %d, card \"%s\" / \"%s\", catches %d, in jail %d, decided=%s (want card seekers, 1 0, YOUR TEAM WINS THE ROUND, ...Rounds: your team 1 · theirs 0, 7 (with the 3 again after the jailbreak), 4, false)" % [hs.phase, hs.round_win, hs.team_wins(mt), hs.team_wins(1 - mt), hud._msg_title, hud._msg_sub.replace("\n", " | "), hs.catches, hs.jailed.size(), hs.decided()])
 	await _snap("hide_03_round_card.png")
 	# round 2: the teams swap, you hide with your teammates, the other team seeks; fresh spots
 	var r1_seekers: Array = hs.seekers.duplicate()
@@ -5402,14 +5458,19 @@ func _hide_checks() -> void:
 	var binos_n: int = game.fighters.filter(func(f): return is_instance_valid(f.binos)).size()
 	_log("AUTOTEST hide round 2 kit: you out of the uniform, binoculars kept=%s; a seeker in it with them=%s; in uniform %d, with binoculars %d (want true, true, 4, 8)" % [not Uniform.worn(player.model) and is_instance_valid(player.binos), Uniform.worn(r2_seek.model) and is_instance_valid(r2_seek.binos), kits, binos_n])
 	# your stun back a minute after it's thrown (Pete, 14 Dec), not while you've got it; the HUD says how long
+	var badge_full: bool = hud._stun_icon.visible and hud._stun_ready
+	var gadget_line: bool = hud._gadget_lbl.visible
 	player.stuns = 0
 	hs._tick_stuns(30.0)
 	var half: float = hs.stun_wait(player)
+	await _wait(0.15)
+	var badge_back := "%s, %.0f s" % [hud._stun_icon.visible and not hud._stun_ready, hud._stun_back]
+	await _snap("hide_04b_stun_badge.png")
 	hs._tick_stuns(30.5)
 	var back: bool = player.stuns == 1
 	var backs0: int = hs.stun_backs
 	hs._tick_stuns(61.0)
-	_log("AUTOTEST hide stun back: 30 s after throwing it %.0f s to go, back after 60 s=%s, none extra while held=%s (want 30, true, true)" % [half, back, player.stuns == 1 and hs.stun_backs == backs0])
+	_log("AUTOTEST hide stun back: 30 s after throwing it %.0f s to go, back after 60 s=%s, none extra while held=%s; the badge lit while held=%s, filling while it comes back=%s; the yellow key line shown=%s (want 30, true, true, true, \"true, 30 s\", false)" % [half, back, player.stuns == 1 and hs.stun_backs == backs0, badge_full, badge_back, gadget_line])
 	# HERE THEY COME!! fills the screen as the hunt starts, for a hider (Pete, 14 Dec)
 	var shouts0: int = hud.shouts
 	await _lie_checks()
@@ -5418,42 +5479,47 @@ func _hide_checks() -> void:
 	await _wait(0.2)
 	await _snap("hide_05_here_they_come.png")
 	_log("AUTOTEST hide shout: HERE THEY COME!! as the hunt started=%s, up=%s, %d words (want true, true, 3)" % [hud.shouts == shouts0 + 1, hud._shout.visible, hud._shout_words.size()])
+	# (Pete, 15 Dec) the hunt's last 20 s: everyone still hiding flashes on the minimap, the news says so, seeker bots go
+	await _wait(2.4)   # (the shout gone)
+	var news_r0: int = hud.news_shown
+	hs.phase_t = hs.REVEAL_T - 1.0
+	await _wait(1.2)
+	_log("AUTOTEST hide reveal: on at %.0f s=%s, news \"%s\" (want true, \"20 SECONDS LEFT / Everyone still hiding shows on the map\"; the seeker bots' chase is in the bots match's line)" % [hs.REVEAL_T, hs.revealing(), hud.news_last if hud.news_shown > news_r0 else "-"])
+	await _snap("hide_06_reveal.png")
+	# best of 3: settled at 2 rounds won, else after round 3
+	var w_was: Array = hs.wins.duplicate()
+	var ri_was: int = hs.round_i
+	hs.wins = [1, 1]
+	var d_2: bool = hs.decided()
+	hs.round_i = 3
+	var d_3: bool = hs.decided()
+	hs.wins = [2, 0]
+	hs.round_i = 2
+	var d_20: bool = hs.decided()
+	hs.wins = w_was
+	hs.round_i = ri_was
+	_log("AUTOTEST hide best of 3: 1-1 after round 2 settled=%s, after round 3=%s, 2-0 after round 2=%s (want false, true, true)" % [d_2, d_3, d_20])
+	# the clock runs out with hiders left (you among them): your team wins this round too, 2-0, and the match
 	var left: Array = hs.hiders()
-	var lp: Dictionary = {}
-	for f in left:
-		lp[f] = hs.points(f)
 	hs.phase_t = 0.02
 	await _wait(0.2)
-	var bonus_ok: bool = left.all(func(f): return hs.points(f) - int(lp[f]) == hs.END_BONUS)
-	_log("AUTOTEST hide round 2 end: time up -> %s (%s), %d still hidden got +%d each=%s (want card hiders, 4, true)" % [hs.phase, hs.round_win, left.size(), hs.END_BONUS, bonus_ok])
-	# round 3 your team seeks again, round 4 hides, then the end of the match
+	_log("AUTOTEST hide round 2 end: time up -> %s (%s), %d still hidden, rounds your team %d theirs %d, card \"%s\" / \"%s\" (want card hiders, 4, 2 0, YOUR TEAM WINS THE ROUND, ...that's the match)" % [hs.phase, hs.round_win, left.size(), hs.team_wins(mt), hs.team_wins(1 - mt), hud._msg_title, hud._msg_sub.replace("\n", " | ")])
 	hs.phase_t = 0.02
-	await _wait(0.2)
-	var r3_ok: bool = hs.round_i == 3 and hs.is_seeker(player) and hs.seekers.size() == r1_seekers.size() and r1_seekers.all(func(f): return hs.is_seeker(f))
-	for i in 3:
-		hs.phase_t = 0.02
-		await _wait(0.2)
-	var r4_ok: bool = hs.round_i == 4 and hs.phase == "hide" and not hs.is_seeker(player)
-	var fresh: bool = r3_ok and r4_ok
-	for i in 3:
-		hs.phase_t = 0.02
-		await _wait(0.4 if i == 2 else 0.2)
+	await _wait(0.4)
 	var fell_ok := true
 	for f in game.fighters:
 		if not f.alive:
 			fell_ok = false
-	# the winning team wins (Pete, 14 Dec): the team with more points; the winner shown is its top scorer; and the other
-	# way round when the other team has more
+	# the winning team wins: the one with more rounds; the podium's top is its best; the other way round when they're ahead
 	var wt: int = hs.winning_team()
-	var t_ok: bool = wt >= 0 and hs.team_points(wt) >= hs.team_points(1 - wt) and hs.team_of(game.winner) == wt
-	var mine: int = hs.team_of(player)
-	var pts_was: Dictionary = hs.pts.duplicate()
-	for f in hs.teams[1 - mine]:
-		hs.pts[f] = 1000
-	var flip: bool = hs.winning_team() == 1 - mine and not hs.won_by(player) and hs.team_of(hs.best()) == 1 - mine
-	hs.pts = pts_was
-	_log("AUTOTEST hide team win: teams %d to %d, the winning team %d is the winner's=%s, you won=%s, title \"%s\"; the other team ahead: they win=%s (want -, true, -, YOUR/THEIR TEAM WINS, true)" % [hs.team_points(0), hs.team_points(1), wt, t_ok, hs.won_by(player), hud._win_title.text, flip])
-	_log("AUTOTEST hide match: round 3 your team seeking and round 4 hiding=%s, state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want true, won, the same, 4, false)" % [fresh, game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, hs.points(f)]))])
+	var t_ok: bool = wt == mt and hs.team_of(game.winner) == wt
+	hs.wins = [0, 0]
+	hs.wins[1 - mt] = 2
+	var flip: bool = hs.winning_team() == 1 - mt and not hs.won_by(player) and hs.team_of(hs.best()) == 1 - mt
+	hs.wins = w_was
+	hs.wins[mt] = 2
+	_log("AUTOTEST hide team win: the winning team is yours and the winner's=%s, you won=%s, title \"%s\"; the other team ahead: they win=%s (want true, true, YOUR TEAM WINS, true)" % [t_ok, hs.won_by(player), hud._win_title.text, flip])
+	_log("AUTOTEST hide match: state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want won, the same, \"won as a team, 2 rounds to 0\", 2, false)" % [game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %s found %d" % [f.display_name, "blue" if hs.team_col(f) == hs.TEAM_BLUE else "red", int(hs.found.get(f, 0))]))])
 	_log("AUTOTEST hide feed: %s" % [str(lines)])
 
 ## lying flat yourself, by the real crouch key (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to
@@ -6730,12 +6796,15 @@ func _bots_match(cfg: Dictionary) -> void:
 	if game.hide_seek != null:
 		var lain := 0
 		var flees := 0
+		var reveal_runs := 0
 		for f in game.fighters:
 			lain += int(f.lies)
 			for c in f.get_children():
 				if c.get("hide_flees") != null:
 					flees += int(c.get("hide_flees"))
-		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 2 rounds, 4 each), stun grenades come back %d, lain flat %d times, ran from a seeker %d times, points %s" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, game.hide_seek.stun_backs, lain, flees, ", ".join(game.standings().map(func(f): return "%s %d" % [f.display_name, game.hide_seek.points(f)]))])
+					reveal_runs += int(c.get("reveal_chases"))
+		_log("AUTOTEST bots match (Hide & Seek): seekers' thinks heading for a hider shown in the last 20 s %d (want 1+ if a hunt ran out)" % reveal_runs)
+		_log("AUTOTEST bots match (Hide & Seek): catches %d, rounds counted 10 s with the bots put in their spots %d (%d bots put there; 2 rounds, 4 each), stun grenades come back %d, lain flat %d times, ran from a seeker %d times, rounds %d-%d after %d, jail rescues sent %d (turned back by a guard %d), news shown %d" % [game.hide_seek.catches, game.hide_seek.quick_hides, game.hide_seek.quick_placed, game.hide_seek.stun_backs, lain, flees, game.hide_seek.team_wins(0), game.hide_seek.team_wins(1), game.hide_seek.rounds_done, game.hide_seek.rescues_sent, game.hide_seek.rescue_turns, hud.news_shown])
 		# (Pete, 11 Dec) the thrown bats and the sheets and covers
 		var throws := 0
 		var in_cov := 0
