@@ -33,7 +33,9 @@ const LevelBuilder := preload("res://level/level_builder.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Marks := preload("res://ui/mode_marks.gd")
 const PlayButton := preload("res://ui/play_button.gd")
-const MODE_MARK_H := 116.0  # the Mode row's marks, at this size (Pete, 11 Dec: the modes' marks on the mode selector)
+const StartTile := preload("res://ui/start_tile.gd")
+const CogButton := preload("res://ui/cog_button.gd")
+const MODE_TILE := Vector2(292, 156)   # the Mode row's cards (Pete, 11 Dec: the modes' marks on the mode selector)
 
 const WHITE := UI.WHITE
 const GREY := UI.GREY
@@ -80,8 +82,6 @@ var _grab: Texture2D
 var _grab_hi: Texture2D
 var cast: Array = []      # [name, colour] for each character (main.gd's CAST), for character select
 var build_first: Callable # (main.gd) Play on the start screen: true when it's building another map first (the Map row)
-var _start_sub: Label     # the start screen's "8 PLAYERS · <map>" and blurb, for the chosen mode and map
-var _start_blurb: Label
 var _sel := 0
 var _sel_name: Label
 var _sel_count: Label
@@ -343,102 +343,6 @@ func _glide(b: Button, sb: StyleBoxFlat, to: float) -> void:
 		_ink(b, Color(1, 1, 1, lerpf(base, 1.0, k)))
 		b.update_minimum_size(), from, to, 0.16)
 
-## an item that picks one of a few values: BOTS  ‹ NORMAL ›; Enter or a click moves on, left and right step through
-## mark: a value's own picture in place of its name (the Mode row: each mode's mark, Pete 11 Dec), or null for its name
-func _choice(parent: Node, title: String, options: Array, prop: String, what: String, size := 34, mark := Callable()) -> Button:
-	var vs := roundi(size * 30.0 / 34.0)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	parent.add_child(row)
-	var at := [0]
-	for i in options.size():
-		if str(options[i][0]) == str(Settings.get(prop)):
-			at[0] = i
-	var val := Label.new()
-	var holder: CenterContainer = CenterContainer.new() if mark.is_valid() else null
-	var paint := func(i: int) -> void:
-		val.text = String(options[i][1]).to_upper()
-		if holder == null:
-			return
-		for c in holder.get_children():
-			holder.remove_child(c)
-			c.queue_free()
-		var m: Control = mark.call(str(options[i][0]))
-		holder.add_child(m if m else val.duplicate())
-	var setv := func(i: int) -> void:
-		at[0] = wrapi(i, 0, options.size())
-		paint.call(at[0])
-		_ui_sound("ui_ok")
-		_changed(prop, options[at[0]][0], what)
-	var b := _item(row, title, func(): setv.call(at[0] + 1), size)
-	b.set_meta("cycle", true)
-	b.gui_input.connect(func(e: InputEvent):
-		if e.is_action_pressed("ui_left"):
-			setv.call(at[0] - 1)
-			b.accept_event()
-		elif e.is_action_pressed("ui_right"):
-			setv.call(at[0] + 1)
-			b.accept_event())
-	var arrow := func(t: String, d: int) -> Button:
-		var a := Button.new()
-		a.text = t
-		a.flat = true
-		a.focus_mode = Control.FOCUS_NONE
-		a.add_theme_font_override("font", UI.title())
-		a.add_theme_font_size_override("font_size", roundi(vs * 1.35))   # (Pete, 10 Dec: "slightly bigger")
-		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		for k in ["font_color", "font_focus_color"]:
-			a.add_theme_color_override(k, DIM)
-		for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-			a.add_theme_color_override(k, GOLD)
-		a.pressed.connect(func(): setv.call(at[0] + d))
-		return a
-	row.add_child(arrow.call("‹", -1))
-	val.text = String(options[at[0]][1]).to_upper()
-	val.add_theme_font_override("font", UI.title())
-	val.add_theme_font_size_override("font_size", vs)
-	val.add_theme_color_override("font_color", WHITE)
-	# as wide as its longest choice, so the arrows stay put whichever is showing (Pete, 10 Dec: "fixed in the same
-	# position (so they don't move in and out as you scroll through like they do for map")
-	var widest := 96.0 * vs / 30.0
-	for o in options:
-		widest = maxf(widest, UI.title().get_string_size(String(o[1]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x + 8.0)
-	val.custom_minimum_size.x = ceilf(widest)
-	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if holder:   # (the marks in a box as big as the biggest of them, so the row and its arrows stay put as they change)
-		var most := Vector2(ceilf(widest), 0.0)
-		for o in options:
-			var m: Control = mark.call(str(o[0]))
-			if m:
-				most = most.max(m.get_combined_minimum_size())
-				m.free()
-		holder.custom_minimum_size = most.ceil()
-		holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # (its name and gold bar stay a line high beside the taller marks)
-		row.add_child(holder)
-		paint.call(at[0])
-	else:
-		row.add_child(val)
-	row.add_child(arrow.call("›", 1))
-	return b
-
-## the start screen's choice rows lined up as one block (Pete, 10 Dec: "Align Map, Mode and Bots to the left"): their
-## names flush left in one column, the arrows and values in one column beside them, the block centred as before
-func _line_up(rows: Array) -> void:
-	var name_w := 0.0
-	var val_w := 0.0
-	for b in rows:
-		var row: Node = (b as Node).get_parent()
-		name_w = maxf(name_w, (b as Control).get_combined_minimum_size().x)
-		val_w = maxf(val_w, (row.get_child(2) as Control).custom_minimum_size.x)
-	for b in rows:
-		var row: Node = (b as Node).get_parent()
-		(b as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
-		(b as Control).custom_minimum_size.x = name_w + 24.0
-		(row.get_child(2) as Control).custom_minimum_size.x = val_w
-
 ## a chip for choices and key bindings: outlined, white when chosen, gold edge when it has focus
 func _chip(b: Button, on_fill := true) -> void:
 	b.add_theme_font_override("font", UI.text(500))
@@ -637,12 +541,12 @@ func _hints() -> void:
 		elif screen != "start":
 			list.append(["B", "Back", true])
 	else:
-		list = [["↑ ↓", "Navigate", false], ["Enter", "Select", false]]
+		list = [["↑ ↓ ← →" if screen == "start" else "↑ ↓", "Navigate", false], ["Enter", "Select", false]]   # (the start screen's rows go across, 15 Dec)
 		if screen == "pause":
 			list.append(["Esc", "Resume", false])
 		elif screen in ["settings", "keys", "quit"]:
 			list.append(["Esc", "Back", false])
-		if screen in ["start", "settings"]:
+		if screen == "settings":
 			list.append(["← →", "Change", false])
 	for h in list:
 		var row := HBoxContainer.new()
@@ -660,38 +564,21 @@ func _map_text(what: String) -> String:
 		return game.level.text(what)
 	return ""
 
-## the start screen's blurb: the map's own for Collection, the mode's for the others (plan_modes.md §3)
-const KING_BLURB := "A bat, then whatever you find. Grab the crown and keep it: 1 point a second on your head, 2 in the gold Hill. Everyone's after you. First to 100, or the most points in 6 minutes, wins."
-const BLURB_SIZE := 22
-const BLURB_W := 720
-const HIDE_BLURB := "Two teams of four: one seeks while the other hides, then they swap. A hit with the bat sends you to jail, till a hider smashes its lock 10 times to free everyone. The seekers take a round only by finding everyone. Best of three rounds."
-const SPLAT_BLURB := "Snipers only, and they fire paint. Start with a bat and find a sniper in a purple crate. Every hit splats your colour all over them. The rainbow sniper drops at 1:00. Most eliminations in 5 minutes wins."
-const RANDOM_MODE_BLURB := "A mode drawn when you press Play: Star Hunt, Hide & Seek, King of the Hill or Sniper Splat! The countdown tells you which, and what it takes to win."
-func _mode_blurb() -> String:
-	if String(Settings.mode) == "random":
-		return RANDOM_MODE_BLURB
-	if game and game.get("mode") == "king":
-		return KING_BLURB
-	if game and game.get("mode") == "hide":
-		return HIDE_BLURB
-	if game and game.get("mode") == "splat":
-		return SPLAT_BLURB
-	return LevelBuilder.map_text(_start_map(), "blurb")
-
-## the blurb's room: as tall as the longest of every mode's and map's (Pete, 8 Dec: "always allow for the same vertical
-## space above the options for description so screen doesn't move up and down selecting modes/maps"), so the column
-## (centred on the screen) keeps its height and the options stay put whatever is chosen
-func _blurb_room(l: Label) -> float:
-	var font: Font = l.get_theme_font("font")
-	var all := [KING_BLURB, HIDE_BLURB, SPLAT_BLURB, RANDOM_MODE_BLURB]
-	for m in LevelBuilder.Maps.ORDER + ["random"]:
-		all.append(LevelBuilder.map_text(m, "blurb"))
-	var line_h := font.get_height(BLURB_SIZE) + float(l.get_theme_constant("line_spacing"))
-	var most := 1
-	for t in all:
-		var h := font.get_multiline_string_size(String(t), HORIZONTAL_ALIGNMENT_CENTER, BLURB_W, BLURB_SIZE).y
-		most = maxi(most, roundi(h / font.get_height(BLURB_SIZE)))
-	return ceilf(line_h * most)
+## the start screen (Pete, 15 Dec: "the initial menu needs a rejig"): FunTazeeYah at the top and nothing under it but
+## the choices, each a row of cards with all of its choices at once (no arrows). Only Mode to begin with; once a mode is
+## chosen (or Random) the maps come in under it, once a map is chosen the Bots row, and once that's chosen Start as if
+## it's Hide & Seek. The settings cog top right (Controls are inside Settings); at the bottom PLAY, and QUIT, a smaller
+## grey PLAY. PLAY waits, dimmed, till every row is chosen. Each row's room is kept from the start, so nothing moves as
+## the next comes in. The choices made are kept till the game closes: back from a match or from Settings, all the rows
+## are out with what you chose. Mode answers at once (the rules swapped in this world); Map is built when you press Play.
+const MODE_CHOICES := [["collection", "Star Hunt"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Sniper Splat!"], ["random", "Random"]]
+const BOTS_CHOICES := [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]]
+const ROLE_CHOICES := [["hider", "Hider"], ["seeker", "Seeker"], ["random", "Random"]]
+const TILE_GAP := 16
+const ROW_W := 1640.0             # the widest a row may be
+const MAP_TILE := Vector2(292, 164)
+const WORD_TILE := Vector2(196, 60)
+const MAP_PIC := "res://ui/map_preview/%s_1.jpg"
 
 ## the map on the start screen: the one chosen on its Map row (built when you press Play, if it isn't the one here)
 var map_picked := ""
@@ -700,35 +587,220 @@ func _start_map() -> String:
 		return map_picked
 	return String(game.level.map) if game and game.level else "mansion"
 
-## (main.gd) the start screen's words again, after the Mode or Map row changed
+var _rows := {}          # setting -> [its row (faded in when it's its turn), [its cards]]
+var _play_btn: Button
+var _quit_btn: Button
+var _cog: Button
+
+## the rows chosen since the game opened (kept on Settings, so a map built at Play doesn't forget them)
+func _done() -> Dictionary:
+	if not Settings.has_meta("start_done"):
+		Settings.set_meta("start_done", {})
+	return Settings.get_meta("start_done")
+
+## the rows this mode asks for, in order (Start as only for Hide & Seek, Pete 13 Dec)
+func _needed() -> Array:
+	var need := ["mode", "map", "bots"]
+	if String(Settings.mode) == "hide":
+		need.append("hide_role")
+	return need
+
+## the next row still to choose, or "" when they all are (PLAY is ready)
+func _next_step() -> String:
+	for p in _needed():
+		if not _done().has(p):
+			return p
+	return ""
+
+## whether a row is out: one this mode asks for, with every row above it chosen
+func row_shown(prop: String) -> bool:
+	for p in _needed():
+		if p == prop:
+			return true
+		if not _done().has(p):
+			return false
+	return false
+
+## (the checks) the value of the card chosen on a row, "" while none is
+func tile_on(prop: String) -> String:
+	return String(Settings.get(prop)) if _done().has(prop) else ""
+
+## (the checks) choose the next card along on a row, as a click on it would
+func pick_next(prop: String) -> void:
+	var opts: Array = _choices(prop)
+	var at := 0
+	for i in opts.size():
+		if str(opts[i][0]) == String(Settings.get(prop)):
+			at = i
+	_pick(prop, str(opts[(at + 1) % opts.size()][0]), _what(prop))
+
+## (the checks) say every row has been chosen
+func choose_all() -> void:
+	for p in ["mode", "map", "bots", "hide_role"]:
+		_done()[p] = true
+	refresh_start()
+
+func _choices(prop: String) -> Array:
+	match prop:
+		"mode": return MODE_CHOICES
+		"map": return LevelBuilder.Maps.choices()
+		"bots": return BOTS_CHOICES
+	return ROLE_CHOICES
+
+func _what(prop: String) -> String:
+	return "" if prop == "hide_role" else prop
+
+## (main.gd) after the Mode or Map changed: the rows out and the cards chosen again
 func refresh_start() -> void:
-	if _start_sub and is_instance_valid(_start_sub):
-		var m := _start_map()
-		_start_sub.text = "8 PLAYERS · " + ("RANDOM MAP" if m == "random" else LevelBuilder.map_text(m, "name").to_upper())
-	if _start_blurb and is_instance_valid(_start_blurb):
-		_start_blurb.text = _mode_blurb()
-	_role_shown()
+	_show_rows(true)
 
-## the Start as row only with Hide & Seek chosen; its room stays (role_slot) so nothing moves
-func _role_shown() -> void:
-	if role_row and is_instance_valid(role_row):
-		(role_row.get_parent() as Control).visible = String(Settings.mode) == "hide"
+func _show_rows(animate: bool) -> void:
+	for p in _rows:
+		var row: Control = _rows[p][0]
+		if not is_instance_valid(row):
+			continue
+		var on := row_shown(p)
+		for t in _rows[p][1]:
+			var tile := t as StartTile
+			tile.chosen = _done().has(p) and tile.value == String(Settings.get(p))
+			tile.focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
+			tile.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+		var to := 1.0 if on else 0.0
+		if row.has_meta("tw"):
+			var old: Tween = row.get_meta("tw")
+			if old and old.is_valid():
+				old.kill()
+		if not animate or not row.is_inside_tree():
+			row.modulate.a = to
+			continue
+		if is_equal_approx(row.modulate.a, to):
+			continue
+		var tw := row.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(row, "modulate:a", to, 0.3 if on else 0.15)
+		row.set_meta("tw", tw)
+	if _play_btn and is_instance_valid(_play_btn):
+		_play_btn.modulate.a = 1.0 if _next_step() == "" else 0.32
 
-var mode_row: Button   # (main.gd's checks press them)
-var map_row: Button
-var role_row: Button
-var role_slot: VBoxContainer
+## a card chosen: saved (and answered at once by main.gd), and the next row comes out with the focus on it
+func _pick(prop: String, v: String, what: String) -> void:
+	var was := _next_step()
+	_done()[prop] = true
+	if String(Settings.get(prop)) != v:
+		_changed(prop, v, what)   # (main.gd swaps the mode in, or puts the map's pictures behind)
+	_ui_sound("ui_ok")
+	_show_rows(true)
+	var nxt := _next_step()
+	if nxt == "":
+		if was != "":   # (the last row chosen: on to PLAY; changing one with all chosen, the focus stays put)
+			_play_btn.grab_focus()
+	elif nxt != prop:
+		_row_focus(nxt).grab_focus()
+
+## the card on a row to put the focus on: the one saved, or its first
+func _row_focus(prop: String) -> Control:
+	var tiles: Array = _rows[prop][1]
+	for t in tiles:
+		if (t as StartTile).value == String(Settings.get(prop)):
+			return t
+	return tiles[0]
+
+## a row of cards under a small spaced name
+func _step_row(parent: Node, prop: String, title: String, tile: Vector2, inside: Callable) -> void:
+	var box := _vbox(10)
+	box.modulate.a = 0.0
+	parent.add_child(box)
+	var head := _label(box, title.to_upper(), 19, Color(1, 1, 1, 0.82), UI.spaced(UI.text(700), 5))
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", TILE_GAP)
+	box.add_child(row)
+	var tiles: Array = []
+	for o in _choices(prop):
+		var v := str(o[0])
+		var t := StartTile.new()
+		t.value = v
+		t.tooltip_text = String(o[1])
+		t.custom_minimum_size = tile
+		t.hold(inside.call(v, String(o[1])))
+		t.pressed.connect(func(): _pick(prop, v, _what(prop)))
+		row.add_child(t)
+		tiles.append(t)
+	_rows[prop] = [box, tiles]
+
+## a word on a card: Random's, the bots' levels, hider and seeker
+func _word(text: String, size := 30) -> Control:
+	var c := CenterContainer.new()
+	var l := _label(c, text.to_upper(), size, WHITE, UI.tight(UI.title(), -roundi(size * 0.1), -roundi(size * 0.08)))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return c
+
+## a mode's card: its mark (ui/mode_marks.gd), Random its name
+func _mode_inside(v: String, h: float) -> Control:
+	var c := CenterContainer.new()
+	var m: Control = Marks.make(v, h)
+	if m:
+		c.add_child(m)
+		return c
+	c.queue_free()
+	return _word(v, roundi(minf(h * 0.36, 52.0)))
+
+## a picture filling its card, cut to fit (the map previews are wider than the cards)
+func _pic(path: String) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = load(path) if ResourceLoader.exists(path) else null
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (smooth, much smaller than the picture)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+## a map's card: its picture with its name along the bottom; Random, the three maps side by side, dimmed, under its name
+func _map_inside(v: String, label: String) -> Control:
+	var c := Control.new()
+	if v == "random":
+		var strip := HBoxContainer.new()
+		strip.add_theme_constant_override("separation", 0)
+		strip.set_anchors_preset(Control.PRESET_FULL_RECT)
+		strip.modulate = Color(0.42, 0.42, 0.46)
+		c.add_child(strip)
+		for m in LevelBuilder.Maps.ORDER:
+			strip.add_child(_pic(MAP_PIC % m))
+		var w := _word("Random", 40)
+		w.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.add_child(w)
+		return c
+	var pic := _pic(MAP_PIC % v)
+	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(pic)
+	var shade := TextureRect.new()   # dark along the bottom, under the name
+	shade.texture = UI.gradient([[0.0, Color(0, 0, 0, 0)], [0.5, Color(0, 0, 0, 0)], [1.0, Color(0, 0, 0, 0.78)]], false)
+	_full(shade)
+	c.add_child(shade)
+	var name_l := _label(c, label.to_upper(), 28, WHITE, UI.tight(UI.title(), -3, -2))
+	name_l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	name_l.offset_left = 16
+	name_l.offset_top = -44
+	name_l.offset_bottom = -10
+	name_l.offset_right = MAP_TILE.x - 16
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return c
+
 func show_start() -> void:
 	in_game = false
 	var animate := screen != "start"
 	_open("start")
-	# one column in the middle of the screen, bigger type (Pete, 3 Dec: "more centralised/bigger text"); no Rules or
-	# Your keys cards (Pete, 3 Dec: the loading screen and first-match tips teach the rules, Controls lists the keys)
+	var root := Control.new()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_set_screen(root, animate)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	_set_screen(h, animate)
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(h)
 	var col := _vbox(0)
-	col.custom_minimum_size.x = 760
 	# (15 Dec) the column sits in a plain holder, so it can be drawn smaller when it's taller than the screen (_fit_start)
 	var wrap := Control.new()
 	wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -737,61 +809,50 @@ func show_start() -> void:
 	wrap.add_child(col)
 	_start_wrap = wrap
 	_start_col = col
-	var mid := func(l: Label) -> void:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# the game's own title, FunTazeeYah, with its three colour bars (Pete, 11 Dec: B3; "remove imok completely")
-	col.add_child(Marks.title(160))
-	_gap(col, 22)
-	_start_sub = _label(col, "", 19, GREY, UI.spaced(UI.text(500), 2))
-	mid.call(_start_sub)
-	_gap(col, 12)
-	_start_blurb = _label(col, "", BLURB_SIZE, Color(1, 1, 1, 0.78), UI.text(400), true)
-	_start_blurb.custom_minimum_size = Vector2(BLURB_W, _blurb_room(_start_blurb))
-	_start_blurb.vertical_alignment = VERTICAL_ALIGNMENT_TOP   # (a shorter one leaves its spare room under it)
-	mid.call(_start_blurb)
-	refresh_start()
-	_gap(col, 40)
-	var items := _vbox(6)
-	col.add_child(items)
+	col.add_child(Marks.title(136))
+	_gap(col, 34)
+	var steps := _vbox(30)
+	col.add_child(steps)
+	_rows.clear()
 	_first = null
-	var p := _play_button(items, func():
-		if build_first.is_valid() and build_first.call():
-			return   # (another map chosen: main.gd builds it, then opens character select)
-		if cast.is_empty():
-			hide_menu()
-			play.emit()
-		else:
-			show_select())
-	_gap(items, 12)
-	# (Pete, 6 Dec: "Change maps or modes in the menu really needs to be instant") Mode swaps the rules in this world at
-	# once; Map is chosen at once and built when you press Play (main.gd)
-	# (Pete, 11 Dec) Random last: one of the modes drawn when Play is pressed (main.gd _build_first), named in the countdown;
-	# each mode shows its own mark (ui/mode_marks.gd), Random its name
-	mode_row = _choice(items, "Mode", [["collection", "Star Hunt"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Sniper Splat!"], ["random", "Random"]], "mode", "mode", 46,
-		func(m: String) -> Control: return Marks.make(m, MODE_MARK_H))
-	# (Pete, 1 Dec: the Valley as a second map; 10 Dec: "Add a random option to map selection in the menu, it should be
-	# last after the 2 maps": one of them drawn when Play is pressed, main.gd _build_first) level/maps.gd's list, then Random
-	map_row = _choice(items, "Map", LevelBuilder.Maps.choices(), "map", "map", 46)
-	var bots_row := _choice(items, "Bots", [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots", "bots", 46)
-	# (Pete, 13 Dec: "Add a choice of choosing to start as hider or seeker in that mode") Hide & Seek's own row: who you are
-	# in round 1: since the teams (14 Dec) whether your team seeks or hides first (hide_mode.gd make_teams). Its room is kept
-	# in the other modes so the column doesn't move.
-	role_slot = VBoxContainer.new()
-	items.add_child(role_slot)
-	role_row = _choice(role_slot, "Start as", [["hider", "Hider"], ["seeker", "Seeker"], ["random", "Random"]], "hide_role", "", 46)
-	(role_row.get_parent() as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
-	role_slot.custom_minimum_size.y = role_slot.get_combined_minimum_size().y
-	_role_shown()
-	_item(items, "Settings", func(): show_settings("start"), 46)
-	_item(items, "Controls", func(): show_keys("start"), 46)
-	_item(items, "Quit", func(): show_quit(), 46)
-	for c in items.get_children():
-		if c is HBoxContainer:
-			(c as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
-		elif c is Button:
-			(c as Button).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_line_up([mode_row, map_row, bots_row, role_row])
-	_first = p
+	# five cards across, the modes' marks as big as fits inside them (each mark's own shape: some wide, some tall)
+	var mode_tile := Vector2(minf(MODE_TILE.x, floorf((ROW_W - TILE_GAP * 4) / 5.0)), MODE_TILE.y)
+	var most := Vector2.ONE
+	for o in MODE_CHOICES:
+		var m: Control = Marks.make(str(o[0]), 100.0)
+		if m:
+			most = most.max(m.get_combined_minimum_size())
+			m.free()
+	var mark_h := minf((mode_tile.x - 48.0) * 100.0 / most.x, (mode_tile.y - 36.0) * 100.0 / most.y)
+	_step_row(steps, "mode", "Mode", mode_tile, func(v: String, _l: String) -> Control: return _mode_inside(v, mark_h))
+	_step_row(steps, "map", "Map", MAP_TILE, _map_inside)
+	_step_row(steps, "bots", "Bots", WORD_TILE, func(_v: String, l: String) -> Control: return _word(l))
+	_step_row(steps, "hide_role", "Start as", WORD_TILE, func(_v: String, l: String) -> Control: return _word(l))
+	_gap(col, 40)
+	var foot := _vbox(16)
+	col.add_child(foot)
+	_play_btn = _play_button(foot, _start_play)
+	var quit := PlayButton.new()
+	quit.as_quit()
+	_quit_btn = quit
+	_quit_btn.mouse_entered.connect(_quit_btn.grab_focus)
+	_quit_btn.pressed.connect(func(): _ui_press(_quit_btn, "Quit"))
+	_quit_btn.pressed.connect(show_quit)
+	foot.add_child(_quit_btn)
+	# the settings cog, top right of the screen (Pete, 15 Dec); Controls are inside Settings
+	_cog = CogButton.new()
+	_cog.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_cog.offset_left = -CogButton.D + 44.0
+	_cog.offset_right = 44.0
+	_cog.offset_top = -30.0
+	_cog.offset_bottom = -30.0 + CogButton.D
+	_cog.pressed.connect(func(): _ui_press(_cog, "Settings"))
+	_cog.pressed.connect(func(): show_settings("start"))
+	root.add_child(_cog)
+	_show_rows(false)
+	var nxt := _next_step()
+	_first = _play_btn if nxt == "" else _row_focus(nxt)
 	_hints()
 	_focus()
 	col.minimum_size_changed.connect(_fit_start, CONNECT_DEFERRED)
@@ -799,9 +860,22 @@ func show_start() -> void:
 		get_viewport().size_changed.connect(_fit_start)
 	_fit_start()
 
-## (15 Dec) the start column is taller than a 1080-high screen has room for (1017 of 938: the title, the blurb's four
-## lines, Play, four rows and three items), so Quit sat on the screen's bottom edge and the key hints under it. It's
-## drawn as much smaller as it takes to fit, inside a holder of that size: about 8% at any 16:9 window.
+## PLAY: on to character select once every row is chosen; before that, it takes you to the next row to choose
+func _start_play() -> void:
+	var nxt := _next_step()
+	if nxt != "":
+		_row_focus(nxt).grab_focus()
+		return
+	if build_first.is_valid() and build_first.call():
+		return   # (another map chosen: main.gd builds it, then opens character select)
+	if cast.is_empty():
+		hide_menu()
+		play.emit()
+	else:
+		show_select()
+
+## (15 Dec) the start column can be taller than the screen has room for, so it's drawn as much smaller as it takes to
+## fit, inside a holder of that size
 const START_FRAME := 142.0   # the top margin, the key hints and their gap, the bottom margin
 var _start_wrap: Control
 var _start_col: Control

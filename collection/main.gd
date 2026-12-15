@@ -5581,11 +5581,12 @@ func _hide_checks() -> void:
 	var r2_you: bool = (hs.teams[1] as Array).has(player) != (hs.teams[0] as Array).has(player)   # (on one team only)
 	Settings.hide_role = role_was
 	var row_seen := {}
-	if menu.role_row:
+	if true:   # (15 Dec: the start screen's rows come out one by one; with the rows above chosen)
+		menu.choose_all()
 		for m in ["hide", "king"]:
 			Settings.mode = m
 			menu.refresh_start()
-			row_seen[m] = (menu.role_row.get_parent() as Control).visible
+			row_seen[m] = menu.row_shown("hide_role")
 		Settings.mode = "hide"
 		menu.refresh_start()
 	_log("AUTOTEST hide start as: your team seeks first, of 40: seeker %d, hider %d, random %d; teams %d v %d every time=%s, you on one team=%s; row shown %s (want 40, 0, some, true, true, hide true king false)" % [picks.seeker, picks.hider, picks.random, hs.TEAM_N, hs.TEAM_N, sizes_ok, r2_you, str(row_seen)])
@@ -6022,20 +6023,20 @@ func _mode_switch_checks() -> void:
 	var ms1 := 0.0
 	for k in MODES.size() + 1:   # (every mode, then Random, since 11 Dec)
 		t0 = Time.get_ticks_usec()
-		menu.mode_row.pressed.emit()
+		menu.pick_next("mode")
 		ms1 =(Time.get_ticks_usec() - t0) / 1000.0
 		await _wait(0.5)
 		if game.mode == other:
 			break
 	var to_king: bool = game.mode == "king" and game.king != null and game.stars.is_empty() and game._pad != null   # (its shop is open for refills, 8 Dec)
 	var to_coll: bool = game.mode == "collection" and game.king == null and game.stars.size() == game.ON_MAP and game._pad != null
-	var shown: String = "%s / %s / %s" % [menu._start_blurb.text.left(40), hud._head_score.text, hud._goal_lbl.text]
+	var shown: String = "%s / %s / %s" % [menu.tile_on("mode"), hud._head_score.text, hud._goal_lbl.text]
 	var parts1: float = game.mode_ms
 	await _snap("p5_01_start_mode_%s.png" % other)
 	var ms2 := 0.0
 	for k in MODES.size() + 1:   # (round the row and back to where it started; Random last since 11 Dec)
 		t0 = Time.get_ticks_usec()
-		menu.mode_row.pressed.emit()
+		menu.pick_next("mode")
 		ms2 = (Time.get_ticks_usec() - t0) / 1000.0
 		await _wait(0.2)
 		if game.mode == m0:
@@ -6048,12 +6049,12 @@ func _mode_switch_checks() -> void:
 	var before_r: String = game.mode
 	for k in MODES.size() + 1:
 		before_r = game.mode
-		menu.mode_row.pressed.emit()
+		menu.pick_next("mode")
 		await _wait(0.1)
 		row_seen.append(String(Settings.mode))
 		if String(Settings.mode) == "random":
 			break
-	var r_blurb: bool = menu._start_blurb.text == menu.RANDOM_MODE_BLURB
+	var r_blurb: bool = menu.tile_on("mode") == "random"
 	var r_kept: bool = game.mode == before_r
 	await _snap("p5_01_start_mode_random.png")
 	menu.map_picked = ""
@@ -6064,7 +6065,7 @@ func _mode_switch_checks() -> void:
 	for k in 300:
 		var d := random_mode()
 		m_draws[d] = m_draws.get(d, 0) + 1
-	_log("AUTOTEST random mode: row %s; blurb=%s, rules kept till Play=%s; Play drew %s, set up=%s, no rebuild=%s, mode_next \"%s\"; draws in 300 %s (want ...random last, true, true; a mode, true, true, \"\"; every mode drawn)" % [str(row_seen), r_blurb, r_kept, r_mode, r_setup, not r_built, Settings.mode_next, str(m_draws)])
+	_log("AUTOTEST random mode: row %s; its card chosen=%s, rules kept till Play=%s; Play drew %s, set up=%s, no rebuild=%s, mode_next \"%s\"; draws in 300 %s (want ...random last, true, true; a mode, true, true, \"\"; every mode drawn)" % [str(row_seen), r_blurb, r_kept, r_mode, r_setup, not r_built, Settings.mode_next, str(m_draws)])
 	Settings.mode = m0
 	_switch_mode(m0)
 	# Random bots (Pete, 11 Dec): a level each, at least one Easy and one Hard; back to one level for all
@@ -6106,19 +6107,19 @@ func _mode_switch_checks() -> void:
 	await _wait(0.3)
 	var omap: String = next_map()
 	t0 = Time.get_ticks_usec()
-	menu.map_row.pressed.emit()
+	menu.pick_next("map")
 	var ms3 := (Time.get_ticks_usec() - t0) / 1000.0
 	await _wait(0.3)
-	var picked_ok: bool = menu.map_picked == omap and menu._start_sub.text.contains(LevelBuilder.map_text(omap, "name").to_upper()) and level == level_was
+	var picked_ok: bool = menu.map_picked == omap and menu.tile_on("map") == omap and level == level_was
 	await _snap("p5_01_start_map_%s.png" % omap)
 	# round the row: the maps, then Random last (Pete, 10 Dec), then back to the one built
 	var seen: Array = [menu.map_picked]
 	for k in LevelBuilder.Maps.ORDER.size() + 1:
-		menu.map_row.pressed.emit()
+		menu.pick_next("map")
 		await _wait(0.1)
 		seen.append(menu.map_picked)
 		if menu.map_picked == "random":
-			seen.append(menu._start_sub.text.contains("RANDOM MAP"))
+			seen.append(menu.tile_on("map") == "random")
 			await _snap("p5_01_start_map_random.png")
 		if menu.map_picked == level.map:
 			break
@@ -6141,7 +6142,7 @@ func _mode_switch_checks() -> void:
 		await _read_other_map()   # (as the start screen does while you look at it)
 		_log("AUTOTEST map play: the other map's files read in %d ms" % (Time.get_ticks_msec() - r0))
 		Settings.set_meta("map_play_was", [mode_was, map_was])
-		menu.map_row.pressed.emit()
+		menu.pick_next("map")
 		Settings.set_meta("map_play_t0", Time.get_ticks_msec())
 		var went: bool = menu.build_first.call()
 		_log("AUTOTEST map play: Play with %s chosen -> rebuilding=%s (want true; the result is in the _play log)" % [menu.map_picked, went])

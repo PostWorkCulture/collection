@@ -7,15 +7,17 @@ extends Button
 
 const UI := preload("res://ui/ui_style.gd")
 const LILITA := "res://ui/fonts/lilita_one.ttf"
-const FACE := Color("#ffd23f")
-const TOP := Color("#ffe57a")
-const LIP := Color("#d9822b")
-const INK := Color("#3a2200")
-const GLOW := Color("#ffc83a")
 const SIZE := Vector2(340, 88)
-const LIP_H := 9.0
 const SHINE_EVERY := 2.8   # seconds between shines
 const SHINE_T := 0.55      # one shine's run across
+var FACE := Color("#ffd23f")
+var TOP := Color("#ffe57a")
+var LIP := Color("#d9822b")
+var INK := Color("#3a2200")
+var GLOW := Color("#ffc83a")
+var LIP_H := 9.0
+var _breath := 1.0         # how much it breathes and glows on its own (the grey Quit: hardly)
+var _arrow: Control
 
 var _t := 0.0
 var _k := 0.0              # 0 → 1 with focus
@@ -58,6 +60,7 @@ func _init() -> void:
 		edge.append(pts[0])
 		arrow.draw_polyline(edge, INK, 5.0, true))   # (its corners rounded off)
 	row.add_child(arrow)
+	_arrow = arrow
 	_word = Label.new()
 	_word.text = "PLAY"
 	_word.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -74,6 +77,21 @@ func _init() -> void:
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 
+## the start screen's QUIT (Pete, 15 Dec: "a smaller version of play that is grey"): the same button, smaller, in greys,
+## with its word and no arrow; it barely breathes on its own and lights up the same way with focus
+func as_quit(word := "QUIT") -> void:
+	FACE = Color("#a7a9b0")
+	TOP = Color("#c4c6cc")
+	LIP = Color("#5c5e66")
+	INK = Color("#1d1e22")
+	GLOW = Color("#c8cad2")
+	LIP_H = 6.0
+	_breath = 0.25
+	custom_minimum_size = Vector2(200, 54) + Vector2(0, LIP_H)
+	_arrow.visible = false
+	_word.text = word
+	_word.add_theme_font_size_override("font_size", 34)
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -83,7 +101,7 @@ func _process(delta: float) -> void:
 	_press = move_toward(_press, 1.0 if held else 0.0, delta * 14.0)
 	# the breath, a little bigger with focus; the face sinks onto its lip when held
 	pivot_offset = size * 0.5
-	var breath := 1.0 + (0.012 + 0.018 * _k) * sin(_t * TAU / 1.6)
+	var breath := 1.0 + (0.012 * _breath + 0.018 * _k) * sin(_t * TAU / 1.6)
 	scale = Vector2.ONE * (breath + 0.05 * _k - 0.03 * _press)
 	_face.position = Vector2(0, LIP_H * 0.6 * _press)
 	_face.size = Vector2(size.x, size.y - LIP_H)
@@ -99,8 +117,8 @@ func _draw() -> void:
 	var glow := StyleBoxFlat.new()
 	glow.bg_color = Color(GLOW, 0.0)
 	glow.set_corner_radius_all(rad)
-	glow.shadow_color = Color(GLOW, 0.22 + 0.28 * _k + 0.08 * sin(_t * TAU / 1.6))
-	glow.shadow_size = int(18 + 16 * _k)
+	glow.shadow_color = Color(GLOW, (0.22 + 0.08 * sin(_t * TAU / 1.6)) * _breath + 0.28 * _k)
+	glow.shadow_size = int(18 * _breath + 16 * _k)
 	glow.anti_aliasing = true
 	draw_style_box(glow, Rect2(r.position + Vector2(0, LIP_H * 0.5), r.size))
 	# the lip under the face
@@ -133,7 +151,7 @@ func _draw_face() -> void:
 
 func _draw_shine() -> void:
 	var p := fmod(_t, SHINE_EVERY) / SHINE_T
-	if p > 1.0:
+	if p > 1.0 or _breath < 0.5:   # (no shine on Quit)
 		return
 	var w := _shine.size.x
 	var h := _shine.size.y
