@@ -411,6 +411,7 @@ func _changed(prop: String, v: Variant, what: String) -> void:
 	Settings.set(prop, v)
 	if prop == "tips":   # (one row for every mode's first-run tips: plan_modes.md phase 5)
 		Settings.tips_king = bool(v)
+		Settings.tips_splat = bool(v)
 	Settings.save()
 	if what != "":
 		settings_changed.emit(what)

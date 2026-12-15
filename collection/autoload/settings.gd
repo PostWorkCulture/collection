@@ -74,7 +74,8 @@ var mode := "collection"     # which game mode: "collection", "hide" (Hide & See
 var hide_role := "random"    # Hide & Seek: who you start round 1 as, "hider", "seeker" or "random" (Pete, 13 Dec)
 var character := "wednesday" # who you play (character select, AAA phase 6); kept by Reset all settings
 var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): on until your first match has shown them
-var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets both)
+var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets all three)
+var tips_splat := true       # and Sniper Splat!'s (15 Dec)
 var menu_song := 0           # the menu song heard last (1-4, main.gd MENU_SONGS; 0: none yet): the next menu plays another
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
@@ -103,7 +104,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "hide_role", "hide_role"], ["game", "character", "character"], ["game", "menu_song", "menu_song"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"],
+	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "hide_role", "hide_role"], ["game", "character", "character"], ["game", "menu_song", "menu_song"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"], ["game", "tips_splat", "tips_splat"],
 ]
 var _defaults := {}
 

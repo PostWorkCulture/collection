@@ -665,8 +665,10 @@ func _switch_mode(m: String) -> void:
 
 ## whether a mode's first-run tips are still to show (each mode has its own, once: plan_modes.md phase 5)
 func _tips_on(m: String) -> bool:
-	if m == "hide" or m == "splat":   # (Hide & Seek's and Splat Snipers' own tips aren't made; Collection's would talk about stars)
+	if m == "hide":   # (Hide & Seek's own tips aren't made; Collection's would talk about stars)
 		return false
+	if m == "splat":   # (15 Dec: Sniper Splat!'s own)
+		return Settings.tips_splat
 	return Settings.tips_king if m == "king" else Settings.tips
 
 ## Play on the start screen with another map chosen on its Map row: that map is built now (the loading screen without
@@ -4757,6 +4759,55 @@ func _active_stars() -> Array:
 
 ## the first-run tutorial (AAA phase 6): each step shows and goes once you've done it, a tip for something that just
 ## happened comes in between and the step carries on after it, and when the four steps are done it turns itself off
+## (the tutorial check, in Sniper Splat!, 15 Dec) after Move: Find a sniper, Scope and fire, Splat them, then being hit
+## by paint and the rainbow sniper's crate
+func _splat_tutorial_checks(t: Node, tips_before: bool) -> void:
+	var sm: Node = game.splat
+	var splat_tips_before: bool = Settings.tips_splat
+	if t.current == "move":   # (a short walk: Move times out)
+		t._cur_t = 99.0
+		await _wait(1.6)
+	var on_sniper: String = t.current
+	await _snap("p6_46_splat_tutorial_sniper.png")
+	player.give_gun("scout", 12)
+	await _wait(1.6)
+	var on_scope: String = t.current
+	await _snap("p6_47_splat_tutorial_scope.png")
+	sm.hits[player] = 1
+	await _wait(1.6)
+	var on_splat: String = t.current
+	sm.elims[player] = 1
+	await _wait(1.6)
+	_log("AUTOTEST splat tutorial: after Move on=%s, with a sniper on=%s (no gun tip: %s), after a hit on=%s, after an elimination steps done %d of %d, Splat tips now %s, Collection's still %s (want sniper, scope, true, splat, 4, 4, false, %s)" % [on_sniper, on_scope, not t.shown.has("gun"), on_splat, t.core_i, t.CORE.size(), Settings.tips_splat, Settings.tips, tips_before])
+	var other: Node = null
+	for f in game.fighters:
+		if f != player and f.alive:
+			other = f
+			break
+	var shooter: Node = other if other else Node.new()   # (run with no bots: a stand-in for whoever fired)
+	player.hurt.emit(10, shooter, false)
+	await _wait(1.2)
+	var on_hit: String = t.current
+	if other == null:
+		shooter.free()
+	t._cur_t = 99.0
+	await _wait(1.2)
+	sm._rainbow()
+	await _wait(1.4)
+	_log("AUTOTEST splat tutorial events: hit by paint %s, then the golden crate: %s, \"%s\" (want painted, rainbow)" % [on_hit, t.current, t._title.text])
+	await _snap("p6_48_splat_tutorial_rainbow.png")
+	_log("AUTOTEST tutorial order: %s" % str(t.shown))
+	sm.hits.erase(player)
+	sm.elims.erase(player)
+	player.gun_id = ""
+	player.select_slot("melee")
+	player.invulnerable = false
+	player.place(Vector3(-8, 0.05, -32), 0.0)
+	Settings.tips = tips_before
+	Settings.tips_splat = splat_tips_before
+	Settings.save()
+	t.queue_free()
+
 ## (the tutorial check, in King of the Hill) after Move and Your bat: Grab the crown, Hold it, then losing it and
 ## someone else being king
 func _king_tutorial_checks(t: Node, tips_before: bool) -> void:
@@ -4831,6 +4882,9 @@ func _tutorial_checks() -> void:
 	Input.action_release("move_forward")
 	player.place(Vector3(-8, 0.05, -32), 0.0)   # back where the view of the house is clear
 	await _wait(1.6)
+	if game.splat:   # Sniper Splat!'s own steps (15 Dec)
+		await _splat_tutorial_checks(t, tips_before)
+		return
 	_log("AUTOTEST tutorial bat: after %.1f m and a jump, on=%s" % [t._moved, t.current])
 	await _snap("p6_41_tutorial_bat.png")
 	player.force_input = true

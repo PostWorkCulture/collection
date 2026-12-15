@@ -8,11 +8,16 @@ extends CanvasLayer
 ## King of the Hill has its own (plan_modes.md phase 5), in your first match of it (Settings.tips_king): Move, Your
 ## bat, Grab the crown (wear it once), Hold it (stand in the gold Hill wearing it); its own tips for someone else
 ## being king and losing the crown, and the gun, mine, stun, down and back-in tips as in Collection.
+## Sniper Splat! has its own too (15 Dec; Settings.tips_splat): Move, Find a sniper (take one from a purple crate),
+## Scope and fire (land a hit), Splat them (eliminate someone); its own tips for being hit by paint, the rainbow
+## sniper's crate, going down and coming back, and the mine and stun tips as in Collection.
 
 const UI := preload("res://ui/ui_style.gd")
 const Maps := preload("res://level/maps.gd")
+const Weapons := preload("res://weapons/weapons.gd")
 const CORE_COLLECTION := ["move", "bat", "stars", "cash"]
 const CORE_KING := ["move", "bat", "crown", "hill"]
+const CORE_SPLAT := ["move", "sniper", "scope", "splat"]
 const SHOW_FOR := 8.0     # seconds an event tip stays up
 const GAP := 0.7          # between one card going and the next coming in
 ## controller names for the keys (the controls screen's list)
@@ -22,6 +27,7 @@ const PAD := {"fire": "RT", "aim": "LT", "jump": "A", "crouch": "B", "interact":
 var player: Node
 var game: Node
 var king: Node              # King of the Hill's rules (game.king), or null in Collection
+var splat: Node             # Sniper Splat!'s rules (game.splat), or null
 var CORE: Array = CORE_COLLECTION
 var core_i := 0             # the step you're on (CORE)
 var _crowned := false       # (King of the Hill) worn the crown
@@ -40,6 +46,7 @@ var _swung := false
 var _died := false
 var _marked_name := ""
 var _finished := false
+var _mode_read := false     # the mode's rules read again as the fight starts (see _read_mode)
 
 var _box: PanelContainer
 var _eyebrow: Label
@@ -93,19 +100,27 @@ func _ready() -> void:
 func setup(p: Node, g: Node) -> void:
 	player = p
 	game = g
-	king = game.get("king")
-	if king:
-		CORE = CORE_KING
+	_read_mode()
+	player.hurt.connect(func(_amount, src, _head):
+		if splat != null and src != null and src != player:
+			_event("painted"))
 	player.went_down.connect(func(_src): _event("down"))
 	player.died.connect(func(_src): _died = true)
 	player.respawned.connect(func():
 		if _died:
 			_event("respawn"))
 	game.leader_marked.connect(func(f: Node):
-		if f != player and king == null:   # (the king is marked too: that has its own tip)
+		if f != player and king == null and splat == null:   # (the king is marked too: that has its own tip)
 			_marked_name = String(f.display_name)
 			_event("marked_other"))
 	game.won.connect(func(_f): _finish())
+
+## which mode's tips these are. Read at setup and again as the fight starts: a match loaded straight into a mode makes
+## this before the mode's rules are out (15 Dec: Sniper Splat!'s first match showed Star Hunt's steps).
+func _read_mode() -> void:
+	king = game.get("king")
+	splat = game.get("splat")
+	CORE = CORE_KING if king else (CORE_SPLAT if splat else CORE_COLLECTION)
 
 ## a tip for something that just happened, once a match
 func _event(id: String) -> void:
@@ -117,6 +132,9 @@ func _event(id: String) -> void:
 func _process(dt: float) -> void:
 	if player == null or game == null:
 		return
+	if not _mode_read and game.state == "fight":
+		_mode_read = true
+		_read_mode()
 	# what you've done towards the steps
 	var at: Vector3 = player.global_position
 	if _last != Vector3.INF and player.alive:
@@ -128,7 +146,7 @@ func _process(dt: float) -> void:
 		_jumped = true
 	if float(player.swing_t) > 0.0:
 		_swung = true
-	if String(player.gun_id) != "":
+	if String(player.gun_id) != "" and splat == null:   # (Sniper Splat!: the sniper is a step of its own)
 		_event("gun")
 	if player.has_mine:
 		_event("mine")
@@ -145,6 +163,9 @@ func _process(dt: float) -> void:
 		if king.holder != null and king.holder != player and not _seen.has("king_other"):
 			_marked_name = String(king.holder.display_name)
 			_event("king_other")
+	elif splat:
+		if splat.rainbow_out and splat.rainbow_taken_by == null:
+			_event("rainbow")
 	else:
 		if int(player.stars) >= 8:
 			_event("marked_you")
@@ -182,6 +203,9 @@ func _done(id: String, ahead := false) -> bool:
 		"bat": return _swung or (not ahead and _cur_t > 30.0)
 		"stars": return int(player.stars) > 0
 		"crown": return _crowned
+		"sniper": return Weapons.is_sniper(String(player.gun_id))
+		"scope": return int(splat.hits.get(player, 0)) > 0 or (not ahead and _cur_t > 40.0)
+		"splat": return int(splat.points(player)) > 0 or (not ahead and _cur_t > 25.0)
 		"hill": return _hill_t >= 3.0 or (not ahead and _cur_t > 25.0)
 		"cash": return _seen.has("ten") if ahead else _cur_t > 11.0
 		"down": return not player.downed and _cur_t > 2.0 or _cur_t > SHOW_FOR
@@ -198,6 +222,7 @@ func _open(id: String) -> void:
 	_title.text = String(t[0])
 	_body.text = String(t[1])
 	for c in _keys.get_children():
+		_keys.remove_child(c)   # (15 Dec: out now, or the card is sized with the last tip's rows still in it)
 		c.queue_free()
 	_keys.visible = not (t[2] as Array).is_empty()
 	if _keys.visible:
@@ -235,6 +260,8 @@ func _finish() -> void:
 	_finished = true
 	if king:
 		Settings.tips_king = false
+	elif splat:
+		Settings.tips_splat = false
 	else:
 		Settings.tips = false
 	Settings.save()
@@ -258,6 +285,24 @@ func _tip(id: String) -> Array:
 			return ["You're down", "Crawl to cover: you're back up in 5 seconds unless someone finishes you. A king who goes down loses the crown.", []]
 		"respawn" when king != null:
 			return ["Back in", "Your points are kept: only the crown is lost. Find it, or follow the gold marker once it shows, and take it back.", []]
+		"move" when splat != null:
+			return ["Move", "You start with a bat. Every gun crate is purple and holds a paint sniper: find one.",
+				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
+		"sniper":
+			return ["Find a sniper", "Walk into a purple crate to take the paint sniper inside: one of six, each with its own scope and number of rounds. Your bat still works till then.", []]
+		"scope":
+			return ["Scope and fire", "Hold to bring the scope up, let go to shoot. It never fires from the hip. The mouse wheel zooms in and out.",
+				[[["fire"], "Hold to scope, let go to fire"], [["aim"], "Scope without firing"]]]
+		"splat":
+			return ["Splat them", "A point for every player you eliminate, and the most in 5 minutes wins. Your paint stays on whoever you hit and they leave footprints: follow them. A glint is a scope pointed your way.", []]
+		"painted":
+			return ["You've been hit", "Their paint stays on you till you're eliminated, and for 8 seconds you leave footprints anyone can follow. Get out of sight.", []]
+		"rainbow":
+			return ["Rainbow sniper", "A golden crate has dropped: it's on your minimap. Its rainbow paint downs in one hit. 5 rounds, and it's lost if you're eliminated.", []]
+		"down" when splat != null:
+			return ["You're down", "Crawl to cover: you're back up in 5 seconds unless someone finishes you.", []]
+		"respawn" when splat != null:
+			return ["Back in", "Your eliminations are kept, but your sniper is gone: you're back with the bat. Find another purple crate.", []]
 		"move":
 			return ["Move", Maps.text(mp, "tip_move"),
 				[[["@move"], "Move"], [["jump"], "Jump, and again in the air"], [["crouch"], "Crouch"]]]
