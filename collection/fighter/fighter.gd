@@ -252,6 +252,7 @@ var shots := 0
 ## combat feel (AAA phase 2): the view's jolt (pitch, yaw, roll; springs back), the aim's climb still to come back
 ## down once you stop firing, the gun's sway behind your turns and its bob as you move
 var punch := Vector3.ZERO
+var trauma := 0.0   # the view's shake, 0-1 (shake(); it falls away by itself, and its square is what you see)
 var _climb_debt := 0.0
 var _since_shot := 9.0
 var _sway := Vector2.ZERO
@@ -1339,6 +1340,17 @@ func _flinch(dmg: int, src: Node) -> void:
 		side = -signf(to.dot(left)) * 0.5   # + turns the view left
 	punch += Vector3(k * 0.7, side * k, side * k * 1.4)
 
+## shake your view (15 Dec, the review's tier 1): an explosion near you, being put down. k adds up to 1; what you
+## see is its square, so small knocks stay small. Settings → Display → "Shake and hit pause" turns it off.
+const SHAKE_FADE := 1.5       # trauma lost a second
+const SHAKE_TURN := 0.045     # radians at full trauma (pitch and yaw; the roll 1.6 times it)
+func shake(k: float) -> void:
+	if is_player and Settings.shake:
+		trauma = minf(1.0, trauma + maxf(k, 0.0))
+
+func _shake_wave(seed: float) -> float:
+	return sin(clock * 47.0 + seed) * 0.6 + sin(clock * 83.0 + seed * 1.7) * 0.4
+
 ## out of bullets: the empty gun waits for a refill at the open shop (Pete, 5 Dec). You keep it in your hands, empty
 ## (Pete, 7 Dec: "When you run out of ammo you should still have the weapon because you need to be able to go to the
 ## shop and refill ammo"): pulling the trigger clicks, 1 takes out the bat, the open shop fills it, and walking over a
@@ -2147,6 +2159,9 @@ func _update_view(dt: float) -> void:
 		if daze_t > 0.0:   # stunned: the view reels, rolling most, easing off over the stun's last second (12 Dec)
 			var dk := daze_k()
 			cam.rotation += Vector3(sin(clock * 1.9) * 0.035, sin(clock * 1.3 + 1.0) * 0.05, sin(clock * 2.4) * 0.09) * dk
+		if trauma > 0.0:
+			trauma = maxf(0.0, trauma - dt * SHAKE_FADE)
+			cam.rotation += Vector3(_shake_wave(1.0), _shake_wave(4.0), _shake_wave(9.0) * 1.6) * SHAKE_TURN * trauma * trauma
 		_since_shot += dt
 		if _since_shot > 0.1 and _climb_debt > 0.0:
 			var back := minf(_climb_debt * 0.65, dt * 0.5)

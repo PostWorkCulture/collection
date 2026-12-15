@@ -211,6 +211,8 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = nul
 	if game:
 		game.noise.emit(at, 40.0, src)
 		for o in game.fighters:
+			if o.is_player and o.alive:   # your view shakes, out to four times the blast's reach (15 Dec)
+				o.shake(clampf(1.15 - (o.global_position + Vector3.UP * 0.9).distance_to(at) / (radius * 4.0), 0.0, 0.9))
 			if not o.alive or o == skip:
 				continue
 			var c: Vector3 = o.global_position + Vector3.UP * 0.9

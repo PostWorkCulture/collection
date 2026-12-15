@@ -1413,6 +1413,7 @@ func _tab_display(p: Node) -> void:
 	_opt(p, "HUD and menu size", "", "ui_scale", [[80, "80%"], [90, "90%"], [100, "100%"], [110, "110%"], [125, "125%"]], "display")
 	_onoff(p, "Show FPS", "frames a second, top right", "show_fps")
 	_onoff(p, "Controls line", "the keys along the bottom of the screen", "show_help")
+	_onoff(p, "Shake and hit pause", "explosions shake the view, and the game holds for a blink when your bat lands or you put someone down", "shake")
 	_opt(p, "Colour-blind markers", "the colours for you, other players, marked players through walls, headshots and danger",
 		"colour_blind", [["off", "Off"], ["red_green", "Red-green"], ["blue_yellow", "Blue-yellow"]], "colours")
 

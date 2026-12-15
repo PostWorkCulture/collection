@@ -1285,6 +1285,24 @@ def stun_ring():
 STUN = (stun_ring,)
 
 
+# ---------------------------------------------------------------- 15 Dec: game feel (the review's tier 1)
+
+def kill_confirm():
+    """your own sound when you eliminate someone (feel/feel.gd), for you only: a soft deep thump with two quick notes
+    rising over it (G5 to D6). Deep and short, as the hit sound is (Pete, 8 Dec: "subtle and a deeper sound")"""
+    out = np.zeros(int(SR * 0.5))
+    t = t_of(0.16)
+    thump = np.sin(2 * np.pi * (95 * t - 110 * t * t)) * env_ad(t, 0.003, 26.0)
+    place(out, thump * 0.9, 0.0)
+    soft = ((1, 1.0), (2.0, 0.22), (3.0, 0.06))
+    place(out, bell(784.0, 0.22, 16.0, soft) * 0.42, 0.015)
+    place(out, bell(1174.7, 0.36, 11.0, soft) * 0.5, 0.085)
+    return finish(lowpass(out, 6500), 0.8, 0.06)
+
+
+FEEL = (kill_confirm,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1304,7 +1322,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL:
         x = fn()
         if not only or fn.__name__ in only:
             write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")

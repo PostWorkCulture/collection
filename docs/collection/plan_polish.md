@@ -13,7 +13,7 @@ Pete asked for a review of the whole game against a top-tier stylised game ("rec
 Each line is one commit; values picked while building are logged in DESIGN.md's Decision log as they go in.
 
 - [x] **Feel: jump forgiveness** (a jump just after running off an edge, or pressed just before landing, still counts).
-- [ ] **Feel: hit-stop, shake, kill confirm** (a held frame on your downs and bat hits, the view shaken by explosions, a sound of your own when you eliminate someone; a setting to turn shake off).
+- [x] **Feel: hit-stop, shake, kill confirm** (a held frame on your downs and bat hits, the view shaken by explosions, a sound of your own when you eliminate someone; a setting to turn shake off).
 - [ ] **Feel: low health and the winning moment** (a low-health state you can see and hear; slow motion on the win).
 - [ ] **Sound mix** (a limiter on the master, the quiet beds ducked under gunfire, the old 1v1 files matched for loudness, a shot sound per gun).
 - [ ] **Menus** (the UI scaled to the window, a hold-to-show scoreboard, a quit confirmation, pause when the window loses focus, the game's icon and version on the .exe).

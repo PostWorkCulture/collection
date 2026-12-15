@@ -31,6 +31,7 @@ const CAST := [
 ]
 const PLAYER_CHARACTER := "wednesday"   # who you play until you pick someone in character select (Settings.character)
 const Hud := preload("res://ui/hud.gd")
+const Feel := preload("res://feel/feel.gd")
 const Menu := preload("res://ui/menu.gd")
 const MenuBackdrop := preload("res://ui/menu_backdrop.gd")
 const LoadingScreen := preload("res://ui/loading_screen.gd")
@@ -67,6 +68,7 @@ var lights: Node3D
 var game: Node3D
 var player: CharacterBody3D
 var dummies: Array = []
+var feel: Node
 var bots: Array = []
 var hud: CanvasLayer
 var menu: CanvasLayer
@@ -190,6 +192,11 @@ func _ready() -> void:
 	player.dealt_hit.connect(func(_t: Node, _a: int, _h: bool, fin: bool): player.rumble(0.35 if fin else 0.22, 0.4 if fin else 0.1, 0.12 if fin else 0.07))
 	player.went_down.connect(func(_src: Node): player.rumble(0.6, 0.9, 0.4))
 	player.died.connect(func(_src: Node): player.rumble(0.5, 1.0, 0.5))
+	feel = Feel.new()   # the hit pause, your elimination's sound, the jolt when you go down (15 Dec)
+	feel.name = "Feel"
+	feel.stops_on = not testing   # (the checks time things in real time; _feel_checks turns it on for itself)
+	add_child(feel)
+	feel.setup(game, player)
 	var cap := Captions.new()   # subtitles: the sounds you hear, when they're on (AAA phase 6)
 	cap.name = "Captions"
 	add_child(cap)
@@ -1585,6 +1592,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _mansion_checks()
 	if cfg.get("combat", false):
 		await _combat_checks()
+		await _feel_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
@@ -3943,6 +3951,46 @@ func _glance_check() -> void:
 			away += 0.1
 	_log("AUTOTEST glance: looked away %.1f s of the next 4 s" % away)
 	cam.queue_free()
+
+## the hit pause, your elimination's sound and the shake (15 Dec, feel/feel.gd): a dummy put down and then finished
+## by you, and a blast 6 m away, with the setting on and off
+func _feel_checks() -> void:
+	var live := dummies.filter(func(d): return is_instance_valid(d) and d.alive and not d.downed and d.shield_t <= 0.0)
+	if live.is_empty():
+		_log("AUTOTEST feel: no dummy standing to try it on")
+		return
+	var heard: Array = []
+	var was_listener := Sfx.listener
+	Sfx.listener = func(nm: String, _at: Vector3, _r: float): heard.append(nm)
+	var d: Node = live[0]
+	var was_shake: bool = Settings.shake
+	Settings.shake = true
+	feel.stops_on = true
+	d.take_damage(500.0, player)
+	var held := Engine.time_scale
+	await get_tree().create_timer(0.4, true, false, true).timeout   # (real time)
+	var back := Engine.time_scale
+	d.take_damage(500.0, player)
+	var held2 := Engine.time_scale
+	await get_tree().create_timer(0.4, true, false, true).timeout
+	var stops1: int = feel.stops
+	player.trauma = 0.0
+	game.gadgets.explode(null, player.global_position + Vector3(6, 0.9, 0), 0.0, 3.4)
+	var near: float = player.trauma
+	player.trauma = 0.0
+	game.gadgets.explode(null, player.global_position + Vector3(20, 0.9, 0), 0.0, 3.4)
+	var far: float = player.trauma
+	Settings.shake = false
+	live = dummies.filter(func(o): return is_instance_valid(o) and o.alive and not o.downed and o.shield_t <= 0.0)
+	if not live.is_empty():
+		live[0].take_damage(500.0, player)
+	game.gadgets.explode(null, player.global_position + Vector3(6, 0.9, 0), 0.0, 3.4)
+	var off_ok: bool = is_equal_approx(Engine.time_scale, 1.0) and player.trauma == 0.0 and feel.stops == stops1
+	Settings.shake = was_shake
+	feel.stops_on = false
+	Sfx.listener = was_listener
+	await _wait(0.3)
+	_log("AUTOTEST feel: downing a dummy holds the game at %.2f speed, back to %.2f after 0.4 s; finishing it holds at %.2f and plays your sound=%s; %d pauses (want 0.05, 1.00, 0.05, true, 2); a blast 6 m off shakes %.2f, 20 m off %.2f (want about 0.7, 0); with the setting off nothing=%s" % [held, back, held2, heard.has("kill_confirm"), stops1, near, far, off_ok])
 
 func _combat_checks() -> void:
 	player.force_input = true
