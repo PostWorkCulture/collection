@@ -58,6 +58,18 @@ $text = [IO.File]::ReadAllText($proj)
 $text = [regex]::Replace($text, '(?m)^_mcp_game_helper=.*\r?\n', '')
 $text = [regex]::Replace($text, '(?m)^enabled=PackedStringArray\(.*godot_ai.*\)\r?\n', '')
 [IO.File]::WriteAllText($proj, $text, (New-Object Text.UTF8Encoding $false))
+# (15 Dec) the .exe's version, in the copy's preset only: the commit's date, then how many commits main has, so every
+# build's is its own and later ones are higher (2026.12.15.1530). Windows wants four numbers, so the commit's hash
+# can't go in; the zip's name and the itch upload carry that. The icon is the preset's application/icon.
+Push-Location $root
+$day = (git show -s --format=%cd --date=format:%Y.%m.%d HEAD).Trim().Split(".") | ForEach-Object { [int]$_ }
+$count = [int](git rev-list --count HEAD).Trim() % 65536
+Pop-Location
+$version = "{0}.{1}.{2}.{3}" -f $day[0], $day[1], $day[2], $count
+$presetFile = Join-Path $copy "export_presets.cfg"
+$ptext = [IO.File]::ReadAllText($presetFile)
+$ptext = $ptext.Replace('application/file_version=""', "application/file_version=`"$version`"").Replace('application/product_version=""', "application/product_version=`"$version`"")
+[IO.File]::WriteAllText($presetFile, $ptext, (New-Object Text.UTF8Encoding $false))
 
 # 2. the export, windowed so the shader baker runs
 $out = Join-Path $root "build\windows"
@@ -76,7 +88,7 @@ $ErrorActionPreference = "Stop"
 if ($code -ne 0 -or -not (Test-Path $exe) -or -not (Test-Path $pck)) { throw "Export failed (exit $code), see $log" }
 if (-not (Select-String -Path $log -Pattern "Started Baking shaders" -Quiet)) { Write-Warning "The shader baker didn't run: first launches will be slow. See $log" }
 if (Select-String -Path $log -Pattern "_mcp_game_helper" -Quiet) { Write-Warning "The log mentions _mcp_game_helper; check the build doesn't carry it. See $log" }
-"Exported in {0:N0} s: exe {1:N0} MB, pck {2:N0} MB" -f $sw.Elapsed.TotalSeconds, ((Get-Item $exe).Length / 1MB), ((Get-Item $pck).Length / 1MB)
+"Exported in {0:N0} s: exe {1:N0} MB, pck {2:N0} MB, version {3}" -f $sw.Elapsed.TotalSeconds, ((Get-Item $exe).Length / 1MB), ((Get-Item $pck).Length / 1MB), (Get-Item $exe).VersionInfo.FileVersion
 
 if ($Push) {
     # 2b. the upload: butler sends only what changed since the last one, and the itch app patches players' copies
