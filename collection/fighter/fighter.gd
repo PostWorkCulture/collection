@@ -1352,7 +1352,7 @@ func _flinch(dmg: int, src: Node) -> void:
 ## shake your view (15 Dec, the review's tier 1): an explosion near you, being put down. k adds up to 1; what you
 ## see is its square, so small knocks stay small. Settings → Display → "Shake and hit pause" turns it off.
 const SHAKE_FADE := 1.5       # trauma lost a second
-const SHAKE_TURN := 0.045     # radians at full trauma (pitch and yaw; the roll 1.6 times it)
+const SHAKE_TURN := 0.06      # radians at full trauma (pitch and yaw; the roll 1.6 times it). 0.045 till it was played: too faint
 func shake(k: float) -> void:
 	if is_player and Settings.shake:
 		trauma = minf(1.0, trauma + maxf(k, 0.0))
