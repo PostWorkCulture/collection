@@ -244,7 +244,7 @@ func _physics_process(dt: float) -> void:
 			ex.append(f.get_rid())
 		var q := PhysicsRayQueryParameters3D.create(p, nxt, f.SHOT_MASK if is_instance_valid(f) else 1, ex)
 		var hit := space.intersect_ray(q)
-		Effects.tracer(get_parent(), p, hit.position if hit else nxt, Color(0.49, 1.0, 0.6, 0.55), 0.006)
+		Effects.streak(get_parent(), p, hit.position if hit else nxt, Color(0.49, 1.0, 0.6, 0.6), 0.008, 0.14)
 		var mesh: Node3D = b.mesh
 		if hit:
 			bolts.erase(b)

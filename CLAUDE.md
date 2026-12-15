@@ -40,7 +40,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            (after-animation turns and hand IK), blink.gdshader (the face's drawn mouth and eyes, and the blink; measured
                            per character by tools/characters/draw_face.py), one folder per character (<id>.glb + <id>.json clip list)
 /collection/fighter/       player/bot body, movement, camera, health, weapons in hand; view_hands.gd (the first-person hands on the bat and on every gun, the bat's swing, and drawing them and the weapon in front of the world); bot_brain.gd (the bots); dummy_brain.gd for tests
-/collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models, and Pete's AUG, Pistol and Revolver), hit/gun effects
+/collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models, and Pete's AUG, Pistol and Revolver), hit/gun effects (effects.gd; fx.gd keeps the ones used many times a second: tracers, muzzle flashes, rings, a blast's drawn fire, with fx_add.gdshader and fx_fire.gdshader)
 /collection/pickups/       weapon pickups
 /collection/crates/        the wooden crate (crate.gd, reusable), the pickups' crates bursting (crate_burst.gd), item pictures
                            (item_view.gd) and the HUD's spin of what came out (item_reveal.gd)

@@ -1,9 +1,26 @@
 extends RefCounted
-## Hit and gun effects, kept small and quick (studio rules: no confetti, no coloured squares, no big sparks).
-## Hits: a red spray of droplets with a soft red mist puff. Guns: a brief muzzle flash and a thin warm-white streak.
-## Impacts: a few grey dust specks. Glass: tiny clear shards. Downed players: a faint dark-red wisp.
+## Hit and gun effects (studio rules: no confetti, no coloured squares; every bit has a shape of its own).
+## Hits: a red spray of droplets with a soft red mist puff. Guns: a drawn muzzle flash and a streak that flies to
+## where the shot lands. Impacts: shards of the surface, its dust, a quick ring, sparks off metal and stone.
+## Glass: tiny clear shards. Downed players: a faint dark-red wisp. What is used many times a second (streaks,
+## flashes, rings, a blast's fire) is kept and used again by weapons/fx.gd: fx() is the one under the running scene.
+
+const Fx := preload("res://weapons/fx.gd")
 
 static var _cache := {}
+static var _fx: Node3D
+
+## the pooled effects, one under the running scene (so a new match starts with a new one)
+static func fx(world: Node) -> Node3D:
+	if is_instance_valid(_fx) and _fx.is_inside_tree():
+		return _fx
+	var root: Node = world
+	if world.is_inside_tree() and world.get_tree().current_scene:
+		root = world.get_tree().current_scene
+	_fx = Fx.new()
+	_fx.name = "Fx"
+	root.add_child(_fx)
+	return _fx
 
 static func _drop_mesh(r: float, col: Color, unshaded := false) -> Mesh:
 	var key := "d%.3f%s%s" % [r, col.to_html(), unshaded]
@@ -66,7 +83,7 @@ static func _fade_ramp() -> Gradient:
 	return g
 
 static func _burst(world: Node, pos: Vector3, mesh: Mesh, amount: int, life: float, speed: Vector2, grav: float,
-		dir := Vector3.UP, spread_deg := 70.0, scale := Vector2(1, 1), ramp: Gradient = null) -> void:
+		dir := Vector3.UP, spread_deg := 70.0, scale := Vector2(1, 1), ramp: Gradient = null, spin := 0.0, align := false) -> void:
 	var p := CPUParticles3D.new()
 	# a new emitter is already emitting: it would go off where it is added, at the map's middle, before it is put in
 	# its place, and a burst that comes out all at once is then spent. Off till it is placed (_burst, glass_shards, shell).
@@ -87,6 +104,14 @@ static func _burst(world: Node, pos: Vector3, mesh: Mesh, amount: int, life: flo
 	p.scale_amount_max = scale.y
 	if ramp:
 		p.color_ramp = ramp
+	if spin > 0.0:   # shards tumble
+		p.particle_flag_rotate_y = true
+		p.angular_velocity_min = -spin
+		p.angular_velocity_max = spin
+		p.angle_min = -180.0
+		p.angle_max = 180.0
+	if align:   # sparks point the way they fly
+		p.particle_flag_align_y = true
 	p.local_coords = false
 	world.add_child(p)
 	p.global_position = pos
@@ -108,6 +133,26 @@ static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
 static func dust_puff(world: Node, pos: Vector3, size: float) -> void:
 	_burst(world, pos, _puff_mesh(Color(0.74, 0.68, 0.58)), 7, 1.1, Vector2(0.6, 1.8), -0.3, Vector3.UP, 80.0, Vector2(0.8, 1.6) * size, _fade_ramp())
 
+## one sliver of glass: a flat three-cornered shard, clear, seen from both sides (made once)
+static func _glass_mesh() -> Mesh:
+	if _cache.has("glass"):
+		return _cache["glass"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for v: Vector3 in [Vector3(-0.03, 0, -0.012), Vector3(0.032, 0, -0.004), Vector3(-0.006, 0, 0.026)]:
+		st.add_vertex(v)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.85, 0.95, 1.0, 0.55)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.05
+	m.metallic = 0.3
+	st.set_material(m)
+	var mesh := st.commit()
+	_cache["glass"] = mesh
+	return mesh
+
 ## tiny clear shards falling from a broken pane
 static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 	var p := CPUParticles3D.new()
@@ -116,15 +161,7 @@ static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 	p.explosiveness = 0.9
 	p.amount = 60
 	p.lifetime = 1.4
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.05, 0.004, 0.035)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.85, 0.95, 1.0, 0.55)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.05
-	m.metallic = 0.3
-	bm.material = m
-	p.mesh = bm
+	p.mesh = _glass_mesh()
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = size * 0.5
 	p.direction = Vector3.UP
@@ -144,92 +181,21 @@ static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 static func downed_wisp(world: Node, pos: Vector3) -> void:
 	_burst(world, pos, _puff_mesh(Color(0.45, 0.06, 0.09)), 1, 0.8, Vector2(0.2, 0.4), -0.5, Vector3.UP, 15.0, Vector2(0.25, 0.4), _fade_ramp())
 
-## a short thin warm-white streak leaving the muzzle (not a beam to the target), gone in 0.05 s
-static func tracer(world: Node, a: Vector3, b: Vector3, col := Color(1.0, 0.97, 0.9, 0.7), width := 0.013) -> void:
-	var L := a.distance_to(b)
-	if L < 1.5:
+## a bullet's streak: a soft line with a hot head that flies from the muzzle to where the shot landed (15 Dec, in
+## place of the thin box that stood for 0.05 s; the hit itself is still at once). `width` is its bright middle
+static func tracer(world: Node, a: Vector3, b: Vector3, col := Color(1.0, 0.9, 0.7, 0.9), width := 0.016) -> void:
+	fx(world).tracer(a, b, col, width)
+
+## a soft line from a to b that stands and fades (a crossbow bolt's trail, a piece each step)
+static func streak(world: Node, a: Vector3, b: Vector3, col: Color, width: float, secs: float) -> void:
+	if a.distance_to(b) < 1.5:   # (a rocket's short steps leave none)
 		return
-	var d := (b - a) / L
-	var start := a + d * minf(1.2, L * 0.15)
-	var len := minf(L - minf(1.2, L * 0.15), 7.0)
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(width, width, len)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = col
-	bm.material = m
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(mi)
-	mi.look_at_from_position(start + d * len * 0.5, b, Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT)
-	var tw := mi.create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.05)
-	tw.tween_callback(mi.queue_free)
+	fx(world).still(a, b, col, width, secs)
 
-## a brief warm flash at the muzzle: a small light, a bright core and (given the barrel's direction) a short
-## four-point flash along it, turned at random each shot, 0.05 s (AAA phase 2)
+## the muzzle's flash (15 Dec): a drawn flame down the barrel and a spiky star across it, turned and sized at random
+## each shot, with a quick warm light: 0.065 s, from a few kept and used again (weapons/fx.gd)
 static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO, size := 1.0) -> void:
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.8, 0.52)
-	l.light_energy = randf_range(1.8, 2.8)
-	l.omni_range = 4.0
-	l.shadow_enabled = false
-	world.add_child(l)
-	l.global_position = pos + dir * 0.05
-	var core := MeshInstance3D.new()
-	core.mesh = _drop_mesh(0.03, Color(1.0, 0.9, 0.7), true)
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(core)
-	core.global_position = pos
-	core.scale = Vector3.ONE * size
-	var tw := l.create_tween()
-	if dir.length() > 0.1:
-		var star := MeshInstance3D.new()
-		star.mesh = _flash_mesh()
-		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(star)
-		var d := dir.normalized()
-		star.global_position = pos
-		star.look_at(pos + d, Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT)
-		star.rotate_object_local(Vector3.FORWARD, randf() * TAU)
-		star.scale = Vector3.ONE * randf_range(0.8, 1.25) * size
-		tw.tween_interval(0.035)
-		tw.tween_callback(star.queue_free)
-		tw.tween_interval(0.015)
-	else:
-		tw.tween_interval(0.05)
-	tw.tween_callback(l.queue_free)
-	tw.tween_callback(core.queue_free)
-
-## the flash: two crossed soft quads along the barrel (-z) and one facing out of it, warm and additive
-static func _flash_mesh() -> Mesh:
-	if _cache.has("flash"):
-		return _cache["flash"]
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_texture = _soft_dot()
-	m.albedo_color = Color(1.0, 0.78, 0.45, 0.9)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var quad := func(a: Vector3, b: Vector3, c: Vector3, dd: Vector3) -> void:
-		for p in [[a, Vector2(0, 0)], [b, Vector2(1, 0)], [c, Vector2(1, 1)], [a, Vector2(0, 0)], [c, Vector2(1, 1)], [dd, Vector2(0, 1)]]:
-			st.set_uv(p[1])
-			st.add_vertex(p[0])
-	var w := 0.05
-	var length := 0.2
-	quad.call(Vector3(-w, 0, 0.02), Vector3(w, 0, 0.02), Vector3(w, 0, -length), Vector3(-w, 0, -length))
-	quad.call(Vector3(0, -w, 0.02), Vector3(0, w, 0.02), Vector3(0, w, -length), Vector3(0, -w, -length))
-	var r := 0.07
-	quad.call(Vector3(-r, -r, -0.01), Vector3(r, -r, -0.01), Vector3(r, r, -0.01), Vector3(-r, r, -0.01))
-	st.set_material(m)
-	var mesh := st.commit()
-	_cache["flash"] = mesh
-	return mesh
+	fx(world).flash(pos, dir, size)
 
 ## a spent case flicked out of the right side of the gun (AAA phase 2): brass, tumbling, falling away
 static func shell(world: Node, pos: Vector3, right: Vector3) -> void:
@@ -277,13 +243,30 @@ const SURF := {
 	"leaves": {"dust": Color(0.5, 0.56, 0.38), "chip": Color(0.3, 0.42, 0.2), "puff": 0.5, "hole": Color(0, 0, 0, 0)},
 }
 
-## a bullet hitting a surface (AAA phase 2): chips of the surface flying out off it and a puff of its dust
+## a bullet hitting a surface: shards of it tumbling out, a puff of its dust, a quick ring on it, and sparks off
+## metal and stone (15 Dec; round chips and the puff alone from AAA phase 2)
 static func impact_on(world: Node, pos: Vector3, normal: Vector3, surf: String) -> void:
 	var s: Dictionary = SURF.get(surf, SURF.plaster)
 	var at := pos + normal * 0.03
 	var heavy := surf == "wood" or surf == "dirt"
-	_burst(world, at, _drop_mesh(0.016 if not heavy else 0.02, s.chip), 5 if heavy else 4, 0.45, Vector2(1.5, 3.4), 10.0, normal, 40.0, Vector2(0.6, 1.3))
+	_burst(world, at, Fx.shard_mesh(0.055 if heavy else 0.045, s.chip), 6 if heavy else 5, 0.5, Vector2(1.6, 3.8), 11.0, normal, 42.0, Vector2(0.5, 1.3),
+		null, 720.0)
 	_burst(world, at, _puff_mesh(s.dust), 2, 0.5, Vector2(0.3, 0.8), -0.2, normal, 30.0, Vector2(0.18, 0.32) * float(s.puff), _fade_ramp())
+	if surf == "leaves":
+		return
+	fx(world).ring(pos, normal, Color(1.0, 0.94, 0.82, 0.55), 0.03, 0.15 if heavy else 0.19, 0.13)
+	if surf == "metal" or surf == "stone":
+		_burst(world, at, Fx.spark_mesh(), 5 if surf == "metal" else 3, 0.22, Vector2(3.5, 8.0), 12.0, normal, 50.0, Vector2(0.22, 0.5), _spark_ramp(),
+			0.0, true)
+
+static func _spark_ramp() -> Gradient:
+	if _cache.has("spark_ramp"):
+		return _cache["spark_ramp"]
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 0.5, 0.2, 0.0))
+	_cache["spark_ramp"] = g
+	return g
 
 ## a dark soft-edged mark for bullet holes
 static func hole_texture() -> Texture2D:

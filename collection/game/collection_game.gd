@@ -1994,7 +1994,11 @@ func warm_up() -> void:
 	Effects.glass_shards(self, at, Vector3(0.3, 0.3, 0.05))
 	Effects.downed_wisp(self, at)
 	Effects.tracer(self, at - fwd * 1.0, at + fwd * 4.0)
+	Effects.streak(self, at - fwd * 1.0, at + fwd * 4.0, Color(0.49, 1.0, 0.6, 0.6), 0.008, 0.1)
 	Effects.muzzle_flash(self, at, fwd)
+	var fx := Effects.fx(self)   # (15 Dec) the pooled effects: one of each, so no fight builds their look
+	fx.ring(at, -fwd, Color(1, 1, 1, 0.5), 0.05, 0.2, 0.1)
+	fx.stun(at, 0.6)
 	Effects.shell(self, at, Vector3.RIGHT)
 	StarBurst.spawn(self, at)   # (10 Dec) a star's burst, its look made now and not at the first star taken
 	StarBurst.made -= 1   # (not one the checks count)
@@ -2027,6 +2031,8 @@ func warm_up() -> void:
 	rack.add_child(preload("res://gadgets/boost_fx.gd").warm_streak())   # a speed boost's streaks
 	if gadgets and gadgets.has_method("_fireball"):   # (8 Dec) a blast's fire and smoke (gadgets.gd keeps them)
 		gadgets.call("_fireball", at + fwd * 0.5, 0.6)
+	for k: String in fx.made:   # (not ones the checks count)
+		fx.made[k] = 0
 	# (8 Dec) the see-through look (Godot's X-ray stencil: marked players in red, your killer in white on the death card)
 	# is its own shader: switched on for the first time mid-match it was built then (150-265 ms at a kill), and built
 	# again each time after nobody had it. Every fighter wears it under the loading screen, and a spare copy of each

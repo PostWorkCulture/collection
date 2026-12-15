@@ -1,6 +1,6 @@
 # Polish plan: from the whole-game review (15 Dec 2026)
 
-**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. **Tier 2 started 15 Dec (Pete: "Let's move to tier 2"):** effects first, see its ticks and order. Tier 3 is ideas only (DESIGN.md → Parking lot) until Pete picks it.
+**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. **Tier 2 started 15 Dec (Pete: "Let's move to tier 2"):** effects done, bots next, see its ticks and order. Tier 3 is ideas only (DESIGN.md → Parking lot) until Pete picks it.
 
 Pete asked for a review of the whole game against a top-tier stylised game ("recommend how and where we can improve graphics, sounds, menus, gameplay, rules or other improvements to make this a AAA game that would impress world leading experts"). Four code audits (graphics, sound, menus, gameplay) and a look at the start screen, the Cove and the Valley in play. What an expert would mark down first:
 
@@ -23,7 +23,7 @@ Each line is one commit; values picked while building are logged in DESIGN.md's 
 ## Tier 2: weeks (Pete, 15 Dec: "Let's move to tier 2")
 In this order: what needs nothing from Pete first, what needs his call last. One commit a task, as tier 1.
 
-- [ ] **Effects:** muzzle flashes, tracers, explosions and impact bursts in place of the small bursts and the box tracer.
+- [x] **Effects:** muzzle flashes, tracers, explosions and impact bursts in place of the small bursts and the box tracer. Done 15 Dec (`weapons/fx.gd`; DESIGN.md Decision log). Left for another day: a hit's red spray is as it was (the studio rule's own look), and the dragon's fire.
 - [ ] **Bots:** lead moving targets, swap guns. Difficulty that adapts to you changes what Easy, Normal and Hard mean: asked before it is built.
 - [ ] **Frame rate:** 120 fps with bots (the Mansion's slowest spots run 70–85, the Valley dips to 50–64); the drawing thread Godot calls experimental.
 - [ ] **Characters:** the animation sign-off (8 of 10 pass), more hit reactions, facial expressions, emotes in play.

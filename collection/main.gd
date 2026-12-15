@@ -1672,6 +1672,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		_spawn_checks()
 		await _combat_checks()
 		await _feel_checks()
+		await _fx_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
@@ -6775,6 +6776,41 @@ func _star_checks() -> void:
 ## (15 Dec: the guns' roles) every pickup gun's run speed and its time to down someone at full health with body shots
 ## at 5, 20 and 40 m, worked out from its numbers. None that needs more than one shot may down in under 0.5 s (Pete,
 ## 10 Dec: the slower time to kill), and none runs slower than 1.03 or faster than the bat
+## the pooled effects (15 Dec, weapons/fx.gd): a streak flies and is gone, a bolt's trail stands and fades, flashes,
+## rings and a blast's fire come from the ones kept (no nodes added however many go off)
+func _fx_checks() -> void:
+	var Fxs := preload("res://weapons/effects.gd")
+	var fx: Node3D = Fxs.fx(game)
+	for k: String in fx.made:
+		fx.made[k] = 0
+	var kept := fx.get_child_count()
+	var at: Vector3 = player.global_position + Vector3(0, 1.4, 0)
+	Fxs.tracer(game, at, at + Vector3(30, 0, 0))
+	Fxs.tracer(game, at, at + Vector3(1, 0, 0))   # too short to see: none
+	Fxs.streak(game, at, at + Vector3(3, 0, 0), Color(0.49, 1.0, 0.6, 0.6), 0.008, 0.14)
+	Fxs.streak(game, at, at + Vector3(0.6, 0, 0), Color(0.49, 1.0, 0.6, 0.6), 0.008, 0.14)   # a rocket's step: none
+	var flying: int = fx.live()
+	await _wait(0.5)
+	var left: int = fx.live()
+	for i in 40:   # two guns' worth of flashes in one frame: the oldest are used again
+		Fxs.muzzle_flash(game, at, Vector3.RIGHT)
+	for s: String in Fxs.SURF:
+		Fxs.impact_on(game, at + Vector3(2, 0, 0), Vector3.LEFT, s)
+	var rings: int = fx.made.rings
+	game.gadgets.explode(null, at + Vector3(25, 0, 0), 0.0, 3.4)
+	await _wait(0.2)
+	var burning := 0
+	for c in fx.get_children():
+		if c is MeshInstance3D and c.visible and (c as MeshInstance3D).mesh is SphereMesh:
+			burning += 1
+	await _wait(1.2)
+	var showing := 0
+	for c in fx.get_children():
+		if (c is MeshInstance3D or c is OmniLight3D) and c.visible:
+			showing += 1
+	_log("AUTOTEST fx: streaks flying %d (want 2: a shot's and a bolt's trail), 0.5 s on %d (want 0); made %s (want 1 tracer, 1 still, 40 flashes, %d rings from %d surfaces (leaves has none) and a blast, 3 fires, 1 blast); a blast's balls of fire burning at 0.2 s %d (want 3), anything still showing 1.4 s on %d (want 0); nodes kept %d, now %d (want the same)" % [
+		flying, left, str(fx.made), rings + 1, Fxs.SURF.size() - 1, burning, showing, kept, fx.get_child_count()])
+
 func _gun_role_checks() -> void:
 	var rows: PackedStringArray = []
 	var quick: PackedStringArray = []

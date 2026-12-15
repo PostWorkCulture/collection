@@ -15,6 +15,7 @@ extends Node3D
 
 const GadgetModel := preload("res://gadgets/gadget_model.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Effects := preload("res://weapons/effects.gd")
 
 const MINE_DMG := 60.0
 const MINE_R := 3.4
@@ -245,6 +246,7 @@ func _burst_stun(s: Dictionary) -> void:
 	var at: Vector3 = (s.pos as Vector3) + Vector3.UP * 0.3
 	Sfx.play(self, "stun", at, 0.0, 1.0, 45.0)
 	_flash(at, Color(1, 1, 1), 18.0, 0.35, 1.4)
+	Effects.fx(self).stun(at, STUN_R)   # (15 Dec) a ring out over the ground and a scatter of glints
 	if game == null:
 		return
 	game.noise.emit(at, 30.0, s.f)
@@ -305,7 +307,7 @@ func _flash(at: Vector3, col: Color, energy: float, secs: float, size: float) ->
 	m.albedo_color = col
 	ball.global_position = at
 	ball.scale = Vector3.ONE * size * 0.4
-	ball.visible = true
+	ball.visible = size > 0.0   # (no size: its light alone)
 	var tw := create_tween().set_parallel(true)
 	fl.tw = tw
 	tw.tween_property(l, "light_energy", 0.0, secs)
@@ -316,17 +318,19 @@ func _flash(at: Vector3, col: Color, energy: float, secs: float, size: float) ->
 		ball.visible = false)
 
 func _fireball(at: Vector3, radius: float) -> void:
-	_flash(at, Color(1.0, 0.5, 0.12), 8.0, 0.5, radius * 0.75)    # the fire
-	_flash(at + Vector3.UP * 0.2, Color(1.0, 0.92, 0.7), 3.0, 0.22, radius * 0.4)   # its white-hot middle
-	# grey smoke rolling up and out
+	# (15 Dec) the fire is drawn: balls of flat-coloured flame that burn away in holes, a ring over the ground, sparks
+	# and thrown bits (weapons/fx.gd blast()); two soft glowing balls before. Its light is still from here.
+	_flash(at, Color(1.0, 0.6, 0.2), 8.0, 0.5, 0.0)
+	Effects.fx(self).blast(at, radius)
+	# grey smoke rolling up and out, a moment after the fire and lighter than it was (15 Dec: the fire is the show)
 	if _smokes.is_empty():
 		_smoke_look()
 		for i in SMOKES:
 			var q := GPUParticles3D.new()
 			q.process_material = _smoke_pm
 			q.draw_pass_1 = _smoke_mesh
-			q.amount = 28
-			q.lifetime = 2.2
+			q.amount = 12
+			q.lifetime = 1.5
 			q.one_shot = true
 			q.explosiveness = 0.9
 			q.local_coords = false
@@ -337,7 +341,7 @@ func _fireball(at: Vector3, radius: float) -> void:
 	var p := _smokes[_smoke_i]
 	_smoke_i = (_smoke_i + 1) % SMOKES
 	p.global_position = at
-	p.restart()
+	create_tween().tween_callback(p.restart).set_delay(0.14)
 
 ## the smoke's particle and mesh materials, made once and kept
 var _smoke_pm: ParticleProcessMaterial
@@ -363,16 +367,16 @@ func _smoke_look() -> void:
 	pm.scale_curve = curve
 	var grad := GradientTexture1D.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.09, 0.085, 0.08, 0.92))
-	g.set_color(1, Color(0.38, 0.37, 0.36, 0.0))
+	g.set_color(0, Color(0.2, 0.19, 0.18, 0.7))
+	g.set_color(1, Color(0.5, 0.49, 0.47, 0.0))
 	grad.gradient = g
 	pm.color_ramp = grad
 	_smoke_pm = pm
 	var sm := SphereMesh.new()
 	sm.radius = 0.45
 	sm.height = 0.9
-	sm.radial_segments = 8
-	sm.rings = 4
+	sm.radial_segments = 14
+	sm.rings = 7
 	var mm := StandardMaterial3D.new()
 	mm.vertex_color_use_as_albedo = true
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
