@@ -1673,6 +1673,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _combat_checks()
 		await _feel_checks()
 		await _fx_checks()
+		_bot_gun_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
@@ -6776,6 +6777,52 @@ func _star_checks() -> void:
 ## (15 Dec: the guns' roles) every pickup gun's run speed and its time to down someone at full health with body shots
 ## at 5, 20 and 40 m, worked out from its numbers. None that needs more than one shot may down in under 0.5 s (Pete,
 ## 10 Dec: the slower time to kill), and none runs slower than 1.03 or faster than the bat
+## the bots' aim ahead of a moving target with a bolt or rocket, and which guns they'd swap theirs for (tier 2, 15 Dec):
+## a brain of each level on a standing dummy, asked directly
+func _bot_gun_checks() -> void:
+	var dum: Node = dummies[0]
+	var foe: Node = dummies[1]
+	var was := [dum.gun_id, dum.ammo, dum.slot, dum.dmg_mul, dum.can_headshot, foe.velocity]
+	var src := GDScript.new()
+	src.source_code = "extends Node\nvar kind := \"gun\"\nvar id := \"\"\nvar ammo := 0\n"
+	src.reload()
+	var it: Node = src.new()
+	var rows: PackedStringArray = []
+	var swaps: PackedStringArray = []
+	foe.velocity = Vector3(6, 0, 0)
+	var at: Vector3 = dum.global_position + Vector3(0, 1.3, 20)
+	for lvl: String in ["easy", "normal", "hard"]:
+		var b := BotBrain.new()
+		b.f = dum
+		b.game = game
+		b.set_difficulty(lvl)
+		b.style = "duelist"
+		var bits: PackedStringArray = []
+		for gid: String in ["rocket", "crossbow", "akm"]:
+			dum.give_gun(gid, 8)
+			var off: Vector3 = b._lead(at, foe)
+			bits.append("%s %.2f m ahead, %.2f up" % [gid, off.x, off.y])
+		rows.append("%s: %s" % [lvl, ", ".join(bits)])
+		var got: Array = []
+		for c: Array in [["uzi", 80, "aug", 80], ["aug", 80, "uzi", 80], ["aug", 10, "uzi", 60], ["aug", 10, "uzi", 12], ["aug", 80, "aug", 80]]:
+			dum.give_gun(c[0], c[1])
+			it.id = c[2]
+			it.ammo = c[3]
+			got.append(b._wants_swap(it))
+		swaps.append("%s %s" % [lvl, str(got)])
+		b.free()
+	it.free()
+	dum.gun_id = was[0]
+	dum.ammo = was[1]
+	dum.slot = was[2]
+	dum.dmg_mul = was[3]
+	dum.can_headshot = was[4]
+	dum._refresh_weapon_models()
+	foe.velocity = was[5]
+	_log("AUTOTEST bot aim (15 Dec): a rocket flies 20 m in %.2f s, a bolt 30 m in %.2f s (want 0.42, 0.15); at someone 20 m off running 6 m/s across: %s (want none on Easy, most of 2.5 m on Normal, all of it on Hard with a rocket; a bolt 0.6 m and its drop; bullets none)" % [
+		BotBrain.flight_time(Weapons.stat("rocket"), 20.0), BotBrain.flight_time(Weapons.stat("crossbow"), 30.0), "; ".join(rows)])
+	_log("AUTOTEST bot gun swaps (15 Dec), a duelist: an Uzi for an AUG, an AUG for an Uzi, a nearly spent AUG for a fuller Uzi, for a nearly spent Uzi, an AUG for an AUG: %s (want all false on Easy; true, false, true, false, false on Normal and Hard)" % "; ".join(swaps))
+
 ## the pooled effects (15 Dec, weapons/fx.gd): a streak flies and is gone, a bolt's trail stands and fades, flashes,
 ## rings and a blast's fire come from the ones kept (no nodes added however many go off)
 func _fx_checks() -> void:
@@ -7325,6 +7372,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	_log("AUTOTEST bots 2.0: shop cleared first %d, cover taken %d, doorway ambushes %d, window trips %d" % [game.fighters.reduce(func(a, f): return a + (_brain(f).shop_clears if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).cover_uses if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).ambushes if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).window_trips if _brain(f) else 0), 0)])
 	_log("AUTOTEST cash-in runs (11 Dec): %d, heals before the run %d, shop pings heard %d; %s" % [carrier_ends.size() + carrying.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).heals if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).pings if _brain(f) else 0), 0), "; ".join(carrier_ends)])
 	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])
+	_log("AUTOTEST gun swaps (15 Dec): bots that changed their gun for one lying about %d (Normal and Hard; want some in a long match)" % game.fighters.reduce(func(a, f): return a + (_brain(f).gun_swaps if _brain(f) else 0), 0))
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
 	for f in game.fighters:

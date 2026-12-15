@@ -27,17 +27,20 @@ const BatThrow := preload("res://game/modes/bat_throw.gd")
 
 const DIFF := {
 	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7,
-		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0, "contest": 0.4},
+		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0, "contest": 0.4, "lead": 0.0, "feet": false, "swap": false},
 	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0,
-		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0, "contest": 0.7},
+		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0, "contest": 0.7, "lead": 0.7, "feet": false, "swap": true},
 	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0,
-		"cover": 1.0, "flank": true, "ambush": 0.6, "clear": 16.0, "dodge": 1.3, "potshot": 20.0, "contest": 0.7},
+		"cover": 1.0, "flank": true, "ambush": 0.6, "clear": 16.0, "dodge": 1.3, "potshot": 20.0, "contest": 0.7, "lead": 1.0, "feet": true, "swap": true},
 }
 ## The Bots 2.0 tactics scale with the level too (AAA phase 7, 1 Dec; Pete: "scale the difficulty levels"; Normal is as
 ## tuned): cover = × its caution (and on Easy a bat under fire doesn't run for cover), flank = flankers and hunters circle
 ## and bats curve in at guns, ambush = chance a lurker waits by a doorway, clear = how far out it fights people off at the
 ## shop before cashing in, dodge = × DODGE, potshot = how far it shoots while busy with something else,
 ## contest = chance it goes after someone heading for the shop with 10 stars (Pete, 1 Dec: shop fights)
+## (tier 2, 15 Dec) lead = how much of a moving target's run a bolt or rocket is aimed ahead by (_lead), feet = a
+## rocket at the ground under them, not their chest (a near miss still catches them), swap = it changes its gun for a
+## better one lying about (_wants_swap).
 ## strafe = side-to-side while fighting, jump = chance per second of a hop, react/err scale the difficulty values.
 ## Calmer than 1v1's (Pete, 1 Dec: "calmer"; they were 0.1–0.35 hops a second and quick jukes): a hop now and then, and
 ## a dodge hop just after being hit (DODGE)
@@ -369,6 +372,63 @@ func _pick_target() -> void:
 		_burst_left = 0
 		_new_aim_error()
 	target = best
+
+# ---------------------------------------------------------------- leading a moving target, swapping guns (tier 2, 15 Dec)
+
+## seconds a bolt or rocket takes to fly `dist` m (weapons.gd's speed; a rocket's speeds up to its top speed)
+static func flight_time(g: Dictionary, dist: float) -> float:
+	var v0: float = float(g.get("speed", 0.0))
+	if v0 <= 0.0:
+		return 0.0
+	if not g.has("accel"):
+		return dist / v0
+	var a: float = float(g.accel)
+	var v1: float = float(g.max_speed)
+	var t1 := (v1 - v0) / a
+	var d1 := v0 * t1 + 0.5 * a * t1 * t1
+	if dist <= d1:
+		return (-v0 + sqrt(v0 * v0 + 2.0 * a * dist)) / a
+	return t1 + (dist - d1) / v1
+
+## how far ahead of a moving target a bolt or rocket has to be aimed to meet it: their run over the shot's flight, as
+## much of it as the level leads by, and the bolt's drop. Nothing for bullets (they land at once) or on Easy.
+func _lead(at: Vector3, who: Node) -> Vector3:
+	var gid: String = f.current_weapon()
+	if Weapons.is_melee(gid):
+		return Vector3.ZERO
+	var g: Dictionary = Weapons.stat(gid)
+	if not g.get("proj", false):
+		return Vector3.ZERO
+	var t := flight_time(g, at.distance_to(_eye()))
+	var v: Vector3 = who.velocity
+	var off := Vector3(v.x, 0.0, v.z) * t * float(_d.lead)
+	off.y += 0.5 * float(g.get("grav", 0.0)) * t * t
+	return off
+
+## the guns each style reaches for (weapons.gd's ids)
+const LIKES := {
+	"rusher": ["shotgun", "mp5", "uzi", "vector", "sting"],
+	"breacher": ["shotgun", "rocket", "vector", "sting", "uzi"],
+	"flanker": ["mp5", "uzi", "p90", "vector", "pistol"],
+	"duelist": ["aug", "akm", "m4", "ump", "p90", "revolver"],
+	"hunter": ["akm", "m4", "aug", "ump", "crossbow"],
+	"lurker": ["crossbow", "shotgun", "revolver", "rocket"],
+}
+const SWAP_LOW := 0.34             # its gun counts as nearly spent under this share of a full load
+const SWAP_DETOUR := 6.0           # a gun worth swapping for counts as this much further off than it is
+var gun_swaps := 0                 # (the checks)
+
+## would it give up its gun for this one lying here? (Normal and Hard.) Yes when its own is nearly spent and this one
+## has a good deal more left in it, or when this is a gun its style likes, at least half full, and its own isn't one
+func _wants_swap(it: Node) -> bool:
+	if not bool(_d.swap) or f.gun_id == "" or it.kind != "gun" or it.id == f.gun_id:
+		return false
+	var mine := float(f.ammo) / float(maxi(Weapons.full(f.gun_id), 1))
+	var theirs := float(it.ammo) / float(maxi(Weapons.full(it.id), 1))
+	if mine < SWAP_LOW and theirs > mine + 0.25:
+		return true
+	var likes: Array = LIKES.get(style, [])
+	return likes.has(it.id) and not likes.has(f.gun_id) and theirs >= 0.5
 
 func _new_aim_error() -> void:
 	var e: float = float(_d.err) * float(_s.err)
@@ -1310,7 +1370,7 @@ func _best_item() -> Variant:
 		if is_star and f.stars >= game.STARS:
 			continue
 		if not is_star:
-			if it.kind == "gun" and _armed():
+			if it.kind == "gun" and _armed() and not _wants_swap(it):
 				continue
 			if (it.kind == "mine" and f.mines >= f.ITEMS_MAX) or (it.kind == "stun" and f.stuns >= f.ITEMS_MAX):
 				continue
@@ -1320,6 +1380,8 @@ func _best_item() -> Variant:
 		var score := Vector2(d.x, d.z).length() + 3.0 * absf(d.y)
 		if not is_star and unarmed and it.kind == "gun":
 			score -= 4.0
+		if not is_star and not unarmed and it.kind == "gun":   # (a swap: only when it's close by)
+			score += SWAP_DETOUR
 		if score < best_d:
 			best_d = score
 			best = it
@@ -1403,6 +1465,9 @@ func _physics_process(dt: float) -> void:
 	var tvis: bool = target != null and is_instance_valid(target) and target.alive and visible_foes.has(target)
 	if tvis:
 		aim_at = target.global_position + Vector3.UP * (0.35 if target.downed or target.lying else (1.95 if _aim_head else 1.3))
+		if bool(_d.feet) and f.current_weapon() == "rocket" and target.is_on_floor() and target.global_position.y < f.global_position.y + 1.5:
+			aim_at.y = target.global_position.y + 0.25   # (Hard) a rocket at the ground under them
+		aim_at += _lead(aim_at, target)
 	var fire := false
 	var aim := false
 	if f.downed:
@@ -1479,6 +1544,11 @@ func _physics_process(dt: float) -> void:
 		fire = false
 	f.in_fire = fire
 	f.in_aim = aim
+	# (tier 2, 15 Dec) standing on a gun it would rather have, with nobody in sight close by: it swaps
+	if is_instance_valid(f.swap_offer) and f.swap_offer_t > 0.0 and _wants_swap(f.swap_offer) \
+			and not (tvis and target.global_position.distance_to(f.global_position) < 14.0):
+		f.swap_offer.swap(f)
+		gun_swaps += 1
 	# gadgets (Pete, 26 Nov): a stun grenade into a fight at middle range once roughly facing it; a mine left behind
 	# while moving through the house, as a trap
 	_gadget_t -= dt

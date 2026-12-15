@@ -1,6 +1,6 @@
 # Polish plan: from the whole-game review (15 Dec 2026)
 
-**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. **Tier 2 started 15 Dec (Pete: "Let's move to tier 2"):** effects done, bots next, see its ticks and order. Tier 3 is ideas only (DESIGN.md → Parking lot) until Pete picks it.
+**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. **Tier 2 started 15 Dec (Pete: "Let's move to tier 2"):** effects and bots done, frame rate next, see its ticks and order. Tier 3 is ideas only (DESIGN.md → Parking lot) until Pete picks it.
 
 Pete asked for a review of the whole game against a top-tier stylised game ("recommend how and where we can improve graphics, sounds, menus, gameplay, rules or other improvements to make this a AAA game that would impress world leading experts"). Four code audits (graphics, sound, menus, gameplay) and a look at the start screen, the Cove and the Valley in play. What an expert would mark down first:
 
@@ -24,7 +24,7 @@ Each line is one commit; values picked while building are logged in DESIGN.md's 
 In this order: what needs nothing from Pete first, what needs his call last. One commit a task, as tier 1.
 
 - [x] **Effects:** muzzle flashes, tracers, explosions and impact bursts in place of the small bursts and the box tracer. Done 15 Dec (`weapons/fx.gd`; DESIGN.md Decision log). Left for another day: a hit's red spray is as it was (the studio rule's own look), and the dragon's fire.
-- [ ] **Bots:** lead moving targets, swap guns. Difficulty that adapts to you changes what Easy, Normal and Hard mean: asked before it is built.
+- [x] **Bots:** lead moving targets, swap guns (15 Dec, DESIGN.md §7). Difficulty that adapts to you changes what Easy, Normal and Hard mean: not built, asked first.
 - [ ] **Frame rate:** 120 fps with bots (the Mansion's slowest spots run 70–85, the Valley dips to 50–64); the drawing thread Godot calls experimental.
 - [ ] **Characters:** the animation sign-off (8 of 10 pass), more hit reactions, facial expressions, emotes in play.
 - [ ] **Music and voice:** match music per map that builds in the endgame, an announcer, character shouts, ambient beds and reverb on the Valley and the Cove. Needs Pete: music in a match changes §2's "no music in a match" and the heartbeat's place; the music and the voices have to come from somewhere (files to download or to have made), which is his yes each time.
