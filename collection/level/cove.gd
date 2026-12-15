@@ -14,6 +14,7 @@ const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const CoveLook := preload("res://level/cove_look.gd")
 const CoveReef := preload("res://level/cove_reef.gd")
+const MinimapPlan := preload("res://ui/minimap_plan.gd")
 const CoveWreck := preload("res://level/cove_wreck.gd")
 const Boat := preload("res://boats/boat.gd")
 const CoveLife := preload("res://level/cove_life.gd")
@@ -2473,18 +2474,18 @@ func backdrop_shots() -> Array:
 	]
 
 ## the minimap's picture: the sea, the land, and every piece's footprint, px_per_m to a metre
+## (15 Dec: drawn smooth, ui/minimap_plan.gd; the pieces are minimap_blocks())
 func minimap_image(px_per_m: int) -> Image:
-	var img := Image.create(int(HX * 2.0), int(HZ * 2.0), false, Image.FORMAT_RGBA8)
-	for j in img.get_height():
-		for i in img.get_width():
-			var h := height_raw(-HX + i + 0.5, -HZ + j + 0.5)
-			img.set_pixel(i, j, Color(0.3, 0.45, 0.55, 1) if h < SEA else Color(0.3, 0.36, 0.28, 0.55).lerp(Color(0.42, 0.46, 0.36, 0.7), clampf(h / TOP, 0.0, 1.0)))
+	return MinimapPlan.ground(-HX, -HZ, int(HX * 2.0), int(HZ * 2.0), px_per_m, height_raw, SEA,
+			Color(0.3, 0.36, 0.28, 0.55), Color(0.42, 0.46, 0.36, 0.7), TOP)
+
+## the minimap's solid pieces: every footprint over a metre square and a metre tall, above the sea
+func minimap_blocks() -> Array:
+	var out: Array = []
 	for b in kit.aabbs:
 		if b.end.y - b.position.y > 1.0 and b.size.x * b.size.z > 1.0 and b.end.y > SEA:
-			var r := Rect2i(int(b.position.x + HX), int(b.position.z + HZ), maxi(1, int(b.size.x)), maxi(1, int(b.size.z)))
-			img.fill_rect(r.intersection(Rect2i(0, 0, img.get_width(), img.get_height())), Color(0.8, 0.8, 0.8, 1))
-	img.resize(int(HX * 2.0) * px_per_m, int(HZ * 2.0) * px_per_m, Image.INTERPOLATE_BILINEAR)
-	return img
+			out.append(Rect2(b.position.x, b.position.z, b.size.x, b.size.z))
+	return out
 
 # ---------------------------------------------------------------- the checks (phase 2: measured)
 

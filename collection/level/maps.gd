@@ -10,7 +10,8 @@ extends RefCounted
 ##   on, a tree's top: one-way bot links [take-off, perch, landing, cost]), lift_links() (its lifts and ladders, as the Mansion's layout lists them),
 ##   twin_spots() (if it has spots where a star always comes as two), height(x, z), floor_at(x, z, below),
 ##   nav_y() Vector2(lowest, height) for the bots' navmesh, slope (degrees you walk up), climb_help (pull-up onto
-##   ledges, and the bots' ledge links), minimap_image(px_per_m), backdrop_shots(), crown_home(space) (King of the
+##   ledges, and the bots' ledge links), minimap_image(px_per_m) (land and water), minimap_blocks() (its pieces' footprints, Rect2 x by z,
+##   drawn as one smooth outline: ui/minimap_plan.gd), backdrop_shots(), crown_home(space) (King of the
 ##   Hill's stand), pen_at() ([spot, yaw]: Hide & Seek's pen), tick(dt, fighters, game), reset_match(), hit(col, dmg, dir, game) -> bool (a shot hit something of
 ##   its own, like a tree), blast(at, radius, game), surface(node, normal) -> String ("" for the game's own guess), and
 ##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none).

@@ -3,6 +3,8 @@ extends Control
 ## turned so you always face up; 60 m across. Marked players (8+ stars) show as a gold 5-point star with a dark
 ## outline, pinned to the rim when they're out of range. A floor label under it: GROUND / 1ST FLOOR / ROOF.
 
+const MinimapPlan := preload("res://ui/minimap_plan.gd")
+
 const SPAN := 60.0           # metres across the circle
 const PX_PER_M := 4          # floor plan resolution
 const GOLD := Color("#ffc83a")
@@ -12,6 +14,8 @@ const HIDE_SEE := 15.0                       # how near a seeker shows on a hide
 const SHADER := """
 shader_type canvas_item;
 uniform sampler2D map : filter_linear;
+uniform sampler2D blocks : filter_linear;   // (a map with its own builder) its pieces, ui/minimap_plan.gd blocks()
+uniform bool use_blocks = false;
 uniform vec2 me;
 uniform vec2 right_v;
 uniform vec2 fwd_v;
@@ -28,6 +32,11 @@ void fragment() {
 	if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
 		vec4 m = texture(map, uv);
 		c = mix(c, m.rgb, m.a);
+		if (use_blocks) {   // where they cover over half, read smooth between the metres, its edge a pixel soft
+			float b = texture(blocks, uv).r;
+			float e = max(fwidth(b) * 0.75, 0.002);
+			c = mix(c, vec3(0.8), smoothstep(0.5 - e, 0.5 + e, b));
+		}
 	}
 	COLOR = vec4(c, 0.66 * smoothstep(0.5, 0.485, r) + 0.0);
 }
@@ -39,6 +48,7 @@ var level: Node = null
 var font: Font
 
 var _maps: Array[ImageTexture] = []   # ground, first floor, roof
+var _blocks: ImageTexture = null       # (a map with its own builder) its pieces' outline
 var _rect: ColorRect
 var _mat: ShaderMaterial
 var _label: Label
@@ -57,10 +67,18 @@ func _ready() -> void:
 	_w = float(bd.get("x1", 60)) - _x0
 	_d = float(bd.get("z1", 45)) - _z0
 	if level.get("site"):   # (a map with its own builder: the Valley) one picture for every height: water and the pieces
-		var t := ImageTexture.create_from_image(level.site.minimap_image(PX_PER_M))
+		# (drawn once for the map, about 0.15 s, and kept on it: the HUD is made anew for every match)
+		if not level.has_meta("minimap"):
+			level.set_meta("minimap", [ImageTexture.create_from_image(level.site.minimap_image(PX_PER_M)),
+					ImageTexture.create_from_image(MinimapPlan.blocks(_x0, _z0, int(_w), int(_d), level.site.minimap_blocks()))])
+		var kept: Array = level.get_meta("minimap")
+		var t: ImageTexture = kept[0]
 		_maps = [t, t, t]
+		_blocks = kept[1]
 	else:
-		_maps = [_plan(0.0, 0.8, 2.2, true), _plan(5.5, 6.6, 7.8, false), _plan(10.9, 11.6, 12.8, false)]
+		if not level.has_meta("minimap"):   # (kept the same way)
+			level.set_meta("minimap", [_plan(0.0, 0.8, 2.2, true), _plan(5.5, 6.6, 7.8, false), _plan(10.9, 11.6, 12.8, false)])
+		_maps.assign(level.get_meta("minimap"))
 	_mat = ShaderMaterial.new()
 	var sh := Shader.new()
 	sh.code = SHADER
@@ -68,6 +86,9 @@ func _ready() -> void:
 	_mat.set_shader_parameter("span", SPAN)
 	_mat.set_shader_parameter("origin", Vector2(_x0, _z0))
 	_mat.set_shader_parameter("size_m", Vector2(_w, _d))
+	if _blocks:
+		_mat.set_shader_parameter("blocks", _blocks)
+		_mat.set_shader_parameter("use_blocks", true)
 	_rect = ColorRect.new()
 	_rect.material = _mat
 	_rect.size = size
@@ -90,25 +111,22 @@ func _plan(floor_lo: float, band_lo: float, band_hi: float, ground: bool) -> Ima
 	img.fill(Color(0, 0, 0, 0))
 	var h: Dictionary = level.house
 	if ground and not h.is_empty():
-		img.fill_rect(_px_rect(-float(h.x), -float(h.z), float(h.x), float(h.z)), Color(0.24, 0.24, 0.24, 1))
+		_box(img, -float(h.x), -float(h.z), float(h.x), float(h.z), Color(0.24, 0.24, 0.24, 1))
 	for b in level.layout.boxes:
 		var a: Array = b.b
 		var top := float(a[4])
 		if not ground and top >= floor_lo and top <= band_lo and float(a[4]) - float(a[1]) < 1.0:
-			img.fill_rect(_px_rect(a[0], a[2], a[3], a[5]), Color(0.24, 0.24, 0.24, 1))
+			_box(img, a[0], a[2], a[3], a[5], Color(0.24, 0.24, 0.24, 1))
 	for b in level.layout.boxes:
 		var a: Array = b.b
 		if float(a[1]) < band_hi and float(a[4]) > band_lo:
 			var glass: bool = int(b.g) == 1 or b.p == "glass"
-			img.fill_rect(_px_rect(a[0], a[2], a[3], a[5]), Color(0.5, 0.55, 0.6, 1) if glass else Color(0.8, 0.8, 0.8, 1))
+			_box(img, a[0], a[2], a[3], a[5], Color(0.5, 0.55, 0.6, 1) if glass else Color(0.8, 0.8, 0.8, 1))
 	return ImageTexture.create_from_image(img)
 
-func _px_rect(x0: float, z0: float, x1: float, z1: float) -> Rect2i:
-	var px0 := int((minf(x0, x1) - _x0) * PX_PER_M)
-	var pz0 := int((minf(z0, z1) - _z0) * PX_PER_M)
-	var px1 := int(ceilf((maxf(x0, x1) - _x0) * PX_PER_M))
-	var pz1 := int(ceilf((maxf(z0, z1) - _z0) * PX_PER_M))
-	return Rect2i(px0, pz0, maxi(1, px1 - px0), maxi(1, pz1 - pz0))
+## a box's footprint on the plan, its edges smoothed (15 Dec, ui/minimap_plan.gd; they snapped to a quarter metre)
+func _box(img: Image, x0: float, z0: float, x1: float, z1: float, c: Color) -> void:
+	MinimapPlan.rect(img, PX_PER_M, x0 - _x0, z0 - _z0, x1 - _x0, z1 - _z0, c)
 
 func floor_index(y: float) -> int:
 	return 0 if y < 4.5 else (1 if y < 10.0 else 2)

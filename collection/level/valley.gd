@@ -24,6 +24,7 @@ const Perches := preload("res://level/valley_perches.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
 const RockLook := preload("res://level/rock_look.gd")
+const MinimapPlan := preload("res://ui/minimap_plan.gd")
 const S := 1.3
 const LAYOUT := "res://level/valley/valley_layout.json"
 const LOOK := "res://level/valley/valley.glb"
@@ -805,19 +806,18 @@ func backdrop_shots() -> Array:
 	return out
 
 ## the minimap's picture: water and the colliders' footprints, px_per_m to a metre
+## (15 Dec: drawn smooth, ui/minimap_plan.gd; the pieces are minimap_blocks())
 func minimap_image(px_per_m: int) -> Image:
-	var img := Image.create(int(HX * 2.0), int(HZ * 2.0), false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.3, 0.36, 0.28, 0.55))
-	for j in img.get_height():
-		for i in img.get_width():
-			if height(-HX + i + 0.5, -HZ + j + 0.5) < WATER_Y:
-				img.set_pixel(i, j, Color(0.3, 0.45, 0.55, 1))
+	return MinimapPlan.ground(-HX, -HZ, int(HX * 2.0), int(HZ * 2.0), px_per_m, height, WATER_Y,
+			Color(0.3, 0.36, 0.28, 0.55), Color(0.3, 0.36, 0.28, 0.55), 1.0)
+
+## the minimap's solid pieces: every collider over a metre square and a metre tall
+func minimap_blocks() -> Array:
+	var out: Array = []
 	for b in boxes:
 		if b.end.y - b.position.y > 1.0 and b.size.x * b.size.z > 1.0:
-			var r := Rect2i(int(b.position.x + HX), int(b.position.z + HZ), maxi(1, int(b.size.x)), maxi(1, int(b.size.z)))
-			img.fill_rect(r.intersection(Rect2i(0, 0, img.get_width(), img.get_height())), Color(0.8, 0.8, 0.8, 1))
-	img.resize(int(HX * 2.0) * px_per_m, int(HZ * 2.0) * px_per_m, Image.INTERPOLATE_BILINEAR)
-	return img
+			out.append(Rect2(b.position.x, b.position.z, b.size.x, b.size.z))
+	return out
 
 # ---------------------------------------------------------------- what the game asks a map's builder (level/maps.gd)
 
