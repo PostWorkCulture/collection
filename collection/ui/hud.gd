@@ -921,6 +921,8 @@ func _fill_players() -> void:
 	var teams_on: bool = hs_t != null and not (hs_t.teams[0] as Array).is_empty()
 	if _team_box:
 		_team_box.visible = teams_on
+	if _head_d:   # (the teams have their own column heads)
+		(_head_d.get_parent().get_parent() as Control).visible = not teams_on
 	if teams_on:   # (Hide & Seek: the two teams, _fill_teams)
 		for r in _lb_rows:
 			(r.plate as PanelContainer).visible = false
@@ -1327,11 +1329,16 @@ func _start_shout() -> void:
 ## etc (in same style as the rules on count down at start). This info should replace the kill feed for this mode") a
 ## stack of dark cards low in the middle, the newest at the bottom: one big line, names in their team's colour, a smaller
 ## line under it; each slams in, stays NEWS_T and fades. NEWS_MAX at once.
+## (Pete, 15 Dec: "move the pop up notices to the right of the screen where there's space so it doesn't get in the way of
+## your view too much … Things like you found jinx etc … can stay central") news about you stays low in the middle;
+## the rest goes down the right, between the minimap and the weapon box, a size smaller and right-aligned.
 const NEWS_T := 3.4
 const NEWS_MAX := 3
-var _news_box: VBoxContainer
+var _news_box: VBoxContainer    # news about you, low in the middle
+var _news_side: VBoxContainer   # everyone else's, on the right
 var news_shown := 0        # (the checks)
 var news_last := ""        # (the checks) the newest card's words
+var news_last_side := false   # (the checks) the newest card went on the right
 func _build_news() -> void:
 	_news_box = VBoxContainer.new()
 	_news_box.add_theme_constant_override("separation", 8)
@@ -1339,47 +1346,54 @@ func _build_news() -> void:
 	_news_box.custom_minimum_size.x = 1000
 	_pin(_news_box, Control.PRESET_CENTER_BOTTOM, -500, -150, false, true)
 	add_child(_news_box)
+	_news_side = VBoxContainer.new()
+	_news_side.add_theme_constant_override("separation", 8)
+	_pin(_news_side, Control.PRESET_TOP_RIGHT, -24, 268, true, false)
+	add_child(_news_side)
 
 func _on_hide_news(parts: Array, sub: String) -> void:
 	if game == null or game.hide_seek == null or game.state != "fight":
 		return
 	var hs: Node = game.hide_seek
+	var mine := parts.has(player)
+	var box: VBoxContainer = _news_box if mine else _news_side
 	var card := _card()
 	var cs := card.get_theme_stylebox("panel") as StyleBoxFlat
 	cs.bg_color.a = 0.8   # (as the countdown's rules card)
-	cs.content_margin_left = 26
-	cs.content_margin_right = 26
-	cs.content_margin_top = 10
-	cs.content_margin_bottom = 12
-	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cs.content_margin_left = 26 if mine else 18
+	cs.content_margin_right = 26 if mine else 18
+	cs.content_margin_top = 10 if mine else 7
+	cs.content_margin_bottom = 12 if mine else 9
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if mine else Control.SIZE_SHRINK_END
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	card.add_child(v)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12 if mine else 9)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER if mine else BoxContainer.ALIGNMENT_END
 	v.add_child(row)
 	var words: Array[String] = []
 	for p in parts:
 		var l: Label
 		if p is Node and is_instance_valid(p):
-			l = _label(40, hs.team_col(p), "num")
+			l = _label(40 if mine else 28, hs.team_col(p), "num")
 			l.text = "YOU" if p == player else String(p.display_name).to_upper()
 		else:
-			l = _label(32, WHITE, "strong")
+			l = _label(32 if mine else 23, WHITE, "strong")
 			l.text = String(p)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(l)
 		words.append(l.text)
 	if sub != "":
-		var s := _label(18, Color(1, 1, 1, 0.72), "text")
+		var s := _label(18 if mine else 15, Color(1, 1, 1, 0.72), "text")
 		s.text = sub
-		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if mine else HORIZONTAL_ALIGNMENT_RIGHT
 		v.add_child(s)
-	_news_box.add_child(card)
-	while _news_box.get_child_count() > NEWS_MAX:
-		_news_box.get_child(0).free()
+	box.add_child(card)
+	while box.get_child_count() > NEWS_MAX:
+		box.get_child(0).free()
 	news_shown += 1
+	news_last_side = not mine
 	news_last = " ".join(words) + (" / " + sub if sub != "" else "")
 	card.modulate.a = 0.0
 	card.scale = Vector2(1.25, 1.25)
@@ -1395,7 +1409,8 @@ func _on_hide_news(parts: Array, sub: String) -> void:
 ## a news card grows from its middle (once it's laid out; it may be gone by then, pushed off by newer ones)
 func _news_pivot(card: Variant) -> void:   # (untyped: a freed card can't be passed as a Control)
 	if is_instance_valid(card):
-		(card as Control).pivot_offset = (card as Control).size * 0.5
+		var c := card as Control
+		c.pivot_offset = c.size * 0.5 if c.get_parent() == _news_box else Vector2(c.size.x, c.size.y * 0.5)   # (the right's from its right edge)
 
 ## (Hide & Seek, Pete, 15 Dec: "It should be more obvious who is on the red and blue team ... List the 2 teams separately
 ## with a gap between them"; no points, no found) the players' list as two teams: yours (blue) on top, the other (red)
@@ -1422,12 +1437,13 @@ func _build_teams() -> void:
 		nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_float(nm)
 		h.add_child(nm)
-		var role := _label(9, Color(1, 1, 1, 0.75), "cap")
+		# (Pete, 15 Dec: "Make the hiding rounds and seeking rounds won in yellow so it matches the score colour")
+		var role := _label(9, GOLD, "cap")
 		role.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		role.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_float(role)
 		h.add_child(role)
-		var wl := _label(9, Color(1, 1, 1, 0.75), "cap")
+		var wl := _label(9, GOLD, "cap")
 		wl.text = "ROUNDS WON"
 		wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_float(wl)
@@ -1438,7 +1454,22 @@ func _build_teams() -> void:
 		w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_float(w)
 		h.add_child(w)
-		_team_heads.append({"name": nm, "role": role, "wins": w})
+		# (Pete, 15 Dec: "Players/caught should appear below the blue/red team line … also … above red team") each
+		# team's own column heads, under its title
+		var cols := _player_row(_team_box)
+		(cols.plate.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = Color(0, 0, 0, 0)
+		for c in ["name", "d"]:
+			var hl: Label = cols[c]
+			hl.add_theme_font_override("font", UI.spaced(UI.text(600), 2))
+			hl.add_theme_font_size_override("font_size", 9)
+			hl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+			_float(hl)
+		cols.name.text = "PLAYERS"
+		cols.d.text = "CAUGHT"
+		cols.d.custom_minimum_size.x = HIDE_COL_W
+		for c in ["stars", "k"]:
+			(cols[c] as Label).visible = false
+		_team_heads.append({"name": nm, "role": role, "wins": w, "cols": cols.plate})
 
 func _fill_teams(hs: Node) -> void:
 	if _team_box == null:
@@ -1459,7 +1490,7 @@ func _fill_teams(hs: Node) -> void:
 		(hd.role as Label).text = "·  SEEKING" if seeking else "·  HIDING"
 		(hd.wins as Label).text = str(hs.team_wins(t))
 		var rows: Array = _team_rows[k]
-		var at: int = _team_box.get_children().find(_team_heads[k].name.get_parent()) + 1
+		var at: int = _team_box.get_children().find(_team_heads[k].cols) + 1
 		while rows.size() < members.size():
 			var r := _player_row(_team_box)
 			_team_box.move_child(r.plate, at + rows.size())

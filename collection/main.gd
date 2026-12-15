@@ -5396,7 +5396,7 @@ func _hide_checks() -> void:
 		if String(l).contains(" found "):
 			found_line = l
 	var catch_news: String = hud.news_last if hud.news_shown > news0 else "-"
-	var news_cards: int = hud._news_box.get_child_count()
+	var news_cards: int = hud._news_box.get_child_count() if not hud.news_last_side else -1   # (-1: it went on the right, not the middle)
 	await _snap("hide_02a_found_news.png")
 	_log("AUTOTEST hide catch: a hider can swing=%s, you can=%s; your bat caught %s=%s (in jail, inside its bars, no bat, not counted hidden), hurt=%s, found %d, feed \"%s\" logged, feed lines shown %d; news \"%s\", cards up %d (want false, true, true, false, 1, \"You found ...\", 0, \"YOU FOUND <name> / Off to jail · 3 still hiding\", 1)" % [hider_swing, seeker_swing, d0.display_name, caught, d0.hp < hp0, int(hs.found.get(player, 0)), found_line, hud._feed.get_child_count(), catch_news, news_cards])
 	await _binos_checks(hs, d0)
@@ -5484,7 +5484,7 @@ func _hide_checks() -> void:
 	var news_r0: int = hud.news_shown
 	hs.phase_t = hs.REVEAL_T - 1.0
 	await _wait(1.2)
-	_log("AUTOTEST hide reveal: on at %.0f s=%s, news \"%s\" (want true, \"20 SECONDS LEFT / Everyone still hiding shows on the map\"; the seeker bots' chase is in the bots match's line)" % [hs.REVEAL_T, hs.revealing(), hud.news_last if hud.news_shown > news_r0 else "-"])
+	_log("AUTOTEST hide reveal: on at %.0f s=%s, news \"%s\", on the right (not about you)=%s (want true, \"20 SECONDS LEFT / Everyone still hiding shows on the map\", true; the seeker bots' chase is in the bots match's line)" % [hs.REVEAL_T, hs.revealing(), hud.news_last if hud.news_shown > news_r0 else "-", hud.news_last_side])
 	await _snap("hide_06_reveal.png")
 	# best of 3: settled at 2 rounds won, else after round 3
 	var w_was: Array = hs.wins.duplicate()
