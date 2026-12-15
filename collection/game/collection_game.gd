@@ -9,7 +9,8 @@ extends Node3D
 ## Going down costs 2 stars, dying costs the rest; lost stars lie where you fell for 10 s (approved improvement; 20 s until Pete, 1 Dec).
 ## 8+ stars and you're marked: outlined through walls and pinned on every minimap. Cashing in takes 5 s: start it
 ## standing at the shop, then a rainbow cone goes up over it and you can move and fight inside it while it counts
-## (Pete, 4 Dec); stepping out or going down stops it. First to cash in wins.
+## (Pete, 4 Dec); stepping out or going down stops it. First to cash in wins; if nobody has when the 6-minute clock
+## runs out, whoever holds the most stars does, a tie playing on till one is ahead (15 Dec, _tick_limit).
 ## Four shops: three in lawn corners against the boundary hedge and one on the roof (Pete, 3 Dec); only one is open. It moves to another corner every
 ## minute, when a cash-in there is cut short by going down, and when stars dropped by a downed or killed player are picked up
 ## near it (Pete, 26 Nov). Which one is open only shows close up: a faint pad and a warm glow on its sign (Pete, 30 Nov).
@@ -59,6 +60,10 @@ var splat: Node = null                # game/modes/splat_mode.gd in Splat Sniper
 var paint: Node = null                # and its paint (paint/paint.gd), which fighter.gd hands each shot
 
 const STARS := 10             # to win
+# Star Hunt's clock (15 Dec, the whole-game review's tier 1; the length is ours: King of the Hill's 6 minutes, Pete's
+# pick there). A match had no clock and could go on for ever: 3 of 6 bot matches on the Cove never ended.
+const TIME := 360.0
+const LAST_MINUTE := 60.0     # the gong
 const LOSE := 2               # lost when you go down
 const DIE_DROP := 5           # dying loses them all, but only this many drop for others to take (Pete, 3 Dec)
 const MARK := 8               # marked from here
@@ -113,6 +118,10 @@ var state := "loading"               # loading → countdown → fight → won
 var clock := 0.0                     # counts up from the start of the fight
 var countdown := COUNTDOWN
 var winner: Node = null
+var overtime := false                # Star Hunt: the clock ran out on a tie at the top
+var on_time := false                 # (how_won) Star Hunt was won on the clock, not by a cash-in
+var no_limit := false                # (the scripted checks, which stand about for minutes) no clock: it counts up
+var _warned := false                 # the last minute's gong has gone
 var cash_point := Vector3.ZERO       # where you stand to cash in: just in front of the shop
 var cash_t := {}                     # fighter → seconds stood at the shop
 var _cash_seen := {}                 # fighter → cash_t at the end of the last tick (a drop to 0 means it was cut short)
@@ -394,17 +403,22 @@ func rules() -> PackedStringArray:
 	for r in String(level.text("goal")).split(" · "):
 		if r != "Start with a bat":
 			out.append(r[0].to_upper() + r.substr(1))
+	out.append("Or hold the most stars after %d minutes" % int(TIME / 60.0))   # (15 Dec: the clock)
 	return out
 
-## the clock as shown (the HUD, pause): counting up in Collection, down from 6:00 in King of the Hill, and in Hide &
-## Seek the hiding time, then the hunt's
+## the clock as shown (the HUD, pause): counting down from 6:00 in Star Hunt (15 Dec; up till then) and King of the
+## Hill, from 5:00 in Sniper Splat!, "OT" in overtime, and in Hide & Seek the hiding time, then the hunt's
 func clock_text() -> String:
-	if (king and king.overtime) or (splat and splat.overtime):
+	if (king and king.overtime) or (splat and splat.overtime) or overtime:
 		return "OT"
 	if hide_seek:
 		return hide_seek.clock_text()
-	var secs: int = ceili(king.time_left()) if king else (ceili(splat.time_left()) if splat else int(clock))
+	var secs: int = ceili(king.time_left()) if king else (ceili(splat.time_left()) if splat else (int(clock) if no_limit else ceili(time_left())))
 	return "%d:%02d" % [secs / 60, secs % 60]
+
+## Star Hunt's clock: seconds left; 0 in overtime
+func time_left() -> float:
+	return maxf(0.0, TIME - clock)
 
 ## what the standings count: stars, the crown's points, Hide & Seek's, or Splat Snipers' eliminations
 func score_of(f: Node) -> int:
@@ -472,11 +486,43 @@ func _physics_process(dt: float) -> void:
 				return
 			_tick_stars(dt)
 			_tick_cash_in(dt)
+			_tick_limit()
 			_tick_refill()
 			_sparkle_covers()
 			shop_t -= dt
 			if shop_t <= 0.0 and not _cashing():   # (never mid cash-in)
 				move_shop("")
+
+## Star Hunt's 6-minute clock (15 Dec): the gong with a minute left; at 0:00 whoever holds the most stars wins, or a tie
+## at the top goes to overtime, which ends the moment one of them is ahead (the next star, or the other going down),
+## as King of the Hill's does, or with a cash-in
+func _tick_limit() -> void:
+	if no_limit or state != "fight":
+		return
+	var left := time_left()
+	if not _warned and left <= LAST_MINUTE:
+		_warned = true
+		Sfx.play_ui(self, "gong", -6.0)
+		feed("1 minute left", false)
+	if left > 0.0:
+		return
+	var best := -1
+	var top: Array = []
+	for f in fighters:
+		var n := int(f.stars)
+		if n > best:
+			best = n
+			top = [f]
+		elif n == best:
+			top.append(f)
+	if top.size() == 1:
+		on_time = true
+		_win(top[0])
+	elif not overtime:
+		overtime = true
+		Sfx.play_ui(self, "gong", -4.0)
+		center_msg.emit("OVERTIME", "A tie at %d · the next star wins" % best, 2.5)
+		feed("Time's up: a tie at %d. Overtime" % best, false)
 
 func _tick_stars(dt: float) -> void:
 	# taking stars
@@ -902,7 +948,7 @@ func _win(f: Node) -> void:
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
 	if not hide_seek:
-		Sfx.play_ui(self, "crown_take" if (king or splat) else "cash", 1.5 if (king or splat) else -2.0)
+		Sfx.play_ui(self, "crown_take" if (king or splat) else ("gong" if on_time else "cash"), 1.5 if (king or splat) else -2.0)
 	var you_won: bool = f.is_player
 	if hide_seek:   # (Pete, 14 Dec: the winning team wins)
 		you_won = hide_seek.won_by(hide_seek._player())
@@ -924,6 +970,8 @@ func how_won() -> String:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
 	if splat:
 		return "splatted the most, %d" % (splat.points(winner) if winner else 0)
+	if on_time and winner:   # (Star Hunt on the clock, 15 Dec)
+		return "had the most stars, %d" % int(winner.stars)
 	return "cashed in %d stars" % STARS
 
 # ---------------------------------------------------------------- room echo
@@ -2350,6 +2398,9 @@ func reset_match() -> void:
 	clock = 0.0
 	countdown = COUNTDOWN
 	winner = null
+	overtime = false
+	on_time = false
+	_warned = false
 	alarm_ten = false
 	star_alarm.emit("clear")
 	_refilled_at.clear()

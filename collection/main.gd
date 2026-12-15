@@ -1634,6 +1634,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _map_stills(cfg)
 		return
 	_test_no_pause = true
+	# (15 Dec: Star Hunt's 6-minute clock) the scripted checks stand about for longer than a match; only the checks that
+	# play one keep it
+	game.no_limit = not (cfg.get("bots_match", false) or cfg.get("rematch", false) or cfg.get("quit_menu", false))
 	_log("AUTOTEST load: %d ms from start to playable (steps from %d ms: %s; nav bake %d ms)" % [load_ms, _t_start, ", ".join(load_steps), game.nav_ms])
 	_log("AUTOTEST load, the map's build in parts (ms): %s" % ", ".join(level.build_parts))
 	_log("AUTOTEST boxes=%d ladders=%d roof zips=%d (white ladders taken out: %s) lifts=%d spawns=%d dressed=%s, %d small things with a draw distance, floor furniture %d + %d, deck screens renamed %s (want 3)" % [level.get_child_count(), level.ladders.size(), level.roof_zips.size(), str(level.edits.get("ladders", [])), level.lifts.size(), level.spawns.size(), level.dressed, level.ranged, level.floor_things[0].size(), level.floor_things[1].size(), str(level.edits.get("fm_screens", 0))])
@@ -6401,6 +6404,7 @@ func _star_checks() -> void:
 		b.queue_free()
 	game.bonus.clear()
 	await _wait(1.0)
+	await _limit_checks()
 	# 6 stars, all inside the house (ground or first floor, never the roof), spread out
 	var act := _active_stars()
 	var inside := true
@@ -6697,7 +6701,55 @@ func _star_checks() -> void:
 		_end_podium()
 		bw.stars = 0
 	_log("AUTOTEST podium ended: camera back=%s hud=%s" % [player.cam.current, hud.visible])
+	# and a win on the clock (15 Dec): the match put back into play, one ahead when the time runs out
+	var how_cash: String = game.how_won()
+	var ahead: Node = dummies[0] if not dummies.is_empty() else player
+	game.state = "fight"
+	game.winner = null
+	game.no_limit = false
+	for f in game.fighters:
+		f.stars = 2
+	ahead.stars = 5
+	game.clock = game.TIME + 0.01
+	game._tick_limit()
+	_log("AUTOTEST star hunt time: a cash-in reads \"%s\"; at 0:00 one ahead -> state %s, winner %s, on time=%s, \"%s\" (want cashed in 10 stars; won, %s, true, had the most stars, 5)" % [how_cash, game.state, game.winner.display_name if game.winner else "none", game.on_time, game.how_won(), ahead.display_name])
 	player.force_input = false
+
+## Star Hunt's 6-minute clock (15 Dec): it counts down, the gong goes with a minute left, a tie at 0:00 is overtime and
+## still played; then the match is put back as it was (the win on the clock is tried at the end of _star_checks)
+func _limit_checks() -> void:
+	var clock_was: float = game.clock
+	var had := {}
+	for f in game.fighters:
+		had[f] = int(f.stars)
+	var other: Node = null
+	for f in game.fighters:
+		if f != player:
+			other = f
+			break
+	var up_text: String = game.clock_text()   # (no clock in the checks: it counts up)
+	game.no_limit = false
+	game.clock = 0.0
+	var shown_start: String = game.clock_text()
+	game.clock = game.TIME - 59.5
+	await _wait(0.2)
+	var shown_59: String = game.clock_text()
+	var warned: bool = game._warned
+	for f in game.fighters:
+		f.stars = 1
+	player.stars = 3
+	if other:
+		other.stars = 3
+	game.clock = game.TIME + 0.01
+	await _wait(0.2)
+	var ot: bool = game.overtime and game.state == "fight" and game.clock_text() == "OT"
+	_log("AUTOTEST star hunt clock: with no clock (the checks) it shows %s at %.0f s; with it %s at the start, %s with a minute left (want 6:00, 1:00), the gong's warning=%s, a tie at 0:00 -> overtime and still playing=%s (want true, true); rules: %s" % [up_text, clock_was, shown_start, shown_59, warned, ot, " / ".join(game.rules())])
+	game.no_limit = true
+	game.overtime = false
+	game._warned = false
+	game.clock = clock_was
+	for f in game.fighters:
+		f.stars = int(had[f])
 
 ## (6 Dec) a bot with a dry gun sent on a refill trip from about 16 m off the open shop (knowing which one is open, the
 ## gun crates away for the moment) gets there and comes back armed

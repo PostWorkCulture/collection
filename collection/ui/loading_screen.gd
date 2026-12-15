@@ -93,7 +93,7 @@ func _ready() -> void:
 		[map + "_1", "Find 10 stars", "You start with a bat. The stars are hidden " + Maps.text(map, "stars_where") + ": they hum, so follow the sound.", "HMMMM…", true, -1.6, 0.0],
 		[map + "_2", "Hang on to them", "Go down and you drop 2. Get eliminated and you lose them all: 5 drop for others.", "DROP 'EM!", false, 1.2, 12.0],
 		[map + "_3", "Cash in", "Hold 10 in the open shop's cone for 5 seconds. With 8 or more, you're marked.", "10! CASH IN", true, -0.8, 0.0],
-		["podium", "Win", "The first to cash in takes the top step.", "", false, 1.8, 8.0]]
+		["podium", "Win", "The first to cash in takes the top step. Nobody in 6 minutes? The most stars does.", "", false, 1.8, 8.0]]
 	if mode == "king":
 		panels = [
 			[map + "_king_1", "Grab the crown", "It waits on its stand " + Maps.text(map, "crown_where") + ". Run into it to wear it.", "MINE!", true, -1.6, 0.0],
