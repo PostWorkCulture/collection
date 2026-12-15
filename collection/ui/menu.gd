@@ -50,7 +50,7 @@ const ITEM_DIM := 0.55   # menu items not in focus
 const GROUPS := [
 	["Move", [["move_forward", "Forward"], ["move_back", "Back"], ["move_left", "Left"], ["move_right", "Right"], ["jump", "Jump (twice to double jump)"], ["crouch", "Crouch"]]],
 	["Fight", [["fire", "Attack (guns aim as they fire)"], ["aim", "Aim, or use your item"], ["weapon_melee", "Bat"], ["weapon_gun", "Gun"], ["interact", "Swap gun"]]],
-	["Items and view", [["use_mine", "Lay mine"], ["use_stun", "Throw stun"], ["camera_toggle", "First / third person"], ["scoreboard", "Scores (hold)"]]],
+	["Items and view", [["use_mine", "Lay mine"], ["use_stun", "Throw stun"], ["camera_toggle", "First / third person"], ["scoreboard", "Scores (hold)"], ["emote", "Dance"]]],
 ]
 const PAD := [["Left stick", "Move"], ["Right stick", "Look"], ["RT", "Attack"], ["LT", "Aim, or use your item"], ["A", "Jump"], ["B", "Crouch"],
 	["X", "Swap gun"], ["RB", "Bat / gun"], ["D-pad left", "Lay mine"], ["D-pad right", "Throw stun"], ["D-pad down", "Scores (hold)"], ["Back", "Camera"], ["Start", "Pause"]]

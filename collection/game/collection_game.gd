@@ -639,6 +639,8 @@ func _beside(p: Vector3) -> Vector3:
 
 func _take_star(f: Node, s: Node) -> void:
 	var at: Vector3 = s.global_position
+	if f.get("model") != null and f.model != null:   # (15 Dec) a smile for it
+		f.model.face("happy", 0.9)
 	if s.bonus:
 		bonus.erase(s)
 		s.queue_free()

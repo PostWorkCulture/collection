@@ -13,6 +13,7 @@ signal died(src: Node)
 signal got_up
 signal respawned
 signal dealt_hit(target: Node, amount: int, head: bool, finished: bool)
+signal took_out(victim: Node)   # you eliminated them, with anything (15 Dec)
 signal weapon_changed
 
 const Weapons := preload("res://weapons/weapons.gd")
@@ -430,9 +431,10 @@ func switch_character(cid: String) -> void:
 	_refresh_weapon_models()
 
 func apply_camera_mode() -> void:
-	var fp := Settings.camera_mode == "first" and not downed and is_player
-	_arm.spring_length = 0.0 if fp else 4.2
-	_arm.position = Vector3.ZERO if fp else Vector3(0.9, 0.55, 0)   # over the right shoulder
+	var fp := Settings.camera_mode == "first" and not downed and is_player and not _emote_view
+	_arm.spring_length = 0.0 if fp else (3.4 if _emote_view else 4.2)
+	_arm.position = Vector3.ZERO if fp else (Vector3(0, 0.2, 0) if _emote_view else Vector3(0.9, 0.55, 0))   # over the right shoulder
+	_arm.rotation.y = PI if _emote_view else 0.0   # (dancing: the camera comes round in front of you)
 	_body_mesh.visible = (not fp) and alive
 	_view.visible = fp and alive and is_player and not lying   # (flat on the floor: no hands up in front of you)
 	if model:
@@ -440,7 +442,43 @@ func apply_camera_mode() -> void:
 	cam.fov = Settings.fov
 
 func first_person() -> bool:
-	return is_player and Settings.camera_mode == "first" and not downed
+	return is_player and Settings.camera_mode == "first" and not downed and not _emote_view
+
+## ---- emotes in play (15 Dec, the review's tier 2): a dance or a cheer where you stand, on B or D-pad up ("emote").
+## Standing on the ground only; it ends when you move, jump, fire, aim or are hit. While yours lasts the camera
+## comes round in front of you, in first person too, so you see it. Each press is the next of PLAY_EMOTES. Bots
+## cheer after an elimination when nobody is about (bot_brain.gd).
+const PLAY_EMOTES := ["dance_raise_roof", "cel_cheer", "dance_shimmy", "cel_flex", "dance_kick_step", "dance_twist",
+		"dance_salsa", "dance_arm_wave", "dance_running_man", "cel_arms_back"]
+var _emote_view := false
+var _emote_n := -1
+var emotes_done := 0              # (the checks)
+func emote_now(which := "") -> bool:
+	if model == null or not alive or downed or lying or zip_ride or not is_on_floor() \
+			or Vector2(velocity.x, velocity.z).length() > 0.8 or (game != null and not game.fighting()):
+		return false
+	_emote_n += 1
+	model.emote(which if which != "" else PLAY_EMOTES[_emote_n % PLAY_EMOTES.size()])
+	emotes_done += 1
+	return model.is_emoting()
+
+func emoting() -> bool:
+	return model != null and model.is_emoting()
+
+func stop_emote() -> void:
+	if model:
+		model.stop_emote()
+
+## yours: the camera out in front while it lasts, and any button ends it (that press does nothing else)
+func _emote_input() -> void:
+	if emoting() and (in_fire or in_aim or in_jump):
+		stop_emote()
+		in_fire = false
+		in_aim = false
+		in_jump = false
+	if _emote_view != emoting():
+		_emote_view = emoting()
+		apply_camera_mode()
 
 func current_weapon() -> String:
 	if slot == "binos" and is_instance_valid(binos):   # (Hide & Seek: the binoculars as a weapon of their own, Pete, 14 Dec)
@@ -537,6 +575,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k)) * _binos_look()
 		yaw -= e.relative.x * s
 		pitch = clamp(pitch - e.relative.y * s * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
+	if e.is_action_pressed("emote"):
+		emote_now()
 	if e.is_action_pressed("camera_toggle"):
 		Settings.camera_mode = "first" if Settings.camera_mode == "third" else "third"
 		Settings.save()
@@ -611,6 +651,7 @@ func _read_player_input(dt: float) -> void:
 		in_aim = _aim_on
 	else:
 		in_aim = Input.is_action_pressed("aim") and not _aim_eaten
+	_emote_input()
 	_crouch_input(dt)
 	# controller right stick looks around: its own deadzone and a curve (fine aim near the middle, full speed at the
 	# edge), and held right over it turns faster after a moment (controller pass, AAA phase 6)
@@ -834,8 +875,10 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	last_by = src
 	hurt.emit(dmg, src, head)
 	_flinch(dmg, src)
+	stop_emote()
 	if model and not downed:
-		model.hurt(dmg >= 40 or head)   # the bigger flinch for a heavy hit or a headshot
+		# the bigger flinch for a heavy hit or a headshot, away from where it came from
+		model.hurt(dmg >= 40 or head, ((src as Node3D).global_position - global_position) if src is Node3D and src != self else Vector3.ZERO)
 	if downed:
 		dhp -= dmg
 		if dhp <= 0.0:
@@ -918,6 +961,10 @@ func _die(src: Node) -> void:
 	if src and src != self and "kills" in src:
 		src.kills += 1
 		src.streak += 1
+		if src.get("model") != null and src.model != null:   # (15 Dec) pleased with it
+			src.model.face("happy", 2.2)
+		if src.has_signal("took_out"):
+			src.took_out.emit(self)
 		killed_by[src.get_instance_id()] = int(killed_by.get(src.get_instance_id(), 0)) + 1
 	collision_layer = 0
 	collision_mask = LAYER_WORLD
@@ -1094,6 +1141,8 @@ func stun(secs: float, strength: float) -> void:
 	ads = false
 	ads_k = 0.0
 	throw_aim = false   # (a held throw is dropped)
+	if model:   # (15 Dec) wide eyes, mouth an O
+		model.face("shock", minf(secs, 1.6))
 	if is_player:
 		flash_a = maxf(flash_a, clampf(0.7 + 0.3 * strength, 0.0, 1.0))
 		rumble(0.6, 0.75, minf(secs, 0.8))

@@ -22,7 +22,7 @@ const SHOW_FOR := 8.0     # seconds an event tip stays up
 const GAP := 0.7          # between one card going and the next coming in
 ## controller names for the keys (the controls screen's list)
 const PAD := {"fire": "RT", "aim": "LT", "jump": "A", "crouch": "B", "interact": "X", "weapon_melee": "RB",
-	"weapon_gun": "RB", "use_mine": "D-pad ←", "use_stun": "D-pad →", "camera_toggle": "Back", "@move": "Left stick"}
+	"weapon_gun": "RB", "use_mine": "D-pad ←", "use_stun": "D-pad →", "emote": "D-pad ↑", "camera_toggle": "Back", "@move": "Left stick"}
 
 var player: Node
 var game: Node

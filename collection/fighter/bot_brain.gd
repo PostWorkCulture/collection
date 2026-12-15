@@ -220,6 +220,7 @@ func _ready() -> void:
 		game.shop_moved.connect(_on_shop_moved)
 	f.died.connect(func(src): killer = src; seen.clear())
 	f.hurt.connect(func(_a, _src, _h): _dodge_t = 0.5)
+	f.took_out.connect(_on_took_out)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
@@ -252,6 +253,44 @@ func set_difficulty(d: String) -> void:
 	_d = DIFF.get(d, DIFF["normal"])
 	f.dmg_mul = float(_d.dmg)
 	f.can_headshot = d != "easy"
+
+## ---- a cheer after an elimination (15 Dec, "emotes in play"): when nobody else is in sight within CHEER_CLEAR m, a
+## bot sometimes stops where it is and celebrates for a second or two (more often on Easy, seldom on Hard). A hit
+## ends it at once.
+const CHEER_CLEAR := 22.0
+const CHEER_CHANCE := {"easy": 0.65, "normal": 0.45, "hard": 0.2}
+const CHEERS := ["cel_cheer", "cel_flex", "cel_arms_back", "dance_raise_roof", "dance_shimmy"]
+var _cheer_t := 0.0
+var _cheer_on := false
+var cheers := 0                    # (the checks)
+func _on_took_out(victim: Node) -> void:
+	if not f.alive or f.downed or game == null or not game.fighting() or randf() > float(CHEER_CHANCE.get(difficulty, 0.4)):
+		return
+	for o in game.fighters:
+		if o != f and o != victim and o.alive and o.global_position.distance_to(f.global_position) < CHEER_CLEAR \
+				and _sees(f.eye_pos(), o.eye_pos()):
+			return
+	_cheer_t = 2.4
+	_cheer_on = false
+
+## true while it stands and cheers (nothing else is done that step)
+func _cheer(dt: float) -> bool:
+	if _cheer_t <= 0.0:
+		return false
+	_cheer_t -= dt
+	var over: bool = _cheer_t <= 0.0 or _now() - f.last_hurt < 0.3 or f.downed or (_cheer_on and not f.emoting())
+	if not over and not _cheer_on and f.is_on_floor() and Vector2(f.velocity.x, f.velocity.z).length() < 0.6:
+		_cheer_on = f.emote_now(CHEERS.pick_random())   # (once it has come to a stop)
+		if _cheer_on:
+			cheers += 1
+	if over:
+		_cheer_t = 0.0
+		f.stop_emote()
+		return false
+	f.in_move = Vector2.ZERO
+	f.in_fire = false
+	f.in_aim = false
+	return true
 
 func _now() -> float:
 	return Time.get_ticks_msec() * 0.001
@@ -1433,6 +1472,8 @@ func _physics_process(dt: float) -> void:
 	_jump_was = f.in_jump
 	f.in_jump = false
 	_count_shots()
+	if _cheer(dt):
+		return
 	if agent.is_inside_tree() and goal != Vector3.INF and agent.target_position.distance_to(goal) > 0.5:
 		agent.target_position = goal
 	if _replan_t > 0.0 and _now() >= _replan_t:

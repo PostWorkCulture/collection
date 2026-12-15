@@ -37,7 +37,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/game/          the match node: state and clock, fighters, stars, pickups, shop cash-in, win, respawns, glass, kill feed;
                            modes/: King of the Hill, Hide & Seek and Splat Snipers (splat_mode.gd) rules
 /collection/characters/    rigged characters: character_model.gd (animation tree, clip speeds, emotes), spine_twist.gd and hand_ik.gd
-                           (after-animation turns and hand IK), blink.gdshader (the face's drawn mouth and eyes, and the blink; measured
+                           (after-animation turns and hand IK), blink.gdshader (the face's drawn mouth and eyes, their expressions, and the blink; measured
                            per character by tools/characters/draw_face.py), one folder per character (<id>.glb + <id>.json clip list)
 /collection/fighter/       player/bot body, movement, camera, health, weapons in hand; view_hands.gd (the first-person hands on the bat and on every gun, the bat's swing, and drawing them and the weapon in front of the world); bot_brain.gd (the bots); dummy_brain.gd for tests
 /collection/weapons/       weapon stats (from the web game), weapon_model.gd (the bat, and the guns from guns/: 1v1's models, and Pete's AUG, Pistol and Revolver), hit/gun effects (effects.gd; fx.gd keeps the ones used many times a second: tracers, muzzle flashes, rings, a blast's drawn fire, with fx_add.gdshader and fx_fire.gdshader)

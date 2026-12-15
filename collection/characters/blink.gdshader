@@ -70,11 +70,35 @@ uniform vec2 drawn_patch = vec2(1.6, 2.2);  // the skin patch is whole out to .x
 uniform vec3 drawn_dark;         // their colour (linear)
 uniform vec3 drawn_skin[12];     // the skin's shade across each eye's patch, as mouth_skin, from the eye's middle
 uniform float soak = 0.6;        // how much of the glow the lines soak up (see the top)
+// Expressions (15 Dec, the review's tier 2; character_model.gd FACES): the drawn mouth bends, widens and opens, the
+// eyes grow, squint from below (a happy arch) and take a slanted lid (cross, or sad). All 0 (wide and big 1) is the
+// face as it was. The skin patches stay where the texture's own mouth and eyes are, and reach out to cover the
+// moved lines too.
+uniform float mouth_bend = 0.0;  // added to the curve's bend about its middle: + a wider smile, - towards a frown
+uniform float mouth_open = 0.0;  // how far the mouth opens below its line, in the middle (the face's units)
+uniform float mouth_wide = 1.0;  // its width, as times its own
+uniform float eye_big = 1.0;     // the eyes' size, as times their own
+uniform float eye_smile = 0.0;   // 0..1: the lower lid comes up in an arch (happy eyes)
+uniform float lid_tilt = 0.0;    // the upper lid's slant: + down towards the nose (cross), - down at the outside (sad)
 
 const float EYE_SOAK = 0.5;      // the eyes soak up half what the mouth does (see the top)
 const float SIZE = 1.6;         // the lid is bigger than the dark of the eye, so none of its rim shows round it
 const float LINE = 0.2;          // how thick the lid's edge is (eye half-heights)
 const float LID = 1.3;           // a drawn eye's lid comes down from this far above its middle to as far below
+const vec3 TONGUE = vec3(0.47, 0.085, 0.10);   // inside an open mouth, the lower part
+
+// how far q is from the curve y = c.x + c.y x + c.z x^2 between xr.x and xr.y (its nearest point by Newton's method)
+float curve_dist(vec2 q, vec3 c, vec2 xr) {
+	float x = clamp(q.x, xr.x, xr.y);
+	for (int i = 0; i < 4; i++) {
+		float f = c.x + c.y * x + c.z * x * x;
+		float d1 = c.y + 2.0 * c.z * x;
+		float g1 = (x - q.x) + (f - q.y) * d1;
+		float g2 = 1.0 + d1 * d1 + (f - q.y) * 2.0 * c.z;
+		x = clamp(x - g1 / max(g2, 0.25), xr.x, xr.y);
+	}
+	return distance(q, vec2(x, c.x + c.y * x + c.z * x * x));
+}
 
 void vertex() {
 	// towards the eye by a little, more the further off it is (model units; a body is about 3 tall), and never by
@@ -102,25 +126,43 @@ void fragment() {
 	}
 	if (mouth_on && on_face) {
 		vec2 q = UV2;
-		float x = clamp(q.x, mouth_x.x, mouth_x.y);   // the curve's nearest point, by Newton's method
-		for (int i = 0; i < 4; i++) {
-			float f = mouth_curve.x + mouth_curve.y * x + mouth_curve.z * x * x;
-			float d1 = mouth_curve.y + 2.0 * mouth_curve.z * x;
-			float g1 = (x - q.x) + (f - q.y) * d1;
-			float g2 = 1.0 + d1 * d1 + (f - q.y) * 2.0 * mouth_curve.z;
-			x = clamp(x - g1 / max(g2, 0.25), mouth_x.x, mouth_x.y);
+		float d_rest = curve_dist(q, mouth_curve, mouth_x);   // (the patch covers the texture's own mouth, here)
+		float d = d_rest;                                     // (and the line is drawn here: the same, at rest)
+		float gape = 0.0;                                     // 1 inside an open mouth
+		float tongue = 0.0;
+		float aa = max(px, 0.00002);
+		if (abs(mouth_bend) > 0.01 || mouth_open > 0.0002 || abs(mouth_wide - 1.0) > 0.005) {
+			float x0 = 0.5 * (mouth_x.x + mouth_x.y);
+			float hw = 0.5 * (mouth_x.y - mouth_x.x);
+			float w = hw * mouth_wide;
+			// the same curve with more or less bend about its middle: the ends go up as the middle comes down
+			vec3 c = vec3(mouth_curve.x + mouth_bend * (x0 * x0 - 0.4 * w * w), mouth_curve.y - 2.0 * mouth_bend * x0,
+				mouth_curve.z + mouth_bend);
+			d = curve_dist(q, c, vec2(x0 - w, x0 + w));
+			if (mouth_open > 0.0002) {
+				float u = (q.x - x0) / max(w, 0.0001);
+				float deep = mouth_open * max(1.0 - u * u, 0.0);   // (deepest in the middle, shut at the corners)
+				float top = c.x + c.y * q.x + c.z * q.x * q.x;
+				gape = clamp((top - q.y) / aa + 0.5, 0.0, 1.0) * clamp((q.y - (top - deep)) / aa + 0.5, 0.0, 1.0)
+					* clamp(deep / aa, 0.0, 1.0) * step(abs(u), 1.0);
+				tongue = gape * smoothstep(0.42, 0.62, (top - q.y) / max(mouth_open, 0.0001));
+				if (abs(u) < 1.0) {   // (how far below or above the opening, for the patch)
+					d_rest = min(d_rest, max(max(top - deep - q.y, q.y - top), 0.0));
+				}
+			}
+			d_rest = min(d_rest, d);
 		}
-		float d = distance(q, vec2(x, mouth_curve.x + mouth_curve.y * x + mouth_curve.z * x * x));
-		if (d < mouth_patch.y) {
-			patch = 1.0 - smoothstep(mouth_patch.x, mouth_patch.y, d);
+		if (d_rest < mouth_patch.y) {
+			patch = 1.0 - smoothstep(mouth_patch.x, mouth_patch.y, d_rest);
 			vec3 shade = mouth_skin[0] + mouth_skin[1] * q.x + mouth_skin[2] * q.y + mouth_skin[3] * q.x * q.x
 				+ mouth_skin[4] * q.y * q.y + mouth_skin[5] * q.x * q.y;
-			float aa = max(px, 0.00002);
 			// (its edge a pixel soft; thinner than a pixel, far off, it fades instead of flickering)
 			float line = clamp((mouth_half - d) / aa + 0.5, 0.0, 1.0) * clamp(2.0 * mouth_half / aa, 0.0, 1.0);
+			line = max(line, gape);
 			vec3 sk = ref * shade;
-			mouth_col = mix(sk, mouth_dark, line) - sk * (soak * line * line * line);
-			mouth_ink = line;
+			float inky = line * (1.0 - tongue);   // (the tongue is lit like the face, and soaks up no glow)
+			mouth_col = mix(mix(sk, mouth_dark, line), ref * TONGUE, tongue) - sk * (soak * inky * inky * inky);
+			mouth_ink = inky;
 		}
 	}
 	// ---- the drawn eyes, and their lids
@@ -138,13 +180,18 @@ void fragment() {
 				+ drawn_skin[i * 6 + 3] * d.x * d.x + drawn_skin[i * 6 + 4] * d.y * d.y + drawn_skin[i * 6 + 5] * d.x * d.y;
 			float aa = max(px / min(drawn_ab.x, drawn_ab.y), 0.001);
 			// (as the mouth: a pixel soft, and fading once the whole eye is under a pixel)
-			float ink = clamp((1.0 - f) / aa + 0.5, 0.0, 1.0) * clamp(2.0 / aa, 0.0, 1.0);
-			float edge = LID - 2.0 * LID * shut;                    // where the lid has come down to
+			vec2 pe = p / eye_big;                                  // (the eye itself, bigger or smaller)
+			float fe = pow(pow(abs(pe.x), drawn_n) + pow(abs(pe.y), drawn_n), 1.0 / drawn_n);
+			float ink = clamp((1.0 - fe) / aa + 0.5, 0.0, 1.0) * clamp(2.0 / aa, 0.0, 1.0);
+			float edge = LID * eye_big - 2.0 * LID * eye_big * shut + lid_tilt * p.x * sign(drawn_c[i].x);   // where the lid has come down to
 			float open = clamp((edge - p.y) / aa + 0.5, 0.0, 1.0);   // 1 below it
+			// happy eyes: the lower lid comes up in an arch, higher in the middle, leaving a crescent
+			float low = mix(-2.0 * LID * eye_big, (0.2 - 0.85 * pe.x * pe.x) * eye_big, eye_smile);
+			float show = open * clamp((p.y - low) / aa + 0.5, 0.0, 1.0);
 			float across = (1.0 - smoothstep(0.0, LINE, p.y - edge)) * step(0.04, shut) * (1.0 - smoothstep(0.7, 0.95, shut))
 				* (1.0 - smoothstep(1.0, 1.25, f));
 			float arc = (1.0 - smoothstep(0.07, 0.16, abs(f - 0.95))) * smoothstep(0.1, -0.2, p.y) * smoothstep(0.6, 0.9, shut);
-			float dark = max(ink * open, max(across, arc) * (1.0 - open));
+			float dark = max(ink * show, max(across, arc) * (1.0 - open));
 			vec3 sk = ref * shade;
 			eye_col = mix(sk, drawn_dark, dark) - sk * (soak * EYE_SOAK * dark * dark * dark);
 			eye_ink = dark;

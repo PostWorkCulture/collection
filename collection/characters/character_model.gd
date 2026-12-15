@@ -105,6 +105,8 @@ var _jump_t := 0.0
 var _dead_t := 0.0
 var _hit_t := -1.0                 # time since the last flinch (< 0: none)
 var _hit_big := false
+var _hit_dir := Vector2.ZERO      # where the hit came from in her own frame (x her left, y her front); zero: not known
+var _hit_n := 0                   # light flinches take turns between three clips
 var _emote := ""                   # playing a celebration, dance or pose ("" = none)
 var _emote_t := 0.0
 var _emote_next := ""              # after a one-off celebration ends, this plays (a dance)
@@ -454,11 +456,18 @@ func _build_tree() -> void:
 	hk.xfade_time = 0.0
 	hk.add_input("light")
 	hk.add_input("medium")
+	hk.add_input("jolt")
+	hk.add_input("duck")
 	bt.add_node("hit_kind", hk)
 	bt.add_node("hit_light", _anim("hit_medium", 0.05, 0.5))   # the body-and-head jolt of the medium hit, at less strength
 	bt.add_node("hit_medium", _anim("hit_medium", 0.05, 0.9))
+	# (15 Dec, "more hit reactions") two more for the light hits to take turns with: the light-hit and the plain hit clips
+	bt.add_node("hit_jolt", _anim("hit_light", 0.03, 0.5))
+	bt.add_node("hit_duck", _anim("hit", 0.02, 0.45))
 	bt.connect_node("hit_kind", 0, "hit_light")
 	bt.connect_node("hit_kind", 1, "hit_medium")
+	bt.connect_node("hit_kind", 2, "hit_jolt")
+	bt.connect_node("hit_kind", 3, "hit_duck")
 	bt.add_node("hit_ts", AnimationNodeTimeScale.new())
 	bt.connect_node("hit_ts", 0, "hit_kind")
 	bt.add_node("hit_seek", AnimationNodeTimeSeek.new())
@@ -770,6 +779,17 @@ func tick(dt: float, f) -> void:
 		if _hit_t > span:
 			_hit_t = -1.0
 	tree.set("parameters/hit/blend_amount", amt if alive else 0.0)
+	# the face (FACES): down or dead sad, a long drop shocked, firing or swinging cross, an emote happy
+	if not f.alive or f.downed:
+		_face_base = "sad"
+	elif _emote != "":
+		_face_base = "bored" if _emote == "pose_bored" else "happy"
+	elif _state == "fall" and f.velocity.y < -12.0:
+		_face_base = "shock"
+	elif _fire_t > 0.7 or _swing_e >= 0.0:
+		_face_base = "cross"
+	else:
+		_face_base = ""
 	_blink(dt, not f.alive)
 	# spine and head: free running looks back towards the aim; fighting keeps the chest on the aim
 	var to_aim := wrapf(yaw - body_yaw, -PI, PI)
@@ -777,14 +797,18 @@ func tick(dt: float, f) -> void:
 	if alive and _swing_e >= 0.0 and not _swing_full:   # a swing on the run: the chest turns as the standing swing's hips do
 		twist.yaw += _swing_turn()
 	_crouch_k = move_toward(_crouch_k, 1.0 if alive and f.crouching and not fighting and _state == "ground" else 0.0, dt * 3.0)
-	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt \
-			+ (CROUCH_BACK * _crouch_k)   # + the flinch rocks the chest back; crouched, the back is held straighter
+	# the flinch rocks the chest away from where the hit came from (15 Dec): back from one in front, forward from one
+	# behind, over to the far side from one at the side, and the struck shoulder goes back. Not known: back, as before
+	var rock := _hit_dir.y if _hit_dir != Vector2.ZERO else 1.0
+	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt * rock \
+			+ (CROUCH_BACK * _crouch_k)   # (crouched, the back is held straighter)
+	twist.yaw += 0.3 * amt * _hit_dir.x * _hit_dir.y
 	twist.pitch -= _lean
 	# running, the chest is steadied against the clip's own rocking (spine_twist.gd), not while she swings or is hit
 	var steady_run: bool = alive and _state == "ground" and _kind in ["gun", "fight", "free"] and aspeed > 3.0 and amt <= 0.0 \
 			and not bool(tree.get("parameters/attack/active")) and not bool(tree.get("parameters/attack_full/active"))
 	twist.calm = move_toward(float(twist.calm), 1.0 if steady_run else 0.0, dt * 4.0)
-	twist.bank = _bank
+	twist.bank = _bank - 0.32 * amt * _hit_dir.x
 	if _climbing:
 		twist.pitch = 0.0
 	twist.steady = (1.0 if fighting else 0.9) if alive else (0.8 if (f.downed or flat) and f.alive else 0.0)
@@ -902,9 +926,15 @@ func fired() -> void:
 	_fire_t = 1.2
 
 ## a flinch: a light one for most hits, a bigger one for a heavy hit (bat, headshot)
-func hurt(big := false) -> void:
+func hurt(big := false, from := Vector3.ZERO) -> void:
+	face("hurt", 0.75 if big else 0.45)
+	_hit_dir = Vector2.ZERO
+	if from != Vector3.ZERO:   # which way the hit came from, in her own frame (x her left, y her front)
+		var d := Vector2(from.x, from.z).rotated(body_yaw)
+		_hit_dir = Vector2(d.x, d.y).normalized() if d.length() > 0.01 else Vector2.ZERO
 	if tree and seen and _state == "ground":
-		tree.set("parameters/hit_kind/transition_request", "medium" if big else "light")
+		_hit_n += 1
+		tree.set("parameters/hit_kind/transition_request", "medium" if big else ["light", "jolt", "duck"][_hit_n % 3])
 		tree.set("parameters/hit_seek/seek_request", 0.0)
 		_hit_t = 0.0
 		_hit_big = big
@@ -989,6 +1019,7 @@ func _setup_mouth(sm: ShaderMaterial, md: Dictionary, dd: Dictionary) -> bool:
 	for i in 6:
 		shade.append(Vector3(float(sk[0][i]), float(sk[1][i]), float(sk[2][i])))
 	sm.set_shader_parameter("mouth_curve", Vector3(float(md.curve[0]), float(md.curve[1]), float(md.curve[2])))
+	_mouth_z = float(md.curve[2])
 	sm.set_shader_parameter("mouth_x", Vector2(float(md.x[0]), float(md.x[1])))
 	sm.set_shader_parameter("mouth_half", float(md.half))
 	sm.set_shader_parameter("mouth_patch", Vector2(float(md.patch[0]), float(md.patch[1])))
@@ -1032,9 +1063,65 @@ func eye_points() -> Array[Vector3]:
 		out.append(hp * e)
 	return out
 
+## ---- expressions (15 Dec, the review's tier 2: "facial expressions"). The face is drawn by blink.gdshader, so a
+## look is six numbers for it: the mouth's bend (as the curve's own number: about 8 is these characters' smile, 0
+## flat, under 0 a frown; narrow and well under 0 with the mouth open makes an O), how far it opens and how wide it is, the eyes' size, the happy arch from below, the
+## upper lid's slant (+ cross, - sad) and how far that lid is held down. A look comes on in about a tenth of a
+## second and goes as fast. face() asks for one for a while (a hit, a win); between those the body's own state
+## picks (tick): down or dead sad, a long fall shocked, firing or swinging cross, an emote happy.
+const FACES := {
+	"hurt": {"curve": -7.0, "open": 0.03, "wide": 0.75, "big": 1.0, "smile": 0.0, "tilt": 0.7, "lid": 0.52},
+	"happy": {"curve": 10.5, "open": 0.046, "wide": 1.15, "big": 1.0, "smile": 1.0, "tilt": 0.0, "lid": 0.0},
+	"shock": {"curve": -20.0, "open": 0.06, "wide": 0.42, "big": 1.22, "smile": 0.0, "tilt": 0.0, "lid": 0.0},
+	"cross": {"curve": -3.0, "open": 0.0, "wide": 0.9, "big": 1.0, "smile": 0.0, "tilt": 0.75, "lid": 0.4},
+	"sad": {"curve": -9.0, "open": 0.0, "wide": 0.85, "big": 1.0, "smile": 0.0, "tilt": -0.7, "lid": 0.42},
+	"bored": {"curve": 0.0, "open": 0.0, "wide": 0.9, "big": 1.0, "smile": 0.0, "tilt": 0.0, "lid": 0.5},
+}
+const FACE_RATE := 11.0           # a look is all there in about 0.1 s
+var _face := ""                   # the look asked for (face()), while _face_t lasts
+var _face_t := 0.0
+var _face_base := ""              # the look the body's state gives (tick)
+var _face_now := {"curve": 0.0, "open": 0.0, "wide": 1.0, "big": 1.0, "smile": 0.0, "tilt": 0.0, "lid": 0.0}
+var _face_k := 0.0                # 0: her own face .. 1: all the look
+var _face_sent := -1.0
+var _mouth_z := 8.0               # her own mouth's bend
+
+## wear a look (one of FACES) for `secs`; a new one replaces the last
+func face(look: String, secs: float) -> void:
+	if FACES.has(look):
+		_face = look
+		_face_t = secs
+
+## the look worn now ("" her own face), for the checks
+func face_worn() -> String:
+	return _face if _face_t > 0.0 else _face_base
+
+func _face_tick(dt: float) -> float:
+	_face_t = maxf(0.0, _face_t - dt)
+	var want := face_worn()
+	var k := 1.0 - exp(-FACE_RATE * dt)
+	if want != "":
+		var to: Dictionary = FACES[want]
+		for key: String in _face_now:
+			_face_now[key] = lerpf(float(_face_now[key]), float(to[key]), k) if _face_k > 0.02 else float(to[key])
+	_face_k = lerpf(_face_k, 1.0 if want != "" else 0.0, k)
+	if _face_k < 0.004:
+		_face_k = 0.0
+	var w := _face_k
+	if absf(w - _face_sent) > 0.002 or (w > 0.0 and want != ""):
+		_face_sent = w
+		_lid_mat.set_shader_parameter("mouth_bend", (float(_face_now.curve) - _mouth_z) * w)
+		_lid_mat.set_shader_parameter("mouth_open", float(_face_now.open) * w)
+		_lid_mat.set_shader_parameter("mouth_wide", lerpf(1.0, float(_face_now.wide), w))
+		_lid_mat.set_shader_parameter("eye_big", lerpf(1.0, float(_face_now.big), w))
+		_lid_mat.set_shader_parameter("eye_smile", float(_face_now.smile) * w)
+		_lid_mat.set_shader_parameter("lid_tilt", float(_face_now.tilt) * w)
+	return float(_face_now.lid) * w
+
 func _blink(dt: float, dead: bool) -> void:
 	if _lid_mat == null:
 		return
+	var held := _face_tick(dt)   # (a look can hold the lid part down)
 	var shut := 0.0
 	if dead:
 		shut = 1.0
@@ -1045,6 +1132,7 @@ func _blink(dt: float, dead: bool) -> void:
 			shut = clampf(t / 0.06, 0.0, 1.0) if t < 0.06 else (1.0 if t < 0.1 else clampf(1.0 - (t - 0.1) / 0.08, 0.0, 1.0))
 			if t > 0.18:
 				_blink_t = randf_range(1.8, 5.5) if randf() > 0.15 else 0.25   # now and then a double blink
+	shut = maxf(shut, held)
 	var on := shut > 0.01 or _mouth_on
 	var mi: MeshInstance3D = meshes[0]
 	if on != (mi.material_overlay != null):

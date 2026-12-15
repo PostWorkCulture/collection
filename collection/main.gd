@@ -909,6 +909,7 @@ func _inputs() -> void:
 		"jump": [KEY_SPACE], "crouch": [KEY_C], "camera_toggle": [KEY_V], "pause": [KEY_ESCAPE, KEY_P],
 		"weapon_melee": [KEY_1], "weapon_gun": [KEY_2],
 		"fire": [], "aim": [], "weapon_next": [], "weapon_fists": [], "interact": [KEY_E], "use_mine": [KEY_Q], "use_stun": [KEY_G],
+		"emote": [KEY_B],   # (15 Dec) a dance where you stand (fighter.gd emote_now)
 		"scoreboard": [KEY_TAB],   # (15 Dec) held: everyone's score, big (ui/hud.gd)
 		"look_left": [], "look_right": [], "look_up": [], "look_down": [],
 	}
@@ -942,7 +943,7 @@ func _inputs() -> void:
 		m.axis = pad[a][0]
 		m.axis_value = pad[a][1]
 		InputMap.action_add_event(a, m)
-	for pair in [["jump", JOY_BUTTON_A], ["crouch", JOY_BUTTON_B], ["camera_toggle", JOY_BUTTON_BACK], ["pause", JOY_BUTTON_START], ["weapon_next", JOY_BUTTON_RIGHT_SHOULDER], ["interact", JOY_BUTTON_X], ["use_mine", JOY_BUTTON_DPAD_LEFT], ["use_stun", JOY_BUTTON_DPAD_RIGHT], ["scoreboard", JOY_BUTTON_DPAD_DOWN]]:
+	for pair in [["jump", JOY_BUTTON_A], ["crouch", JOY_BUTTON_B], ["camera_toggle", JOY_BUTTON_BACK], ["pause", JOY_BUTTON_START], ["weapon_next", JOY_BUTTON_RIGHT_SHOULDER], ["interact", JOY_BUTTON_X], ["use_mine", JOY_BUTTON_DPAD_LEFT], ["use_stun", JOY_BUTTON_DPAD_RIGHT], ["scoreboard", JOY_BUTTON_DPAD_DOWN], ["emote", JOY_BUTTON_DPAD_UP]]:
 		var b := InputEventJoypadButton.new()
 		b.button_index = pair[1]
 		InputMap.action_add_event(pair[0], b)
@@ -1679,6 +1680,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _fx_checks()
 		_bot_gun_checks()
 		await _view_checks()
+		await _face_checks()
 	if cfg.get("crown", false):
 		await _crown_checks()
 	if cfg.get("king", false) and game.king:
@@ -6816,6 +6818,47 @@ func _view_checks() -> void:
 	player.place(was_p, 0.0)
 	d.place(was_d, 0.0)
 
+## faces, flinches and emotes (15 Dec, tier 2's Characters): a hit puts the hurt look on and is remembered by where it
+## came from; the look goes again; your dance starts standing still, brings the camera round and ends on a hit
+func _face_checks() -> void:
+	var d: Node = null
+	for x in dummies:
+		if x.alive and not x.downed and x.model != null and x.model.tree != null:
+			d = x
+			break
+	if d == null or player.model == null:
+		_log("AUTOTEST faces: no dummy standing with a character model")
+		return
+	var front := Vector3(sin(d.model.body_yaw), 0.0, cos(d.model.body_yaw))
+	d.model.hurt(true, front * 5.0)
+	var a: Array = [d.model.face_worn(), d.model._hit_dir.snapped(Vector2(0.1, 0.1))]
+	d.model.hurt(false, front.rotated(Vector3.UP, PI * 0.5) * 3.0)   # (from her left)
+	var b: Vector2 = d.model._hit_dir.snapped(Vector2(0.1, 0.1))
+	await get_tree().create_timer(0.9).timeout
+	var gone: String = d.model.face_worn()
+	var was_cam: String = Settings.camera_mode
+	Settings.camera_mode = "first"   # (for this check only, not saved)
+	player.apply_camera_mode()
+	player.velocity = Vector3.ZERO
+	for i in 3:
+		await get_tree().physics_frame
+	var ok: bool = player.emote_now()
+	for i in 4:
+		await get_tree().physics_frame
+	var during: Array = [ok, player.emoting(), player.first_person(), player.model.face_worn()]
+	var inv: bool = player.invulnerable
+	player.invulnerable = false
+	var hp0: float = player.hp
+	player.take_damage(1.0, d)
+	for i in 3:
+		await get_tree().physics_frame
+	var after: Array = [player.emoting(), player.first_person(), player.model.face_worn()]
+	player.hp = hp0
+	player.invulnerable = inv
+	Settings.camera_mode = was_cam
+	player.apply_camera_mode()
+	_log("AUTOTEST faces and emotes (15 Dec): a heavy hit from the front: look and direction %s (want [\"hurt\", (0.0, 1.0)]); a light one from her left: %s (want (1.0, 0.0)); 0.9 s on the look is '%s' (want ''); your dance in first person: started, dancing, first person, look %s (want [true, true, false, \"happy\"]); after a hit: %s (want [false, true, \"hurt\"])" % [str(a), str(b), gone, str(during), str(after)])
+
 ## the bots' aim ahead of a moving target with a bolt or rocket, and which guns they'd swap theirs for (tier 2, 15 Dec):
 ## a brain of each level on a standing dummy, asked directly
 func _bot_gun_checks() -> void:
@@ -7412,6 +7455,12 @@ func _bots_match(cfg: Dictionary) -> void:
 	_log("AUTOTEST cash-in runs (11 Dec): %d, heals before the run %d, shop pings heard %d; %s" % [carrier_ends.size() + carrying.size(), game.fighters.reduce(func(a, f): return a + (_brain(f).heals if _brain(f) else 0), 0), game.fighters.reduce(func(a, f): return a + (_brain(f).pings if _brain(f) else 0), 0), "; ".join(carrier_ends)])
 	_log("AUTOTEST refills (6 Dec): bot trips to the shop for one %d, guns refilled at the shop %d (want some of each in a long match)" % [game.fighters.reduce(func(a, f): return a + (_brain(f).refill_trips if _brain(f) else 0), 0), game.refills])
 	_log("AUTOTEST gun swaps (15 Dec): bots that changed their gun for one lying about %d (Normal and Hard; want some in a long match)" % game.fighters.reduce(func(a, f): return a + (_brain(f).gun_swaps if _brain(f) else 0), 0))
+	var cheers := 0
+	for f in game.fighters:
+		for c in f.get_children():
+			if c.get("cheers") != null:
+				cheers += int(c.cheers)
+	_log("AUTOTEST cheers (15 Dec): bots that stopped to celebrate an elimination %d (want a few in a long match, fewer on Hard)" % cheers)
 	_log("AUTOTEST view (15 Dec): bodies out of the picture went without their animation for %d%% of the others' steps (want some: about a third to a half)" % roundi(100.0 * Fighter.view_skips / maxf(1.0, Engine.get_physics_frames() * 7.0)))
 	_log("AUTOTEST paths planned again (started on another floor): %d" % game.fighters.reduce(func(a, f): return a + (_brain(f).replans if _brain(f) else 0), 0))
 	var ct := {"guard": 0, "no": 0}
