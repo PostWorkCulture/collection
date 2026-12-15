@@ -6,6 +6,16 @@ extends RefCounted
 ## dmg per hit on 100 HP players · head = headshot multiplier · rate = seconds between shots · spread / ads_spread in
 ## degrees · fall = full damage up to fall[0] m, down to 45% by fall[1] m · zoom = field of view while aiming ·
 ## kick = camera kick per shot · bloom = extra spread per shot (decays) · weight = movement multiplier while held.
+##
+## The guns' roles (15 Dec, the whole-game review's tier 1; these numbers are ours). Damage and fire rate are left as
+## Pete set them on 10 Dec (the slower time to kill), so the roles are widened by the rest:
+## - weight, how fast you run with it (the bat is 1.2), now goes by class. It ran from 1.03 to 1.12 in no order: the
+##   launcher was the fastest gun to run with, the P90 and UMP the slowest. Now the light guns run (Sting 1.15, Vector
+##   and Pistol 1.12, MP5 and Uzi 1.10, P90 1.08, UMP 1.06) and the long guns don't (AUG 1.05, M4 1.04, AKM and the
+##   launcher 1.03). Never under 1.03, the slowest there was: the bots' jumps are measured at that.
+## - the P90 is the steady one: aimed spread 0.45 (0.8), bloom 0.05 (0.08), full damage to 10 m and falling off by 28
+##   (9 and 26). It had nothing an MP5 didn't do better.
+## The snipers are left alone (Sniper Splat!'s guns).
 
 ## Pete, 5 Dec: "Double the amount of ammo you get when you pick up a new weapon": every load below is twice what it was;
 ## and again on 10 Dec ("Double the amount of ammo you get when you pickup a weapon ... we need higher gun availability")
@@ -136,34 +146,34 @@ const STATS := {
 	# with all nine in (right up close). Fire rates, the pistols, crossbow and launcher unchanged.
 	# (15 Dec) each SMG and the AUG has a shot of its own (audio/sfx/shot_<id>.mp3, tools/sfx_synth); all seven played
 	# 1v1's smgnova.mp3 at seven pitches before
-	"mp5": {"name": "MP5", "dmg": 10.0, "head": 1.6, "rate": 0.055, "spread": 0.8, "ads_spread": 0.9, "fall": [8.0, 26.0], "zoom": 48.0, "kick": 0.006, "bloom": 0.13, "weight": 1.04, "sound": ["shot_mp5", 1.0], "color": "#a05ad6"},
-	"uzi": {"name": "Uzi", "dmg": 11.0, "head": 1.7, "rate": 0.07, "spread": 1.5, "ads_spread": 0.75, "fall": [10.0, 30.0], "zoom": 60.0, "kick": 0.007, "bloom": 0.095, "weight": 1.06, "sound": ["shot_uzi", 1.0], "color": "#ffd21f"},
-	"vector": {"name": "Vector", "dmg": 8.0, "head": 1.6, "rate": 0.045, "spread": 0.75, "ads_spread": 0.8, "fall": [7.0, 22.0], "zoom": 50.0, "kick": 0.004, "bloom": 0.17, "weight": 1.05, "sound": ["shot_vector", 1.0], "color": "#ff2e88"},
-	"p90": {"name": "P90", "dmg": 9.0, "head": 1.5, "rate": 0.06, "spread": 1.0, "ads_spread": 0.8, "fall": [9.0, 26.0], "zoom": 46.0, "kick": 0.006, "bloom": 0.08, "weight": 1.03, "sound": ["shot_p90", 1.0], "color": "#3ddc84"},
-	"ump": {"name": "UMP", "dmg": 12.0, "head": 1.6, "rate": 0.095, "spread": 0.75, "ads_spread": 0.35, "fall": [20.0, 48.0], "zoom": 40.0, "kick": 0.007, "bloom": 0.1, "weight": 1.03, "sound": ["shot_ump", 1.0], "color": "#2f6bff"},
-	"sting": {"name": "Sting", "dmg": 5.0, "head": 1.5, "rate": 0.036, "spread": 1.1, "ads_spread": 0.8, "fall": [6.0, 18.0], "zoom": 64.0, "kick": 0.004, "bloom": 0.12, "weight": 1.05, "swap": 0.2, "sound": ["shot_sting", 1.0], "color": "#13c7b6"},
+	"mp5": {"name": "MP5", "dmg": 10.0, "head": 1.6, "rate": 0.055, "spread": 0.8, "ads_spread": 0.9, "fall": [8.0, 26.0], "zoom": 48.0, "kick": 0.006, "bloom": 0.13, "weight": 1.10, "sound": ["shot_mp5", 1.0], "color": "#a05ad6"},
+	"uzi": {"name": "Uzi", "dmg": 11.0, "head": 1.7, "rate": 0.07, "spread": 1.5, "ads_spread": 0.75, "fall": [10.0, 30.0], "zoom": 60.0, "kick": 0.007, "bloom": 0.095, "weight": 1.10, "sound": ["shot_uzi", 1.0], "color": "#ffd21f"},
+	"vector": {"name": "Vector", "dmg": 8.0, "head": 1.6, "rate": 0.045, "spread": 0.75, "ads_spread": 0.8, "fall": [7.0, 22.0], "zoom": 50.0, "kick": 0.004, "bloom": 0.17, "weight": 1.12, "sound": ["shot_vector", 1.0], "color": "#ff2e88"},
+	"p90": {"name": "P90", "dmg": 9.0, "head": 1.5, "rate": 0.06, "spread": 1.0, "ads_spread": 0.45, "fall": [10.0, 28.0], "zoom": 46.0, "kick": 0.006, "bloom": 0.05, "weight": 1.08, "sound": ["shot_p90", 1.0], "color": "#3ddc84"},
+	"ump": {"name": "UMP", "dmg": 12.0, "head": 1.6, "rate": 0.095, "spread": 0.75, "ads_spread": 0.35, "fall": [20.0, 48.0], "zoom": 40.0, "kick": 0.007, "bloom": 0.1, "weight": 1.06, "sound": ["shot_ump", 1.0], "color": "#2f6bff"},
+	"sting": {"name": "Sting", "dmg": 5.0, "head": 1.5, "rate": 0.036, "spread": 1.1, "ads_spread": 0.8, "fall": [6.0, 18.0], "zoom": 64.0, "kick": 0.004, "bloom": 0.12, "weight": 1.15, "swap": 0.2, "sound": ["shot_sting", 1.0], "color": "#13c7b6"},
 	# the crossbow (1v1's current GUNS table): a silent high-velocity bolt, 2x headshot, one shot then its 1.8 s reload
 	# (Pete, 7 Dec: "Crossbow should be 2 hits to down", no one-shot headshots: head x2 -> x1.15, 95, so always two bolts)
 	"crossbow": {"name": "Crossbow", "proj": true, "semi": true, "dmg": 83.0, "head": 1.15, "rate": 1.8, "spread": 0.6, "ads_spread": 0.0, "speed": 200.0, "grav": 1.5, "zoom": 40.0, "kick": 0.03, "bloom": 0.0, "weight": 1.06, "sound": ["crossbow", 1.0], "color": "#1fd655"},
 	# Pete's three (4 Dec). The AUG: a rifle between the SMGs and the crossbow, slower and steadier than an SMG, hitting
 	# harder and further (8 body shots since 10 Dec, 5 before; 130 a second against the MP5's 182). The Pistol: a hand cannon, 3 body shots or
 	# a head and a body, 12 rounds. The Revolver: 2 body shots or one to the head inside 14 m, slow, 6 rounds.
-	"aug": {"name": "AUG", "dmg": 13.0, "head": 1.7, "rate": 0.1, "spread": 0.7, "ads_spread": 0.25, "fall": [24.0, 55.0], "zoom": 38.0, "kick": 0.008, "bloom": 0.09, "weight": 1.06, "sound": ["shot_aug", 1.0], "color": "#d92a2a"},
-	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.1, "sound": ["pistol_shot", 1.0], "color": "#c86bff"},
+	"aug": {"name": "AUG", "dmg": 13.0, "head": 1.7, "rate": 0.1, "spread": 0.7, "ads_spread": 0.25, "fall": [24.0, 55.0], "zoom": 38.0, "kick": 0.008, "bloom": 0.09, "weight": 1.05, "sound": ["shot_aug", 1.0], "color": "#d92a2a"},
+	"pistol": {"name": "Pistol", "dmg": 38.0, "head": 1.8, "rate": 0.26, "spread": 1.2, "ads_spread": 0.5, "fall": [12.0, 32.0], "zoom": 66.0, "kick": 0.022, "bloom": 0.3, "weight": 1.12, "sound": ["pistol_shot", 1.0], "color": "#c86bff"},
 	# (hold to fire like the SMGs and the Pistol, Pete, 9 Dec: "pistols should fire same as smgs"; one shot a pull before)
 	"revolver": {"name": "Revolver", "dmg": 50.0, "head": 2.0, "rate": 0.5, "spread": 1.0, "ads_spread": 0.3, "fall": [14.0, 36.0], "zoom": 62.0, "kick": 0.035, "bloom": 0.45, "weight": 1.1, "sound": ["revolver_shot", 1.0], "color": "#f2b01e"},
 	# 1v1's two rifles (Pete, 10 Dec: "add M4 and AKM into the mix"): damage, rate, aimed spread, range and zoom from
 	# collection-v1, the hip spread 1v1's current one (as for the SMGs). The AKM hits hardest and keeps it furthest
 	# (6 body shots since 10 Dec, 4 before; 129 a second), kicking hardest; the M4 fires a touch faster with lighter hits
 	# (6 body shots, 131 a second), steadier. Both wear the SMGs' mini reflex sight, as the AUG does.
-	"akm": {"name": "AKM", "dmg": 18.0, "head": 1.8, "rate": 0.14, "spread": 1.1, "ads_spread": 0.25, "fall": [55.0, 130.0], "zoom": 34.0, "kick": 0.014, "bloom": 0.1, "weight": 1.07, "sound": ["akm", 1.0], "color": "#f08a24"},
-	"m4": {"name": "M4", "dmg": 17.0, "head": 1.8, "rate": 0.13, "spread": 1.05, "ads_spread": 0.2, "fall": [45.0, 110.0], "zoom": 33.0, "kick": 0.009, "bloom": 0.08, "weight": 1.06, "sound": ["m4", 1.0], "color": "#ffc23d"},
+	"akm": {"name": "AKM", "dmg": 18.0, "head": 1.8, "rate": 0.14, "spread": 1.1, "ads_spread": 0.25, "fall": [55.0, 130.0], "zoom": 34.0, "kick": 0.014, "bloom": 0.1, "weight": 1.03, "sound": ["akm", 1.0], "color": "#f08a24"},
+	"m4": {"name": "M4", "dmg": 17.0, "head": 1.8, "rate": 0.13, "spread": 1.05, "ads_spread": 0.2, "fall": [45.0, 110.0], "zoom": 33.0, "kick": 0.009, "bloom": 0.08, "weight": 1.04, "sound": ["m4", 1.0], "color": "#ffc23d"},
 	# 1v1's SPAS-12 (Pete, 2 Dec): 9 pellets of 13, one pump a pull; no reloads here, so its 0.8 s pump is the gap
 	"shotgun": {"name": "SPAS-12", "semi": true, "pellets": 9, "dmg": 12.0, "head": 1.3, "rate": 0.8, "spread": 2.4, "ads_spread": 1.8, "fall": [9.0, 26.0], "zoom": 58.0, "kick": 0.05, "bloom": 0.0, "weight": 1.07, "sound": ["spas", 1.0], "color": "#e85d22"},
 	# 1v1's launcher (Pete, 2 Dec: "with 2 rockets"): a rocket that speeds up from 30 to 58 m/s; a direct hit 125, the
 	# blast up to 68 over 6 m (yourself included; Pete, 8 Dec: "increase ... the blast from rockets", was 4.5 m);
 	# 1.6 s between the two
-	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 6.0, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.12, "sound": ["rpg", 1.0], "color": "#3bb54a"},
+	"rocket": {"name": "Rocket Launcher", "proj": true, "semi": true, "dmg": 68.0, "direct": 125.0, "radius": 6.0, "head": 1.0, "rate": 1.6, "spread": 0.35, "ads_spread": 0.0, "speed": 30.0, "max_speed": 58.0, "accel": 90.0, "zoom": 26.0, "kick": 0.07, "bloom": 0.0, "weight": 1.03, "sound": ["rpg", 1.0], "color": "#3bb54a"},
 	# 1v1's sniper, the HDR (Pete, 11 Dec: "Add a sniper from the 1v1 roster"): collection-v1's numbers. 90 a hit and x2
 	# to the head, so two body shots down and one to the head does; no falloff; one shot a pull, 1.3 s between (its
 	# bolt); 5 degrees from the hip, dead on through the scope. Its own shot sound (audio/sfx/hdr.mp3)

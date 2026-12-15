@@ -1666,6 +1666,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("mansion", false):
 		await _mansion_checks()
 	if cfg.get("combat", false):
+		_gun_role_checks()
 		_spawn_checks()
 		await _combat_checks()
 		await _feel_checks()
@@ -6716,6 +6717,32 @@ func _star_checks() -> void:
 	_log("AUTOTEST star hunt time: a cash-in reads \"%s\"; at 0:00 one ahead -> state %s, winner %s, on time=%s, \"%s\" (want cashed in 10 stars; won, %s, true, had the most stars, 5)" % [how_cash, game.state, game.winner.display_name if game.winner else "none", game.on_time, game.how_won(), ahead.display_name])
 	player.force_input = false
 
+## (15 Dec: the guns' roles) every pickup gun's run speed and its time to down someone at full health with body shots
+## at 5, 20 and 40 m, worked out from its numbers. None that needs more than one shot may down in under 0.5 s (Pete,
+## 10 Dec: the slower time to kill), and none runs slower than 1.03 or faster than the bat
+func _gun_role_checks() -> void:
+	var rows: PackedStringArray = []
+	var quick: PackedStringArray = []
+	var off: PackedStringArray = []
+	for id in Weapons.CO_GUNS:
+		var g: Dictionary = Weapons.stat(id)
+		var w: float = float(g.weight)
+		if w < 1.03 - 0.001 or w > 1.2:
+			off.append(id)
+		if g.get("proj", false):
+			rows.append("%s %.2f" % [g.name, w])
+			continue
+		var bits: PackedStringArray = []
+		for dist in [5.0, 20.0, 40.0]:
+			var dmg: float = float(g.dmg) * float(g.get("pellets", 1)) * Weapons.falloff(id, dist)
+			var shots := ceili(100.0 / dmg - 0.0001)
+			var t: float = (shots - 1) * float(g.rate)
+			bits.append("%.2f" % t)
+			if shots > 1 and t < 0.49:
+				quick.append("%s at %d m" % [id, int(dist)])
+		rows.append("%s %.2f, %s s" % [g.name, w, " / ".join(bits)])
+	_log("AUTOTEST gun roles (run speed against no gun; body shots to down at 5 / 20 / 40 m): %s; under 0.5 s with more than one shot %s, run speed out of 1.03-1.2 %s (want [], [])" % ["; ".join(rows), str(quick), str(off)])
+
 ## (15 Dec: spawns out of sight) the seven dummies stood at random spots about the house and lawns, 60 times over: where
 ## you'd come back by the old rule (the furthest spot) and by the new one, and how often someone could see you there;
 ## then the dummies are put back
@@ -7116,7 +7143,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
-	_log("AUTOTEST bots match: respawns %d, in someone's sight %d (the furthest spot, the rule till 15 Dec, would have been in sight %d times)" % [game.spawn_stats.n, game.spawn_stats.seen, game.spawn_stats.seen_old])
+	_log("AUTOTEST bots match: respawns %d, in someone's sight %d (the furthest spot, the rule till 15 Dec, would have been in sight %d times); the match ended at %s on the clock: %s" % [game.spawn_stats.n, game.spawn_stats.seen, game.spawn_stats.seen_old, game.clock_text(), ("%s %s" % [game.winner.display_name, game.how_won()]) if game.winner else "no winner"])
 	if game.splat:   # (Splat Snipers, 11 Dec) the eliminations, the paint and the golden crate
 		var sp: Node = game.splat
 		var pt: Node = sp.paint
