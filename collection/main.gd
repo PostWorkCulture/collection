@@ -903,6 +903,7 @@ func _inputs() -> void:
 		"jump": [KEY_SPACE], "crouch": [KEY_C], "camera_toggle": [KEY_V], "pause": [KEY_ESCAPE, KEY_P],
 		"weapon_melee": [KEY_1], "weapon_gun": [KEY_2],
 		"fire": [], "aim": [], "weapon_next": [], "weapon_fists": [], "interact": [KEY_E], "use_mine": [KEY_Q], "use_stun": [KEY_G],
+		"scoreboard": [KEY_TAB],   # (15 Dec) held: everyone's score, big (ui/hud.gd)
 		"look_left": [], "look_right": [], "look_up": [], "look_down": [],
 	}
 	for a in keys:
@@ -935,7 +936,7 @@ func _inputs() -> void:
 		m.axis = pad[a][0]
 		m.axis_value = pad[a][1]
 		InputMap.action_add_event(a, m)
-	for pair in [["jump", JOY_BUTTON_A], ["crouch", JOY_BUTTON_B], ["camera_toggle", JOY_BUTTON_BACK], ["pause", JOY_BUTTON_START], ["weapon_next", JOY_BUTTON_RIGHT_SHOULDER], ["interact", JOY_BUTTON_X], ["use_mine", JOY_BUTTON_DPAD_LEFT], ["use_stun", JOY_BUTTON_DPAD_RIGHT]]:
+	for pair in [["jump", JOY_BUTTON_A], ["crouch", JOY_BUTTON_B], ["camera_toggle", JOY_BUTTON_BACK], ["pause", JOY_BUTTON_START], ["weapon_next", JOY_BUTTON_RIGHT_SHOULDER], ["interact", JOY_BUTTON_X], ["use_mine", JOY_BUTTON_DPAD_LEFT], ["use_stun", JOY_BUTTON_DPAD_RIGHT], ["scoreboard", JOY_BUTTON_DPAD_DOWN]]:
 		var b := InputEventJoypadButton.new()
 		b.button_index = pair[1]
 		InputMap.action_add_event(pair[0], b)
@@ -1109,17 +1110,53 @@ func _apply_display() -> void:
 	Engine.max_fps = int(Settings.max_fps)
 	var vp := get_viewport()
 	vp.scaling_3d_scale = clampf(float(Settings.render_scale) / 100.0, 0.5, 1.0)   # (the upscaler: _apply_aa)
-	get_window().content_scale_factor = clampf(float(Settings.ui_scale) / 100.0, 0.75, 1.5)
+	_fit_ui()
+	if not get_window().size_changed.is_connected(_fit_ui):
+		get_window().size_changed.connect(_fit_ui)
+		# (15 Dec) the game's own icon on its window and the taskbar, in place of Godot's (tools/icon/make_icon.py)
+		if DisplayServer.get_name() != "headless" and not Engine.is_embedded_in_editor() and ResourceLoader.exists("res://icon.png"):
+			DisplayServer.set_icon((load("res://icon.png") as Texture2D).get_image())
 	if _env:
 		_env.adjustment_brightness = clampf(float(Settings.brightness) / 100.0, 0.5, 1.5)
 	_apply_aa()
 
-## Settings → Sound → Mute in the background
+## (15 Dec) the HUD and menus are laid out for a 1080-high screen and scale with the window, times Settings → HUD and
+## menu size. They kept their pixel size before: a 900-high window cut the start screen's last rows off, and on a 4K
+## screen everything was half the size. A narrow window goes by its width (1600 across shows everything).
+const UI_BASE := Vector2(1600.0, 1080.0)
+
+static func ui_fit(window: Vector2) -> float:
+	return clampf(minf(window.y / UI_BASE.y, window.x / UI_BASE.x), 0.5, 3.0)
+
+func _fit_ui() -> void:
+	var win := get_window()
+	# (a headless run has no real window: its size is a few pixels, and the checks' clicks are placed for no fit)
+	var fit := 1.0 if DisplayServer.get_name() == "headless" else ui_fit(Vector2(win.size))
+	var k := clampf(float(Settings.ui_scale) / 100.0, 0.75, 1.5) * fit
+	if absf(win.content_scale_factor - k) > 0.001:
+		win.content_scale_factor = k
+
+## Settings → Sound → Mute in the background; and (15 Dec) clicking away from the game pauses a match
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Settings.mute_unfocused:
-		AudioServer.set_bus_mute(0, true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if Settings.mute_unfocused:
+			AudioServer.set_bus_mute(0, true)
+		# (not when run from the editor: the bridge plays the game with its window in the background)
+		if not OS.has_feature("editor"):
+			_pause_for_focus()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		AudioServer.set_bus_mute(0, false)
+
+## the match pauses, as Esc does, when the window loses focus: the bots played on without you (15 Dec). True if it did
+func _pause_for_focus() -> bool:
+	if not is_inside_tree() or menu == null or game == null or menu.visible or _resetting or _test_no_pause or get_tree().paused:
+		return false
+	if not game.state in ["fight", "countdown"]:
+		return false
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.show_pause()
+	return true
 
 ## baked surfaces get no reflections from the real-time bounce light, so indoors the glossy floors reflected the open
 ## blue sky (white tiles went blue): with the bake in and the camera inside the house, reflections come from the room
@@ -7235,6 +7272,15 @@ func _menu_checks() -> void:
 	menu._select_back()   # (Back in the hold: no match)
 	await _wait(0.3)
 	_log("AUTOTEST select back: screen=%s line-up running=%s backdrop running=%s" % [menu.screen, line_up.running, backdrop.running])
+	# (15 Dec) Quit asks first
+	menu.show_quit()
+	await _wait(0.3)
+	var quit_screen: String = menu.screen
+	var quit_focus := get_viewport().gui_get_focus_owner()
+	var quit_on: String = (quit_focus as Button).text if quit_focus is Button else "nothing"
+	await _press(KEY_ESCAPE)
+	await _wait(0.3)
+	_log("AUTOTEST quit asks first: screen=%s, the focus on %s, Esc goes back to %s (want quit, STAY, start)" % [quit_screen, quit_on, menu.screen])
 	# dragging the row, a flick, a tap on a neighbour and the big arrows (Pete, 1 Dec: drag to choose, big arrows on mobile)
 	menu.big_arrows = true
 	menu.show_select()
@@ -7304,6 +7350,20 @@ func _menu_checks() -> void:
 	while game.state != "fight":
 		await get_tree().physics_frame
 	await _wait(1.5)
+	# (15 Dec) the held scoreboard, the pause when the window loses focus, the UI fitted to the window
+	Input.action_press("scoreboard")
+	await _wait(0.4)
+	var board_up: bool = hud._board_card.visible
+	var board_rows: int = hud._board.get_child_count() - 1
+	Input.action_release("scoreboard")
+	await _wait(0.2)
+	var board_gone: bool = not hud._board_card.visible
+	var focus_paused := _pause_for_focus()
+	var focus_screen: String = menu.screen
+	menu.hide_menu()
+	await _on_resume()
+	await _wait(0.2)
+	_log("AUTOTEST scoreboard: held shows it=%s with %d of the match's %d, let go hides it=%s; focus lost pauses=%s (screen %s), resumed=%s; the UI's fit at 1600x900 %.2f, 1920x1080 %.2f, 3840x2160 %.2f, 1280x1024 %.2f, now %.2f (want true, everyone, true, true, pause, true, 0.83, 1.00, 2.00, 0.80)" % [board_up, board_rows, game.fighters.size(), board_gone, focus_paused, focus_screen, not get_tree().paused, ui_fit(Vector2(1600, 900)), ui_fit(Vector2(1920, 1080)), ui_fit(Vector2(3840, 2160)), ui_fit(Vector2(1280, 1024)), get_window().content_scale_factor])
 	await _press(KEY_ESCAPE)
 	await _wait(0.2)
 	_log("AUTOTEST pause: paused=%s screen=%s" % [get_tree().paused, menu.screen])

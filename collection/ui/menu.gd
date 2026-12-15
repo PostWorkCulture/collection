@@ -48,10 +48,10 @@ const ITEM_DIM := 0.55   # menu items not in focus
 const GROUPS := [
 	["Move", [["move_forward", "Forward"], ["move_back", "Back"], ["move_left", "Left"], ["move_right", "Right"], ["jump", "Jump (twice to double jump)"], ["crouch", "Crouch"]]],
 	["Fight", [["fire", "Attack (guns aim as they fire)"], ["aim", "Aim, or use your item"], ["weapon_melee", "Bat"], ["weapon_gun", "Gun"], ["interact", "Swap gun"]]],
-	["Items and view", [["use_mine", "Lay mine"], ["use_stun", "Throw stun"], ["camera_toggle", "First / third person"]]],
+	["Items and view", [["use_mine", "Lay mine"], ["use_stun", "Throw stun"], ["camera_toggle", "First / third person"], ["scoreboard", "Scores (hold)"]]],
 ]
 const PAD := [["Left stick", "Move"], ["Right stick", "Look"], ["RT", "Attack"], ["LT", "Aim, or use your item"], ["A", "Jump"], ["B", "Crouch"],
-	["X", "Swap gun"], ["RB", "Bat / gun"], ["D-pad left", "Lay mine"], ["D-pad right", "Throw stun"], ["Back", "Camera"], ["Start", "Pause"]]
+	["X", "Swap gun"], ["RB", "Bat / gun"], ["D-pad left", "Lay mine"], ["D-pad right", "Throw stun"], ["D-pad down", "Scores (hold)"], ["Back", "Camera"], ["Start", "Pause"]]
 const TABS := [["gfx", "Graphics"], ["display", "Display"], ["sound", "Sound"], ["input", "Mouse & controller"], ["xh", "Crosshair & hits"], ["game", "Gameplay"]]
 
 var defaults := {}        # action -> its first keyboard/mouse event as set up by main.gd (for Reset keys)
@@ -640,7 +640,7 @@ func _hints() -> void:
 		list = [["↑ ↓", "Navigate", false], ["Enter", "Select", false]]
 		if screen == "pause":
 			list.append(["Esc", "Resume", false])
-		elif screen in ["settings", "keys"]:
+		elif screen in ["settings", "keys", "quit"]:
 			list.append(["Esc", "Back", false])
 		if screen in ["start", "settings"]:
 			list.append(["← →", "Change", false])
@@ -729,8 +729,14 @@ func show_start() -> void:
 	_set_screen(h, animate)
 	var col := _vbox(0)
 	col.custom_minimum_size.x = 760
-	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(col)
+	# (15 Dec) the column sits in a plain holder, so it can be drawn smaller when it's taller than the screen (_fit_start)
+	var wrap := Control.new()
+	wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(wrap)
+	wrap.add_child(col)
+	_start_wrap = wrap
+	_start_col = col
 	var mid := func(l: Label) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# the game's own title, FunTazeeYah, with its three colour bars (Pete, 11 Dec: B3; "remove imok completely")
@@ -778,7 +784,7 @@ func show_start() -> void:
 	_role_shown()
 	_item(items, "Settings", func(): show_settings("start"), 46)
 	_item(items, "Controls", func(): show_keys("start"), 46)
-	_item(items, "Quit", func(): get_tree().quit(), 46)
+	_item(items, "Quit", func(): show_quit(), 46)
 	for c in items.get_children():
 		if c is HBoxContainer:
 			(c as HBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
@@ -788,6 +794,28 @@ func show_start() -> void:
 	_first = p
 	_hints()
 	_focus()
+	col.minimum_size_changed.connect(_fit_start, CONNECT_DEFERRED)
+	if not get_viewport().size_changed.is_connected(_fit_start):
+		get_viewport().size_changed.connect(_fit_start)
+	_fit_start()
+
+## (15 Dec) the start column is taller than a 1080-high screen has room for (1017 of 938: the title, the blurb's four
+## lines, Play, four rows and three items), so Quit sat on the screen's bottom edge and the key hints under it. It's
+## drawn as much smaller as it takes to fit, inside a holder of that size: about 8% at any 16:9 window.
+const START_FRAME := 142.0   # the top margin, the key hints and their gap, the bottom margin
+var _start_wrap: Control
+var _start_col: Control
+
+func _fit_start() -> void:
+	if not is_instance_valid(_start_wrap) or not is_instance_valid(_start_col) or not _start_col.is_inside_tree():
+		return
+	var need := _start_col.get_combined_minimum_size()
+	var room: float = get_viewport().get_visible_rect().size.y - START_FRAME
+	var k := clampf(room / maxf(1.0, need.y), 0.6, 1.0)
+	_start_col.position = Vector2.ZERO
+	_start_col.size = need
+	_start_col.scale = Vector2(k, k)
+	_start_wrap.custom_minimum_size = need * k
 
 # ---------------------------------------------------------------- character select
 
@@ -1149,6 +1177,31 @@ func _process(dt: float) -> void:
 	select_drag.emit(at)
 
 # ---------------------------------------------------------------- pause
+
+## (15 Dec) Quit asks first: it's the last row of the start screen, one slip of the stick from closing the game.
+## Stay has the focus; Esc (B) goes back too
+func show_quit() -> void:
+	in_game = false
+	_open("quit")
+	var v := _vbox(0)
+	_set_screen(v)
+	_eyebrow(v, "FunTazeeYah", GOLD)
+	_gap(v, 10)
+	_title(v, "Quit?", 112)
+	_gap(v, 6)
+	_rule(v)
+	_gap(v, 18)
+	_label(v, "Close the game and go back to the desktop.", 18, GREY, UI.text(500), true)
+	_gap(v, 34)
+	var items := _vbox(4)
+	v.add_child(items)
+	_first = null
+	var stay := _item(items, "Stay", func(): show_start(), 60)
+	_gap(items, 6)
+	_item(items, "Quit game", func(): get_tree().quit())
+	_first = stay
+	_hints()
+	_focus()
 
 func show_pause() -> void:
 	in_game = true
@@ -1644,6 +1697,10 @@ func _input(e: InputEvent) -> void:
 			_ui_sound("ui_back")
 			hide_menu()
 			resume.emit()
+		elif e.is_action_pressed("ui_cancel") and screen == "quit":
+			get_viewport().set_input_as_handled()
+			_ui_sound("ui_back")
+			show_start()
 		elif e.is_action_pressed("ui_cancel") and screen in ["settings", "keys"]:
 			get_viewport().set_input_as_handled()
 			_ui_sound("ui_back")

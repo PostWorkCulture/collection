@@ -171,6 +171,10 @@ var _results: GridContainer
 var death_card: Node = null   # ui/death_card.gd, when main.gd has made one: it takes over "Eliminated / Respawning"
 var show_results := true   # the old results card after a win; off when main.gd cuts to the win podium (ui/win_screen.gd)
 var _results_card: PanelContainer
+var _board_card: PanelContainer   # (15 Dec) the held scoreboard (Tab / D-pad down)
+var _board: VBoxContainer
+var _board_head: Label
+var _board_t := 0.0
 var _again: Label
 var _win_t := -1.0
 var minimap: Control
@@ -509,6 +513,23 @@ func _build_phase3() -> void:
 	_again.text = "Enter: play again · Esc: menu"
 	_again.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_again)
+	# (15 Dec) the held scoreboard: everyone's score, big, in the middle while Tab (D-pad down) is down
+	_board_card = _card()
+	var board_box := _board_card.get_theme_stylebox("panel") as StyleBoxFlat
+	board_box.bg_color = Color(0.02, 0.022, 0.035, 0.9)   # (darker than the menus' cards: it sits over the match, not a blur)
+	board_box.set_content_margin_all(22)
+	_pin(_board_card, Control.PRESET_CENTER, -380, -270, false, false)
+	_board_card.custom_minimum_size.x = 760
+	_board_card.visible = false
+	add_child(_board_card)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 14)
+	_board_card.add_child(bv)
+	_board_head = _label(13, GOLD, "cap")
+	bv.add_child(_board_head)
+	_board = VBoxContainer.new()
+	_board.add_theme_constant_override("separation", 3)
+	bv.add_child(_board)
 	if game:
 		game.center_msg.connect(_on_center_msg)
 		game.won.connect(_on_won)
@@ -527,6 +548,71 @@ func _on_won(f: Node) -> void:
 		_win_title.text = "YOUR TEAM WINS" if hs_w.won_by(player) else "THEIR TEAM WINS"
 	_win_sub.text = String(game.how_won()).to_upper()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+## (15 Dec) hold Tab (D-pad down) for everyone's score, big, in the middle; let go and it's gone. The list top left
+## stays as it is. Not in Hide & Seek, whose score is the teams' rounds, already on screen
+func _board_tick(dt: float) -> void:
+	var want: bool = game != null and game.hide_seek == null and game.state in ["fight", "countdown"] and InputMap.has_action("scoreboard") and Input.is_action_pressed("scoreboard")
+	if want != _board_card.visible:
+		_board_card.visible = want
+		_board_t = 0.0
+	if not want:
+		return
+	_board_t -= dt
+	if _board_t > 0.0:
+		return
+	_board_t = 0.25
+	var where: String = String(game.level.text("name")) if game.level and game.level.has_method("text") else ""
+	_board_head.text = (String(game.mode_name()) + "   ·   " + where + "   ·   " + String(game.clock_text())).to_upper()
+	for c in _board.get_children():   # (out now, not at the frame's end: the box would lay both lots out)
+		_board.remove_child(c)
+		c.queue_free()
+	var sp: Node = game.splat   # (Sniper Splat!: the eliminations are the score, then the paint landed)
+	_board.add_child(_board_row(["", "PLAYER", "ELIM" if sp else ("PTS" if _king_mode() else "★"), "HITS" if sp else "K", "D"], GREY, 0, false))
+	var place := 0
+	for f in game.standings():
+		place += 1
+		var col: Color = UI.col("you") if f.is_player else WHITE
+		if not f.alive:
+			col = col.darkened(0.5)
+		_board.add_child(_board_row([str(place), String(f.display_name), str(game.score_of(f)), str(sp.hits.get(f, 0)) if sp else str(f.kills), str(f.deaths)], col, place, f.is_player))
+
+## one row of the held scoreboard: place, name, score (gold), and two counts; yours on a brighter plate. place 0 is
+## the headings
+func _board_row(cells: Array, col: Color, place: int, mine: bool) -> PanelContainer:
+	var p := PanelContainer.new()
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0, 0, 0, 0) if place == 0 else (Color(1, 1, 1, 0.14) if mine else Color(1, 1, 1, 0.045))
+	s.set_corner_radius_all(3)
+	s.content_margin_left = 14
+	s.content_margin_right = 16
+	s.content_margin_top = 2 if place == 0 else 5
+	s.content_margin_bottom = 2 if place == 0 else 5
+	p.add_theme_stylebox_override("panel", s)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	var widths := [44, 0, 90, 70, 70]
+	for i in 5:
+		var l: Label
+		if place == 0:
+			l = _label(11, GREY, "cap")
+		elif i == 1:
+			l = _label(22, col, "strong")
+		else:
+			l = _label(24, GREY if i == 0 else (GOLD if i == 2 else Color(1, 1, 1, 0.85)), "num")
+		l.text = String(cells[i])
+		if i == 1:
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.clip_text = true
+		else:
+			l.custom_minimum_size.x = widths[i]
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+	return p
 
 ## fill a 4-column grid with Players · ★ · K · D for everyone, most stars first
 func _fill_table(grid: GridContainer, size: int) -> void:
@@ -1662,6 +1748,7 @@ func _process(dt: float) -> void:
 	# left it, and the aim check's ray had no world to cast in (Invalid access to 'direct_space_state')
 	if player == null or not player.is_inside_tree():
 		return
+	_board_tick(dt)
 	_hurt.color.a = maxf(0.0, _hurt.color.a - dt * 1.2)
 	_hit_t = maxf(0.0, _hit_t - dt)
 	for d in _dirs:
