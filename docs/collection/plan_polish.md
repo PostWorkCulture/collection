@@ -1,6 +1,6 @@
 # Polish plan: from the whole-game review (15 Dec 2026)
 
-**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 under way, one commit a task: see the ticks below. Tiers 2 and 3 are ideas only (DESIGN.md → Parking lot) until Pete picks them.
+**Status (15 Dec 2026):** review done; Pete: "Start on tier 1". Tier 1 done 15 Dec, one commit a task: see the ticks below. Tiers 2 and 3 are ideas only (DESIGN.md → Parking lot) until Pete picks them.
 
 Pete asked for a review of the whole game against a top-tier stylised game ("recommend how and where we can improve graphics, sounds, menus, gameplay, rules or other improvements to make this a AAA game that would impress world leading experts"). Four code audits (graphics, sound, menus, gameplay) and a look at the start screen, the Cove and the Valley in play. What an expert would mark down first:
 
@@ -18,7 +18,7 @@ Each line is one commit; values picked while building are logged in DESIGN.md's 
 - [x] **Sound mix** (a limiter on the master, the quiet beds ducked under gunfire, the old 1v1 files matched for loudness, a shot sound per gun).
 - [x] **Menus** (the UI scaled to the window, a hold-to-show scoreboard, a quit confirmation, pause when the window loses focus, the game's icon and version on the .exe).
 - [x] **Rules** (Star Hunt gets a time limit with sudden death; spawns out of enemies' sight; the guns' roles widened). The guns: a first step only (run speed by class, the P90); damage, fire rate and ammo are Pete's 10 Dec numbers and were left, see the Decision log.
-- [ ] **Open items** (Sniper Splat!'s tips and loading frames, the Random-map loading-screen bug). Hide & Seek's bots and its tips are left to the session working on Hide & Seek.
+- [x] **Open items** (Sniper Splat!'s tips and loading frames, the Random-map loading-screen bug). The tips and the nine frames were made 15 Dec; the Random-map bug was fixed by another session the same day (`83f9646`). Hide & Seek's bots and its tips are left to the session working on Hide & Seek.
 
 ## Tier 2: weeks (not approved)
 - One art style: the Valley's as the standard, the Cove's buildings and sea rebuilt to it, the Mansion pulled towards it; ink outlines on characters and pickups (a style call).

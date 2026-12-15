@@ -1,6 +1,6 @@
 # Splat Snipers: plan
 
-**Status:** started 11 Dec 2026 at Pete's request. Rules agreed the same day (DESIGN.md §13, Splat Snipers). Phases 0 to 5 done 11 Dec, and phase 6's captions; checked on all three maps and played live on the Valley. First-run tips made 15 Dec (the polish plan's open items). Left: phase 6's own loading-screen frames (the map's Collection pictures stand in).
+**Status:** started 11 Dec 2026 at Pete's request. Rules agreed the same day (DESIGN.md §13, Splat Snipers). Phases 0 to 5 done 11 Dec, and phase 6's captions; checked on all three maps and played live on the Valley. Phase 6 finished 15 Dec (the polish plan's open items): first-run tips and its own loading-screen frames on all three maps. Nothing left in this plan.
 
 Pete, 11 Dec: "develop a fun, timed, snipers only mode where you have to find a sniper (bring snipers over from 1v1). Other lethals collectable still and open to some other fun suggestions to make it a truely unique mode. Maybe snipers could be paintball sniper so each fires tiny colourful balls that splat everywhere and if you hit someone it oozes all over them and they stay painted until death."
 

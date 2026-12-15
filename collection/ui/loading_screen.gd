@@ -107,7 +107,7 @@ func _ready() -> void:
 			[map + "_hide_2", "Seek", "Then the hunt is on: 2 minutes. Seekers wear a red ring. Crouch to sneak, and keep still.", "SHHH…", true, 1.2, 12.0],
 			[map + "_hide_3", "Caught!", "A hit with the seeker's bat sends you to jail. Another hider can smash its lock 10 times to break everyone out.", "FOUND YOU!", false, -0.8, 0.0],
 			["podium", "Last one hidden", "Find every hider and the seekers take the round; one left hidden and the hiders do. Teams swap each round. Best of 3.", "", false, 1.8, 8.0]]
-	if mode == "splat":   # (Splat Snipers, DESIGN §13: its words over the map's Collection pictures till its own are taken)
+	if mode == "splat":   # (Splat Snipers, DESIGN §13: its own frames since 15 Dec, ui/loading/<map>_splat_1-3.jpg)
 		panels = [
 			[map + "_splat_1", "Find a sniper", "You start with a bat. Every gun crate is purple and holds one of six paint snipers.", "MINE!", true, -1.6, 0.0],
 			[map + "_splat_2", "Splat them", "Hold to scope, let go to fire. Your paint stays on whoever you hit, and they leave footprints.", "SPLAT!", true, 1.2, 12.0],
@@ -180,7 +180,7 @@ func _panel(n: int, p: Array) -> Control:
 	var path := "res://ui/loading/%s.jpg" % p[0]
 	if not ResourceLoader.exists(path) and String(p[0]).contains("_hide_"):   # (Hide & Seek: Collection's till its own are taken)
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_hide_", "_")
-	if not ResourceLoader.exists(path) and String(p[0]).contains("_splat_"):   # (Splat Snipers: the same)
+	if not ResourceLoader.exists(path) and String(p[0]).contains("_splat_"):   # (Splat Snipers: the same, for a map with none of its own)
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_splat_", "_")
 	if ResourceLoader.exists(path):
 		pic.texture = load(path)
