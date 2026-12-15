@@ -76,6 +76,7 @@ var backdrop: Node3D        # the start screen's slow camera through the house (
 var aim_warn: Node          # audio/aim_warning.gd
 var heartbeat: Node         # audio/heartbeat.gd
 var loading: CanvasLayer    # the loading screen while everything is built (ui/loading_screen.gd)
+var _random_pick := ""      # this run's draw when Random is the saved map (_map_choice)
 var line_up: Node3D         # character select's 3D line-up (ui/line_up.gd), until Play
 var podium: Node3D          # the win podium (ui/podium.gd) and what's over it (ui/win_screen.gd), after a win
 var win_screen: CanvasLayer
@@ -837,7 +838,11 @@ func _map_choice() -> String:
 	if auto.get("enabled", false):
 		return String(auto.get("map", "mansion"))
 	if String(Settings.map) == "random":   # (Random saved: the game opens on one of the maps, drawn now)
-		return random_map()
+		# (drawn once: this is asked again for the build and the map's look, and a fresh draw each time showed one map's
+		# loading cards while it built another, under a third map's sky; seen 15 Dec, "THE VALLEY" over "BUILDING THE COVE")
+		if _random_pick == "":
+			_random_pick = random_map()
+		return _random_pick
 	return String(Settings.map) if LevelBuilder.Maps.has(String(Settings.map)) else "mansion"
 
 ## the start screen's Random map (Pete, 10 Dec): any of the maps, each as likely
