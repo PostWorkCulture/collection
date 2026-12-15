@@ -15,6 +15,20 @@ Lines starting `PROF` are the result. After the `--`:
 - `--hz=60`: physics steps a second for this run only (the game's is 120).
 - `--ab`: every 2 s one thing is switched off in turn (animation, the characters, the HUD, the bots' thinking,
   shadows) and the frame rate with each off is printed.
+- `--split` (15 Dec): every other script's own step and frame are timed too, by script (the game's step, the
+  pickups, the zips, the HUD...). Scripts that switch their own processing on and off are left as they are and
+  listed.
+- `--ab --burn=2000` (15 Dec): two seconds as it is, two with the main thread kept busy 2000 usec more a frame,
+  in turn. If each frame gets that much longer the main thread is what holds the frame rate; if it hardly
+  changes, drawing or the graphics card is. Run it at `--resolution 960x540` too: a quarter of the pixels takes
+  the card out of it.
+- `--gpu` (15 Dec): every 7 s the match is held still where it is and each screen effect is switched off in turn
+  (SSIL, SSR, SSAO, light shafts, glow, TAA, the sun's shadow, lamp shadows, the 3D view at 77%), 40 frames
+  each, and the graphics card's time with each off is printed. The run's own frame rate means nothing.
+- `--nocull` (15 Dec): every body animated whether the camera can show it or not (`fighter.gd` `_in_view`), to
+  compare; a plain run prints how many of the others' steps went without.
+- A plain run also prints, every 5 s, the timed scripts' share of a frame, the fighters' step, objects and draw
+  calls, nodes and bodies moving, to see what grows over a match.
 - Drawing has had its own thread since 8 Dec (`project.godot`, `thread_model=2`), where the drawing stamps mean
   nothing, so a plain run reports the frame rate and the physics side only (`--nodraw` forces that). To time
   drawing as well, put Godot's own `--render-thread safe` before the `--`: that run draws on the main thread, as

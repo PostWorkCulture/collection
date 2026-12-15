@@ -35,7 +35,24 @@ var trees: Array = []
 var win_t := 0
 var win_f := 0
 var wins: Array = []
-const AB := ["normal", "no animation", "characters hidden", "no HUD", "bots not thinking", "no shadows"]
+var win_rows: PackedStringArray = []
+var win_tot := 0
+var win_fs := 0
+var win_steps := 0
+var split := false       # --split: every other script's own step and frame, timed by script
+var sp_phys: Array = []  # [node, script path]
+var sp_proc: Array = []
+var sp_new: Array = []   # nodes added since the last frame, looked at once they're ready
+var sp_pacc := {}        # script path -> usec in its physics steps
+var sp_facc := {}        # script path -> usec in its frames
+var sp_n := {}           # script path -> nodes taken over
+var sp_left := {}        # scripts left alone (they switch their own processing on and off)
+var AB := ["normal", "no animation", "characters hidden", "no HUD", "bots not thinking", "no shadows"]
+var burn := 0             # --burn=N: with --ab, "normal" against the main thread kept busy N usec more a frame
+var burning := false
+var gpu := false         # --gpu: every 7 s the match is held still and each screen effect switched off in turn, for the graphics card's time with and without it
+var gpu_acc := {}        # what was switched -> [ms in all, samples]
+const GPU := ["as it is", "no SSIL", "SSIL low", "no SSR", "SSR 24 steps", "no SSAO", "no light shafts", "light shafts 48", "no glow", "no TAA", "no sun shadow", "sun shadow 4096", "no lamp shadows", "3D at 77%", "as it is again"]
 
 func _initialize() -> void:
 	_go.call_deferred()
@@ -73,6 +90,18 @@ func _physics_process(delta: float) -> bool:
 		f._physics_process(delta)
 	var u3 := Time.get_ticks_usec()
 	add("fighters' step", u3 - u2)
+	if split:
+		for e: Array in sp_phys:
+			if not is_instance_valid(e[0]):
+				continue
+			var n: Node = e[0]
+			if not n.is_inside_tree() or not n.can_process():
+				continue
+			var a := Time.get_ticks_usec()
+			n._physics_process(delta)
+			sp_pacc[e[1]] = int(sp_pacc.get(e[1], 0)) + Time.get_ticks_usec() - a
+		add("split physics scripts", Time.get_ticks_usec() - u3)
+		u3 = Time.get_ticks_usec()
 	t_mark["phys_nodes0"] = u3
 	return false
 
@@ -88,11 +117,37 @@ func _process(_delta: float) -> bool:
 	t_prev_post = 0
 	t_pe = 0
 	t_p0 = now
+	if burning:   # (is the main thread what holds the frame rate? if so each frame gets this much longer)
+		while Time.get_ticks_usec() - now < burn:
+			pass
+	if split:
+		_split_take()
+		var s0 := Time.get_ticks_usec()
+		for e: Array in sp_proc:
+			if not is_instance_valid(e[0]):
+				continue
+			var n: Node = e[0]
+			if not n.is_inside_tree() or not n.can_process():
+				continue
+			var a := Time.get_ticks_usec()
+			n._process(_delta)
+			sp_facc[e[1]] = int(sp_facc.get(e[1], 0)) + Time.get_ticks_usec() - a
+		add("split frame scripts", Time.get_ticks_usec() - s0)
 	if nodraw:   # (a separate drawing thread: its signals come from that thread, so frames are counted here)
 		frames += 1
 		win_f += 1
 		if now - win_t >= 5000000:
 			wins.append(roundi(win_f * 1000000.0 / (now - win_t)))
+			# what grew: the timed scripts' share of a frame, things drawn, nodes, bodies moving, each fighters' step
+			var tot := 0
+			for k in acc:
+				tot += int(acc[k])
+			var fs := int(acc.get("fighters' step", 0))
+			win_rows.append("%d fps: timed %.2f ms a frame (fighters %.2f ms a step), %d objects, %d draw calls, %d nodes, %d bodies moving" % [wins[-1], (tot - win_tot) / 1000.0 / win_f, (fs - win_fs) / 1000.0 / maxi(steps - win_steps, 1),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS)])
+			win_tot = tot
+			win_fs = fs
+			win_steps = steps
 			win_t = now
 			win_f = 0
 		return false
@@ -131,6 +186,105 @@ func _post_draw() -> void:
 		win_t = now
 		win_f = 0
 
+## (--split) takes over the step and the frame of every script node added since the last look, but the fighters and
+## brains (timed already) and scripts that switch their own processing on and off (those stay as they are)
+func _split_take() -> void:
+	var todo := sp_new
+	sp_new = []
+	for i in todo.size():
+		if not is_instance_valid(todo[i]):
+			continue
+		var n: Node = todo[i]
+		if not n.is_inside_tree():
+			continue
+		var s: GDScript = n.get_script() as GDScript
+		if s == null or s.resource_path == "" or n in fighters or n in brains or String(n.name).begins_with("ProfMark"):
+			continue
+		var key := s.resource_path.trim_prefix("res://")
+		if key.begins_with("addons/"):
+			continue
+		var src := ""
+		var b: GDScript = s
+		while b != null:
+			src += b.source_code
+			b = b.get_base_script() as GDScript
+		if n.is_physics_processing() and n.has_method("_physics_process"):
+			if src.contains("set_physics_process("):
+				sp_left[key + " (step)"] = true
+			else:
+				n.set_physics_process(false)
+				sp_phys.append([n, key])
+				sp_n[key] = int(sp_n.get(key, 0)) + 1
+		if n.is_processing() and n.has_method("_process"):
+			if src.contains("set_process("):
+				sp_left[key + " (frame)"] = true
+			else:
+				n.set_process(false)
+				sp_proc.append([n, key])
+				sp_n[key] = int(sp_n.get(key, 0)) + 1
+	if frames % 600 == 0:   # (drop the freed ones now and then)
+		sp_phys = sp_phys.filter(func(e): return is_instance_valid(e[0]))
+		sp_proc = sp_proc.filter(func(e): return is_instance_valid(e[0]))
+
+func _gpu_set(k: String, on: bool) -> void:
+	var env: Environment = main.get("_env")
+	var sun: DirectionalLight3D = main.get("_sun")
+	match k:
+		"no SSIL":
+			env.ssil_enabled = not on
+		"SSIL low":
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW if on else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 2 if on else 4, 50.0, 300.0)
+		"no SSR":
+			env.ssr_enabled = not on
+		"SSR 24 steps":
+			env.ssr_max_steps = 24 if on else 48
+		"no SSAO":
+			env.ssao_enabled = not on
+		"no light shafts":
+			env.volumetric_fog_enabled = not on
+		"light shafts 48":
+			RenderingServer.environment_set_volumetric_fog_volume_size(48 if on else 64, 48 if on else 64)
+		"no glow":
+			env.glow_enabled = not on
+		"no TAA":
+			root.use_taa = not on
+		"no sun shadow":
+			sun.shadow_enabled = not on
+		"sun shadow 4096":
+			RenderingServer.directional_shadow_atlas_set_size(4096 if on else 8192, true)
+		"no lamp shadows":
+			for l in root.find_children("*", "Light3D", true, false):
+				if l == sun:
+					continue
+				if on and l.shadow_enabled:
+					l.set_meta("prof_sh", true)
+					l.shadow_enabled = false
+				elif not on and l.has_meta("prof_sh"):
+					l.shadow_enabled = true
+					l.remove_meta("prof_sh")
+		"3D at 77%":
+			root.scaling_3d_scale = 0.77 if on else 1.0
+
+## (--gpu) the match held still where it is, each effect off for 40 frames, the graphics card's time for the last 25 kept
+func _gpu_probe() -> void:
+	running = false
+	paused = true
+	var rid := root.get_viewport_rid()
+	for k: String in GPU:
+		_gpu_set(k, true)
+		var sum := 0.0
+		for i in 40:
+			await process_frame
+			if i >= 15:
+				sum += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		_gpu_set(k, false)
+		var r: Array = gpu_acc.get(k, [0.0, 0])
+		r[0] += sum / 25.0
+		r[1] += 1
+		gpu_acc[k] = r
+	paused = false
+	running = true
+
 func _marker(k: String, prio: int, physics: bool) -> void:
 	var gs := GDScript.new()
 	gs.source_code = "extends Node\nvar k := \"\"\nfunc _physics_process(_d: float) -> void:\n\tget_tree().call(\"mark\", k, true)\nfunc _process(_d: float) -> void:\n\tget_tree().call(\"mark\", k, false)\n"
@@ -153,6 +307,8 @@ func _set_ab(mode: String, on: bool) -> void:
 			for f in fighters:
 				if f.get("model") and is_instance_valid(f.model):
 					f.model.visible = not on
+		"main thread busy":
+			burning = on
 		"no HUD":
 			var hud: Node = main.get("hud")
 			if hud:
@@ -173,6 +329,13 @@ func _go() -> void:
 			secs = float(a.substr(7))
 		if a == "--ab":
 			ab = true
+		if a == "--split":
+			split = true
+		if a == "--gpu":
+			gpu = true
+		if a.begins_with("--burn="):
+			burn = int(a.substr(7))
+			AB = ["normal", "main thread busy"]
 	var st: Node = root.get_node("Settings")
 	st.window_mode = "windowed"
 	st.vsync = false
@@ -249,19 +412,29 @@ func _go() -> void:
 	print("PROF world: physics engine '%s', %d bodies and areas, shapes %s, %d trimesh triangles, biggest %s" % [ProjectSettings.get_setting("physics/3d/physics_engine"), bodies.size(), str(kinds), faces, str(big.slice(0, 6))])
 	var f0: CharacterBody3D = fighters[0]
 	print("PROF fighter body: layer %d mask %d, margin %.3f, max slides %d, floor snap %.2f, shapes %s" % [f0.collision_layer, f0.collision_mask, f0.safe_margin, f0.max_slides, f0.floor_snap_length, str(f0.find_children("*", "CollisionShape3D", false, false).map(func(c): return c.shape.get_class()))])
+	if split:
+		sp_new = root.find_children("*", "", true, false)
+		node_added.connect(func(n: Node): sp_new.append(n))
 	await process_frame
 	for sc in [fighters[0].get_script() as GDScript, load("res://characters/character_model.gd") as GDScript]:
 		var d: Variant = sc.get("prof")
 		if d is Dictionary:
 			(d as Dictionary).clear()
+	(fighters[0].get_script() as GDScript).set("view_skips", 0)
+	if OS.get_cmdline_user_args().has("--nocull"):   # (every body animated, in the picture or not: fighter.gd _in_view)
+		(fighters[0].get_script() as GDScript).set("view_cull", false)
 	running = true
 	var t0 := Time.get_ticks_usec()
 	win_t = t0
 	ab_frame0 = 0
 	var ab_u := t0
 	var ab_steps0 := 0
+	var gpu_u := t0
 	while game.state == "fight" and Time.get_ticks_usec() - t0 < secs * 1000000.0:
 		await process_frame
+		if gpu and Time.get_ticks_usec() - gpu_u >= 7000000:
+			await _gpu_probe()
+			gpu_u = Time.get_ticks_usec()
 		if ab and Time.get_ticks_usec() - ab_u >= 2000000:
 			var now := Time.get_ticks_usec()
 			var r: Array = ab_acc.get(AB[ab_i], [0, 0, 0])
@@ -281,6 +454,8 @@ func _go() -> void:
 	var el := (Time.get_ticks_usec() - t0) / 1000000.0
 	print("PROF done: %.1f s, %d frames, %.1f fps, %.2f ms a frame, %.2f physics steps a frame, state %s" % [el, frames, frames / el, el * 1000.0 / frames, steps / float(frames), game.state])
 	print("PROF fps by 5 s: %s" % str(wins))
+	for r in win_rows:
+		print("PROF   5 s: " + r)
 	var ks: Array = acc.keys()
 	ks.sort_custom(func(x, y): return int(acc[x]) > int(acc[y]))
 	for k in ks:
@@ -289,6 +464,9 @@ func _go() -> void:
 		else:
 			print("PROF   %-34s %6.2f ms a frame  %5.1f%%" % [k, float(acc[k]) / 1000.0 / frames, 100.0 * float(acc[k]) / (el * 1000000.0)])
 	print("PROF   per physics step: bots %.3f ms, fighters %.3f ms" % [float(acc.get("bots thinking", 0)) / 1000.0 / steps, float(acc.get("fighters' step", 0)) / 1000.0 / steps])
+	var vs: Variant = (fighters[0].get_script() as GDScript).get("view_skips")
+	if vs != null:
+		print("PROF   bodies out of the picture, not animated: %.0f%% of the others' steps" % (100.0 * float(vs) / maxf(1.0, steps * (fighters.size() - 1.0))))
 	var fp: Variant = (fighters[0].get_script() as GDScript).get("prof")
 	if fp is Dictionary:
 		var fk: Array = (fp as Dictionary).keys()
@@ -301,6 +479,22 @@ func _go() -> void:
 		ck.sort()
 		for k in ck:
 			print("PROF   model: %-48s %6.3f ms a step  %6.2f ms a frame" % [k, float(cp[k]) / 1000.0 / steps, float(cp[k]) / 1000.0 / frames])
+	if split:
+		var pk: Array = sp_pacc.keys()
+		pk.sort_custom(func(x, y): return int(sp_pacc[x]) > int(sp_pacc[y]))
+		for k in pk.slice(0, 24):
+			print("PROF   step: %-44s %6.3f ms a step  %6.2f ms a frame  (%d nodes)" % [k, float(sp_pacc[k]) / 1000.0 / steps, float(sp_pacc[k]) / 1000.0 / frames, int(sp_n.get(k, 0))])
+		var fk2: Array = sp_facc.keys()
+		fk2.sort_custom(func(x, y): return int(sp_facc[x]) > int(sp_facc[y]))
+		for k in fk2.slice(0, 30):
+			print("PROF   frame: %-43s %6.3f ms a frame  (%d nodes)" % [k, float(sp_facc[k]) / 1000.0 / frames, int(sp_n.get(k, 0))])
+		print("PROF   left as they are (they switch themselves on and off): %s" % str(sp_left.keys()))
+	if gpu:
+		var base: float = (float(gpu_acc["as it is"][0]) + float(gpu_acc["as it is again"][0])) / (2.0 * maxi(int(gpu_acc["as it is"][1]), 1))
+		for k: String in GPU:
+			var r: Array = gpu_acc.get(k, [0.0, 1])
+			var ms := float(r[0]) / maxi(int(r[1]), 1)
+			print("PROF   gpu: %-18s %6.2f ms a frame  (%+.2f)  over %d views" % [k, ms, ms - base, int(r[1])])
 	if ab:
 		for k in AB:
 			var r: Array = ab_acc.get(k, [0, 1, 0])
