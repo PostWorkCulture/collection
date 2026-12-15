@@ -1300,7 +1300,18 @@ def kill_confirm():
     return finish(lowpass(out, 6500), 0.8, 0.06)
 
 
-FEEL = (kill_confirm,)
+def low_health():
+    """you've dropped under 30 health (feel/feel.gd), for you only: one soft low swell that sinks, like the air going
+    out of something. Not a heartbeat: the heartbeat is the endgame's (heartbeat.gd)"""
+    secs = 0.9
+    t = t_of(secs)
+    env = np.minimum(1.0, t / 0.09) * np.exp(-np.maximum(t - 0.09, 0.0) * 4.2)
+    tone = np.sin(2 * np.pi * (82 * t - 14 * t * t)) + 0.35 * np.sin(2 * np.pi * (164 * t - 28 * t * t))
+    air = lowpass(noise(secs), 900) * 2.2
+    return finish(lowpass((tone * 0.8 + air * 0.5) * env, 2200), 0.7, 0.1)
+
+
+FEEL = (kill_confirm, low_health)
 
 
 def write(name, x, ext="mp3"):

@@ -1093,6 +1093,15 @@ func stun(secs: float, strength: float) -> void:
 func daze_k() -> float:
 	return clampf(daze_t, 0.0, 1.0)
 
+## how close to going down you are (15 Dec, the review's tier 1): 0 at LOW_HP health or more, rising to 1 with none
+## left, and 1 while you're down. The screen's colour drains with it (feel/feel.gd) and the sound dulls a little.
+const LOW_HP := 30.0
+const LOW_MUFFLE := 0.35   # of a stun's full muffle (about 6 kHz at the worst)
+func low_k() -> float:
+	if not alive:
+		return 0.0
+	return 1.0 if downed else clampf(1.0 - hp / LOW_HP, 0.0, 1.0)
+
 func _notification(what: int) -> void:
 	# (the stun's muffling is the player's alone, driven each tick: it's let go while paused, and when you're gone)
 	if is_player and (what == NOTIFICATION_PAUSED or what == NOTIFICATION_EXIT_TREE):
@@ -1635,7 +1644,7 @@ func _physics_process(dt: float) -> void:
 	elif daze_t < daze_max - FLASH_HOLD:   # (stunned: it holds full a moment, then fades slower)
 		flash_a = maxf(0.0, flash_a - dt * FLASH_FADE)
 	if is_player:
-		Sfx.muffle(daze_k())
+		Sfx.muffle(maxf(daze_k(), low_k() * LOW_MUFFLE))
 	# (it comes down faster than it goes up: Pete, 9 Dec, "close after shooting is finished, the latter is sluggish")
 	ads_k = move_toward(ads_k, 1.0 if ads else 0.0, dt / (float(Weapons.ads(id).time) * (1.0 if ads else ADS_OUT)))
 	var semi: bool = Weapons.stat(id).get("semi", false) and is_player and not autopilot

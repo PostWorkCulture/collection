@@ -3987,10 +3987,29 @@ func _feel_checks() -> void:
 	game.gadgets.explode(null, player.global_position + Vector3(6, 0.9, 0), 0.0, 3.4)
 	var off_ok: bool = is_equal_approx(Engine.time_scale, 1.0) and player.trauma == 0.0 and feel.stops == stops1
 	Settings.shake = was_shake
+	# low health: the look and the cue at 10 health, gone again at full; and the win's slow motion
+	var kill_heard := heard.has("kill_confirm")
+	heard.clear()
+	var hp_was: float = player.hp
+	player.hp = 10.0
+	player.last_hurt = player._now()   # (no regen for 2 s)
+	await _wait(0.5)
+	var low_on: float = feel.low
+	var low_seen: bool = feel._veil.visible
+	var low_muffle: float = Sfx._muffle_k
+	var low_cue := heard.has("low_health")
+	player.hp = maxf(hp_was, 100.0)
+	await _wait(1.2)
+	var low_off: bool = feel.low == 0.0 and not feel._veil.visible and Sfx._muffle_k == 0.0
+	feel._on_won(null)
+	var slow := Engine.time_scale
+	await get_tree().create_timer(1.8, true, false, true).timeout
+	var slow_back := Engine.time_scale
 	feel.stops_on = false
 	Sfx.listener = was_listener
 	await _wait(0.3)
-	_log("AUTOTEST feel: downing a dummy holds the game at %.2f speed, back to %.2f after 0.4 s; finishing it holds at %.2f and plays your sound=%s; %d pauses (want 0.05, 1.00, 0.05, true, 2); a blast 6 m off shakes %.2f, 20 m off %.2f (want about 0.7, 0); with the setting off nothing=%s" % [held, back, held2, heard.has("kill_confirm"), stops1, near, far, off_ok])
+	_log("AUTOTEST low health: at 10 health the look is %.2f (shown %s), the sound dulled %.2f, the cue played=%s; back at full it's all gone=%s (want about 0.67, true, about 0.23, true, true); the win runs at %.2f speed, back to %.2f after 1.8 s (want 0.30, 1.00)" % [low_on, low_seen, low_muffle, low_cue, low_off, slow, slow_back])
+	_log("AUTOTEST feel: downing a dummy holds the game at %.2f speed, back to %.2f after 0.4 s; finishing it holds at %.2f and plays your sound=%s; %d pauses (want 0.05, 1.00, 0.05, true, 2); a blast 6 m off shakes %.2f, 20 m off %.2f (want about 0.7, 0); with the setting off nothing=%s" % [held, back, held2, kill_heard, stops1, near, far, off_ok])
 
 func _combat_checks() -> void:
 	player.force_input = true
