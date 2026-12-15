@@ -1927,6 +1927,48 @@ func _movement_checks(cfg: Dictionary) -> void:
 	Input.action_release("jump")
 	_log("AUTOTEST double jump height %.2f m, stamina left %d" % [peak - y0, player.stamina])
 	await get_tree().create_timer(1.0).timeout
+	# jump forgiveness (15 Dec): lifted off the ground as if you'd run off an edge, a jump 3 ticks later still goes
+	# off the ground (no stamina); 18 ticks later it's the double jump; and with no jump left, a press just before
+	# landing goes as you touch down
+	var stam0: float = player.stamina
+	player.global_position.y += 1.0   # (more than the 0.65 m the floor snap pulls you back down)
+	player.velocity = Vector3.ZERO
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_press("jump")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("jump")
+	var late_v: float = player.velocity.y
+	var late_ok: bool = player.late_jumps == 1 and player.stamina >= stam0 - 0.01 and player.air_jumps == 1
+	await get_tree().create_timer(1.5).timeout
+	stam0 = player.stamina
+	player.global_position.y += 1.5
+	player.velocity = Vector3.ZERO
+	for i in 18:
+		await get_tree().physics_frame
+	Input.action_press("jump")
+	for i in 3:
+		await get_tree().physics_frame
+	Input.action_release("jump")
+	var dj_ok: bool = player.late_jumps == 1 and player.air_jumps == 0 and player.stamina < stam0 - 1.0
+	y0 = player.global_position.y
+	var pressed := false
+	var bounced := false
+	for i in 240:
+		await get_tree().physics_frame
+		if not pressed and player.velocity.y < -6.0 and not player.is_on_floor():
+			var gap := PhysicsRayQueryParameters3D.create(player.global_position + Vector3(0, 0.3, 0), player.global_position + Vector3(0, -0.9, 0), 1)
+			if not get_world_3d().direct_space_state.intersect_ray(gap).is_empty():   # under 0.9 m to go
+				pressed = true
+				Input.action_press("jump")
+				await get_tree().physics_frame
+				Input.action_release("jump")
+		elif pressed and player.early_jumps == 1 and player.velocity.y > 6.0:
+			bounced = true
+			break
+	_log("AUTOTEST jump forgiveness: just off an edge it jumps=%s (up at %.1f m/s, no stamina, double jump kept), too late it's the double jump=%s, pressed just before landing it jumps on touching down=%s (want true, about 11, true, true)" % [late_ok, late_v, dj_ok, bounced])
+	await get_tree().create_timer(1.2).timeout
 	# stepping up (Pete, 1 Dec: smooth): run at blocks 0.3 and 0.5 m high on the lawn, over them and off the far side
 	if level.map == "mansion":
 		for bh in [0.3, 0.5, 0.5, 0.5, 0.7]:   # (0.5 three times from slightly different starts: it must not depend on the frame it's met in)

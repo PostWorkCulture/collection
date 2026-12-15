@@ -65,6 +65,11 @@ const LADDER_HOLD := 0.34    # on the rungs the body is held this far out from t
 const LADDER_OFF := Vector2(4.5, 0.55)   # jumping off a ladder: out from the wall at 4.5 m/s, up at 0.55 of a jump
 const STAM_MAX := 100.0
 const DJ_COST := 15.0
+## jump forgiveness (15 Dec, the review's tier 1): a jump pressed up to COYOTE after you ran off an edge still goes
+## off the ground (no stamina, the double jump kept), and one pressed up to JUMP_BUFFER before you land goes as you
+## touch down. You only: the bots' jumps are planned from where they stand.
+const COYOTE := 0.1
+const JUMP_BUFFER := 0.12
 const STAM_REGEN := 40.0
 const STAM_DELAY := 0.5
 const EYE := 2.0
@@ -278,6 +283,10 @@ var _bat_back := 1.0             # first person: the bat coming back to rest aft
 const BAT_BACK := 0.2            # and how long that takes
 var _eye := EYE
 var _jump_held := false
+var _coyote_t := 99.0   # s since you last stood on something (99 once a jump has used it)
+var _jump_buf := 0.0    # s left of a jump pressed in the air, waiting for the ground
+var late_jumps := 0     # (the checks) jumps taken just off an edge
+var early_jumps := 0    # (the checks) jumps taken from a press just before landing
 var _shown_weapon := "?"
 var _look_pad := Vector2.ZERO
 var _step_dist := 0.0
@@ -1655,6 +1664,10 @@ func _physics_process(dt: float) -> void:
 	if grounded:
 		air_jumps = 1
 		ladder_off_t = minf(ladder_off_t, 0.0)
+		_coyote_t = 0.0
+	else:
+		_coyote_t += dt
+	_jump_buf = maxf(_jump_buf - dt, 0.0)
 	clock += dt
 	if _ride_step(dt, wish, jump):
 		_update_view(dt)
@@ -1755,7 +1768,17 @@ func _physics_process(dt: float) -> void:
 	else:
 		if jump_press and crouching:
 			_set_crouch(false)
-		if jump_press and grounded:
+		var mine := is_player and not autopilot
+		# (falling or level only: thrown up by a pad or already jumping isn't "just off an edge")
+		var late := mine and jump_press and not grounded and _coyote_t <= COYOTE and velocity.y <= 0.5 and not afloat
+		var early := mine and grounded and _jump_buf > 0.0 and not downed and not lying and daze_t <= 0.0
+		if (jump_press and grounded) or late or early:
+			if late:
+				late_jumps += 1
+			elif early and not jump_press:
+				early_jumps += 1
+			_coyote_t = 99.0
+			_jump_buf = 0.0
 			velocity.y = JUMP * (BOOST_JUMP if boost_t > 0.0 else 1.0)
 			_jump_off_glass()
 			_small_sound("jump", -10.0, 10.0)
@@ -1775,6 +1798,8 @@ func _physics_process(dt: float) -> void:
 			air_jumps -= 1
 			stamina -= DJ_COST
 			stam_rest = 0.0
+		elif jump_press and mine and not grounded:   # no jump left to take: keep it for the landing
+			_jump_buf = JUMP_BUFFER
 		if not grounded:
 			velocity.y -= GRAV * dt * (1.2 if velocity.y < 0 else 1.0)
 		if afloat and global_position.y + velocity.y * dt < float_y:   # held up at the surface (bobbing up to it)
