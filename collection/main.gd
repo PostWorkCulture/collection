@@ -1666,6 +1666,7 @@ func _run_autotest(cfg: Dictionary) -> void:
 	if cfg.get("mansion", false):
 		await _mansion_checks()
 	if cfg.get("combat", false):
+		_spawn_checks()
 		await _combat_checks()
 		await _feel_checks()
 	if cfg.get("crown", false):
@@ -6715,6 +6716,47 @@ func _star_checks() -> void:
 	_log("AUTOTEST star hunt time: a cash-in reads \"%s\"; at 0:00 one ahead -> state %s, winner %s, on time=%s, \"%s\" (want cashed in 10 stars; won, %s, true, had the most stars, 5)" % [how_cash, game.state, game.winner.display_name if game.winner else "none", game.on_time, game.how_won(), ahead.display_name])
 	player.force_input = false
 
+## (15 Dec: spawns out of sight) the seven dummies stood at random spots about the house and lawns, 60 times over: where
+## you'd come back by the old rule (the furthest spot) and by the new one, and how often someone could see you there;
+## then the dummies are put back
+func _spawn_checks() -> void:
+	if dummies.is_empty():
+		return
+	var was: Array = dummies.map(func(d): return [d.global_position, d.yaw])
+	var spots: Array = []
+	spots.append_array(game.cand_in)
+	spots.append_array(game.cand_in)   # (twice: the game happens indoors)
+	spots.append_array(game.cand_out)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 15122026
+	var n := 60
+	var seen := [0, 0]      # old rule, new rule
+	var dist := [0.0, 0.0]
+	var could := 0          # arrangements with a spot out of everyone's sight
+	var near := 1e9         # the new rule's closest call
+	for i in n:
+		for d in dummies:
+			d.place(spots[rng.randi() % spots.size()] + Vector3.UP * 0.05, rng.randf() * TAU)
+		var old: Dictionary = game.spawn_pick(player, false)
+		var now: Dictionary = game.spawn_pick(player)
+		seen[0] += 1 if old.seen else 0
+		seen[1] += 1 if now.seen else 0
+		dist[0] += float(old.d)
+		dist[1] += float(now.d)
+		near = minf(near, float(now.d))
+		var any := false
+		for s in level.spawns:
+			if float(s.y) > 10.0:
+				continue
+			var p := Vector3(float(s.x), float(s.y) + 1.55, float(s.z))
+			if not dummies.any(func(d): return game._ray_clear(d.eye_pos(), p)):
+				any = true
+				break
+		could += 1 if any else 0
+	for i in dummies.size():
+		dummies[i].place(was[i][0], was[i][1])
+	_log("AUTOTEST spawn sight: %d arrangements of the 7 others (a spot out of everyone's sight in %d); the furthest spot was in someone's sight %d times, %.0f m from the nearest on average; now %d times, %.0f m on average, never nearer than %.0f m (want fewer in sight, and no nearer than about 15 m)" % [n, could, seen[0], dist[0] / n, seen[1], dist[1] / n, near])
+
 ## Star Hunt's 6-minute clock (15 Dec): it counts down, the gong goes with a minute left, a tie at 0:00 is overtime and
 ## still played; then the match is put back as it was (the win on the clock is tried at the end of _star_checks)
 func _limit_checks() -> void:
@@ -6837,6 +6879,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		_log("AUTOTEST stars come back after %.0f-%.0f s (tuning)" % [game.star_wait.x, game.star_wait.y])
 	if int(Settings.get_meta("hour_n", 1)) == 1:
 		await _bot_refill_check()
+	game.spawn_compare = true   # (15 Dec: spawns out of sight) count what the old rule would have done at each respawn
 	var t0: float = game.clock
 	# (10 Dec: "measure it", the time to kill) each down's time from the first hit on someone at full health to their
 	# going down (a gap of 3 s with no hit starts it again), by the weapon in the downer's hands then; logged at the end
@@ -7073,6 +7116,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		total_stars += f.stars
 		total_kills += f.kills
 	_log("AUTOTEST bots match: state=%s winner=%s after %.0f s, kills %d, stars held %d, times stuck (15 s checks) %s, time outside or on the roof %d%% (roof %d%%, outside after the first 10 s %d%%)" % [game.state, game.winner.display_name if game.winner else "none", game.clock - t0, total_kills, total_stars, str(stuck.values()), roundi(100.0 * outdoor[0] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[2] / maxf(1.0, outdoor[1])), roundi(100.0 * outdoor[3] / maxf(1.0, outdoor[1]))])
+	_log("AUTOTEST bots match: respawns %d, in someone's sight %d (the furthest spot, the rule till 15 Dec, would have been in sight %d times)" % [game.spawn_stats.n, game.spawn_stats.seen, game.spawn_stats.seen_old])
 	if game.splat:   # (Splat Snipers, 11 Dec) the eliminations, the paint and the golden crate
 		var sp: Node = game.splat
 		var pt: Node = sp.paint

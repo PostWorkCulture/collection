@@ -1850,23 +1850,48 @@ func respawn(f: Node) -> void:
 		var h: Array = f.home
 		f.respawn_at(h[0], h[1])
 		return
-	var best: Variant = null
-	var best_d := -1.0
+	var pick := spawn_pick(f)
+	if pick.is_empty():
+		f.respawn_at(Vector3(-8, 0.05, -32), 0.0)
+		return
+	spawn_stats.n += 1
+	if pick.seen:
+		spawn_stats.seen += 1
+	if spawn_compare and spawn_pick(f, false).seen:
+		spawn_stats.seen_old += 1
+	var best: Dictionary = pick.s
+	f.respawn_at(Vector3(float(best.x), float(best.y) + 0.05, float(best.z)), float(best.get("yaw", 0.0)))
+
+## a spawn that someone living can see counts as this much nearer than it is (15 Dec, the review's tier 1; ours)
+const SPAWN_SEEN := 0.4
+var spawn_stats := {"n": 0, "seen": 0, "seen_old": 0}   # (the checks) respawns; those in someone's sight; with spawn_compare, those the old rule would have put in sight
+var spawn_compare := false   # (the checks) count what the furthest-spot rule would have done too
+
+## where f comes back: of the map's spawns (not the roof's), the one furthest from anyone living, a spot one of them has
+## a clear line to counting as SPAWN_SEEN of its distance: you come back out of sight unless everything out of sight
+## is much nearer someone (15 Dec; the furthest spot till then, which could be at the far end of someone's sights).
+## A line is from their eyes to your chest, through nothing solid; someone down doesn't count as looking. sight false:
+## the old rule. {} with no spawn, else {"s": the spawn, "d": metres to the nearest of them, "seen": in sight}
+func spawn_pick(f: Node, sight := true) -> Dictionary:
+	var out := {}
+	var best := -1.0
 	for s in level.spawns:
 		if float(s.y) > 10.0:
 			continue   # not the 3 roof spawns: they always measure furthest, and the game happens indoors
 		var p := Vector3(float(s.x), float(s.y) + 0.05, float(s.z))
 		var d := 1e9
+		var seen := false
 		for o in fighters:
-			if o != f and o.alive:
-				d = minf(d, o.global_position.distance_to(p))
-		if d > best_d:
-			best_d = d
-			best = s
-	if best == null:
-		f.respawn_at(Vector3(-8, 0.05, -32), 0.0)
-		return
-	f.respawn_at(Vector3(float(best.x), float(best.y) + 0.05, float(best.z)), float(best.get("yaw", 0.0)))
+			if o == f or not o.alive:
+				continue
+			d = minf(d, o.global_position.distance_to(p))
+			if not seen and not o.downed and _ray_clear(o.eye_pos(), p + Vector3.UP * 1.5):
+				seen = true
+		var score := d * (SPAWN_SEEN if seen and sight else 1.0)
+		if score > best:
+			best = score
+			out = {"s": s, "d": d, "seen": seen}
+	return out
 
 # ---------------------------------------------------------------- the world getting hit
 
@@ -2410,6 +2435,7 @@ func reset_match() -> void:
 	_bounds_t = 0.0
 	for k in ["alarms", "cash_stops", "refills", "resets", "feed_dropped", "pairs", "props_broken", "holes_made"]:
 		set(k, 0)   # (the checks' counts are a match's)
+	spawn_stats = {"n": 0, "seen": 0, "seen_old": 0}
 	# the world
 	reset_props()
 	reset_glass()
