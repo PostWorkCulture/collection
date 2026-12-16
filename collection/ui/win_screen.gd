@@ -348,7 +348,7 @@ func _table() -> Control:
 		heads = ["", "PLAYER", "PTS", "REIGN", "KNOCKS", "ELIMS", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 	var hs := _hs()
 	if hs:   # (Hide & Seek: no damage, so the team, time hidden, catches and times caught; no points since 15 Dec)
-		heads = ["", "PLAYER", "TEAM", "HIDDEN", "FOUND", "CAUGHT"]
+		heads = ["PLAYER", "TEAM", "HIDDEN", "FOUND", "CAUGHT"]   # (no place column: a team wins, Pete 16 Dec)
 		g.columns = heads.size()
 	var sp := _sp()
 	if sp:   # (Splat Snipers: eliminations are the score; then hits landed and the longest)
@@ -356,13 +356,14 @@ func _table() -> Control:
 		g.columns = heads.size()
 	for i in heads.size():
 		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
-		if i >= 2:
+		if i >= (1 if hs else 2):
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in _rows.size():
 		var f: Node = _rows[i]
 		var s: Dictionary = _stats.of(f)
 		var top3 := i < 3
-		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
+		if not hs:
+			_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, "You" if f.is_player else String(f.display_name), 15, _name_col(f, top3), UI.text(600 if top3 else 400))
 		nm.custom_minimum_size.x = 190
 		var first3: Array = [_score(f), s.get("reign", 0), s.get("knocks", 0)] if _king() else [f.stars, s.found, s.lost]
@@ -398,16 +399,17 @@ func _standings(rows: Array) -> Control:
 	pc.add_child(g)
 	var hs := _hs()   # (Hide & Seek: found and caught in place of K and D)
 	var sp := _sp()   # (Splat Snipers: eliminations, then hits landed in place of K)
-	if hs:   # (Hide & Seek: the team and times caught; names in their team's colour, Pete, 15 Dec)
-		g.columns = 4
-	for h in (["", "PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"])):
+	if hs:   # (Hide & Seek: the team and times caught; names in their team's colour, Pete, 15 Dec; no places, Pete 16 Dec)
+		g.columns = 3
+	for h in (["PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"])):
 		var l := _label(g, h, 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if h != "PLAYER" and h != "":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in rows.size():
 		var f: Node = rows[i]
 		var top3 := i < 3
-		_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
+		if not hs:   # (Hide & Seek: a team wins, so no 1st, 2nd …: Pete, 16 Dec)
+			_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, _name_col(f, top3), UI.text(600 if top3 else 400))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for v in ([_team_word(f), int(hs.caught.get(f, 0))] if hs else ([_score(f), int(sp.hits.get(f, 0)), f.deaths] if sp else [_score(f), f.kills, f.deaths])):

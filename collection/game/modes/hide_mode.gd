@@ -28,7 +28,7 @@ extends Node3D
 ##   nothing in their hands and one stun grenade (a stunned seeker can't swing or throw). Everyone a pair of binoculars
 ##   (Pete, 13 Dec); a seeker's right click with them up tags the hider it sees through them: where they stood shows on
 ##   every seeker's minimap for 2 s (tag_look, tags).
-## Phase 2 of the plan: the rules, rounds, HUD and the ring. Bots wander as hiders and chase what they see as seekers
+## Phase 2 of the plan: the rules, rounds and HUD (the seekers' red ring over the head went 16 Dec, Pete: "Remove the red halos above players heads"; their red uniform marks them). Bots wander as hiders and chase what they see as seekers
 ## (bot_brain.gd _hide_goal); their hiding spots, and the extras (ball pit, taunt, squeak, the hider's heartbeat, the
 ## final-minute ping, trip alarms), come in phases 3 and 4.
 
@@ -105,7 +105,6 @@ var hidden_t := {}             # fighter -> seconds hidden in hunts, all rounds 
 var found := {}                # fighter -> hiders caught
 var caught := {}               # fighter -> times caught
 var _round_hidden := {}        # fighter -> seconds hidden in this round's hunt
-var _rings := {}               # seeker -> its red ring
 var spots := {}                # hider bot -> the spot it picked this round (bot_brain.gd: they spread out)
 var bats: Node                 # the seekers' thrown bats (bat_throw.gd; Pete, 11 Dec)
 var covers: Node               # the sheets and covers to hide in (covers/covers.gd; Pete, 11 Dec), made the first time
@@ -127,6 +126,7 @@ var _call_news_at := -100.0
 var bonks := 0
 var knockdowns := 0
 var clangs := 0
+var clangs_unheard := 0        # clangs kept quiet as you were seeking
 var rescue_turns := 0          # a rescuer turned back, a seeker at the jail
 var rescues_sent := 0
 var lock_hits := 0
@@ -171,10 +171,6 @@ func cover_spots() -> Array:
 ## (12 Dec) a new match in the same world (collection_game.reset_match): no rounds yet, nobody seeking (main.gd hands
 ## everyone their bat back as it puts them at their spawns)
 func reset() -> void:
-	for f in _rings:
-		if is_instance_valid(_rings[f]):
-			(_rings[f] as Node).queue_free()
-	_rings.clear()
 	for f in seekers:
 		if is_instance_valid(f):
 			_kit(f, false)
@@ -190,6 +186,7 @@ func reset() -> void:
 	bonks = 0
 	knockdowns = 0
 	clangs = 0
+	clangs_unheard = 0
 	on = false
 	phase = "wait"
 	round_i = 0
@@ -383,12 +380,17 @@ func bonked_by(g: Node, secs := 3.0) -> Node:
 	return was[2]
 
 ## a bat on the bars: the clang carries across the map (jail.gd clang), and the jail calls the caught's team for
-## CALL_T: it rings on their minimaps, hider bots come sooner (_tick_jail), and a free hider you is told who's calling
+## CALL_T: it rings on their minimaps, hider bots come sooner (_tick_jail), and a free hider you is told who's calling.
+## (Pete, 16 Dec: "Banging on the jail should only alert hiders and not finders") only the hiders hear it: with you
+## seeking it's silent (the sparks still fly), and the seeker bots never took it as a noise (only the lock's punches)
 func clang(f: Node, at: Vector3) -> void:
 	clangs += 1
-	jail.clang(at)
-	call_t = CALL_T
 	var p: Node = _player()
+	var heard: bool = p == null or not seekers.has(p)
+	if not heard:
+		clangs_unheard += 1
+	jail.clang(at, heard)
+	call_t = CALL_T
 	var now := float(Time.get_ticks_msec()) / 1000.0
 	if p != null and p != f and not seekers.has(p) and not jailed.has(p) and now - _call_news_at > CALL_NEWS_GAP:
 		_call_news_at = now
@@ -637,7 +639,6 @@ func tick(dt: float) -> void:
 	for t in tags:
 		t.t = float(t.t) - dt
 	tags = tags.filter(func(t): return float(t.t) > 0.0)
-	_tick_rings()
 
 ## a hider's used stun grenade back STUN_BACK s later (Pete, 14 Dec); in jail too since 15 Dec (it stopped there)
 func _tick_stuns(dt: float) -> void:
@@ -853,14 +854,10 @@ func _set_seeker(f: Node, on_: bool) -> void:
 	if on_ and not seekers.has(f):
 		seekers.append(f)
 		f.has_bat = true
-		_rings[f] = _make_ring(f)
 		_kit(f, true)
 	elif not on_ and seekers.has(f):
 		seekers.erase(f)
 		f.has_bat = false   # (hiders carry nothing)
-		if _rings.has(f) and is_instance_valid(_rings[f]):
-			(_rings[f] as Node).queue_free()
-		_rings.erase(f)
 		_kit(f, false)
 	f._refresh_weapon_models()
 
@@ -885,37 +882,6 @@ func _binos(f: Node, on_: bool) -> void:
 		b.setup(f)
 		f.add_child(b)
 		f.binos = b
-
-## the seekers' mark (plan §2): a small glowing red ring over the head, seen only in sight (no through-walls look)
-func _make_ring(f: Node) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.19
-	t.outer_radius = 0.24
-	t.rings = 28
-	t.ring_segments = 10
-	m.mesh = t
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = RED
-	mat.emission_enabled = true
-	mat.emission = RED
-	mat.emission_energy_multiplier = 2.0
-	m.material_override = mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.position = Vector3(0, 2.25, 0)
-	f.add_child(m)
-	return m
-
-func _tick_rings() -> void:
-	var t := float(Time.get_ticks_msec()) / 1000.0
-	for f in _rings:
-		var r: Node3D = _rings[f]
-		if not is_instance_valid(r):
-			continue
-		r.visible = not (f.is_player and (f.first_person() or f.binos_k() > 0.5))   # (your own would sit over your eyes)
-		r.position.y = (0.95 if f.lying else (1.75 if f.crouching else 2.25)) + sin(t * 3.0) * 0.03
-		r.rotation.y = t * 1.5
 
 ## everyone back at fresh spots: the seeker at the pen, the hiders at spawns spread round the map, away from the pen
 func _place_all() -> void:

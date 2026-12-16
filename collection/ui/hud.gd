@@ -444,7 +444,7 @@ func _build_phase3() -> void:
 	# loading card during the countdown: the mode, then its rules big, one numbered line each (Pete, 14 Dec), under the
 	# countdown's number
 	_load_card = _card()
-	_pin(_load_card, Control.PRESET_CENTER_TOP, -LOAD_W * 0.5, 300, false, false)
+	_pin(_load_card, Control.PRESET_CENTER_TOP, -LOAD_W * 0.5, LOAD_Y, false, false)
 	_load_card.custom_minimum_size.x = LOAD_W
 	var ls := _load_card.get_theme_stylebox("panel") as StyleBoxFlat
 	ls.bg_color.a = 0.78   # (darker than the other cards: the rules are read over a bright map)
@@ -1335,16 +1335,11 @@ func _build_veil() -> void:
 	_count_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_count_veil.visible = false
 	add_child(_count_veil)
-	var cap := _label(15, Color(1, 1, 1, 0.6), "cap")
-	cap.text = "COUNTING…"
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cap.custom_minimum_size.x = 600
-	_pin(cap, Control.PRESET_CENTER, -300, -120, false, false)
-	_count_veil.add_child(cap)
-	_veil_num = _label(150, WHITE, "num")
+	# (16 Dec: the count up top, under the top plates, whose clock already says COUNTING; the rules card under it)
+	_veil_num = _label(104, WHITE, "num")
 	_veil_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_veil_num.custom_minimum_size.x = 600
-	_pin(_veil_num, Control.PRESET_CENTER, -300, -95, false, false)
+	_pin(_veil_num, Control.PRESET_CENTER_TOP, -300, 92, false, false)
 	_count_veil.add_child(_veil_num)
 	_veil_sub = _label(15, Color(1, 1, 1, 0.5))
 	_veil_sub.text = "Eyes shut. Everyone's hiding. A hit with the bat catches."
@@ -1642,6 +1637,8 @@ var _load_l0: Label
 var _load_l1: Label
 var _load_rules: VBoxContainer
 const LOAD_W := 900.0
+const LOAD_Y := 300.0
+const LOAD_Y_COUNTING := 340.0
 func refresh_mode() -> void:
 	var hm := _hide_mode()
 	var sm := _splat_mode()
@@ -2076,7 +2073,12 @@ func _process_phase3(dt: float) -> void:
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
 	_cash_bar.size.x = 230.0 * cp
 	_tick_aim(dt)
-	_load_card.visible = game.state == "countdown"
+	# (Pete, 16 Dec: "The rules at the begining of hide and seek can stay on screen during your countdown to play") and on
+	# Hide & Seek's black counting screen, a little lower: the round's own message goes between it and the count
+	var count_rules: bool = _count_veil != null and _count_veil.visible
+	_load_card.visible = game.state == "countdown" or count_rules
+	_load_card.position.y = LOAD_Y_COUNTING if count_rules else LOAD_Y
+	_veil_sub.visible = not count_rules
 	_load_bots.text = "Bots: %s" % String(Settings.bots).capitalize()
 	_msg_t -= dt
 	# centre message: down / eliminated win over timed messages; the countdown shows its number

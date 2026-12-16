@@ -400,6 +400,10 @@ func _show_podium(winner: Node) -> void:
 	for f in game.standings():
 		if f != winner:
 			rows.append(f)
+	var hs_t: Node = game.hide_seek
+	if hs_t != null and hs_t.winning_team() >= 0:   # (Hide & Seek, Pete 16 Dec) the winning team first, then the other
+		var wt: int = hs_t.winning_team()
+		rows = rows.filter(func(g): return hs_t.team_of(g) == wt) + rows.filter(func(g): return hs_t.team_of(g) != wt)
 	win_screen = WinScreen.new()
 	win_screen.map_name = level.text("name")
 	win_screen.next_map_name = LevelBuilder.map_text(next_map(), "name")
@@ -413,7 +417,11 @@ func _show_podium(winner: Node) -> void:
 		podium = Podium.new()
 		podium.name = "Podium"
 		add_child(podium)
-		podium.show_for(rows.slice(0, 3)), stats, float(game.clock))
+		var hs_w: Node = game.hide_seek
+		if hs_w != null and hs_w.winning_team() >= 0:   # (Pete, 16 Dec) Hide & Seek: the winning team on one stage, no places
+			podium.show_team(rows.filter(func(g): return hs_w.team_of(g) == hs_w.winning_team()))
+		else:
+			podium.show_for(rows.slice(0, 3)), stats, float(game.clock))
 
 ## the map after this one, round the maps in order (level/maps.gd: the Mansion, the Valley, the Mansion again)
 func next_map() -> String:
@@ -5244,10 +5252,13 @@ func _jail_play_checks(hs: Node) -> void:
 	a.place(c + back * (jl.W * 0.5 - 0.7), atan2(back.x, back.z))
 	await _wait(0.1)
 	var cl0: int = hs.clangs
+	var un0: int = hs.clangs_unheard
 	var wait0: float = hs.rescue_wait()
 	a.fire_t = 0.0
 	a._attack()
 	var clanged: bool = hs.clangs == cl0 + 1 and hs.calling()
+	# (Pete, 16 Dec) only the hiders hear it: with you seeking, a quiet one
+	var hush_ok: bool = (hs.clangs_unheard == un0 + 1) == hs.seekers.has(player)
 	var wait1: float = hs.rescue_wait()
 	hs.call_t = 0.0
 	# the stun: used, back after a minute in jail, thrown from it
@@ -5269,7 +5280,7 @@ func _jail_play_checks(hs: Node) -> void:
 	var binos: bool = a.slot == "binos" and not a.can_attack()
 	a.select_slot("melee")
 	await _wait(0.6)
-	_log("AUTOTEST hide jail play: bats in jail=%s, can swing=%s; 4 hits on %s: down after each %s, knockdowns +%d, still down at 1.4 s=%s, up at 2.4 s=%s; the bars: clang + calling=%s, a bot goes for the lock after %.0f s -> %.0f s; stun: back in %.0f s, back after 60 s in jail=%s, thrown from jail=%s; binoculars in jail=%s (want true, true; [false, false, false, true], 1, true, true; true, 20 -> 10; 40, true, true; true)" % [bats, swing, b.display_name, str(downs), hs.knockdowns - k0, still_down, up_again, clanged, wait0, wait1, waiting, back_in, thrown, binos])
+	_log("AUTOTEST hide jail play: bats in jail=%s, can swing=%s; 4 hits on %s: down after each %s, knockdowns +%d, still down at 1.4 s=%s, up at 2.4 s=%s; the bars: clang + calling=%s, heard only by hiders=%s (you seeking=%s), a bot goes for the lock after %.0f s -> %.0f s; stun: back in %.0f s, back after 60 s in jail=%s, thrown from jail=%s; binoculars in jail=%s (want true, true; [false, false, false, true], 1, true, true; true, true, either, 20 -> 10; 40, true, true; true)" % [bats, swing, b.display_name, str(downs), hs.knockdowns - k0, still_down, up_again, clanged, hush_ok, hs.seekers.has(player), wait0, wait1, waiting, back_in, thrown, binos])
 
 ## (Pete, 15 Dec: bots break the jail less often, and not while a seeker's by it) with everyone in the same frame: a
 ## seeker by the jail, so none goes however long they've been in; the seekers away, one goes; a seeker back before it
@@ -5665,7 +5676,7 @@ func _hide_checks() -> void:
 	var far: Array = hs.hiders().filter(func(f): return f.global_position.distance_to(hs.pen) > 8.0)
 	var kit_ok: bool = player.has_bat and player.stuns == 0 and hs.hiders().all(func(f): return not f.has_bat and f.stuns == 1 and f.gun_id == "")
 	_log("AUTOTEST hide jail: at %v facing %.0f deg, the pen at its door %.1f m off" % [hs.jail.global_position, rad_to_deg(hs.jail.rotation.y), hs.pen.distance_to(hs.jail.global_position)])
-	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, ring on you=%s (want 1 hide 4 true true 4 4 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, hs._rings.has(player)])
+	_log("AUTOTEST hide setup: %s, pen at %v, round %d phase %s, seekers %d (you=%s, at the pen=%s), hiders %d (%d 8 m+ from the pen), kit right=%s, boosts out %d, other pickups out %d, stars %d, shop open=%s, no red ring over anyone=%s (want 1 hide 4 true true 4 4 true, some, 0, 0, false, true)" % [level.map, hs.pen, hs.round_i, hs.phase, hs.seekers.size(), hs.is_seeker(player), at_pen, hs.hiders().size(), far.size(), kit_ok, boosts, guns_out, game.stars.size(), game._pad != null, game.fighters.all(func(g): return not g.get_children().any(func(n): return n is MeshInstance3D and n.mesh is TorusMesh))])
 	# held while counting: pushing forward and turning don't move you; the black screen counts
 	player.autopilot = true
 	var p0: Vector3 = player.global_position
@@ -5837,6 +5848,22 @@ func _hide_checks() -> void:
 	_log("AUTOTEST hide team win: the winning team is yours and the winner's=%s, you won=%s, title \"%s\"; the other team ahead: they win=%s (want true, true, YOUR TEAM WINS, true)" % [t_ok, hs.won_by(player), hud._win_title.text, flip])
 	_log("AUTOTEST hide match: state %s, winner %s (best %s), how \"%s\", rounds done %d, anyone eliminated=%s, standings %s (want won, the same, \"won as a team, 2 rounds to 0\", 2, false)" % [game.state, game.winner.display_name if game.winner else "-", hs.best().display_name, game.how_won(), hs.rounds_done, not fell_ok, ", ".join(game.standings().map(func(f): return "%s %s found %d" % [f.display_name, "blue" if hs.team_col(f) == hs.TEAM_BLUE else "red", int(hs.found.get(f, 0))]))])
 	_log("AUTOTEST hide feed: %s" % [str(lines)])
+	# (Pete, 16 Dec: "all winners on an even platform ... no 1st/2nd") the win screen: the winning team on one stage, all
+	# at one height, no numbers on it, and no place column in the standings
+	await _wait(PODIUM_AFTER + 1.6)
+	var team_w: Array = game.fighters.filter(func(g): return hs.team_of(g) == hs.winning_team())
+	var on_stage: Array = podium._stands.map(func(s): return (s.get_child(0) as Node).get("id")) if podium else []
+	var level_ok: bool = podium != null and podium._stands.all(func(s): return absf((s as Node3D).position.y - podium._stands[0].position.y) < 0.01)
+	var numbers: int = podium.find_children("*", "Label3D", true, false).size() if podium else -1
+	var places: int = 0
+	if win_screen and win_screen._root:
+		for l in win_screen._root.find_children("*", "Label", true, false):
+			if (l as Label).text.is_valid_int() and int((l as Label).text) >= 1 and int((l as Label).text) <= 8 and l.get_parent() is GridContainer and (l as Label).get_index() % 3 == 0:
+				places += 1
+	if podium:
+		await _snap("hide_09_team_win.png")
+	_log("AUTOTEST hide win screen: team stage=%s, on it %d of the winning team's %d (%s), all level=%s, numbers on it %d, place numbers in the standings %d (want true, 4 of 4, true, 0, 0)" % [podium != null and podium._team, on_stage.size(), team_w.size(), ", ".join(on_stage), level_ok, numbers, places])
+	_end_podium()
 
 ## lying flat yourself, by the real crouch key (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to
 ## lay down flat too"): down to a crouch at once, flat after the hold, crawling, no swing; a tap up to a crouch, jump
@@ -7493,7 +7520,18 @@ func _bots_match(cfg: Dictionary) -> void:
 				if c.get("jail_calls") != null:
 					j_calls += int(c.get("jail_calls"))
 					j_back += int(c.get("jail_hits_back"))
-		_log("AUTOTEST bots match (Hide & Seek): in jail (Pete, 15 Dec) bots set about the bars %d times, clangs %d, bat hits on team-mates %d, knocked down %d, hit back %d, stuns back %d" % [j_calls, hs_m.clangs, hs_m.bonks, hs_m.knockdowns, j_back, hs_m.stun_backs])
+		_log("AUTOTEST bots match (Hide & Seek): in jail (Pete, 15 Dec) bots set about the bars %d times, clangs %d (quiet for you seeking %d), bat hits on team-mates %d, knocked down %d, hit back %d, stuns back %d" % [j_calls, hs_m.clangs, hs_m.clangs_unheard, hs_m.bonks, hs_m.knockdowns, j_back, hs_m.stun_backs])
+		# (Pete, 16 Dec) hider bots moving spots only when it's safe
+		var mv := [0, 0, 0]
+		var mv_near := INF
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("hide_moves") != null:
+					mv[0] += int(c.get("hide_moves"))
+					mv[1] += int(c.get("hide_move_waits"))
+					mv[2] += int(c.get("close_calls"))
+					mv_near = minf(mv_near, float(c.get("move_near_min")))
+		_log("AUTOTEST bots match (Hide & Seek): hider bots moved spots %d times, waited for it to be safe %d times, seekers past close without finding them %d times; the nearest a seeker was as one set off %s m (want some moves, and never under %.0f m)" % [mv[0], mv[1], mv[2], ("%.1f" % mv_near) if mv_near < INF else "-", 22.0])
 		var cv: Node = game.hide_seek.covers
 		_log("AUTOTEST bots match (Hide & Seek): covers %d drapes and %d lean-tos (built in %.1f ms over frames, the most in one %.1f ms), hiders who hid in one %d times, seekers who looked in one %d times" % [cv.drapes if cv else 0, cv.tents if cv else 0, cv.build_ms if cv else 0.0, cv.worst_ms if cv else 0.0, in_cov, looks])
 	if not areas.is_empty():

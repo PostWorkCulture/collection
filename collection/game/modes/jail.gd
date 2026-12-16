@@ -377,9 +377,10 @@ func bar_hit(from: Vector3, dir: Vector3, reach: float) -> Vector3:
 		return Vector3.INF
 	return to_global(Vector3(p.x + d.x * t, clampf(p.y, 0.3, H - 0.3), p.z + d.z * t))
 
-## a bat on the bars at `at`: a clang heard across the map, a few sparks
-func clang(at: Vector3) -> void:
-	Sfx.play(self, "bar_clang1" if randf() < 0.5 else "bar_clang2", at, 0.0, randf_range(0.94, 1.06), 45.0, 0.05)
+## a bat on the bars at `at`: a clang heard across the map (only if `heard`: the hiders' call, Pete 16 Dec), a few sparks
+func clang(at: Vector3, heard := true) -> void:
+	if heard:
+		Sfx.play(self, "bar_clang1" if randf() < 0.5 else "bar_clang2", at, 0.0, randf_range(0.94, 1.06), 45.0, 0.05)
 	var out := (Vector3(global_position.x, at.y, global_position.z) - at).normalized()
 	Effects._burst(get_parent(), at + out * 0.05, Effects._drop_mesh(0.012, Color(1.0, 0.88, 0.55), true), 5, 0.25, Vector2(1.4, 3.0), 9.0, out + Vector3.UP * 0.3, 70.0)
 

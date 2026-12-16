@@ -728,7 +728,7 @@ func _king_goal(tdist: float, fight_r: float) -> bool:
 ## - a seeker: in the hunt, after a hider it sees (to bat range), then to where it last saw one, to a noise, else
 ##   roaming the map; counting at the pen it does nothing (it's held)
 ## - a hider: off to a spot away from the pen and the other hiders when the round starts, and stays there, moving to
-##   a nearby spot now and then; a seeker in sight within FLEE_R sends it running the other way. At a spot it lies
+##   another spot now and then when it's safe (_move_on); a seeker in sight within FLEE_R sends it running the other way. At a spot it lies
 ##   flat half the time (Pete, 10 Dec: hold crouch to lie flat), and gets up to move on or run.
 const LIE_SEEN := 0.6              # a hider lying flat is seen out to this much of a seeker's sight
 const LIE_CHANCE := 0.5
@@ -829,7 +829,9 @@ func _hide_goal(hs: Node) -> void:
 	if _hide_round != int(hs.round_i) or not hs.spots.has(f):   # (a new round, or just out of jail: a fresh spot)
 		_hide_round = int(hs.round_i)
 		_hide_spot = _pick_hide_spot(hs)
-		_hide_move_t = randf_range(30.0, 50.0)
+		_hide_move_t = randf_range(MOVE_EVERY.x, MOVE_EVERY.y)
+		_close = false
+		_move_waiting = false
 		_hide_lie = randf() < LIE_CHANCE and not _in_cover
 	var threat: Node = _seeker_near(hs)
 	if threat != null:
@@ -847,12 +849,9 @@ func _hide_goal(hs: Node) -> void:
 		return
 	if state == "rescue":   # (done, or another went) off to a fresh spot
 		_hide_round = -1
-	_hide_move_t -= THINK
-	if hs.phase == "seek" and _hide_move_t <= 0.0:
-		_hide_move_t = randf_range(30.0, 50.0)
-		_hide_spot = _spot_near(_hide_spot if _hide_spot != Vector3.INF else f.global_position, 12.0)
-		_hide_lie = randf() < LIE_CHANCE
-		f.set_lying(false, true)
+	if hs.phase == "seek":
+		_hide_move_t -= THINK
+		_move_on(hs)
 	_set_state("hide", _hide_spot if _hide_spot != Vector3.INF else f.global_position)
 	if _hide_lie and not f.lying and _hide_spot != Vector3.INF and f.global_position.distance_to(_hide_spot) < 1.2 \
 			and Vector2(f.velocity.x, f.velocity.z).length() < 0.5:
@@ -939,7 +938,9 @@ func _try_throw(tdist: float) -> void:
 func hide_spot_now(hs: Node) -> Vector3:
 	_hide_round = int(hs.round_i)
 	_hide_spot = _pick_hide_spot(hs)
-	_hide_move_t = randf_range(30.0, 50.0)
+	_hide_move_t = randf_range(MOVE_EVERY.x, MOVE_EVERY.y)
+	_close = false
+	_move_waiting = false
 	_hide_lie = randf() < LIE_CHANCE and not _in_cover
 	return _hide_spot
 
@@ -1000,6 +1001,108 @@ func _pick_hide_spot(hs: Node) -> Vector3:
 				best = l[randi() % l.size()]
 				break
 	hs.spots[f] = best
+	return best
+
+## (Pete, 16 Dec: "Bot hiders should occasionally change hiding spots depending on when it's safe") in the hunt, every
+## MOVE_EVERY s a hider bot thinks of moving, and goes only while it's safe: no seeker within MOVE_SAFE_R (it hears
+## them about) and none it can see at all. A seeker that came within CLOSE_R without finding it (behind a wall, or it
+## lying flat) makes it want to move on soon, once that seeker's gone. The new spot is a proper one (a cover a third of
+## the time), 8-40 m off, clear of the pen and the other hiders' spots, the furthest of a few from every seeker.
+## Till then it stays put, however long that is. (Till 16 Dec it moved to a spot within 12 m every 30-50 s, safe or not.)
+const MOVE_EVERY := Vector2(35.0, 60.0)
+const MOVE_SAFE_R := 22.0
+const MOVE_SEE_R := 45.0           # a seeker it can see this close counts as about (past its flee range)
+const CLOSE_R := 12.0
+var _close := false                # a seeker's been close since it last moved
+var _move_waiting := false
+var hide_moves := 0                # (the checks) moves made
+var hide_move_waits := 0           # (the checks) times it wanted to and waited for it to be safe
+var close_calls := 0               # (the checks) seekers past within CLOSE_R that didn't find it
+var move_near_min := INF           # (the checks) the nearest any seeker was as it set off
+
+func _move_on(hs: Node) -> void:
+	var near := INF
+	var seen := false
+	var eye := _eye()
+	for o in hs.seekers:
+		if not is_instance_valid(o) or not o.alive:
+			continue
+		var d: float = f.global_position.distance_to(o.global_position)
+		near = minf(near, d)
+		if d < MOVE_SEE_R and _sees(eye, o.global_position + Vector3.UP * 1.4):
+			seen = true
+	if near < CLOSE_R and not _close and f.global_position.distance_to(_hide_spot) < 2.0:
+		_close = true
+		close_calls += 1
+		_hide_move_t = minf(_hide_move_t, randf_range(2.0, 5.0))   # (counted from when it's safe, below)
+	if _hide_move_t > 0.0:
+		return
+	if near < MOVE_SAFE_R or seen:
+		if not _move_waiting:
+			_move_waiting = true
+			hide_move_waits += 1
+		_hide_move_t = randf_range(2.0, 5.0) if _close else 0.0   # (after a close call, a few seconds more once it's gone)
+		return
+	var p := _move_spot(hs)
+	_hide_move_t = randf_range(MOVE_EVERY.x, MOVE_EVERY.y)
+	_move_waiting = false
+	_close = false
+	if p == Vector3.INF:
+		return
+	hide_moves += 1
+	move_near_min = minf(move_near_min, near)
+	_hide_spot = p
+	hs.spots[f] = p
+	_hide_lie = randf() < LIE_CHANCE and not _in_cover
+	f.set_lying(false, true)
+
+## where a hider bot moves to (_move_on): Vector3.INF if nowhere will do
+func _move_spot(hs: Node) -> Vector3:
+	var here := f.global_position
+	var others: Array = []
+	for o in hs.spots:
+		if o != f:
+			others.append(hs.spots[o])
+	var pool: Array = []
+	var cov: Array = hs.cover_spots()
+	var use_cov: bool = not cov.is_empty() and randf() < COVER_CHANCE
+	if use_cov:
+		pool = cov
+	else:
+		var site: Variant = game.level.site if game.level else null
+		var inside: Array = game.cand_in
+		if site and site.has_method("hiding_spots") and not (site.hiding_spots() as Array).is_empty():
+			inside = site.hiding_spots()
+		pool.append_array(inside)
+		pool.append_array(inside)   # (inside twice as likely as the roof and lawns)
+		pool.append_array(game.cand_roof)
+		pool.append_array(game.cand_out)
+	if pool.is_empty():
+		return Vector3.INF
+	var best := Vector3.INF
+	var best_s := -INF
+	for t in (pool.size() if use_cov else 16):
+		var p: Vector3 = pool[t] if use_cov else pool[randi() % pool.size()]
+		var d: float = p.distance_to(here)
+		if d < 8.0 or d > 40.0 or p.distance_to(hs.pen) < 15.0:
+			continue
+		var ok := true
+		for q in others:
+			if p.distance_to(q) < 8.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		var s := 60.0
+		for o in hs.seekers:
+			if is_instance_valid(o) and o.alive:
+				s = minf(s, p.distance_to(o.global_position))
+		if s > best_s:
+			best_s = s
+			best = p
+	_in_cover = use_cov and best != Vector3.INF
+	if _in_cover:
+		cover_hides += 1
 	return best
 
 ## a seeker it can see within FLEE_R (in the hunt)
