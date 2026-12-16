@@ -617,6 +617,7 @@ func _start_screen() -> void:
 	backdrop.fighters = game.fighters
 	backdrop.start()
 	hud.visible = false
+	Settings.set_meta("checks", bool(_autotest().get("enabled", false)))   # (the start screen's rows aren't remembered for them: ui/menu.gd _done)
 	menu.show_start()
 	if not bool(_autotest().get("enabled", false)):   # (the song heard is saved: not by the checks, they share Pete's settings)
 		_music("menu")

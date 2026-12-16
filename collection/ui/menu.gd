@@ -692,11 +692,25 @@ func _rules_hide(tile: Control) -> void:
 		tw.tween_property(pc, "modulate:a", 0.0, 0.1)
 		tw.tween_callback(pc.queue_free)
 
-## the rows chosen since the game opened (kept on Settings, so a map built at Play doesn't forget them)
+## the rows chosen (kept on Settings, so a map built at Play doesn't forget them), and between launches too (Pete, 16 Dec:
+## "Yes, remember them"): the game opens with your last choices chosen and PLAY ready (not for the checks, which share
+## Pete's settings file and walk the rows from the start)
 func _done() -> Dictionary:
 	if not Settings.has_meta("start_done"):
-		Settings.set_meta("start_done", {})
+		var d := {}
+		if not bool(Settings.get_meta("checks", false)):
+			for p in Settings.start_done:
+				d[String(p)] = true
+		Settings.set_meta("start_done", d)
 	return Settings.get_meta("start_done")
+
+func _remember_done() -> void:
+	if bool(Settings.get_meta("checks", false)):
+		return
+	var rows: Array = _done().keys()
+	if rows != Settings.start_done:
+		Settings.start_done = rows
+		Settings.save_one("start_done")
 
 ## the rows this mode asks for, in order (Start as only for Hide & Seek, Pete 13 Dec)
 func _needed() -> Array:
@@ -785,6 +799,7 @@ func _show_rows(animate: bool) -> void:
 func _pick(prop: String, v: String, what: String) -> void:
 	var was := _next_step()
 	_done()[prop] = true
+	_remember_done()
 	if String(Settings.get(prop)) != v:
 		_changed(prop, v, what)   # (main.gd swaps the mode in, or puts the map's pictures behind)
 	_ui_sound("ui_ok")

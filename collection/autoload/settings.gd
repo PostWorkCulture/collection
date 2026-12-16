@@ -77,6 +77,8 @@ var tips := true             # the first-run tutorial's tips (ui/tutorial.gd): o
 var tips_king := true        # and King of the Hill's own, till your first match of it (Settings' Tutorial tips row sets all three)
 var tips_splat := true       # and Sniper Splat!'s (15 Dec)
 var menu_song := 0           # the menu song heard last (1-4, main.gd MENU_SONGS; 0: none yet): the next menu plays another
+var start_done: Array = []   # the start screen's rows chosen ("mode", "map", "bots", "hide_role"): kept between launches, so PLAY is
+                             # ready with your last choices (Pete, 16 Dec: "Yes, remember them"; till then only till the game closed)
 var keys := {}               # action -> saved binding ("k:<physical keycode>" or "m:<mouse button>"), only rebound ones
 var play_now := false        # "Play again" from the results skips the start screen once (not saved)
 var mode_next := ""          # a mode Random drew, or Play again's: the mode the next load plays (not saved)
@@ -104,7 +106,7 @@ const SAVED := [
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
 	["crosshair", "damage_numbers", "dmg_numbers"],
-	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "hide_role", "hide_role"], ["game", "character", "character"], ["game", "menu_song", "menu_song"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"], ["game", "tips_splat", "tips_splat"],
+	["game", "bots", "bots"], ["game", "map", "map"], ["game", "mode", "mode"], ["game", "hide_role", "hide_role"], ["game", "character", "character"], ["game", "menu_song", "menu_song"], ["game", "tips", "tips"], ["game", "tips_king", "tips_king"], ["game", "tips_splat", "tips_splat"], ["game", "start_done", "start_done"],
 ]
 var _defaults := {}
 
