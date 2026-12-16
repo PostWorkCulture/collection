@@ -1034,11 +1034,12 @@ func _fill_players() -> void:
 		(r.stars as Label).text = str(game.score_of(f))
 		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
 		var hs: Node = game.hide_seek   # (Hide & Seek: Found and Caught in place of K and D, seekers tagged)
-		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else str(f.kills)
+		var sp: bool = _splat_mode() and game.splat != null   # (Sniper Splat!: Hits in place of K, which said the Elims again)
+		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if sp else str(f.kills))
 		(r.d as Label).text = str(hs.caught.get(f, 0)) if hs else str(f.deaths)
 		for k in ["k", "d"]:
 			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
-			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else 18.0
+			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else (SPLAT_COL_W if sp and k == "k" else 18.0)
 		(r.mk as Label).visible = hs.is_seeker(f) if hs else f.marked
 		(r.mk as Label).text = "SEEKER" if hs else ("KING" if game.king else "MARKED")
 		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else (SEEK_RED if hs else UI.col("marked")))
@@ -1271,6 +1272,7 @@ func _king_mode() -> bool:
 ## gold star plate back.
 const SEEK_RED := Color(0.86, 0.16, 0.12)
 const HIDE_COL_W := 44.0
+const SPLAT_COL_W := 30.0   # (Sniper Splat!'s Hits: HITS, and counts past 99)
 var _role_was := "?"
 var _count_veil: ColorRect
 var _veil_num: Label
@@ -1648,11 +1650,12 @@ func refresh_mode() -> void:
 		_head_score.text = "PTS" if _king_mode() else ("ELIM" if sm else "★")
 		_head_score.visible = not hm   # (Hide & Seek: no points, no found since 15 Dec: only times caught)
 	if _head_k:
-		_head_k.text = "K"
+		_head_k.text = "HITS" if sm else "K"   # (16 Dec, Sniper Splat!: K said the eliminations twice, as the pause menu found)
 		_head_k.visible = not hm
 		_head_d.text = "CAUGHT" if hm else "D"
 		for l in [_head_k, _head_d]:
 			l.custom_minimum_size.x = HIDE_COL_W if hm else 18.0
+		_head_k.custom_minimum_size.x = SPLAT_COL_W if sm else _head_k.custom_minimum_size.x
 	if _goal_lbl:
 		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SNIPER SPLAT!" if sm else "CASH IN 10 STARS"))
 	if _load_l1:
