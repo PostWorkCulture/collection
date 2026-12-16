@@ -520,7 +520,7 @@
   "regions": "res://characters/template/template_regions.png",
   "colours": {
    "skin": "#7a4a32",
-   "hair": "#1b2140",
+   "hair": "#dddce1",
    "top": "#d6dae3",
    "bottom": "#1e2a52",
    "shoes": "#f4f4f6",

@@ -1,4 +1,10 @@
 {
+ "_look": {
+  "regions": "res://characters/template/template_regions.png",
+  "colours": {
+   "hair": "#936844"
+  }
+ },
  "idle": {
   "frames": 249,
   "loop": true,
