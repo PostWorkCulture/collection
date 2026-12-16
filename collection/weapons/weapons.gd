@@ -146,9 +146,10 @@ const STATS := {
 	# with all nine in (right up close). Fire rates, the pistols, crossbow and launcher unchanged.
 	# (15 Dec) each SMG and the AUG has a shot of its own (audio/sfx/shot_<id>.mp3, tools/sfx_synth); all seven played
 	# 1v1's smgnova.mp3 at seven pitches before
-	"mp5": {"name": "MP5", "dmg": 10.0, "head": 1.6, "rate": 0.055, "spread": 0.8, "ads_spread": 0.9, "fall": [8.0, 26.0], "zoom": 48.0, "kick": 0.006, "bloom": 0.13, "weight": 1.10, "sound": ["shot_mp5", 1.0], "color": "#a05ad6"},
+	# (16 Dec) the MP5's and Vector's aimed spread under their hip spread (0.9 and 0.8 were wider: only the hip was halved, 27 Nov)
+	"mp5": {"name": "MP5", "dmg": 10.0, "head": 1.6, "rate": 0.055, "spread": 0.8, "ads_spread": 0.7, "fall": [8.0, 26.0], "zoom": 48.0, "kick": 0.006, "bloom": 0.13, "weight": 1.10, "sound": ["shot_mp5", 1.0], "color": "#a05ad6"},
 	"uzi": {"name": "Uzi", "dmg": 11.0, "head": 1.7, "rate": 0.07, "spread": 1.5, "ads_spread": 0.75, "fall": [10.0, 30.0], "zoom": 60.0, "kick": 0.007, "bloom": 0.095, "weight": 1.10, "sound": ["shot_uzi", 1.0], "color": "#ffd21f"},
-	"vector": {"name": "Vector", "dmg": 8.0, "head": 1.6, "rate": 0.045, "spread": 0.75, "ads_spread": 0.8, "fall": [7.0, 22.0], "zoom": 50.0, "kick": 0.004, "bloom": 0.17, "weight": 1.12, "sound": ["shot_vector", 1.0], "color": "#ff2e88"},
+	"vector": {"name": "Vector", "dmg": 8.0, "head": 1.6, "rate": 0.045, "spread": 0.75, "ads_spread": 0.65, "fall": [7.0, 22.0], "zoom": 50.0, "kick": 0.004, "bloom": 0.17, "weight": 1.12, "sound": ["shot_vector", 1.0], "color": "#ff2e88"},
 	"p90": {"name": "P90", "dmg": 9.0, "head": 1.5, "rate": 0.06, "spread": 1.0, "ads_spread": 0.45, "fall": [10.0, 28.0], "zoom": 46.0, "kick": 0.006, "bloom": 0.05, "weight": 1.08, "sound": ["shot_p90", 1.0], "color": "#3ddc84"},
 	"ump": {"name": "UMP", "dmg": 12.0, "head": 1.6, "rate": 0.095, "spread": 0.75, "ads_spread": 0.35, "fall": [20.0, 48.0], "zoom": 40.0, "kick": 0.007, "bloom": 0.1, "weight": 1.06, "sound": ["shot_ump", 1.0], "color": "#2f6bff"},
 	"sting": {"name": "Sting", "dmg": 5.0, "head": 1.5, "rate": 0.036, "spread": 1.1, "ads_spread": 0.8, "fall": [6.0, 18.0], "zoom": 64.0, "kick": 0.004, "bloom": 0.12, "weight": 1.15, "swap": 0.2, "sound": ["shot_sting", 1.0], "color": "#13c7b6"},
