@@ -177,6 +177,7 @@ func setup(cid: String) -> void:
 	if not look_override.is_empty():
 		meta["_look"] = look_override
 	Look.apply(self)   # the json's "_look": colours, a swapped texture, things on the bones (the template, 1 Dec)
+	set_ink(true)
 	_build_tree()
 	_setup_lids()
 	feet = FootIK.new()   # first after the animation: the legs onto the ground, then the chest and the hands
@@ -1245,6 +1246,30 @@ func head_position() -> Vector3:
 	if head < 0:
 		return global_position + Vector3.UP * GAME_HEIGHT * 0.85
 	return (skel.global_transform * skel.get_bone_global_pose(head)).origin
+
+## the ink line round the body and whatever it wears (Pete, 15 Dec: "Characters only"; ink.gdshader): one material for
+## everyone, drawn after each of the body's own. Godot's X-ray (set_marked) puts its pass in front of it and takes it
+## out again, leaving this one where it was. Guns and the bat in the hand have none.
+static var _ink: ShaderMaterial
+func set_ink(on: bool) -> void:
+	if _ink == null:
+		_ink = ShaderMaterial.new()
+		_ink.shader = preload("res://characters/ink.gdshader")
+	for m in _mats:
+		var last: Material = m   # (the end of the chain, past the X-ray's pass)
+		while last.next_pass != null and last.next_pass != _ink:
+			last = last.next_pass
+		last.next_pass = _ink if on else null
+
+## is the ink there, on every part? (the checks)
+func has_ink() -> bool:
+	for m in _mats:
+		var p: Material = m.next_pass
+		while p != null and p != _ink:
+			p = p.next_pass
+		if p == null:
+			return false
+	return not _mats.is_empty()
 
 func set_marked(on: bool) -> void:
 	for m in _mats:

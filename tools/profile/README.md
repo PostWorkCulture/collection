@@ -23,7 +23,7 @@ Lines starting `PROF` are the result. After the `--`:
   changes, drawing or the graphics card is. Run it at `--resolution 960x540` too: a quarter of the pixels takes
   the card out of it.
 - `--gpu` (15 Dec): every 7 s the match is held still where it is and each screen effect is switched off in turn
-  (SSIL, SSR, SSAO, light shafts, glow, TAA, the sun's shadow, lamp shadows, the 3D view at 77%), 40 frames
+  (SSIL, SSR, SSAO, light shafts, glow, TAA, the sun's shadow, lamp shadows, the ink outlines, the 3D view at 77%), 40 frames
   each, and the graphics card's time with each off is printed. The run's own frame rate means nothing.
 - `--nocull` (15 Dec): every body animated whether the camera can show it or not (`fighter.gd` `_in_view`), to
   compare; a plain run prints how many of the others' steps went without.

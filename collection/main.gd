@@ -6857,6 +6857,13 @@ func _face_checks() -> void:
 	player.invulnerable = inv
 	Settings.camera_mode = was_cam
 	player.apply_camera_mode()
+	var ink: Array = []   # (the ink line: on every body, left there by the red through walls going on and off)
+	for on: bool in [false, true, false]:
+		d.model.set_marked(on)
+		ink.append(d.model.has_ink())
+	d.model.set_marked(d.marked)
+	ink.append(player.model.has_ink())
+	_log("AUTOTEST ink outline (15 Dec): on a dummy, marked, unmarked again, on you: %s (want all true)" % str(ink))
 	_log("AUTOTEST faces and emotes (15 Dec): a heavy hit from the front: look and direction %s (want [\"hurt\", (0.0, 1.0)]); a light one from her left: %s (want (1.0, 0.0)); 0.9 s on the look is '%s' (want ''); your dance in first person: started, dancing, first person, look %s (want [true, true, false, \"happy\"]); after a hit: %s (want [false, true, \"hurt\"])" % [str(a), str(b), gone, str(during), str(after)])
 
 ## the bots' aim ahead of a moving target with a bolt or rocket, and which guns they'd swap theirs for (tier 2, 15 Dec):

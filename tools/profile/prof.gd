@@ -52,7 +52,7 @@ var burn := 0             # --burn=N: with --ab, "normal" against the main threa
 var burning := false
 var gpu := false         # --gpu: every 7 s the match is held still and each screen effect switched off in turn, for the graphics card's time with and without it
 var gpu_acc := {}        # what was switched -> [ms in all, samples]
-const GPU := ["as it is", "no SSIL", "SSIL low", "no SSR", "SSR 24 steps", "no SSAO", "no light shafts", "light shafts 48", "no glow", "no TAA", "no sun shadow", "sun shadow 4096", "no lamp shadows", "3D at 77%", "as it is again"]
+const GPU := ["as it is", "no SSIL", "SSIL low", "no SSR", "SSR 24 steps", "no SSAO", "no light shafts", "light shafts 48", "no glow", "no TAA", "no sun shadow", "sun shadow 4096", "no lamp shadows", "no ink outlines", "3D at 77%", "as it is again"]
 
 func _initialize() -> void:
 	_go.call_deferred()
@@ -262,6 +262,10 @@ func _gpu_set(k: String, on: bool) -> void:
 				elif not on and l.has_meta("prof_sh"):
 					l.shadow_enabled = true
 					l.remove_meta("prof_sh")
+		"no ink outlines":
+			for f in main.game.fighters:
+				if f.model:
+					f.model.set_ink(not on)
 		"3D at 77%":
 			root.scaling_3d_scale = 0.77 if on else 1.0
 
