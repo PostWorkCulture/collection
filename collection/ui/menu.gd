@@ -593,6 +593,104 @@ var _play_btn: Button
 var _quit_btn: Button
 var _cog: Button
 
+## a mode's rules (Pete, 16 Dec: "add clear game rules for each game mode that appear when you hover over each mode"):
+## a card of dark glass just under the mode's card, over the rows below it (it takes no room and no clicks), with the
+## mode's mark and its rules one to a line, the same lines the countdown shows (collection_game.gd rules_for). It comes
+## with the mouse on a mode's card or the keys' focus on it, and goes when neither is.
+const RULES_W := 680.0
+const RULES_SIZE := 25
+var _rules_card: PanelContainer
+var _rules_for: Control      # the mode card it's showing for
+var _rules_tw: Tween
+var _keys_last := false      # the last thing used was the keys or a pad (not the mouse)
+
+func _rules_show(tile: Control, v: String) -> void:
+	if not is_instance_valid(_root) or not game or not game.has_method("rules_for"):
+		return
+	if _rules_for == tile and is_instance_valid(_rules_card):
+		return
+	if is_instance_valid(_rules_card):
+		_rules_card.queue_free()
+	_rules_for = tile
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.z_index = 5
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.03, 0.03, 0.045, 0.95)
+	st.border_color = Color(1, 1, 1, 0.14)
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(16)
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 18
+	st.content_margin_left = 30
+	st.content_margin_right = 30
+	st.content_margin_top = 22
+	st.content_margin_bottom = 26
+	st.anti_aliasing = true
+	pc.add_theme_stylebox_override("panel", st)
+	var v_box := _vbox(10)
+	v_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(v_box)
+	var head := CenterContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mark: Control = Marks.make(v, 128.0)
+	head.add_child(mark if mark else _word(v, 40))
+	v_box.add_child(head)
+	_gap(v_box, 4)
+	for line in game.rules_for(v):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot := Control.new()   # a gold dot by each rule
+		dot.custom_minimum_size = Vector2(8, 8)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.draw.connect(func(): dot.draw_circle(Vector2(4, 4), 4.0, GOLD, true, -1.0, true))
+		row.add_child(dot)
+		var l := _label(row, String(line), RULES_SIZE, Color(1, 1, 1, 0.92), UI.text(500), true)
+		l.custom_minimum_size.x = RULES_W - 22.0
+		l.set_meta("rule", true)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v_box.add_child(row)
+	_root.add_child(pc)
+	_rules_card = pc
+	pc.modulate.a = 0.0
+	_rules_place.call_deferred(pc, tile)
+
+## under the mode's card, centred on it, kept on the screen; then it fades in and drops into place
+func _rules_place(pc: PanelContainer, tile: Control) -> void:
+	if not is_instance_valid(pc) or not is_instance_valid(tile) or pc != _rules_card:
+		return
+	pc.reset_size()
+	var k: float = (_start_col.scale.x if is_instance_valid(_start_col) else 1.0)
+	pc.scale = Vector2(k, k)
+	var r := tile.get_global_rect()   # (in the root's own room from here: the start column may be drawn smaller, _fit_start)
+	var inv := _root.get_global_transform().affine_inverse()
+	var mid: Vector2 = inv * Vector2(r.get_center().x, r.end.y)
+	var w := pc.size.x * k
+	var to := Vector2(clampf(mid.x - w * 0.5, 0.0, maxf(0.0, _root.size.x - w)), mid.y + 20.0 * k)
+	pc.position = to + Vector2(0, -10)
+	if _rules_tw:
+		_rules_tw.kill()
+	_rules_tw = pc.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_rules_tw.tween_property(pc, "modulate:a", 1.0, 0.16)
+	_rules_tw.tween_property(pc, "position", to, 0.2)
+
+func _rules_hide(tile: Control) -> void:
+	if tile != _rules_for:
+		return
+	# (kept while the mouse is still on it, or while it has the focus the keys gave it: the mouse puts the focus on a
+	# card it passes over, and that focus stays when it moves off)
+	if tile.get_global_rect().has_point(tile.get_global_mouse_position()) or ((tile as Button).has_focus() and _keys_last):
+		return
+	_rules_for = null
+	if is_instance_valid(_rules_card):
+		var pc := _rules_card
+		_rules_card = null
+		var tw := pc.create_tween()
+		tw.tween_property(pc, "modulate:a", 0.0, 0.1)
+		tw.tween_callback(pc.queue_free)
+
 ## the rows chosen since the game opened (kept on Settings, so a map built at Play doesn't forget them)
 func _done() -> Dictionary:
 	if not Settings.has_meta("start_done"):
@@ -721,10 +819,18 @@ func _step_row(parent: Node, prop: String, title: String, tile: Vector2, inside:
 		var v := str(o[0])
 		var t := StartTile.new()
 		t.value = v
-		t.tooltip_text = String(o[1])
+		if prop != "mode":   # (the modes have their rules card instead)
+			t.tooltip_text = String(o[1])
 		t.custom_minimum_size = tile
 		t.hold(inside.call(v, String(o[1])))
 		t.pressed.connect(func(): _pick(prop, v, _what(prop)))
+		if prop == "mode":   # (Pete, 16 Dec) its rules on a card under it, while the mouse is on it or it has the keys' focus
+			t.focus_entered.connect(func():
+				if _keys_last:   # (not the focus the screen puts on its first card as it opens)
+					_rules_show(t, v))
+			t.mouse_entered.connect(func(): _rules_show(t, v))
+			t.focus_exited.connect(func(): _rules_hide(t))
+			t.mouse_exited.connect(func(): _rules_hide(t))
 		row.add_child(t)
 		tiles.append(t)
 	_rows[prop] = [box, tiles]
@@ -816,6 +922,8 @@ func show_start() -> void:
 	var steps := _vbox(30)
 	col.add_child(steps)
 	_rows.clear()
+	_rules_for = null   # (its card went with the old screen)
+	_rules_card = null
 	_first = null
 	# five cards across, the modes' marks as big as fits inside them (each mark's own shape: some wide, some tall)
 	var mode_tile := Vector2(minf(MODE_TILE.x, floorf((ROW_W - TILE_GAP * 4) / 5.0)), MODE_TILE.y)
@@ -1744,6 +1852,10 @@ func _set_event(action: String, ev: InputEvent, save: bool) -> void:
 		Settings.save()
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey or e is InputEventJoypadButton:
+		_keys_last = true
+	elif e is InputEventMouseMotion or e is InputEventMouseButton:
+		_keys_last = false
 	if _waiting == "":
 		if not visible:
 			return

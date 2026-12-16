@@ -6129,6 +6129,26 @@ func _mode_switch_checks() -> void:
 		var d := random_mode()
 		m_draws[d] = m_draws.get(d, 0) + 1
 	_log("AUTOTEST random mode: row %s; its card chosen=%s, rules kept till Play=%s; Play drew %s, set up=%s, no rebuild=%s, mode_next \"%s\"; draws in 300 %s (want ...random last, true, true; a mode, true, true, \"\"; every mode drawn)" % [str(row_seen), r_blurb, r_kept, r_mode, r_setup, not r_built, Settings.mode_next, str(m_draws)])
+	# (Pete, 16 Dec) each mode card's rules card: as many lines as the countdown's rules, under the card, on the screen
+	var rc_seen: Array = []
+	var rc_ok := true
+	var view_r := get_viewport().get_visible_rect()
+	for t in menu._rows["mode"][1]:
+		menu._rules_show(t, t.value)
+		await _wait(0.3)
+		var card: Control = menu._rules_card
+		var lines: int = card.find_children("*", "Label", true, false).filter(func(l): return l.has_meta("rule")).size() if is_instance_valid(card) else -1
+		var want: int = game.rules_for(t.value).size()
+		var cr: Rect2 = card.get_global_rect() if is_instance_valid(card) else Rect2()
+		var placed: bool = cr.position.y > (t as Control).get_global_rect().end.y and (view_r.size.x < 640.0 or view_r.encloses(cr))   # (headless runs have a window a few pixels wide)
+		rc_seen.append("%s %d/%d" % [t.value, lines, want])
+		rc_ok = rc_ok and lines == want and placed
+		if t.value == "hide":
+			await _snap("p5_01_start_rules_hide.png")
+		menu._keys_last = false
+		menu._rules_hide(t)
+	await _wait(0.3)
+	_log("AUTOTEST mode rules cards: %s, under each card and on the screen=%s, gone after=%s (want every mode's lines, true, true)" % [", ".join(rc_seen), rc_ok, not is_instance_valid(menu._rules_card)])
 	Settings.mode = m0
 	_switch_mode(m0)
 	# Random bots (Pete, 11 Dec): a level each, at least one Easy and one Hard; back to one level for all

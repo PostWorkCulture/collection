@@ -389,7 +389,13 @@ func goal_text() -> String:
 ## the match's rules, one short line each: the HUD's loading card shows them big through the countdown (Pete, 14 Dec:
 ## "much bigger and crystal clear, 1 line per rule")
 func rules() -> PackedStringArray:
-	match mode:
+	return rules_for(mode)
+
+## any mode's rules, the same lines (the start screen's mode cards show them on hover, Pete 16 Dec); Random's own two
+func rules_for(m: String) -> PackedStringArray:
+	match m:
+		"random":
+			return PackedStringArray(["One of the four modes, drawn when you press Play", "The countdown tells you which, and how to win"])
 		"king":
 			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
