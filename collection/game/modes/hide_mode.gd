@@ -318,7 +318,7 @@ func glass_ahead(f: Node) -> bool:
 		var o: Vector3 = f.eye_pos() + Vector3.UP * hy
 		var q := PhysicsRayQueryParameters3D.create(o, o + f.forward() * GLASS_REACH, 1, [f.get_rid()])
 		var hit := space.intersect_ray(q)
-		if hit and (hit.collider as Node).has_meta("glass") and game.glass_whole(hit.collider):
+		if hit and (hit.collider as Node).has_meta("glass") and not (hit.collider as Node).has_meta("rail") and game.glass_whole(hit.collider):
 			return true
 	return false
 

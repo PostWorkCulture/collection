@@ -1524,8 +1524,8 @@ func _run_through_glass(pre_v: Vector3) -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var col := c.get_collider() as Node
-		if not (col is StaticBody3D) or not col.has_meta("glass") or not game.glass_whole(col):
-			continue
+		if not (col is StaticBody3D) or not col.has_meta("glass") or col.has_meta("rail") or not game.glass_whole(col):
+			continue   # (a glass railing stays solid: Pete, 16 Dec)
 		var n := c.get_normal()
 		if absf(n.y) > 0.5:
 			continue   # (glass underfoot or overhead: _jump_off_glass)

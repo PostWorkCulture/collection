@@ -668,6 +668,10 @@ func _add_box(b: Dictionary, index: int = -1) -> void:
 		props.append(pr)
 	if glass:
 		body.set_meta("glass", true)
+		# a glass railing (a low upright pane: the upstairs landing's, 1.05 m, and six 0.9 m ones downstairs) never breaks
+		# (Pete, 16 Dec, asked whether running into the landing's rails should break them too: "Railings stay solid")
+		if size.y >= 0.8 and size.y <= 1.2 and minf(size.x, size.z) <= 0.3 and maxf(size.x, size.z) >= 1.0:   # (not the small glass things on shelves)
+			body.set_meta("rail", true)
 	if is_loose:
 		var rb := body as RigidBody3D
 		rb.mass = clampf(size.x * size.y * size.z * 30.0, 5.0, 40.0)

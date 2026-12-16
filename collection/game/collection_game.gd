@@ -1922,6 +1922,10 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
+		if body.has_meta("rail"):   # (a glass railing stays whole: a glint off it, no hole)
+			if marks:
+				Effects.impact(self, pos, normal)
+			return
 		var cs := body.get_child(0) as CollisionShape3D
 		var size: Vector3 = (cs.shape as BoxShape3D).size if cs and cs.shape is BoxShape3D else Vector3.ONE
 		var upright := minf(size.x, size.z) < size.y or size.y > 0.5
@@ -2142,7 +2146,7 @@ func glass_whole(body: Variant) -> bool:
 ## `pos`: where it was hit from or run into; `dir`: the way the blow went (a shot's, a punch's, a run's), else from
 ## `pos` through the pane. The shards are thrown that way.
 func break_glass(body: StaticBody3D, pos: Vector3, dir := Vector3.ZERO) -> void:
-	if not glass_whole(body):
+	if not glass_whole(body) or body.has_meta("rail"):   # (railings never break: Pete, 16 Dec)
 		return
 	var cs := body.get_child(0) as CollisionShape3D
 	var size: Vector3 = (cs.shape as BoxShape3D).size if cs and cs.shape is BoxShape3D else Vector3.ONE
