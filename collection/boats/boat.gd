@@ -95,6 +95,7 @@ func set_route(a: Vector3, b: Vector3) -> void:
 	_routed = true
 	if is_inside_tree():
 		_place(0.0)
+		reset_physics_interpolation()   # (put there, not slid there from where _ready had it)
 
 ## where its middle is at each shore (for a map's jetties and its bots' links)
 func ends() -> Array:
@@ -112,6 +113,9 @@ func _build() -> void:
 	collision_layer = LAYER_WORLD
 	collision_mask = 0
 	sync_to_physics = true
+	# (16 Dec) it moves at the physics tick, its riders are drawn between ticks: so is the boat, or it juddered under them
+	# (the game's root turns smoothing off, main.gd; only what asks for it has it)
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	set_meta("surface", "wood")   # (footsteps: audio/surfaces.gd)
 	set_meta("boat", kind)
 	_seed = float(get_instance_id() % 997) * 0.013   # (two of a kind don't bob as one)

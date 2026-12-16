@@ -136,6 +136,7 @@ func setup(g: Node, lv: Node3D) -> void:
 		# (no sign: Pete, 30 Nov; the faint ring on the floor is _marker's, 9 Dec)
 		# the handle: a trolley on the cable with a bar to hold
 		var h := Node3D.new()
+		h.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON   # (16 Dec: as _handle's, 5 Dec; these two were missed)
 		add_child(h)
 		var tro := MeshInstance3D.new()
 		var trb := BoxMesh.new()
