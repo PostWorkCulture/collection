@@ -33,7 +33,7 @@ func build(cast: Array) -> void:
 	_room((cast.size() - 1) * 0.5 * GAP, -6.5, 1.8)   # the room's middle is the row's
 	# the light: a warm key from above and in front, a cool rim from behind, a soft pool on the floor and a warm wash on
 	# the wall behind, all following the chosen one
-	_key = _spot(Color(1.0, 0.95, 0.88), 20.0, 22.0, true)
+	_key = _spot(Color(1.0, 0.95, 0.88), 15.0, 22.0, true)   # (20 till 16 Dec: pale faces were lit till they were all white)
 	_rim = _spot(Color(0.82, 0.88, 1.0), 9.0, 18.0, false)
 	_pool = _spot(Color(1.0, 0.93, 0.82), 12.0, 26.0, false)
 	_wash = _spot(Color(1.0, 0.8, 0.52), 14.0, 44.0, false)

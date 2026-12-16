@@ -64,7 +64,7 @@ func _room(mid: float, wall_z: float, fill_energy: float) -> void:
 	env.ssao_enabled = true
 	env.ssao_intensity = 1.4
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
+	env.glow_intensity = 0.1   # (16 Dec, Pete: faces were glowing; 0.35 till then)
 	env.glow_bloom = 0.0
 	# (Pete, 13 Dec: "tone it down") 1.5 till then: under the key light pale skin and bright hair are far over that, so
 	# a whole pale character glowed and its face went soft. At 2.5 the halo round bright hair and clothes is smaller.

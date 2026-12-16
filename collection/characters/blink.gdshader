@@ -21,18 +21,14 @@
 // The screen's glow is light added over the picture, so the glow off a bright face landed on its black lines too and
 // turned them grey-brown: in the studio a mouth read up to 129 of 255. Turning the glow down for the whole game was
 // tried first and dropped: the dragon's fire, for one, is made by it. Instead the lines are given a colour a little
-// below black (`soak` times the skin's own colour there, taken away), so they come out that much darker than no
-// light at all; the glow added on top then brings them back up to black and no further. It scales with the light on
-// the face by itself, since it is lit like the skin: nothing in shade, more in the sun. With no glow at all the
-// screen shows below-black as black. Only the body of a line goes below black (its cover cubed): its soft edge stays
-// the plain blend from skin to black, or the edge would harden and pick up a coloured fringe.
-// The mouth takes 0.6, measured in play: 0.3 held in the sun and in the studio but left a mouth brown (61 of 255) on
-// a face under the Mansion's brightest light, where 0.6 reads 4. The eyes take half that (EYE_SOAK): they wash out
-// less than the thin mouth, and they are big enough for the screen's reflections to pick their below-black up: at
-// 0.6 the shiny underside of Kitty's hat brim, just over each eye, went black in a blob with white specks.
-// Past what it can take (a face lit till it is all white with a bright window behind it, the glow there at its
-// limit) a line can pick up a pale fleck where it used to wash out whole. It relies on the glow being put on before
-// the picture is tone mapped, as Godot 4.7 does.
+// below black (`soak`, taken away as light of their own), so they come out that much darker than no light at all; the
+// glow added on top then brings them back up to black. With no glow the screen shows below-black as black. Only the
+// body of a line goes below black (its cover cubed): its soft edge stays the plain blend from skin to black.
+// It is a FIXED amount, well short of 1 (16 Dec). Till then it was 0.6 of the skin's own lit colour, so on a pale
+// face under a strong light it went as far as -2, and the smoothing between frames (TAA) divides by 1 + brightness:
+// near -1 that blows up, and mouths and eyes went white and rainbow in character select (Pete: "one has rainbow
+// colour in her mouth"). The eyes take half (EYE_SOAK), as they wash out less than the thin mouth.
+// It relies on the glow being put on before the picture is tone mapped, as Godot 4.7 does.
 //
 // It is drawn with the solid things, a hair nearer the eye than the body so it always wins over it (vertex()), and
 // writes depth: a material that writes none is drawn with the see-through things, after the screen's ambient
@@ -72,16 +68,15 @@ uniform float drawn_n = 2.0;     // how round: 2 an oval, more a rounded box
 uniform vec2 drawn_patch = vec2(1.6, 2.2);  // the skin patch is whole out to .x eye-sizes and gone by .y
 uniform vec3 drawn_dark;         // their colour (linear)
 uniform vec3 drawn_skin[12];     // the skin's shade across each eye's patch, as mouth_skin, from the eye's middle
-uniform float soak = 0.6;        // how much of the glow the lines soak up (see the top)
+uniform float soak : hint_range(0.0, 0.6) = 0.4;   // how much of the glow the lines soak up (see the top: never near 1)
 // Expressions (15 Dec, the review's tier 2; character_model.gd FACES): the drawn mouth bends, widens and opens, the
-// eyes grow, squint from below (a happy arch) and take a slanted lid (cross, or sad). All 0 (wide and big 1) is the
+// eyes grow and take a slanted lid (cross, or sad). All 0 (wide and big 1) is the
 // face as it was. The skin patches stay where the texture's own mouth and eyes are, and reach out to cover the
 // moved lines too.
 uniform float mouth_bend = 0.0;  // added to the curve's bend about its middle: + a wider smile, - towards a frown
 uniform float mouth_open = 0.0;  // how far the mouth opens below its line, in the middle (the face's units)
 uniform float mouth_wide = 1.0;  // its width, as times its own
 uniform float eye_big = 1.0;     // the eyes' size, as times their own
-uniform float eye_smile = 0.0;   // 0..1: the lower lid comes up in an arch (happy eyes)
 uniform float lid_tilt = 0.0;    // the upper lid's slant: + down towards the nose (cross), - down at the outside (sad)
 
 const float EYE_SOAK = 0.5;      // the eyes soak up half what the mouth does (see the top)
@@ -164,7 +159,7 @@ void fragment() {
 			line = max(line, gape);
 			vec3 sk = ref * shade;
 			float inky = line * (1.0 - tongue);   // (the tongue is lit like the face, and soaks up no glow)
-			mouth_col = mix(mix(sk, mouth_dark, line), ref * TONGUE, tongue) - sk * (soak * inky * inky * inky);
+			mouth_col = mix(mix(sk, mouth_dark, line), ref * TONGUE, tongue);
 			mouth_ink = inky;
 		}
 	}
@@ -188,15 +183,12 @@ void fragment() {
 			float ink = clamp((1.0 - fe) / aa + 0.5, 0.0, 1.0) * clamp(2.0 / aa, 0.0, 1.0);
 			float edge = LID * eye_big - 2.0 * LID * eye_big * shut + lid_tilt * p.x * sign(drawn_c[i].x);   // where the lid has come down to
 			float open = clamp((edge - p.y) / aa + 0.5, 0.0, 1.0);   // 1 below it
-			// happy eyes: the lower lid comes up in an arch, higher in the middle, leaving a crescent
-			float low = mix(-2.0 * LID * eye_big, (0.2 - 0.85 * pe.x * pe.x) * eye_big, eye_smile);
-			float show = open * clamp((p.y - low) / aa + 0.5, 0.0, 1.0);
 			float across = (1.0 - smoothstep(0.0, LINE, p.y - edge)) * step(0.04, shut) * (1.0 - smoothstep(0.7, 0.95, shut))
 				* (1.0 - smoothstep(1.0, 1.25, f));
 			float arc = (1.0 - smoothstep(0.07, 0.16, abs(f - 0.95))) * smoothstep(0.1, -0.2, p.y) * smoothstep(0.6, 0.9, shut);
-			float dark = max(ink * show, max(across, arc) * (1.0 - open));
+			float dark = max(ink * open, max(across, arc) * (1.0 - open));
 			vec3 sk = ref * shade;
-			eye_col = mix(sk, drawn_dark, dark) - sk * (soak * EYE_SOAK * dark * dark * dark);
+			eye_col = mix(sk, drawn_dark, dark);
 			eye_ink = dark;
 			eye = 1.0 - smoothstep(drawn_patch.x, drawn_patch.y, f);
 		}
@@ -233,17 +225,21 @@ void fragment() {
 	// doesn't): the soft rim is a fine dither instead of a blend
 	float n = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
 	float ink = 0.0;
+	float soaked = 0.0;
 	if (eye > n * 0.999) {
 		ALBEDO = eye_col;
 		ink = eye_ink;
+		soaked = soak * EYE_SOAK;
 	} else if (lid > n * 0.999) {
 		ALBEDO = mix(skin, vec3(0.045, 0.04, 0.045), edge_line);
 	} else if (patch > n * 0.999) {
 		ALBEDO = mouth_col;
 		ink = mouth_ink;
+		soaked = soak;
 	} else {
 		discard;
 	}
+	EMISSION = vec3(-soaked * ink * ink * ink);
 	ROUGHNESS = mix(roughness_v, 1.0, ink);
 	METALLIC = metallic_v * (1.0 - ink);
 	SPECULAR = 0.5 * (1.0 - ink);

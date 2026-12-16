@@ -784,7 +784,7 @@ func tick(dt: float, f) -> void:
 	if not f.alive or f.downed:
 		_face_base = "sad"
 	elif _emote != "":
-		_face_base = "bored" if _emote == "pose_bored" else "happy"
+		_face_base = "happy"
 	elif _state == "fall" and f.velocity.y < -12.0:
 		_face_base = "shock"
 	elif _fire_t > 0.7 or _swing_e >= 0.0:
@@ -1065,24 +1065,23 @@ func eye_points() -> Array[Vector3]:
 	return out
 
 ## ---- expressions (15 Dec, the review's tier 2: "facial expressions"). The face is drawn by blink.gdshader, so a
-## look is six numbers for it: the mouth's bend (as the curve's own number: about 8 is these characters' smile, 0
-## flat, under 0 a frown; narrow and well under 0 with the mouth open makes an O), how far it opens and how wide it is, the eyes' size, the happy arch from below, the
+## look is a few numbers for it: the mouth's bend (as the curve's own number: about 8 is these characters' smile, 0
+## flat, under 0 a frown; narrow and well under 0 with the mouth open makes an O), how far it opens and how wide it is, the eyes' size, the
 ## upper lid's slant (+ cross, - sad) and how far that lid is held down. A look comes on in about a tenth of a
 ## second and goes as fast. face() asks for one for a while (a hit, a win); between those the body's own state
 ## picks (tick): down or dead sad, a long fall shocked, firing or swinging cross, an emote happy.
 const FACES := {
-	"hurt": {"curve": -7.0, "open": 0.03, "wide": 0.75, "big": 1.0, "smile": 0.0, "tilt": 0.7, "lid": 0.52},
-	"happy": {"curve": 10.5, "open": 0.046, "wide": 1.15, "big": 1.0, "smile": 1.0, "tilt": 0.0, "lid": 0.0},
-	"shock": {"curve": -20.0, "open": 0.06, "wide": 0.42, "big": 1.22, "smile": 0.0, "tilt": 0.0, "lid": 0.0},
-	"cross": {"curve": -3.0, "open": 0.0, "wide": 0.9, "big": 1.0, "smile": 0.0, "tilt": 0.75, "lid": 0.4},
-	"sad": {"curve": -9.0, "open": 0.0, "wide": 0.85, "big": 1.0, "smile": 0.0, "tilt": -0.7, "lid": 0.42},
-	"bored": {"curve": 0.0, "open": 0.0, "wide": 0.9, "big": 1.0, "smile": 0.0, "tilt": 0.0, "lid": 0.5},
+	"hurt": {"curve": -7.0, "open": 0.03, "wide": 0.75, "big": 1.0, "tilt": 0.7, "lid": 0.52},
+	"happy": {},   # their own face: the usual smile (16 Dec, Pete: the wide open grin was "weird and too big")
+	"shock": {"curve": -20.0, "open": 0.06, "wide": 0.42, "big": 1.22, "tilt": 0.0, "lid": 0.0},
+	"cross": {"curve": -3.0, "open": 0.0, "wide": 0.9, "big": 1.0, "tilt": 0.75, "lid": 0.4},
+	"sad": {"curve": -9.0, "open": 0.0, "wide": 0.85, "big": 1.0, "tilt": -0.7, "lid": 0.42},
 }
 const FACE_RATE := 11.0           # a look is all there in about 0.1 s
 var _face := ""                   # the look asked for (face()), while _face_t lasts
 var _face_t := 0.0
 var _face_base := ""              # the look the body's state gives (tick)
-var _face_now := {"curve": 0.0, "open": 0.0, "wide": 1.0, "big": 1.0, "smile": 0.0, "tilt": 0.0, "lid": 0.0}
+var _face_now := {"curve": 0.0, "open": 0.0, "wide": 1.0, "big": 1.0, "tilt": 0.0, "lid": 0.0}
 var _face_k := 0.0                # 0: her own face .. 1: all the look
 var _face_sent := -1.0
 var _mouth_z := 8.0               # her own mouth's bend
@@ -1100,6 +1099,8 @@ func face_worn() -> String:
 func _face_tick(dt: float) -> float:
 	_face_t = maxf(0.0, _face_t - dt)
 	var want := face_worn()
+	if want == "happy":
+		want = ""
 	var k := 1.0 - exp(-FACE_RATE * dt)
 	if want != "":
 		var to: Dictionary = FACES[want]
@@ -1115,7 +1116,6 @@ func _face_tick(dt: float) -> float:
 		_lid_mat.set_shader_parameter("mouth_open", float(_face_now.open) * w)
 		_lid_mat.set_shader_parameter("mouth_wide", lerpf(1.0, float(_face_now.wide), w))
 		_lid_mat.set_shader_parameter("eye_big", lerpf(1.0, float(_face_now.big), w))
-		_lid_mat.set_shader_parameter("eye_smile", float(_face_now.smile) * w)
 		_lid_mat.set_shader_parameter("lid_tilt", float(_face_now.tilt) * w)
 	return float(_face_now.lid) * w
 
