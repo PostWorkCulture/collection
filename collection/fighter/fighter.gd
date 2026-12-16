@@ -1368,7 +1368,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 				var foe = col
 				var dist := origin.distance_to(end)
 				var foe_y: float = foe.global_position.y
-				var head: bool = can_headshot and (not foe.downed) and end.y - foe_y > HEIGHT - HEAD_TOP
+				var head: bool = can_headshot and (not foe.downed) and end.y - foe_y > float(foe.head_from() if foe.has_method("head_from") else HEIGHT - HEAD_TOP)
 				var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * Weapons.falloff(id, dist) * dmg_mul
 				if not on_foe.has(foe):
 					on_foe[foe] = [0.0, false, end]
@@ -1571,6 +1571,11 @@ func _set_crouch(on: bool) -> void:
 	crouching = on
 	_shape.height = CROUCH_HEIGHT if on else HEIGHT
 	_cs.position.y = _shape.height * 0.5
+
+## how far above the feet the head starts, for a shot or bolt: the top HEAD_TOP of the body as it stands now (16 Dec:
+## it was always the standing body's 1.70 m, over the top of a crouched one's 1.45, so a crouch couldn't be headshot)
+func head_from() -> float:
+	return (CROUCH_HEIGHT if crouching else HEIGHT) - HEAD_TOP
 
 # ---------------------------------------------------------------- lying flat (Hide & Seek)
 ## (Pete, 10 Dec: "for this mode, if you hold crouch, you should be able to lay down flat too") Crouch held LIE_HOLD

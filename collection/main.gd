@@ -4005,8 +4005,18 @@ func _sniper_checks() -> void:
 	var eye_h: float = d.eye_pos().y - d.global_position.y
 	await shoot.call(d.global_position + Vector3.UP * 1.95)   # (where the bots aim for a head)
 	var head_hit: Array = dealt[0] if not dealt.is_empty() else [0, false]
+	var head_down: bool = d.downed
+	# (16 Dec) a crouched dummy, shot where the bots aim for a crouched head: a head shot too (a crouch had no head)
+	d.respawn_at(d.global_position, d.yaw)
+	d.shield_t = 0.0
+	d._set_crouch(true)
+	await _wait(0.3)
+	dealt.clear()
+	await shoot.call(d.global_position + Vector3.UP * 1.95 * d.CROUCH_HEIGHT / d.HEIGHT)
+	var crouch_hit: Array = dealt[0] if not dealt.is_empty() else [0, false]
+	d._set_crouch(false)
 	player.dealt_hit.disconnect(cb)
-	_log("AUTOTEST sniper: a quick tap fired %d (want 0: no hip shots); held 1.6 s fired %d, up to the eye %.2f, let go fired %d (want 0, 1.00, 1); held on a dummy: scoped=%s, view %.0f deg (want true, about 28: 4x of %.0f); a body shot left hp %d (want 10), the second downed=%s; a head shot dealt %d head=%s downed=%s (want 180, true, true; its eye %.2f m up); a pickup holds %d %s (want 10 rounds)" % [tap_n, held_n, held_k, let_n, scoped, fov, Settings.fov, roundi(hp1), down2, int(head_hit[0]), head_hit[1], d.downed, eye_h, Weapons.full("sniper"), Weapons.unit("sniper")])
+	_log("AUTOTEST sniper: a quick tap fired %d (want 0: no hip shots); held 1.6 s fired %d, up to the eye %.2f, let go fired %d (want 0, 1.00, 1); held on a dummy: scoped=%s, view %.0f deg (want true, about 28: 4x of %.0f); a body shot left hp %d (want 10), the second downed=%s; a head shot dealt %d head=%s downed=%s (want 180, true, true; its eye %.2f m up); crouched, a head shot dealt %d head=%s (want 180, true); a pickup holds %d %s (want 10 rounds)" % [tap_n, held_n, held_k, let_n, scoped, fov, Settings.fov, roundi(hp1), down2, int(head_hit[0]), head_hit[1], head_down, eye_h, int(crouch_hit[0]), crouch_hit[1], Weapons.full("sniper"), Weapons.unit("sniper")])
 	d.respawn_at(d.global_position, d.yaw)
 
 ## glancing heads (Pete, 6 Dec): a dummy looks round at you when you come up beside it, and its chest stays put

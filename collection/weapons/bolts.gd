@@ -266,7 +266,7 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 	var world := get_parent()
 	if col and col.has_method("take_damage") and is_instance_valid(f) and col != f:
 		var foe = col
-		var head: bool = f.can_headshot and (not foe.downed) and at.y - float(foe.global_position.y) > f.HEIGHT - f.HEAD_TOP
+		var head: bool = f.can_headshot and (not foe.downed) and at.y - float(foe.global_position.y) > float(foe.head_from() if foe.has_method("head_from") else f.HEIGHT - f.HEAD_TOP)
 		var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * float(f.dmg_mul)
 		Effects.hit_spray(world, at, dir)
 		var fin: bool = foe.take_damage(dmg, f, head, "crossbow")

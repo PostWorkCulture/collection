@@ -1608,7 +1608,8 @@ func _physics_process(dt: float) -> void:
 	var aim_at := Vector3.INF
 	var tvis: bool = target != null and is_instance_valid(target) and target.alive and visible_foes.has(target)
 	if tvis:
-		aim_at = target.global_position + Vector3.UP * (0.35 if target.downed or target.lying else (1.95 if _aim_head else 1.3))
+		# (16 Dec: at a crouch the head and chest are lower; the standing heights went over a crouched body's top)
+		aim_at = target.global_position + Vector3.UP * (0.35 if target.downed or target.lying else (1.95 if _aim_head else 1.3) * (f.CROUCH_HEIGHT / f.HEIGHT if target.crouching else 1.0))
 		if bool(_d.feet) and f.current_weapon() == "rocket" and target.is_on_floor() and target.global_position.y < f.global_position.y + 1.5:
 			aim_at.y = target.global_position.y + 0.25   # (Hard) a rocket at the ground under them
 		aim_at += _lead(aim_at, target)
