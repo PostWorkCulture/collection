@@ -1206,6 +1206,8 @@ func _aimed_from() -> Vector4:
 	for o in game.fighters:
 		if o == player or not o.alive or o.downed or String(o.gun_id) == "" or String(o.slot) != "gun":
 			continue
+		if not o.can_hurt(player):
+			continue   # (16 Dec: no warning from one whose shot can't hurt you: a non-king's in King of the Hill)
 		var eye: Vector3 = o.eye_pos()
 		var to: Vector3 = body - eye
 		var dist := to.length()
@@ -2287,7 +2289,7 @@ func _enemy_in_sights() -> bool:
 	if hit.is_empty():
 		return false
 	var o: Object = hit.collider
-	if not (o in game.fighters) or o == player or not o.alive:
+	if not (o in game.fighters) or not player.can_hurt(o):   # (16 Dec: by the mode's rules, not just anyone alive)
 		return false
 	if Weapons.is_melee(id):
 		var d: Vector3 = (o as Node3D).global_position - player.global_position

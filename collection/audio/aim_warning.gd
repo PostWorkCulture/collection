@@ -56,6 +56,8 @@ func _physics_process(dt: float) -> void:
 func aiming_at_player(f: Node) -> bool:
 	if not f.alive or f.downed or String(f.gun_id) == "" or String(f.slot) != "gun":
 		return false
+	if not f.can_hurt(player):
+		return false   # (16 Dec: their shot would do nothing to you: a non-king in King of the Hill)
 	var body: Vector3 = player.global_position + Vector3.UP * 1.0
 	var eye: Vector3 = f.eye_pos()
 	var to: Vector3 = body - eye

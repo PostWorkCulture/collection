@@ -933,6 +933,19 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 		return true
 	return false
 
+## whether your gun or swing would do anything to o just now, by the mode's rules: your crosshair goes red over them,
+## and their aim at you warns you, only then (16 Dec: it was anyone alive, so red over a team-mate or a jailed hider in
+## Hide & Seek, over anyone but the king in King of the Hill, and over a player still shielded from their spawn)
+func can_hurt(o: Node) -> bool:
+	if o == self or not o.alive or o.shield_t > 0.0 or o.invulnerable or o.untouchable():
+		return false
+	var hs: Node = game.get("hide_seek") if game else null
+	if hs != null:   # (no damage in Hide & Seek: a seeker's bat catches a free hider; in jail, a bat bonks a team-mate)
+		if not hs.can_swing(self):
+			return false
+		return hs.is_jailed(o) if hs.is_jailed(self) else hs.catchable(self, o)
+	return true
+
 ## (Pete, 12 Dec: "In King of the Hill, only the player with the crown can be downed/killed") everyone but the king is
 ## out of harm's way while the crown is out; one already down (a king who just lost it) can still be finished
 func untouchable() -> bool:
