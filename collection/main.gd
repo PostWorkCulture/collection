@@ -6877,6 +6877,17 @@ func _face_checks() -> void:
 	player.invulnerable = inv
 	Settings.camera_mode = was_cam
 	player.apply_camera_mode()
+	var red: PackedStringArray = []   # (solid weapon materials the red through walls would paint over in the hand)
+	for wid: String in WeaponModel.GUN_IDS + ["bat"]:
+		for skin: String in WeaponModel.SKINS:
+			var wm := WeaponModel.make(wid, skin)
+			for x: MeshInstance3D in wm.find_children("*", "MeshInstance3D", true, false):
+				for s in x.mesh.get_surface_count():
+					var bm := x.get_active_material(s) as BaseMaterial3D
+					if bm and bm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and bm.stencil_mode != BaseMaterial3D.STENCIL_MODE_CUSTOM and not (wid in red):
+						red.append(wid)
+			wm.free()
+	_log("AUTOTEST marked hands (16 Dec): weapons the red would paint over in plain sight: %s (want none)" % str(red))
 	var ink: Array = []   # (the ink line: on every body, left there by the red through walls going on and off)
 	for on: bool in [false, true, false]:
 		d.model.set_marked(on)

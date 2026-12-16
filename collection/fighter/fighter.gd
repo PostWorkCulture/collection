@@ -520,6 +520,8 @@ func _refresh_weapon_models() -> void:
 		cols = cols.duplicate()
 		cols["sleeve"] = Uniform.RED
 	_hands = ViewHands.add(_view_model, id, cols) if is_player else []
+	if is_player:
+		WeaponModel.plain_sight(_view_model)   # (your own hands: no marked player's red over them either)
 	weapon_changed.emit()
 
 ## where shots come from: the barrel tip of the visible weapon

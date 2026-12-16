@@ -31,6 +31,7 @@ const SKIN_DEF := {   # part: [colour, roughness, metallic, emission colour, emi
 		"ring": ["#ffb020", 0.3, 0.0, "#ff7a00", 0.8], "wire": ["#3a3633", 0.45, 0.9]},
 }
 const GLITTER := """shader_type spatial;
+stencil_mode write, 1;   // (plain_sight() below)
 // the Gold skin: polished gold with flecks of glitter that twinkle as it moves
 uniform sampler2D tex : source_color, filter_linear_mipmap;
 varying vec3 lp;
@@ -379,4 +380,27 @@ static func make(id: String, skin := "classic", view := false) -> Node3D:
 		_:
 			if id in GUN_IDS:
 				_add_gun(root, id, skin, view)
+	plain_sight(root)
 	return root
+
+## Every solid material under root writes the X-ray's stencil number (1), as a marked body does. The red through walls
+## (character_model.gd set_marked) is drawn wherever something nearer covers the body, and it took the gun or bat in
+## their own hand for a wall: it was painted red in plain sight (16 Dec). Set on the shared materials, before they are
+## first drawn, so there is no second set of shaders to build. See-through ones (the sights' glass) are left.
+static func plain_sight(root: Node3D) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.material_override:
+			_write_stencil(mi.material_override)
+		elif mi.mesh:
+			for s in mi.mesh.get_surface_count():
+				_write_stencil(mi.get_active_material(s))
+
+static func _write_stencil(m: Material) -> void:
+	var b := m as BaseMaterial3D
+	if b == null or b.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or b.stencil_mode != BaseMaterial3D.STENCIL_MODE_DISABLED:
+		return
+	b.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+	b.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
+	b.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_ALWAYS
+	b.stencil_reference = 1
