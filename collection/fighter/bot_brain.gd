@@ -1792,7 +1792,8 @@ func _path_dir() -> Vector3:
 		var u: float = lerpf(f.global_position.x, nxt.x, dm / (dm - dn))
 		if u < float(w.a) + 0.3 or u > float(w.b) - 0.3:
 			continue
-		var glass: bool = w.body != null and is_instance_valid(w.body) and not (w.body as Node).is_queued_for_deletion()
+		# (16 Dec: a broken pane is kept and switched off since 12 Dec, so "still there" was always true: glass_whole)
+		var glass: bool = w.body != null and game.glass_whole(w.body)
 		if glass and absf(dm) < 1.5 and f.is_on_floor():
 			f.in_jump = true
 		went = true
