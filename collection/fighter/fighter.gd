@@ -903,11 +903,7 @@ func give_bat() -> void:
 
 ## returns true when this hit put them down or finished them
 func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
-	if not alive or shield_t > 0.0 or invulnerable:
-		return false
-	if game != null and game.get("hide_seek") != null:
-		return false   # (Hide & Seek: no damage at all; a seeker's bat catches instead, in _melee)
-	if untouchable():
+	if not hurtable():
 		return false
 	var dmg := maxi(1, roundi(amount))
 	_last_dmg = dmg
@@ -932,6 +928,15 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 		_go_down(src)
 		return true
 	return false
+
+## whether a hit does anything to this fighter now (take_damage's tests): a spray and the shooter's hit mark only then
+## (16 Dec: rockets, their blasts and bolts showed both on a player no hit could hurt)
+func hurtable() -> bool:
+	if not alive or shield_t > 0.0 or invulnerable:
+		return false
+	if game != null and game.get("hide_seek") != null:
+		return false   # (Hide & Seek: no damage at all; a seeker's bat catches instead, in _melee)
+	return not untouchable()
 
 ## whether your gun or swing would do anything to o just now, by the mode's rules: your crosshair goes red over them,
 ## and their aim at you warns you, only then (16 Dec: it was anyone alive, so red over a team-mate or a jailed hider in
@@ -1402,8 +1407,8 @@ func _shoot(id: String, g: Dictionary) -> void:
 			balls.append([end, hit.normal if hit else Vector3.ZERO, struck, struck_head])
 	for foe in on_foe:
 		var h: Array = on_foe[foe]
-		if foe.has_method("untouchable") and foe.untouchable():
-			continue   # (King of the Hill: no spray or hit mark on anyone but the king)
+		if foe.has_method("hurtable") and not foe.hurtable():
+			continue   # (no spray or hit mark where it does nothing: anyone but the king in King of the Hill, a spawn's shield)
 		if paint == null:
 			Effects.hit_spray(world, h[2], dir, pellets > 1)
 		var fin: bool = foe.take_damage(float(h[0]), self, bool(h[1]), id)

@@ -216,9 +216,11 @@ func _boom(r: Dictionary, at: Vector3, col: Object, dir: Vector3, g: Dictionary)
 	var skip: Node = null
 	if col and col.has_method("take_damage") and col != src:
 		var foe = col
-		Effects.hit_spray(get_parent(), at, dir, true)
+		var does: bool = not foe.has_method("hurtable") or foe.hurtable()   # (16 Dec: no spray or hit mark where it does nothing)
+		if does:
+			Effects.hit_spray(get_parent(), at, dir, true)
 		var fin: bool = foe.take_damage(float(g.direct) * mul, src, false, "rocket")
-		if src:
+		if src and does:
 			src.dealt_hit.emit(foe, roundi(float(g.direct) * mul), false, fin)
 		foe.velocity += Vector3(dir.x, 0, dir.z).normalized() * 10.0 + Vector3.UP * 6.0
 		skip = foe
@@ -268,9 +270,12 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 		var foe = col
 		var head: bool = f.can_headshot and (not foe.downed) and at.y - float(foe.global_position.y) > float(foe.head_from() if foe.has_method("head_from") else f.HEIGHT - f.HEAD_TOP)
 		var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * float(f.dmg_mul)
-		Effects.hit_spray(world, at, dir)
+		var does: bool = not foe.has_method("hurtable") or foe.hurtable()   # (16 Dec: no spray or hit mark where it does nothing)
+		if does:
+			Effects.hit_spray(world, at, dir)
 		var fin: bool = foe.take_damage(dmg, f, head, "crossbow")
-		f.dealt_hit.emit(foe, roundi(dmg), head, fin)
+		if does:
+			f.dealt_hit.emit(foe, roundi(dmg), head, fin)
 		if foe.alive:   # stuck in them, moving with them
 			mesh.reparent(foe as Node3D, true)
 			mesh.global_position = at - dir * 0.12

@@ -201,7 +201,8 @@ func _fade_mine(m: Dictionary) -> void:
 func _boom_mine(m: Dictionary) -> void:
 	mines.erase(m)
 	(m.mesh as Node).queue_free()
-	explode(m.f, (m.pos as Vector3) + Vector3.UP * 0.35, MINE_DMG, MINE_R)
+	# ("mine": its layer gets a hit mark and the hit sound for each player it wounds, as a rocket's blast does; 16 Dec)
+	explode(m.f, (m.pos as Vector3) + Vector3.UP * 0.35, MINE_DMG, MINE_R, null, "mine")
 
 ## a blast: damage to everyone in reach that it can see (full at the middle, 40% at the edge), fire, smoke, a flash;
 ## other mines in it go off too. skip: someone it leaves alone (a rocket's direct hit already took theirs); gun: what
@@ -222,8 +223,9 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = nul
 				continue
 			var amount := dmg * lerpf(1.0, 0.4, d / radius)
 			var by: Node = src if is_instance_valid(src) else null
+			var does: bool = o.hurtable()   # (16 Dec: no hit mark where it does nothing: a non-king, a spawn's shield)
 			var fin: bool = o.take_damage(amount, by, false, gun)
-			if gun != "" and by and o != by:
+			if gun != "" and by and o != by and does:
 				by.dealt_hit.emit(o, roundi(amount), false, fin)
 		if game.level and game.level.site:   # (the Valley) trees close by fall away from it
 			game.level.site.blast(at, radius, game)
