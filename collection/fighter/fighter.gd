@@ -15,6 +15,7 @@ signal respawned
 signal dealt_hit(target: Node, amount: int, head: bool, finished: bool)
 signal took_out(victim: Node)   # you eliminated them, with anything (15 Dec)
 signal weapon_changed
+signal model_changed   # a new body, switch_character (16 Dec: Sniper Splat!'s paint puts its layer on it again)
 
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -429,6 +430,7 @@ func switch_character(cid: String) -> void:
 		apply_camera_mode()
 	_shown_weapon = ""   # the first-person hands take the new character's colours
 	_refresh_weapon_models()
+	model_changed.emit()
 
 func apply_camera_mode() -> void:
 	var fp := Settings.camera_mode == "first" and not downed and is_player and not _emote_view

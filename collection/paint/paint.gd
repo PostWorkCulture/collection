@@ -170,6 +170,9 @@ func set_on(v: bool) -> void:
 		if v and not _hooked.has(f.get_instance_id()):
 			_hooked[f.get_instance_id()] = true
 			f.died.connect(_on_died.bind(f))
+			# (16 Dec) a character picked on the start screen is a new body, built without the layer the paint lands on:
+			# the paint on you, and on the bot that had that character, went unseen all match
+			f.model_changed.connect(func() -> void: _people_layer(f, on))
 	if not v:
 		clear()
 
