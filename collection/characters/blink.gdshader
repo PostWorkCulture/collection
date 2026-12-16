@@ -39,7 +39,10 @@
 // occlusion and bounce light are in, and the patches then stood out pale on a face in shade (seen in a match in the
 // Valley, 13 Dec; the lids had always done it, too briefly to notice). Front faces only: some faces have folded
 // slivers by the mouth, which showed white when their backs were drawn too; the body still draws those itself.
+// It writes the X-ray's stencil number, as a marked body does: being in front of the body, it was taken for a wall,
+// and a marked player's eyes and mouth were drawn red on a face in plain sight (15 Dec).
 shader_type spatial;
+stencil_mode write, 1;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec2 skin_uv;            // a skin texel just under the eyes
