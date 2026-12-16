@@ -304,8 +304,23 @@ func can_swing(f: Node) -> bool:
 	if jailed.has(f):
 		return phase == "seek" and f.has_bat and f.slot != "binos"
 	if not seekers.has(f):
-		return at_lock(f) and f.slot != "binos"
+		return (at_lock(f) or glass_ahead(f)) and f.slot != "binos"
 	return phase == "seek" and f.has_bat and f.slot != "binos"
+
+## (Pete, 16 Dec: hiders' punches break the Mansion's windows again, "Yes, let them") whole glass within a punch's reach
+## in front of a free hider, at the two heights fighter.gd _melee tries
+const GLASS_REACH := 2.7       # (the fists' reach, weapons.gd)
+func glass_ahead(f: Node) -> bool:
+	if not on or phase == "card" or phase == "done":
+		return false
+	var space: PhysicsDirectSpaceState3D = f.get_world_3d().direct_space_state
+	for hy in [0.0, -0.9]:
+		var o: Vector3 = f.eye_pos() + Vector3.UP * hy
+		var q := PhysicsRayQueryParameters3D.create(o, o + f.forward() * GLASS_REACH, 1, [f.get_rid()])
+		var hit := space.intersect_ray(q)
+		if hit and (hit.collider as Node).has_meta("glass") and game.glass_whole(hit.collider):
+			return true
+	return false
 
 ## a free hider at the jail's door, facing its lock, with someone inside to free (Pete, 14 Dec)
 func at_lock(f: Node) -> bool:

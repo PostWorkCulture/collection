@@ -1232,10 +1232,14 @@ func _melee(id: String, g: Dictionary) -> void:
 	if hs != null and hs.is_jailed(self):   # (Hide & Seek, Pete 15 Dec: in jail, a team-mate or the bars)
 		hs.jail_swing(self, arc)
 		return
-	if hs != null and not hs.is_seeker(self):   # (Hide & Seek: a hider's punch is only ever at the jail's lock, Pete 14 Dec)
+	# (Hide & Seek: a hider's punch never touches anyone, Pete 14 Dec: at the jail's lock it's a hit on it; anywhere else it
+	# only breaks glass in front of you, Pete 16 Dec: asked whether hiders' punches should break the Mansion's windows
+	# again, "Yes, let them")
+	var glass_only: bool = hs != null and not hs.is_seeker(self)
+	if glass_only and hs.at_lock(self):
 		hs.lock_hit(self)
 		return
-	var foes: Array = game.fighters.duplicate() if game else []
+	var foes: Array = game.fighters.duplicate() if game and not glass_only else []
 	foes.sort_custom(func(a, b): return a.global_position.distance_squared_to(global_position) < b.global_position.distance_squared_to(global_position))
 	for foe in foes:
 		if foe == self or not foe.alive:
@@ -1274,6 +1278,8 @@ func _melee(id: String, g: Dictionary) -> void:
 		var q2 := PhysicsRayQueryParameters3D.create(o, o + forward() * reach, LAYER_WORLD, [get_rid()])
 		var hit := get_world_3d().direct_space_state.intersect_ray(q2)
 		if hit and game:
+			if glass_only and not (hit.collider as Node).has_meta("glass"):
+				return   # (a hider's punch leaves no mark on a wall)
 			game.hit_world(hit.collider, hit.position, hit.normal, forward(), 25.0, true)
 			return
 

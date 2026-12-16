@@ -5168,7 +5168,7 @@ func _jail_checks(hs: Node) -> void:
 		if c.has_method("hide_spot_now"):
 			c.process_mode = Node.PROCESS_MODE_DISABLED
 	h.in_move = Vector2.ZERO
-	var far_swing: bool = h.can_attack()
+	var far_swing: bool = h.can_attack() and not hs.glass_ahead(h)   # (a window right in front is the one other thing a hider can punch, 16 Dec)
 	var st: Vector3 = jl.lock_stand()
 	var lp: Vector3 = jl.lock_pos()
 	var face: float = atan2(lp.x - st.x, lp.z - st.z)
@@ -5209,10 +5209,62 @@ func _jail_checks(hs: Node) -> void:
 	for i in 40:
 		jl.tick(0.1)
 	var shut: bool = jl.locked() and jl.hits == 0
+	var glass: String = await _hider_glass_check(hs, h)
 	for c in h.get_children():
 		if c.has_method("hide_spot_now"):
 			c.process_mode = Node.PROCESS_MODE_INHERIT
+	_log("AUTOTEST hide hider punches glass (Pete, 16 Dec: \"Yes, let them\"): %s" % glass)
 	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, rescue rules: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, news \"%s\"; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, ok, false, true, true, 9, 9, true, under 9, true, true, true, \"... BROKE THE JAIL OPEN / n hiders free again\", true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, break_news, hs.SAFE_T, reach_again, shut])
+
+## (Pete, 16 Dec: hiders' punches break windows again) a free hider faced at a whole pane can punch and breaks it; the
+## same hider faced at a plain wall can't punch, and nobody near is touched by a hider's punch
+func _hider_glass_check(hs: Node, h: Node) -> String:
+	var pane: Node3D = null
+	var spot := Vector3.ZERO
+	var yaw := 0.0
+	for b in level.find_children("*", "StaticBody3D", true, false):
+		if pane != null:
+			break
+		if not (b as Node).has_meta("glass") or not game.glass_whole(b) or (b as Node).has_meta("rebuild"):
+			continue
+		var c: Vector3 = (b as Node3D).global_position   # (a pane's body sits at the origin, its shape where the pane is)
+		for sh in (b as Node).get_children():
+			if sh is CollisionShape3D:
+				c = (sh as Node3D).global_position
+				break
+		if c.y > 8.0:
+			continue   # (the ground floor's)
+		for k in 8:   # stand 1.6 m off it, round it, where the floor is and the eye's ray meets it
+			var a: float = TAU * k / 8.0
+			var at := c + Vector3(sin(a), 0, cos(a)) * 1.6
+			var dn := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, at + Vector3.DOWN * 3.0, 1)
+			var fl := get_world_3d().direct_space_state.intersect_ray(dn)
+			if not fl:
+				continue
+			h.place(fl.position + Vector3.UP * 0.05, a + PI)
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			if hs.glass_ahead(h):
+				pane = b
+				spot = fl.position + Vector3.UP * 0.05
+				yaw = a + PI
+				break
+	if pane == null:
+		return "no pane to try (want one)"
+	var can: bool = h.can_attack()
+	var hp0: Array = game.fighters.map(func(f): return f.hp)
+	h.fire_t = 0.0
+	h._attack()
+	await _wait(0.1)
+	var broke: bool = not game.glass_whole(pane)
+	var hurt: int = 0
+	for i in game.fighters.size():
+		if game.fighters[i].hp < hp0[i]:
+			hurt += 1
+	h.place(spot, yaw)
+	await _wait(0.1)
+	var wall_swing: bool = h.can_attack() and not hs.at_lock(h)
+	return "a pane in front=true, can punch=%s, broken by one punch=%s, anyone hurt %d; the broken pane: can punch=%s (want true, true, true, 0, false)" % [can, broke, hurt, wall_swing]
 
 ## (Pete, 15 Dec: "something to do while standing in jail") two in jail: each has a bat; 3 hits on the other leave them
 ## up, the 4th downs them, up again 2 s later; a swing at the bars clangs and the jail calls (a bot goes for the lock
