@@ -7,7 +7,8 @@ extends Control
 
 const RING_R := 26.0
 const RING_W := 4.0
-const RING_Y := 150.0        # px up from the bottom
+const RING_Y := 95.0         # px up from the bottom: under the cash-in bar (130 up) and Hide & Seek's news cards (150 up),
+                             # over the controls line (16 Dec, review: at 150 it sat on both)
 const BLUE := Color(0.45, 0.85, 1.0)
 const YELLOW := Color(1.0, 0.82, 0.12)
 const BOLT := [Vector2(0.16, -0.5), Vector2(-0.22, 0.04), Vector2(0.0, 0.04), Vector2(-0.16, 0.5),

@@ -98,10 +98,19 @@ func _ready() -> void:
 	_label = Label.new()
 	_label.add_theme_font_override("font", font)
 	_label.add_theme_font_size_override("font_size", 11)
-	_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75))
+	_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.9))
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# on a small dark badge, centred under the map (16 Dec, review: the bare grey word was lost over bright floors)
+	var badge := StyleBoxFlat.new()
+	badge.bg_color = Color(0.03, 0.03, 0.045, 0.6)
+	badge.set_corner_radius_all(8)
+	badge.content_margin_left = 9
+	badge.content_margin_right = 9
+	badge.content_margin_top = 1
+	badge.content_margin_bottom = 2
+	badge.anti_aliasing = true
+	_label.add_theme_stylebox_override("normal", badge)
 	_label.position = Vector2(0, 204)
-	_label.size = Vector2(200, 16)
 	add_child(_label)
 
 ## one floor as a picture: the floor slabs (tops between floor_lo and band_lo) in dark grey, then anything standing
@@ -166,7 +175,11 @@ func _process(dt: float) -> void:
 	var f: Vector3 = player.forward()
 	_mat.set_shader_parameter("right_v", Vector2(r.x, r.z))
 	_mat.set_shader_parameter("fwd_v", Vector2(f.x, f.z))
-	_label.text = String(level.text("label")) if level.get("site") else ["GROUND", "1ST FLOOR", "ROOF"][fl]
+	var word: String = String(level.text("label")) if level.get("site") else ["GROUND", "1ST FLOOR", "ROOF"][fl]
+	if _label.text != word:
+		_label.text = word
+		_label.reset_size()
+		_label.position = Vector2(100.0 - _label.size.x * 0.5, 204)
 	queue_redraw()
 
 func _draw() -> void:

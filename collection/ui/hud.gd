@@ -205,10 +205,21 @@ func _ready() -> void:
 	_pin(_perf, Control.PRESET_TOP_LEFT, 20, 300, false, false)
 	_perf.visible = false
 	add_child(_perf)
-	_help = _label(11, Color(0.6, 0.6, 0.6, 0.8))
-	_pin(_help, Control.PRESET_CENTER_BOTTOM, -400, -16, false, true)
-	_help.custom_minimum_size.x = 800
+	# the controls line on a soft dark pill (16 Dec, review: the grey text was lost over light floors and sand), growing
+	# both ways from the bottom middle
+	_help = _label(11, Color(0.86, 0.86, 0.86, 0.92))
+	_pin(_help, Control.PRESET_CENTER_BOTTOM, 0, -12, false, true)
+	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.03, 0.03, 0.045, 0.55)
+	pill.set_corner_radius_all(11)
+	pill.content_margin_left = 14
+	pill.content_margin_right = 14
+	pill.content_margin_top = 3
+	pill.content_margin_bottom = 4
+	pill.anti_aliasing = true
+	_help.add_theme_stylebox_override("normal", pill)
 	_fps = _label(10, Color(1, 1, 1, 0.55), "cap")   # Settings → Display → Show FPS
 	_pin(_fps, Control.PRESET_TOP_RIGHT, -6, 2, true, false)
 	add_child(_fps)
@@ -1430,6 +1441,7 @@ func _build_news() -> void:
 	_news_box.alignment = BoxContainer.ALIGNMENT_END
 	_news_box.custom_minimum_size.x = 1000
 	_pin(_news_box, Control.PRESET_CENTER_BOTTOM, -500, -150, false, true)
+	_news_box.add_to_group("hud_news")   # (the subtitles rise over it: ui/captions.gd)
 	add_child(_news_box)
 	_news_side = VBoxContainer.new()
 	_news_side.add_theme_constant_override("separation", 8)
@@ -1911,6 +1923,18 @@ func _process(dt: float) -> void:
 ## the controls line: the controller's buttons when one is plugged in (controller pass, AAA phase 6), else your keys as
 ## they're bound now
 func help_text(pad: bool) -> String:
+	# (16 Dec, review) Hide & Seek's own: no guns, mines or swaps there; the binoculars, the stun, a seeker's bat and
+	# its throw, a hider's lying flat
+	var hs: Node = game.get("hide_seek") if game else null
+	if hs != null and player != null:
+		var seek: bool = hs.is_seeker(player)
+		if pad:
+			return "Left stick move · Right stick look · A jump · " + ("B crouch · RT swing · LT throw bat" if seek else "B crouch (hold: lie flat)") \
+				+ " · D-pad ← binoculars · D-pad → stun · D-pad ↑ dance · Back camera · Start pause"
+		var mv0 := "".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return _btn_of(a)))
+		return "%s move · %s jump · %s · %s binoculars · %s stun · %s dance · %s camera · %s pause" % [mv0, _btn_of("jump"),
+			("%s crouch · %s swing · %s throw bat" % [_btn_of("crouch"), _btn_of("fire"), _btn_of("aim")]) if seek else ("%s crouch (hold: lie flat)" % _btn_of("crouch")),
+			_key_of("use_mine"), _key_of("use_stun"), _key_of("emote"), _btn_of("camera_toggle"), _btn_of("pause").replace("Escape", "Esc")]
 	if pad:
 		return "Left stick move · Right stick look · A jump · B crouch · RT attack · LT aim or item · RB bat / gun · X swap gun · D-pad ← mine · D-pad → stun · Back camera · Start pause"
 	var mv := "".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return _btn_of(a)))

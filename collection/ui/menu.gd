@@ -53,7 +53,8 @@ const GROUPS := [
 	["Items and view", [["use_mine", "Lay mine"], ["use_stun", "Throw stun"], ["camera_toggle", "First / third person"], ["scoreboard", "Scores (hold)"], ["emote", "Dance"]]],
 ]
 const PAD := [["Left stick", "Move"], ["Right stick", "Look"], ["RT", "Attack"], ["LT", "Aim, or use your item"], ["A", "Jump"], ["B", "Crouch"],
-	["X", "Swap gun"], ["RB", "Bat / gun"], ["D-pad left", "Lay mine"], ["D-pad right", "Throw stun"], ["D-pad down", "Scores (hold)"], ["Back", "Camera"], ["Start", "Pause"]]
+	["X", "Swap gun"], ["RB", "Bat / gun"], ["D-pad left", "Lay mine; binoculars"], ["D-pad right", "Throw stun"], ["D-pad down", "Scores (hold)"], ["D-pad up", "Dance"], ["Back", "Camera"], ["Start", "Pause"],
+	["Hold B", "Lie flat (Hide & Seek)"], ["LT, seeking", "Throw your bat"], ["D-pad up / down", "Zoom a scope or binoculars"]]
 const TABS := [["gfx", "Graphics"], ["display", "Display"], ["sound", "Sound"], ["input", "Mouse & controller"], ["xh", "Crosshair & hits"], ["game", "Gameplay"]]
 
 var defaults := {}        # action -> its first keyboard/mouse event as set up by main.gd (for Reset keys)
@@ -1479,17 +1480,27 @@ func _loadout_card(parent: Node) -> void:
 	var v := _panel(parent, "You're carrying")
 	if player == null:
 		return
+	# (16 Dec, review) what you really have: a gun gone empty says it waits for the shop; a Hide & Seek hider has no
+	# bat (a bat in jail, Pete 15 Dec); the binoculars are listed (it said everyone had a bat and never listed them)
 	var gun := "—"
 	if player.gun_id != "":
-		gun = "%s %s  ·  %d left" % [String(player.gun_skin).capitalize(), Weapons.stat(player.gun_id).name, player.ammo]
+		gun = "%s %s  ·  %s" % [String(player.gun_skin).capitalize(), Weapons.stat(player.gun_id).name, ("%d left" % player.ammo) if player.ammo > 0 else "empty: refill it at the open shop"]
+	elif not player.empty_gun.is_empty():
+		gun = "%s %s  ·  empty: refill it at the open shop" % [String(player.empty_gun[1]).capitalize(), Weapons.stat(String(player.empty_gun[0])).name]
+	var hs: Node = game.get("hide_seek") if game else null
+	var bat := String(player.bat_skin).capitalize() + " bat" + ("  ·  hits double" if player.bat_skin == "gold" else "")
+	if hs != null and not hs.is_seeker(player):
+		bat = "The jail's bat" if hs.is_jailed(player) else "—  (hiders punch only glass)"
 	var items: Array[String] = []
+	if is_instance_valid(player.get("binos")):
+		items.append("Binoculars")
 	if player.has_mine:
 		items.append("Mine")
 	if player.has_stun:
 		items.append("Stun")
 	if player.boost_t > 0.0:
 		items.append("Boost %d s" % ceili(player.boost_t))
-	_pairs(v, [["Bat", String(player.bat_skin).capitalize() + " bat" + ("  ·  hits double" if player.bat_skin == "gold" else "")], ["Gun", gun],
+	_pairs(v, [["Bat", bat], ["Gun", gun],
 		["Items", ", ".join(items) if not items.is_empty() else "—"]], 70)
 
 # ---------------------------------------------------------------- settings
@@ -1499,6 +1510,15 @@ func show_settings(back: String, which := "") -> void:
 		_back_to = back
 	if which != "":
 		tab = which
+	# (16 Dec, review) the same tab drawn again (a Graphics preset changed the options under it) keeps your place: the
+	# option you were on and how far down it was scrolled (it went back to the tab, at the top)
+	var keep_i := -1
+	var keep_scroll := 0
+	if screen == "settings" and (which == "" or which == tab) and is_instance_valid(_set_rows):
+		var on := get_viewport().gui_get_focus_owner()
+		if on and _set_rows.is_ancestor_of(on):
+			keep_i = _focusables(_set_rows).find(on)
+			keep_scroll = _set_sc.scroll_vertical
 	var animate := screen != "settings"
 	_open("settings")
 	_preview = null
@@ -1527,13 +1547,23 @@ func show_settings(back: String, which := "") -> void:
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rail.add_child(fill)
-	var rst := _item(rail, "Reset all settings", func():
+	# (16 Dec, review) it asks first: the first press turns it into "SURE? PRESS AGAIN", and only a second press within
+	# 4 s resets (it wiped everything, keys too, at once)
+	_rst = _item(rail, "Reset all settings", func():
+		if not _rst.has_meta("armed") or Time.get_ticks_msec() - int(_rst.get_meta("armed")) > 4000:
+			_rst.set_meta("armed", Time.get_ticks_msec())
+			_rst.text = "SURE? PRESS AGAIN"
+			get_tree().create_timer(4.0).timeout.connect(func():
+				if is_instance_valid(_rst) and _rst.has_meta("armed") and Time.get_ticks_msec() - int(_rst.get_meta("armed")) >= 3900:
+					_rst.remove_meta("armed")
+					_rst.text = "RESET ALL SETTINGS")
+			return
 		Settings.reset_all()
 		for act in defaults:
 			_bind(act, defaults[act], false)
 		settings_changed.emit("all")
 		show_settings("", tab), 20)
-	rst.tooltip_text = "Everything on this menu, and your keys"
+	_rst.tooltip_text = "Everything on this menu, and your keys"
 	# the body: heading, options, Back / Resume
 	var body := _vbox(10)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1550,6 +1580,7 @@ func show_settings(back: String, which := "") -> void:
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.custom_minimum_size.y = 440
+	sc.follow_focus = true   # (16 Dec, review) the keys' and a pad's focus moving down the options scrolls them along
 	_thin_scroll(sc)
 	body.add_child(sc)
 	var gutter := MarginContainer.new()   # room for the scroll bar beside the options
@@ -1559,6 +1590,8 @@ func show_settings(back: String, which := "") -> void:
 	var rows := _vbox(0)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gutter.add_child(rows)
+	_set_rows = rows
+	_set_sc = sc
 	_first = null
 	match tab:
 		"gfx": _tab_graphics(rows)
@@ -1578,7 +1611,28 @@ func show_settings(back: String, which := "") -> void:
 	_first = tab_btn if tab_btn else first
 	_hints()
 	_focus()
+	if keep_i >= 0:
+		_keep_place.call_deferred(keep_i, keep_scroll)
 
+var _rst: Button             # Reset all settings (a lambda can't see a local set after it's made)
+var _set_rows: Control       # the settings screen's options and their scroll, for _keep_place
+var _set_sc: ScrollContainer
+
+func _focusables(n: Node) -> Array:
+	var out: Array = []
+	for c in n.find_children("*", "Control", true, false):
+		if (c as Control).focus_mode == Control.FOCUS_ALL and (c as Control).is_visible_in_tree():
+			out.append(c)
+	return out
+
+func _keep_place(i: int, scroll: int) -> void:
+	if not is_instance_valid(_set_rows):
+		return
+	var all := _focusables(_set_rows)
+	if all.is_empty():
+		return
+	_set_sc.scroll_vertical = scroll
+	(all[mini(i, all.size() - 1)] as Control).grab_focus()
 func _thin_scroll(sc: ScrollContainer) -> void:
 	var bar := sc.get_v_scroll_bar()
 	var track := StyleBoxFlat.new()
@@ -1788,13 +1842,21 @@ func show_keys(back := "") -> void:
 			b.pressed.connect(func():
 				_waiting = act
 				_wait_btn = b
-				b.text = "Press a key…"
+				b.text = "Press a key…" if not _keys_last or Input.get_connected_joypads().is_empty() else "Press a key (B: cancel)"
 				b.add_theme_color_override("font_color", GOLD)
 				b.add_theme_color_override("font_focus_color", GOLD))
 			grid.add_child(b)
 			if first_key == null:
 				first_key = b
 		keys_col.add_child(grid)
+	# (16 Dec, review: the moves some modes add were nowhere on this screen) what the keys above also do in some modes;
+	# they follow your keys, and aren't keys of their own to change
+	_gap(key_cols[1], 8)
+	_eyebrow(key_cols[1], "In some modes", GOLD)
+	_pairs(key_cols[1], [["Hold " + key_name("crouch"), "Lie flat (Hide & Seek)"],
+		[key_name("use_mine"), "Binoculars, then " + _short("aim") + " to look, " + _short("fire") + " to tag (Hide & Seek)"],
+		[_short("aim"), "Throw your bat (Hide & Seek, seeking)"],
+		["Wheel", "Zoom a sniper's scope or the binoculars"]], 110)
 	var pad_col := _panel(cols, "Controller", 380)
 	pad_col.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_pairs(pad_col, PAD, 110)
@@ -1897,6 +1959,14 @@ func _input(e: InputEvent) -> void:
 				_go_back()
 		return
 	var ev: InputEvent = null
+	# (16 Dec, review) the keys here are the keyboard's and the mouse's: a pad's button can't be one, so any of them
+	# lets go of the key you were changing, as Esc does (it was held till someone pressed Esc on a keyboard)
+	if e is InputEventJoypadButton and e.pressed:
+		_waiting = ""
+		_ui_sound("ui_back")
+		get_viewport().set_input_as_handled()
+		show_keys.call_deferred()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode == KEY_ESCAPE:
 			_waiting = ""

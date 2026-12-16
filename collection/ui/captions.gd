@@ -8,6 +8,8 @@ extends CanvasLayer
 const Sfx := preload("res://audio/sfx.gd")
 const UI := preload("res://ui/ui_style.gd")
 const STAY := 2.4
+const BASE := 186.0        # px up from the bottom: clear of the cash-in bar's top (178); lifted over Hide & Seek's news cards
+                           # while any are up (16 Dec, review: they sat on each other)
 const MAX_LINES := 4
 const HEARD := 0.75        # captioned within this share of a sound's range (where it's still plainly heard)
 const NAMES := {
@@ -40,8 +42,8 @@ func _ready() -> void:
 	_box.anchor_bottom = 1.0
 	_box.offset_left = -300
 	_box.offset_right = 300
-	_box.offset_top = -200
-	_box.offset_bottom = -170
+	_box.offset_top = -BASE - 30.0
+	_box.offset_bottom = -BASE
 	_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	anchor.add_child(_box)
@@ -102,6 +104,12 @@ func show_line(what: String, dir: String) -> void:
 
 func _process(dt: float) -> void:
 	visible = Settings.subtitles and (player == null or player.alive)   # (out: the "who got you" card is in that spot)
+	var news := get_tree().get_first_node_in_group("hud_news") as Control
+	var lift := BASE
+	if news and news.is_visible_in_tree() and news.get_child_count() > 0:
+		lift = maxf(BASE, 150.0 + news.size.y + 12.0)
+	_box.offset_bottom = -lift
+	_box.offset_top = -lift - 30.0
 	for i in range(lines.size() - 1, -1, -1):
 		var l: Array = lines[i]
 		l[2] -= dt
