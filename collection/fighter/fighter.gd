@@ -432,9 +432,10 @@ func switch_character(cid: String) -> void:
 
 func apply_camera_mode() -> void:
 	var fp := Settings.camera_mode == "first" and not downed and is_player and not _emote_view
-	_arm.spring_length = 0.0 if fp else (3.4 if _emote_view else 4.2)
+	_arm.spring_length = 0.0 if fp else (EMOTE_ARM if _emote_view else 4.2)
 	_arm.position = Vector3.ZERO if fp else (Vector3(0, 0.2, 0) if _emote_view else Vector3(0.9, 0.55, 0))   # over the right shoulder
-	_arm.rotation.y = PI if _emote_view else 0.0   # (dancing: the camera comes round in front of you)
+	_emote_turn = _emote_side(PI) if _emote_view else 0.0   # (dancing: the camera comes round in front of you)
+	_arm.rotation.y = _emote_turn
 	_body_mesh.visible = (not fp) and alive
 	_view.visible = fp and alive and is_player and not lying   # (flat on the floor: no hands up in front of you)
 	if model:
@@ -453,6 +454,37 @@ const PLAY_EMOTES := ["dance_raise_roof", "cel_cheer", "dance_shimmy", "cel_flex
 var _emote_view := false
 var _emote_n := -1
 var emotes_done := 0              # (the checks)
+var _emote_turn := 0.0            # how far round you the camera stands: PI in front, 0 behind
+const EMOTE_ARM := 3.4            # metres out
+const EMOTE_ROOM := 2.4           # this much clear is enough to see all of you
+const EMOTE_SIDES := [PI, PI - 0.5, PI + 0.5, PI - 1.0, PI + 1.0, PI - 1.6, PI + 1.6, PI - 2.2, PI + 2.2, 0.0]
+
+## the way round you for the dance's camera: `now` while it has the room, else the nearest to your front that does, or
+## whichever has the most (16 Dec: facing a wall the arm was pushed back in past you, and you saw the room behind)
+func _emote_side(now: float) -> float:
+	if not is_inside_tree() or _emote_room(now) >= EMOTE_ROOM:
+		return now
+	var best := now
+	var most := 0.0
+	for a: float in EMOTE_SIDES:
+		var r := _emote_room(a)
+		if r >= EMOTE_ROOM:
+			return a
+		if r > most + 0.1:
+			most = r
+			best = a
+	return best
+
+func _emote_room(a: float) -> float:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _arm.shape
+	q.collision_mask = LAYER_WORLD
+	q.exclude = [get_rid()]
+	var b := Basis.from_euler(Vector3(pitch, yaw + PI, 0.0))
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * (_eye + _step_dy) + b * Vector3(0.0, 0.2, 0.0))
+	q.motion = b * Basis(Vector3.UP, a) * Vector3(0.0, 0.0, EMOTE_ARM)
+	return get_world_3d().direct_space_state.cast_motion(q)[0] * EMOTE_ARM
+
 func emote_now(which := "") -> bool:
 	if model == null or not alive or downed or lying or zip_ride or not is_on_floor() \
 			or Vector2(velocity.x, velocity.z).length() > 0.8 or (game != null and not game.fighting()):
@@ -2211,7 +2243,12 @@ func _update_view(dt: float) -> void:
 		var bw := BOOST_FOV * boost_k() * clampf(run_v / RUN, 0.0, 1.0) + BOOST_KICK_FOV * boost_kick * boost_kick
 		_boost_fov = lerpf(_boost_fov, bw, 1.0 - exp(-dt * 8.0))
 		cam.fov += _boost_fov * (1.0 - ae)
-		if not fp:
+		if _emote_view:   # (dancing: out in front, round to a clear side if you turn to a wall; not over the shoulder)
+			_arm.spring_length = EMOTE_ARM
+			_arm.position = Vector3(0.0, 0.2, 0.0)
+			_emote_turn = _emote_side(_emote_turn)
+			_arm.rotation.y = lerp_angle(_arm.rotation.y, _emote_turn, 1.0 - exp(-dt * 8.0))
+		elif not fp:
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not (downed or lying) else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)

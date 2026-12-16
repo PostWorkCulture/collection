@@ -6877,6 +6877,27 @@ func _face_checks() -> void:
 	player.invulnerable = inv
 	Settings.camera_mode = was_cam
 	player.apply_camera_mode()
+	# a wall put right in front of you: the dance's camera goes round to a side with room (16 Dec)
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var wc := CollisionShape3D.new()
+	var wb := BoxShape3D.new()
+	wb.size = Vector3(6.0, 4.0, 0.2)
+	wc.shape = wb
+	wall.add_child(wc)
+	add_child(wall)
+	wall.global_transform = Transform3D(Basis(Vector3.UP, player.yaw), player.global_position + Vector3.UP * 1.5 + player.forward() * 0.7)
+	for i in 3:
+		await get_tree().physics_frame
+	var front_room: float = player._emote_room(PI)
+	var danced: bool = player.emote_now()
+	for i in 60:
+		await get_tree().physics_frame
+	var cam_off: Vector3 = player.cam.global_position - player.global_position
+	var seen := Vector2(cam_off.x, cam_off.z).length()
+	_log("AUTOTEST dance at a wall (16 Dec): danced %s, room in front %.1f m, the camera went to %.0f degrees round and stands %.1f m off (want true, under 1, not 180, over 1.5)" % [danced, front_room, rad_to_deg(player._emote_turn), seen])
+	player.stop_emote()
+	wall.queue_free()
 	var red: PackedStringArray = []   # (solid weapon materials the red through walls would paint over in the hand)
 	for wid: String in WeaponModel.GUN_IDS + ["bat"]:
 		for skin: String in WeaponModel.SKINS:
