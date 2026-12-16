@@ -3277,6 +3277,8 @@ func _mansion_checks() -> void:
 				if not game.glass_whole(w.body):
 					shot_ok += 1
 	_log("AUTOTEST windows break: run into on foot %s; upstairs end windows glazed %d, broken by one shot %d of %d (want true, past the wall; 8, 8 of 8)" % [ran, level.glazed, shot_ok, side])
+	_log("AUTOTEST glass run through (Pete, 16 Dec): %s" % await _glass_run_check())
+
 	# hot tub: jump in and it splashes
 	player.place(Vector3(-16, 8.5, 4), 0.0)
 	await get_tree().create_timer(1.0).timeout
@@ -5216,6 +5218,107 @@ func _jail_checks(hs: Node) -> void:
 	_log("AUTOTEST hide hider punches glass (Pete, 16 Dec: \"Yes, let them\"): %s" % glass)
 	_log("AUTOTEST hide jail: %d caught in it, %d inside its bars, held=%s, rescue rules: %s; a hider far off can swing=%s, at its lock=%s and can=%s; 9 punches: dents %d (counted %d), still shut=%s; left 5 s it mended to %d; the 10th: all %d free outside=%s, out of reach=%s, door open=%s, news \"%s\"; %.0f s on catchable again=%s; shut with a new lock=%s (want 2+, all, true, ok, false, true, true, 9, 9, true, under 9, true, true, true, \"... BROKE THE JAIL OPEN / n hiders free again\", true, true)" % [n_in, inside, held, rescuer, far_swing, at, near_swing, dents, hs.lock_hits - hits0, still, mended, out.size(), free, safe, opened, break_news, hs.SAFE_T, reach_again, shut])
 
+## (Pete, 16 Dec: "Everyone should be able to run punch or smash their way through glass which would shatter all over
+## the floor then disappear after a few seconds") a bot runs at an upright pane that isn't one of the house's windows
+## (those break at a walk as well, mansion_features.gd) and goes through it; its shards are thrown on ahead, across the
+## floor, and are all gone a few seconds later
+func _glass_run_check() -> String:
+	var wins := {}
+	for w in level.windows:
+		if w.body != null:
+			wins[w.body] = true
+	var picks: Array = []   # [pane, its centre, the floor 3 m off it, the way in], the house's own windows last
+	var pick: Array = []
+	var kinds := {}   # the upright panes that aren't windows, by size
+	for b in level.find_children("*", "StaticBody3D", true, false):
+		if (b as Node).has_meta("glass") and not wins.has(b) and (b as Node).get_child(0) is CollisionShape3D and ((b as Node).get_child(0) as CollisionShape3D).shape is BoxShape3D:
+			var s3: Vector3 = (((b as Node).get_child(0) as CollisionShape3D).shape as BoxShape3D).size
+			if minf(s3.x, s3.z) <= 0.3 and s3.y > 0.5:
+				var key := "%.2f x %.2f @ y %.1f" % [maxf(s3.x, s3.z), s3.y, ((b as Node).get_child(0) as Node3D).global_position.y]
+				kinds[key] = int(kinds.get(key, 0)) + 1
+	_log("AUTOTEST glass: upright panes that aren't windows %s" % str(kinds))
+	for pass_i in 2:
+		for b in level.find_children("*", "StaticBody3D", true, false):
+			if picks.size() >= 6:
+				break
+			if not (b as Node).has_meta("glass") or not game.glass_whole(b) or (b as Node).has_meta("rebuild") or wins.has(b) != (pass_i == 1):
+				continue
+			var cs := (b as Node).get_child(0) as CollisionShape3D
+			if cs == null or not (cs.shape is BoxShape3D):
+				continue
+			var sz: Vector3 = (cs.shape as BoxShape3D).size
+			if sz.y < 0.9 or minf(sz.x, sz.z) > 0.3:
+				continue   # (upright panes)
+			var c: Vector3 = cs.global_position
+			var foot: float = c.y - sz.y * 0.5
+			var nrm := Vector3.RIGHT if sz.x < sz.z else Vector3.BACK
+			for sgn in [1.0, -1.0]:
+				# standing on a floor at its foot 3 m off it, with floor at the same height on the far side (not a drop, and
+				# not a glass floor panel: that breaks under you), and nothing between
+				var at: Vector3 = c + nrm * sgn * 3.0
+				var fl := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, foot + 0.5, at.z), Vector3(at.x, foot - 0.6, at.z), 1))
+				if not fl or absf(fl.position.y - foot) > 0.35 or (fl.collider as Node).has_meta("glass"):
+					continue
+				var beyond: Vector3 = c - nrm * sgn * 2.0
+				var fl2 := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(beyond.x, foot + 0.5, beyond.z), Vector3(beyond.x, foot - 0.6, beyond.z), 1))
+				if not fl2 or absf(fl2.position.y - foot) > 0.35 or (fl2.collider as Node).has_meta("glass"):
+					continue
+				var lo := Vector3(c.x, foot + 0.5, c.z)
+				var clear := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(fl.position + Vector3.UP * 0.5, lo, 1))
+				var back := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(fl2.position + Vector3.UP * 0.5, lo, 1))
+				if clear and clear.collider == b and back and back.collider == b:
+					picks.append([b, c, fl.position, -nrm * sgn])
+					break
+	if picks.is_empty():
+		return "no pane to run at (want one)"
+	var bot: Node = null
+	for f in game.fighters:
+		if f != player and f.alive:
+			bot = f
+			break
+	if bot == null:
+		return "no bot to run (want one)"
+	var brains: Array = bot.get_children().filter(func(n): return n.get_script() != null and String(n.get_script().resource_path).ends_with("brain.gd"))
+	for n in brains:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	var runs0: int = bot.glass_runs
+	var t0 := Time.get_ticks_msec()
+	var dir := Vector3.ZERO
+	var tries := 0
+	for pk in picks:   # (the first whose run gets there: a chair or a step can be in the way of one)
+		pick = pk
+		tries += 1
+		dir = pick[3]
+		bot.place(pick[2] + Vector3.UP * 0.05, atan2(dir.x, dir.z))
+		await _wait(0.3)
+		runs0 = bot.glass_runs
+		t0 = Time.get_ticks_msec()
+		for i in 60:   # 1 s, running straight at it
+			bot.in_move = Vector2(0, 1)
+			await get_tree().physics_frame
+		bot.in_move = Vector2.ZERO
+		if not game.glass_whole(pick[0]):
+			break
+	var broke: bool = not game.glass_whole(pick[0])
+	var drawn: bool = (pick[0] as Node).get_children().any(func(k): return k is MeshInstance3D and (k as MeshInstance3D).visible)
+	var past: float = (bot.global_position - (pick[1] as Vector3)).dot(dir)
+	var mine: Array = game._shard_born.keys().filter(func(sh): return int(game._shard_born[sh]) >= t0)   # (this pane's: bots break others meanwhile)
+	var out: int = mine.size()
+	await _wait(1.6)
+	var ahead := 0
+	var far := 0.0
+	for sh in mine:
+		var d: Vector3 = (sh as Node3D).global_position - (pick[1] as Vector3)
+		far = maxf(far, Vector2(d.x, d.z).length())
+		if d.dot(dir) > 0.0:
+			ahead += 1
+	await _snap("glass_run_floor.png")
+	await _wait(game.SHARD_LIFE + game.SHARD_GO + 0.3 - 1.6)
+	var left: int = mine.filter(func(sh): return game._shard_born.has(sh) and int(game._shard_born[sh]) < t0 + 1500).size()
+	for n in brains:
+		n.process_mode = Node.PROCESS_MODE_INHERIT
+	return "a bot ran at a pane %s (try %d of %d): broken=%s by its run=%s, its glass still drawn=%s, now %.1f m past it; shards %d out, %d of them on ahead, the furthest %.1f m off; %.1f s on, %d of them left (want not a window, true, true, false, past 0, 24 to 56, most, over 1.5, 0)" % ["(not a window)" if not wins.has(pick[0]) else "(a window)", tries, picks.size(), broke, bot.glass_runs > runs0, drawn, past, out, ahead, far, game.SHARD_LIFE + game.SHARD_GO + 0.3, left]
+
 ## (Pete, 16 Dec: hiders' punches break windows again) a free hider faced at a whole pane can punch and breaks it; the
 ## same hider faced at a plain wall can't punch, and nobody near is touched by a hider's punch
 func _hider_glass_check(hs: Node, h: Node) -> String:
@@ -5251,6 +5354,9 @@ func _hider_glass_check(hs: Node, h: Node) -> String:
 				break
 	if pane == null:
 		return "no pane to try (want one)"
+	if h.lying:   # (a hider bot may be lying flat at its spot: up to punch)
+		h.set_lying(false, true)
+		await _wait(0.6)
 	var can: bool = h.can_attack()
 	var hp0: Array = game.fighters.map(func(f): return f.hp)
 	h.fire_t = 0.0

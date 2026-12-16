@@ -1513,6 +1513,30 @@ func _jump_off_glass() -> void:
 	for col in _glass_below():
 		game.break_glass(col, global_position)
 
+## (Pete, 16 Dec: "Everyone should be able to run punch or smash their way through glass") anyone, bots too, running
+## into any upright pane on any map goes through it: it breaks, the shards thrown on ahead, and the run carries on.
+## (The Mansion's windows also break as you walk or jump at them, mansion_features.gd _window_step.)
+const GLASS_RUN := 2.0   # m/s into the pane
+var glass_runs := 0      # (the checks)
+func _run_through_glass(pre_v: Vector3) -> void:
+	if game == null:
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var col := c.get_collider() as Node
+		if not (col is StaticBody3D) or not col.has_meta("glass") or not game.glass_whole(col):
+			continue
+		var n := c.get_normal()
+		if absf(n.y) > 0.5:
+			continue   # (glass underfoot or overhead: _jump_off_glass)
+		var flat := Vector3(pre_v.x, 0.0, pre_v.z)
+		if -flat.dot(Vector3(n.x, 0.0, n.z).normalized()) < GLASS_RUN:
+			continue
+		game.break_glass(col as StaticBody3D, global_position + Vector3.UP * 1.2, flat)
+		glass_runs += 1
+		velocity.x = pre_v.x
+		velocity.z = pre_v.z
+
 func _glass_below() -> Array[StaticBody3D]:
 	var found: Array[StaticBody3D] = []
 	var space := get_world_3d().direct_space_state
@@ -1965,6 +1989,7 @@ func _physics_process(dt: float) -> void:
 	_unhang(before)
 	if not downed:
 		_push_loose(pre_v)
+		_run_through_glass(pre_v)
 		if not grounded and is_on_floor() and _air_t > 0.25:   # landed on glass from a jump or a drop: through it
 			_jump_off_glass()
 	_footsteps(dt, grounded)

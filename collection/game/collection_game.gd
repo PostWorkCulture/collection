@@ -454,6 +454,7 @@ func _physics_process(dt: float) -> void:
 	_tick_props(dt)
 	_tick_holes(dt)
 	_tick_settling(dt)
+	_tick_shards()
 	_tick_shop_cue()
 	match state:
 		"countdown":
@@ -1926,7 +1927,7 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		var upright := minf(size.x, size.z) < size.y or size.y > 0.5
 		var skylight := body.global_position.y > 10.0
 		if upright or skylight:
-			break_glass(body, pos)
+			break_glass(body, pos, dir)
 			return
 	if not marks:
 		return
@@ -2138,12 +2139,18 @@ var broken_glass: Array = []      # the panes broken this match
 func glass_whole(body: Variant) -> bool:
 	return is_instance_valid(body) and not (body as Node).has_meta("broken") and not (body as Node).is_queued_for_deletion()
 
-func break_glass(body: StaticBody3D, pos: Vector3) -> void:
+## `pos`: where it was hit from or run into; `dir`: the way the blow went (a shot's, a punch's, a run's), else from
+## `pos` through the pane. The shards are thrown that way.
+func break_glass(body: StaticBody3D, pos: Vector3, dir := Vector3.ZERO) -> void:
 	if not glass_whole(body):
 		return
 	var cs := body.get_child(0) as CollisionShape3D
 	var size: Vector3 = (cs.shape as BoxShape3D).size if cs and cs.shape is BoxShape3D else Vector3.ONE
-	_shatter(body.global_position, size)
+	var c: Vector3 = cs.global_position if cs else body.global_position
+	var through := Vector3(dir.x, 0.0, dir.z)
+	if through.length() < 0.1:
+		through = Vector3(c.x - pos.x, 0.0, c.z - pos.z)
+	_shatter(c, size, through.normalized() if through.length() > 0.05 else Vector3.ZERO)
 	Sfx.play(self, "smash", pos, 0.0, 1.0, 30.0, 0.05)
 	_glass_look(body, false)   # a mirror's frame and glass go with it
 	body.set_meta("broken", body.collision_layer)
@@ -2153,6 +2160,12 @@ func break_glass(body: StaticBody3D, pos: Vector3) -> void:
 		get_tree().create_timer(float(body.get_meta("rebuild"))).timeout.connect(_mend_glass.bind(body))
 
 func _glass_look(body: Node, on: bool) -> void:
+	# its own pane (level_builder.gd draws a pane's glass on its body): since broken panes were kept, switched off (12
+	# Dec), it went on being drawn, so a broken window looked whole (found 16 Dec, Pete: "What happened to breaking
+	# windows in Mansion?")
+	for k in body.get_children():
+		if k is MeshInstance3D:
+			(k as MeshInstance3D).visible = on
 	if level and body.has_meta("index"):
 		var look: Variant = level.box_nodes.get(int(body.get_meta("index")))
 		if look is Node3D and is_instance_valid(look):
@@ -2181,8 +2194,44 @@ var _settling := {}               # RigidBody3D -> when (ticks msec) it's held s
 var _settle_t := 0.0
 var _shards: Array[RigidBody3D] = []
 var _shard_i := 0
-var _shard_mesh: BoxMesh
+var _shard_mesh: Mesh
 var _shard_shape: BoxShape3D
+## (Pete, 16 Dec: "shatter all over the floor then disappear after a few seconds") each shard lies SHARD_LIFE s, then
+## shrinks away over SHARD_GO s and is put by for the pool
+const SHARD_LIFE := 4.0
+const SHARD_GO := 0.7
+var _shard_born := {}             # RigidBody3D -> when (ticks msec) it flew
+var shards_gone := 0              # (the checks)
+
+func _tick_shards() -> void:
+	if _shard_born.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for sh: RigidBody3D in _shard_born.keys():
+		var age := float(now - int(_shard_born[sh])) / 1000.0
+		if age < SHARD_LIFE:
+			continue
+		var mi := sh.get_child(1) as Node3D
+		var k := (age - SHARD_LIFE) / SHARD_GO
+		if k < 1.0:
+			mi.scale = Vector3.ONE * float(sh.get_meta("size", 1.0)) * (1.0 - k * k)
+			continue
+		_shard_born.erase(sh)
+		_settling.erase(sh)
+		_park_shard(sh)
+		shards_gone += 1
+
+## out of sight and still, till the pool throws it again
+func _park_shard(sh: RigidBody3D) -> void:
+	sh.freeze = true
+	sh.linear_velocity = Vector3.ZERO
+	sh.angular_velocity = Vector3.ZERO
+	sh.global_position = Vector3(0, -900, 0)
+	sh.reset_physics_interpolation()
+
+## how many shards are out (thrown and not yet gone)
+func shards_out() -> int:
+	return _shard_born.size()
 
 func _tick_settling(dt: float) -> void:
 	_settle_t -= dt
@@ -2196,21 +2245,15 @@ func _tick_settling(dt: float) -> void:
 			if is_instance_valid(rb):
 				(rb as RigidBody3D).freeze = true
 
-## a pane breaks into tiny clear shards that fall, bounce and settle on the floor (studio rule); the oldest shards
-## are reused once 360 are lying about
-func _shatter(center: Vector3, size: Vector3) -> void:
+## a pane breaks into clear three-cornered shards, big and small, thrown the way the blow went (`dir`; none: they
+## fall both ways), that bounce and skitter across the floor (studio rule), lie a few seconds and shrink away
+## (_tick_shards). The oldest shards are reused once 360 are out.
+func _shatter(center: Vector3, size: Vector3, dir := Vector3.ZERO) -> void:
 	if _shard_mesh == null:
-		_shard_mesh = BoxMesh.new()
-		_shard_mesh.size = Vector3(0.06, 0.006, 0.045)
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.86, 0.95, 1.0, 0.5)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.05
-		m.metallic = 0.3
-		_shard_mesh.material = m
+		_shard_mesh = Effects._glass_mesh()
 		_shard_shape = BoxShape3D.new()
-		_shard_shape.size = Vector3(0.06, 0.02, 0.045)
-	var n := clampi(int(maxf(size.x, size.z) * size.y * 6.0), 14, 40)
+		_shard_shape.size = Vector3(0.05, 0.02, 0.04)
+	var n := clampi(int(maxf(size.x, size.z) * size.y * 9.0), 24, 56)
 	for k in n:
 		var sh: RigidBody3D
 		if _shards.size() < SHARD_POOL:
@@ -2218,6 +2261,10 @@ func _shatter(center: Vector3, size: Vector3) -> void:
 			sh.collision_layer = 0
 			sh.collision_mask = 1
 			sh.mass = 0.02
+			var pm := PhysicsMaterial.new()   # (slippy and a little bouncy: they skitter on across the floor)
+			pm.friction = 0.3
+			pm.bounce = 0.3
+			sh.physics_material_override = pm
 			var cs := CollisionShape3D.new()
 			cs.shape = _shard_shape
 			sh.add_child(cs)
@@ -2231,14 +2278,25 @@ func _shatter(center: Vector3, size: Vector3) -> void:
 		else:
 			sh = _shards[_shard_i % SHARD_POOL]
 			_shard_i += 1
-		_settling[sh] = Time.get_ticks_msec() + SETTLE_MS
+		var now := Time.get_ticks_msec()
+		_settling[sh] = now + SETTLE_MS
+		_shard_born[sh] = now
+		var sz: float = randf_range(0.8, 1.4) if randf() < 0.75 else randf_range(1.6, 2.6)   # (most small, a few big)
+		sh.set_meta("size", sz)
+		(sh.get_child(1) as Node3D).scale = Vector3.ONE * sz
 		sh.freeze = false
 		sh.sleeping = false
 		sh.global_position = center + Vector3(randf_range(-0.5, 0.5) * size.x, randf_range(-0.5, 0.5) * size.y, randf_range(-0.5, 0.5) * size.z)
 		sh.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
 		sh.reset_physics_interpolation()   # (a pooled shard jumps here from its last pane: no slide across)
-		sh.linear_velocity = Vector3(randf_range(-1.5, 1.5), randf_range(0.0, 2.0), randf_range(-1.5, 1.5))
-		sh.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
+		var side := Vector3(-dir.z, 0.0, dir.x)
+		var v := Vector3(randf_range(-1.2, 1.2), randf_range(0.2, 2.2), randf_range(-1.2, 1.2))
+		if dir != Vector3.ZERO:
+			# most go on through, fanning out across the floor; a few spring back the way they came
+			var fwd := randf_range(1.8, 4.6) if randf() < 0.8 else -randf_range(0.6, 1.8)
+			v = dir * fwd + side * randf_range(-1.8, 1.8) + Vector3.UP * randf_range(0.2, 2.2)
+		sh.linear_velocity = v
+		sh.angular_velocity = Vector3(randf_range(-14, 14), randf_range(-14, 14), randf_range(-14, 14))
 
 # ---------------------------------------------------------------- smashable props
 ## Furniture, crates, hedges and lamps take damage like the web's (its hit points: a side table goes in a couple of
@@ -2462,6 +2520,7 @@ func reset_match() -> void:
 		rb.global_position = Vector3(0, -900, 0)
 		rb.reset_physics_interpolation()
 	_settling.clear()
+	_shard_born.clear()
 	if gadgets:
 		gadgets.clear_all()
 	if bolts:
