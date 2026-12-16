@@ -591,8 +591,12 @@ func teleported() -> void:
 	if is_inside_tree():
 		reset_physics_interpolation()
 
+## the match's time as this fighter has lived it: stands still while the game is paused (16 Dec: it was the PC's clock,
+## so a pause of 2 s let your health start coming back the moment you went on, and shortened the bots' memories)
 func _now() -> float:
-	return Time.get_ticks_msec() * 0.001
+	return _game_t
+
+var _game_t := 0.0
 
 # ---------------------------------------------------------------- input (you)
 
@@ -1703,6 +1707,7 @@ func _set_pose_lying() -> void:
 # ---------------------------------------------------------------- every physics tick
 
 func _physics_process(dt: float) -> void:
+	_game_t += dt
 	swap_offer_t -= dt
 	ladder_off_t -= dt
 	if swap_offer_t <= 0.0:

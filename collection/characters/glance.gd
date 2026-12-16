@@ -54,7 +54,7 @@ func update(dt: float, f, body_yaw: float, chest_yaw: float, on: bool) -> void:
 func _pick(f, body_yaw: float) -> void:
 	var game: Node = f.game
 	var me: Vector3 = f.eye_pos()
-	var now := Time.get_ticks_msec() * 0.001
+	var now: float = f._now()   # (the time last_hurt is kept in)
 	var best: Node = null
 	var best_s := 0.0
 	var best_threat := false

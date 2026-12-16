@@ -293,7 +293,7 @@ func _cheer(dt: float) -> bool:
 	return true
 
 func _now() -> float:
-	return Time.get_ticks_msec() * 0.001
+	return f._now()   # (the fighter's match time, still while paused; 16 Dec, was the PC's clock)
 
 # ---------------------------------------------------------------- senses
 
