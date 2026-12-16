@@ -10,7 +10,8 @@ extends Node3D
 ## The rider is moved here (fighter.gd's zip_ride skips its own movement); the handle slides back down afterwards.
 ## (the Valley) jump off any time (Pete, 4 Dec: "You should also be able to jump off them anytime"): a jump while
 ## riding lets go with a hop, carrying the ride's speed (off a lift up a wall: a push out from it), double jump still
-## to come. The Mansion's zips are unchanged (asked for the Valley).
+## to come. The Mansion's zips too since 16 Dec, for you (a review's feel list; asked for the Valley at first): off the
+## hall's with the ride's speed, off a roof zip with a push out from the wall. Bots there still ride to the end.
 ## The Valley's kit is simple (Pete, 4 Dec: "less space, less architecture ... super simple"): no pads, one cable and
 ## a handle, a slim timber post with a short arm at the top of each lift, a slim pole at each end of a cross zip.
 ## Easier to get on (Pete, 13 Dec: "Ziplines are still quite awkward to use and have to stand perfectly to activate
@@ -56,6 +57,7 @@ const GRAB_DOWN := 0.6        # and from this far below the ring (a stair or a s
 const WAIT_GRAB := 1.2        # seconds a grab asked for while the handle's still coming back is kept
 const JUMP_OFF_UP := 9.0      # a jump off: this much up (a hop of about 1.1 m; the press is used up, so no jump on top)
 const JUMP_OFF_KEEP := 0.6    # and this share of the ride's speed along it (out from the wall on a lift)
+const JUMP_OFF_AFTER := 0.35  # seconds into a ride before a jump lets go (one sooner, then let go of, was to grab it)
 const REGRAB := 0.6           # seconds after letting go before a jump grabs a handle again
 const BACK := 20.0            # the handle's way back down, m/s (6 until 13 Dec: 2-3 s you couldn't grab it)
 const VALLEY_BACK := 25.0     # (the Valley's long cables: back in under 2 s, not 7.5)
@@ -512,7 +514,11 @@ func _physics_process(dt: float) -> void:
 			# a jump lets go, any time (once the jump that grabbed it, if any, has been let go of)
 			if not f.in_jump:
 				line.jr = true
-			elif bool(line.get("jr", false)) and float(line.get("stand", 0.0)) > 0.0:   # (the Valley's lines)
+			elif float(line.get("gt", 9.0)) < JUMP_OFF_AFTER:
+				line.jr = false   # (16 Dec) a jump this soon after it took you (standing in the ring) was meant to take it
+			elif bool(line.get("jr", false)) and (float(line.get("stand", 0.0)) > 0.0 or f.is_player):
+				# (the Valley's lines; the Mansion's for you since 16 Dec. Not the bots there: a ride's floor flag is stale,
+				# so their random hops would drop them off mid-route)
 				_jump_off(line, f)
 				continue
 			var hook := _hook(line)
@@ -640,7 +646,10 @@ func _grab(line: Dictionary, f: Node) -> void:
 	line.gt = 0.0
 	f.zip_ride = true
 	f.velocity = Vector3.ZERO
-	f.yaw = float(line.yaw)
+	if f.is_player:   # (16 Dec) your view turns to face the ride over a moment, not in one snap
+		f.turn_to(float(line.yaw))
+	else:
+		f.yaw = float(line.yaw)
 	rides += 1
 	Sfx.play(self, "fistwhoosh", f.global_position + Vector3.UP * 2.0, 0.0, 0.5, 20.0)
 	# (7 Dec) the trolley's whine along the cable while they ride, from the handle

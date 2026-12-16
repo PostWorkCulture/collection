@@ -72,6 +72,7 @@ const DJ_COST := 15.0
 ## touch down. You only: the bots' jumps are planned from where they stand.
 const COYOTE := 0.1
 const JUMP_BUFFER := 0.12
+const DJ_KICK := 0.016       # radians the view kicks up on a double jump (16 Dec)
 const STAM_REGEN := 40.0
 const STAM_DELAY := 0.5
 const EYE := 2.0
@@ -81,6 +82,8 @@ const EYE_DOWN := 0.75
 const HP_MAX := 100.0
 const DOWN_HP := 30.0
 const GET_UP := 5.0
+const UP_GRACE := 0.5     # s nothing hurts you once you're back up (16 Dec)
+var _up_grace := false    # the shield now is that grace, not a spawn's (its bubble blinks)
 const BLEED := 15.0
 const REGEN_DELAY := 2.0          # (Pete, 10 Dec: "let's speed health generation up too"; 3 s and 10 HP/s before)
 const REGEN_RATE := 15.0
@@ -219,6 +222,8 @@ var _last_dmg := 0                # the last hit's damage (how hard a killing hi
 var _aim_eaten := false           # this press of aim (right click) used an item, so it doesn't aim too
 var throw_aim := false            # (you) holding the throw: the arc shows (gadgets/throw_arc.gd); letting go throws
 var _throw_arc: Node3D = null
+var _fire_eaten := false          # this press of fire called a stun's throw off, so it doesn't shoot too
+var throws_called_off := 0        # (the checks)
 var _aim_on := false              # Settings → aim toggle: aiming until you press aim again
 var boost_t := 0.0                # speed boost left (seconds)
 var boost_kick := 0.0             # 1 as a boost is taken, fading (the view's kick, the HUD's flash)
@@ -240,6 +245,11 @@ var _draw_id := ""                # the bow or launcher being held ready (fires 
 var _draw_cancel := false         # right click called the drawn shot off: fire stays down without aiming till let go
 var slot := "melee"              # "melee" (fists or bat), "gun" or (Hide & Seek) "binos"
 var fire_t := 0.0
+## (you, 16 Dec, a review's feel list) a pull of a one-shot-a-pull gun, or the let-go of a held one (the shotgun, the
+## launcher, the snipers), up to FIRE_BUFFER before it's ready again isn't lost: it fires the moment it's ready
+const FIRE_BUFFER := 0.12
+var _fire_buf := 0.0
+var _buf_id := ""
 var swap_t := 0.0
 var bloom := 0.0
 var ads := false
@@ -298,6 +308,10 @@ var step_kind := ""              # what the last step landed on (audio/surfaces.
 var steps_by_kind := {}          # (the checks) steps taken on each kind
 var _last_take := 0
 var _air_t := 0.0
+var _fall_v := 0.0       # the fastest you've been falling since you left the ground (m/s), for the landing's weight
+var _land_u := 1.0       # (you) the landing's dip of the view: 0 at touchdown, 1 done
+var _land_depth := 0.0   # how far it dips (m)
+var land_dips := 0       # (the checks) landings that dipped the view
 var _rung_dist := 0.0   # metres climbed since the last rung tap
 var _rung_n := 0
 var _pad_used := false
@@ -582,6 +596,7 @@ func right() -> Vector3:
 func place(p: Vector3, y: float) -> void:
 	global_position = p
 	yaw = y
+	_turn_left = 0.0
 	pitch = 0.0
 	velocity = Vector3.ZERO
 	teleported()
@@ -614,7 +629,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		# with the crossbow's 2x and through the launcher's optic, weapons.gd ADS look)
 		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k)) * _binos_look()
 		yaw -= e.relative.x * s
-		pitch = clamp(pitch - e.relative.y * s * (-1.0 if Settings.invert_y else 1.0), -1.45, 1.45)
+		_look_pitch(-e.relative.y * s * (-1.0 if Settings.invert_y else 1.0))
 	if e.is_action_pressed("emote"):
 		emote_now()
 	if e.is_action_pressed("camera_toggle"):
@@ -623,6 +638,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		apply_camera_mode()
 	if e.is_action_pressed("crouch") and not downed and not Settings.crouch_hold:
 		_crouch_press()
+	if throw_aim and e.is_action_pressed("fire"):
+		# (16 Dec, a review's feel list) holding a stun grenade's throw: fire calls it off and you keep the grenade;
+		# that press of fire shoots nothing (till it's let go)
+		throw_aim = false
+		_fire_eaten = true
+		throws_called_off += 1
+		return
 	if e.is_action_pressed("aim") and in_fire and _draw_id != "" and _draw_id == current_weapon():
 		# the crossbow, launcher or shotgun drawn: right click calls the shot off and lowers it (Pete, 9 Dec: "like
 		# snipers"); letting go of fire then shoots nothing, and holding aim doesn't raise it again till you let go
@@ -676,7 +698,9 @@ func _unhandled_input(e: InputEvent) -> void:
 func _read_player_input(dt: float) -> void:
 	in_move = Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 	in_jump = Input.is_action_pressed("jump")
-	in_fire = Input.is_action_pressed("fire") and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input)
+	if not Input.is_action_pressed("fire"):
+		_fire_eaten = false
+	in_fire = Input.is_action_pressed("fire") and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input) and not _fire_eaten
 	# the stun throw: held, the arc shows; let go of both buttons and it's thrown (Pete, 4 Dec: easier to aim)
 	if throw_aim:
 		if not has_stun or downed or not alive:
@@ -703,8 +727,22 @@ func _read_player_input(dt: float) -> void:
 		var boost := 1.0 + 0.6 * clampf((_tilt_t - 0.2) / 0.35, 0.0, 1.0)
 		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost * _binos_look()
 		yaw -= look.x * r * dt
-		pitch = clamp(pitch - look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0), -1.45, 1.45)
+		_look_pitch(-look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0))
 	_aim_assist(dt)
+
+## turn you to face yaw y over a moment rather than at once (16 Dec: grabbing a zipline); your own look still adds on
+var _turn_left := 0.0
+func turn_to(y: float) -> void:
+	_turn_left = wrapf(y - yaw, -PI, PI)
+
+## your own look up or down (mouse or stick). Pulled down against a gun's climb, it counts against the climb-back
+## (_recoil's _climb_debt): the aim used to come 65% of the way down after a burst whatever you'd already pulled, so
+## holding the climb down left you aiming low once you stopped (16 Dec, a review's feel list)
+func _look_pitch(d: float) -> void:
+	var was := pitch
+	pitch = clamp(pitch + d, -1.45, 1.45)
+	if pitch < was and _climb_debt > 0.0:
+		_climb_debt = maxf(0.0, _climb_debt - (was - pitch) / 0.65)
 
 ## how much slower you look while aimed with this gun, on top of the usual (weapons.gd ADS); a sniper zoomed past its
 ## own magnification slows with it, so the crosshair moves across the target as fast at any zoom
@@ -1005,6 +1043,14 @@ func _get_up() -> void:
 		_low_roof = true
 		low_roof_crouches += 1
 	apply_camera_mode()
+	# (16 Dec, a review's feel list) up with a whoosh, and UP_GRACE of the spawn shield's cover (its bubble blinks), so
+	# getting up isn't straight back down: it ends early if you attack, as the spawn shield does
+	shield_t = maxf(shield_t, UP_GRACE)
+	_up_grace = true
+	Sfx.play(get_parent(), "fistwhoosh", global_position + Vector3.UP, -5.0, 0.7, 14.0, 0.05)
+	if is_player:
+		_small_sound("crouch", -8.0, 8.0)
+		rumble(0.25, 0.1, 0.1)
 	got_up.emit()
 
 func _die(src: Node) -> void:
@@ -1061,6 +1107,7 @@ func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	hp = HP_MAX
 	stamina = STAM_MAX
 	shield_t = SHIELD
+	_up_grace = false
 	bloom = 0.0
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY
@@ -1291,6 +1338,10 @@ func _melee(id: String, g: Dictionary) -> void:
 		var knock: float = g.knock
 		foe.velocity.x += hd.x * knock
 		foe.velocity.z += hd.z * knock
+		# (16 Dec: no pop up off their feet: tried, and off the ground the knock carried twice as far, past the bat's
+		# reach, so the second swing missed)
+		if is_player and Settings.shake:   # (16 Dec) the view jolts with the swing that lands: a nod and a roll its way
+			punch += Vector3(-0.022, 0.0, 0.035 if punch_left else -0.035)
 		Effects.hit_spray(world, foe.global_position + Vector3.UP * (0.5 if foe.downed else 1.4), hd)
 		Sfx.play(world, "fisthit" if id == "fists" else "swordhit", foe.global_position, 0.0, 1.0, 20.0, 0.07)
 		var fin: bool = foe.take_damage(dmg, self, false, id)
@@ -1778,6 +1829,7 @@ func _physics_process(dt: float) -> void:
 		return
 	# weapons: cooldowns, bloom, aiming, firing
 	fire_t -= dt
+	_fire_buf = maxf(0.0, _fire_buf - dt)
 	swap_t -= dt
 	shield_t = maxf(0.0, shield_t - dt)
 	bloom = maxf(0.0, bloom - dt * (1.0 if in_fire else 3.0))
@@ -1816,11 +1868,27 @@ func _physics_process(dt: float) -> void:
 		var live := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or force_input
 		# (the HDR: only once it's scoped all the way in; let go sooner and nothing is fired, Pete, 11 Dec: no hip shots)
 		var up: bool = ads_k >= 0.9 or not Weapons.ads(id).get("scoped_only", false)
-		if _fire_was and not in_fire and _draw_id == id and live and fire_t <= 0.0 and up and can_attack() and (game == null or game.fighting()):
+		var fighting: bool = game == null or game.fighting()
+		if in_fire:
+			_fire_buf = 0.0   # (drawn again: this pull is its own shot)
+		if _fire_was and not in_fire and _draw_id == id and live and up and can_attack() and fighting:
+			if fire_t <= 0.0:
+				_attack()
+				id = current_weapon()
+				melee = Weapons.is_melee(id)
+			elif fire_t <= FIRE_BUFFER and not Weapons.ads(id).get("aim_loaded", false):
+				# (16 Dec) let go in the last moment of the pump or bolt: it fires the moment it's ready (FIRE_BUFFER),
+				# still aimed. Sooner than that, nothing, as before. (Not the crossbow: it only aims once loaded.)
+				_fire_buf = fire_t + 0.05
+				_buf_id = id
+				_fire_ads_t = maxf(_fire_ads_t, _fire_buf + 0.1)
+		elif _fire_buf > 0.0 and _buf_id == id and not in_fire and fire_t <= 0.0 and live and can_attack() and fighting:
+			_fire_buf = 0.0
 			_attack()
 			id = current_weapon()
 			melee = Weapons.is_melee(id)
-		if _fire_was and not in_fire:   # the shot's gone: the gun comes straight down (Pete, 9 Dec), unless you're holding aim
+			_fire_ads_t = 0.0
+		if _fire_was and not in_fire and _fire_buf <= 0.0:   # the shot's gone: the gun comes straight down (Pete, 9 Dec), unless you're holding aim
 			_fire_ads_t = 0.0
 		if not in_fire:
 			_draw_id = ""
@@ -1828,6 +1896,14 @@ func _physics_process(dt: float) -> void:
 		_attack()
 		id = current_weapon()
 		melee = Weapons.is_melee(id)
+	elif semi and _fire_buf > 0.0 and _buf_id == id and fire_t <= 0.0 and can_attack():
+		_fire_buf = 0.0   # (16 Dec) a pull just before it was ready: fired now
+		_attack()
+		id = current_weapon()
+		melee = Weapons.is_melee(id)
+	elif semi and in_fire and not _fire_was and fire_t > 0.0 and fire_t <= FIRE_BUFFER:
+		_fire_buf = fire_t + 0.05   # (16 Dec) pulled in the last moment of the bolt: kept for when it's ready
+		_buf_id = id
 	_fire_was = in_fire
 	# movement
 	var mv := in_move
@@ -1965,6 +2041,10 @@ func _physics_process(dt: float) -> void:
 			_small_sound("jump", -10.0, 10.0)
 		elif jump_press and afloat and global_position.y < float_y + 0.15:   # (a kick up out of the water)
 			velocity.y = JUMP * 0.8
+		elif jump_press and mine and not grounded and velocity.y < 0.0 and air_jumps > 0 and _landing_soon():
+			# (16 Dec, a review's feel list) the ground's just under you: the press is kept for it (JUMP_BUFFER) and goes
+			# off the ground, not spent on the double jump and its stamina
+			_jump_buf = JUMP_BUFFER
 		elif jump_press and not grounded and air_jumps > 0 and stamina >= DJ_COST:
 			velocity.y = max(velocity.y, JUMP * 1.05 * (BOOST_JUMP if boost_t > 0.0 else 1.0))
 			# (Pete, 12 Dec: "allow jump direction to change on the second jump") the double jump goes the way you're
@@ -1976,6 +2056,10 @@ func _physics_process(dt: float) -> void:
 				velocity.x = turn.x
 				velocity.z = turn.z
 			_small_sound("jump_air", -10.0, 10.0)
+			if is_player:   # (16 Dec) a crisp kick up for the second jump, and a tap on the controller
+				if Settings.shake:
+					punch.x += DJ_KICK
+				rumble(0.14, 0.0, 0.05)
 			air_jumps -= 1
 			stamina -= DJ_COST
 			stam_rest = 0.0
@@ -1992,7 +2076,8 @@ func _physics_process(dt: float) -> void:
 	var pre_v := velocity
 	if _climb_help < 0:
 		var st: Node = game.level.get("site") if game and game.get("level") else null   # (level/maps.gd: a map's own builder)
-		_climb_help = 1 if st and st.climb_help else 0
+		# (16 Dec, a review's feel list) the pull-up on the Mansion too, for you: its bots have no ledge links to use it
+		_climb_help = 1 if (st and st.climb_help) or (st == null and is_player) else 0
 		if st:
 			floor_max_angle = deg_to_rad(float(st.slope))   # (the Valley: VALLEY_SLOPE, its rocks' steeper faces)
 	# (the Valley) jumping at a ledge just out of reach: pulled up onto it
@@ -2145,6 +2230,44 @@ func _ride_move(dt: float) -> void:
 		ride_cd = clock + 0.6
 	global_position = p
 
+## falling, will you be on a floor within most of JUMP_BUFFER? (a press then waits for it rather than double jumping)
+func _landing_soon() -> bool:
+	var t := JUMP_BUFFER * 0.8
+	var drop := -velocity.y * t + 0.5 * GRAV * 1.2 * t * t
+	var tr := global_transform
+	var side := Vector3(velocity.x, 0.0, velocity.z) * t
+	if not test_move(tr, side):
+		tr.origin += side
+	var hit := KinematicCollision3D.new()
+	return test_move(tr, Vector3.DOWN * drop, hit) and hit.get_normal().y > 0.6
+
+## the weight of your landings (16 Dec, a review's feel list: "dropping off the roof plays a sound and nothing else"):
+## from a fall faster than an ordinary jump comes down, the view dips and springs back up (LAND_TIME), nods down a
+## little, and the controller thumps, all growing with the fall up to about the Mansion roof's 11 m. A hop does nothing.
+## Settings → Display → "Shake and hit pause" turns it off, as it does the shake.
+const LAND_FROM := 13.0     # m/s falling: below this, no dip (a jump from flat ground lands at 12)
+const LAND_FULL := 30.0     # m/s: the full dip (an 11 m drop)
+const LAND_DIP := 0.16      # m the view drops at full
+const LAND_TIME := 0.34     # s down and back up
+func _land_feel(v: float) -> void:
+	if v < LAND_FROM or not Settings.shake:
+		return
+	var k := clampf((v - LAND_FROM) / (LAND_FULL - LAND_FROM), 0.0, 1.0)
+	_land_depth = lerpf(0.04, LAND_DIP, k)
+	_land_u = 0.0
+	land_dips += 1
+	punch.x -= lerpf(0.006, 0.03, k)
+	rumble(0.1 + 0.3 * k, 0.45 * k, 0.06 + 0.1 * k)
+
+## how far below the eyes the landing's dip has the view now: quickly down (the first 22%), then eased back up
+func _land_off(dt: float) -> float:
+	if _land_u >= 1.0:
+		return 0.0
+	_land_u = minf(1.0, _land_u + dt / LAND_TIME)
+	var u := _land_u
+	var f := sin(u / 0.22 * PI * 0.5) if u < 0.22 else 0.5 + 0.5 * cos((u - 0.22) / 0.78 * PI)
+	return -_land_depth * f
+
 ## footsteps (phase 5): one step every 2.6 m of running, quieter crouched or crawling, each sounding of its surface (8 Dec);
 ## a thump when you land from a real fall. Bots hear every fourth running step within 10 m.
 func _footsteps(dt: float, was_grounded: bool) -> void:
@@ -2157,12 +2280,16 @@ func _footsteps(dt: float, was_grounded: bool) -> void:
 			_small_sound("ladder1" if _rung_n % 2 == 0 else "ladder2", -12.0, 10.0)
 	if not on:
 		_air_t += dt
+		_fall_v = maxf(_fall_v, -velocity.y)
 		return
 	if _air_t > 0.45 and not was_grounded:
 		Sfx.play(get_parent(), "land", global_position, -6.0 if is_player else -3.0, 1.0, 16.0, 0.06)
 	elif _air_t > 0.25 and not was_grounded and not on_ladder:   # a hop or short drop: a soft pad (5 Dec)
 		_small_sound("land_soft", -9.0, 10.0)
+	if not was_grounded and not on_ladder and is_player:
+		_land_feel(_fall_v)
 	_air_t = 0.0
+	_fall_v = 0.0
 	var sp := Vector2(velocity.x, velocity.z).length()
 	if sp < 1.5:
 		_step_dist = 0.0
@@ -2281,7 +2408,13 @@ func _update_view(dt: float) -> void:
 	var g := Weapons.stat(current_weapon())
 	_eye = lerp(_eye, EYE_DOWN if downed else (EYE_LIE if lying else (EYE_CROUCH if crouching else EYE)), min(1.0, dt * 12.0))
 	_step_dy = move_toward(_step_dy, 0.0, dt * 2.0) * maxf(0.0, 1.0 - dt * 9.0)
-	_pivot.position = Vector3(0.0, _eye + _step_dy, 0.0)
+	if _turn_left != 0.0:   # (turn_to) the rest of an eased turn, most of it in the first tenth of a second
+		var st := _turn_left * minf(1.0, dt * 14.0)
+		if absf(_turn_left) < 0.002:
+			st = _turn_left
+		yaw += st
+		_turn_left -= st
+	_pivot.position = Vector3(0.0, _eye + _step_dy + _land_off(dt), 0.0)
 	_pivot.rotation = Vector3(pitch, yaw + PI, 0)
 	var reel := _reel()   # (stunned: the body sways, 12 Dec)
 	if not downed and not lying:
@@ -2435,6 +2568,10 @@ func _update_view(dt: float) -> void:
 	_shell.visible = shield_t > 0.0 and _body_mesh.visible
 	if _shell.visible:
 		_shell_mat.albedo_color.a = 0.22 * clampf(shield_t / SHIELD, 0.0, 1.0)
+		if _up_grace:   # (just back up: the bubble blinks)
+			_shell_mat.albedo_color.a = 0.2 * (0.5 + 0.5 * sin(clock * 38.0))
+	elif _up_grace:
+		_up_grace = false
 	_dizzy_stars(dt)
 	_track_swing(dt)
 
