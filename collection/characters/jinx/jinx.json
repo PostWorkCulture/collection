@@ -528,50 +528,7 @@
    "trim": "#d8d8de"
   },
   "texture": "",
-  "attach": [
-   {
-    "bone": "Head",
-    "mesh": "capsule",
-    "size": [
-     0.13,
-     0.2,
-     0.13
-    ],
-    "colour": "#b3122c",
-    "roughness": 0.3,
-    "pos": [
-     0.25,
-     0.5,
-     0.03
-    ],
-    "rot": [
-     0,
-     0,
-     -52
-    ]
-   },
-   {
-    "bone": "Head",
-    "mesh": "capsule",
-    "size": [
-     0.13,
-     0.2,
-     0.13
-    ],
-    "colour": "#b3122c",
-    "roughness": 0.3,
-    "pos": [
-     -0.25,
-     0.5,
-     0.03
-    ],
-    "rot": [
-     0,
-     0,
-     52
-    ]
-   }
-  ],
+  "attach": [],
   "template": "template"
  },
  "_mouth": {
