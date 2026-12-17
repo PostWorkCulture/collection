@@ -4168,6 +4168,7 @@ func _combat_checks() -> void:
 		await get_tree().physics_frame
 	_log("AUTOTEST get up: after %.1f s, hp %d, downed=%s" % [(Time.get_ticks_msec() - t_down) / 1000.0, dum.hp, dum.downed])
 	# down again (30 HP: one hit) and finish them
+	dum.shield_t = 0.0   # (16 Dec: getting up gives UP_GRACE of cover; swung at through it, the dummy is knocked out of reach)
 	await _attack_until(dum, func(): return not dum.alive, 4.0)
 	_log("AUTOTEST finish: alive=%s deaths=%d player kills=%d" % [dum.alive, dum.deaths, player.kills])
 	# the body goes limp and is shoved by the hit (a ragdoll, 27 Nov)
