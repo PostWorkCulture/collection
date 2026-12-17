@@ -510,6 +510,7 @@ func _tick_limit() -> void:
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
 		Sfx.play_ui(self, "gong", -6.0)
+		center_msg.emit("1 MINUTE LEFT", "The most stars at 0:00 wins", 2.2)   # (17 Dec: the feed only shows kills)
 		feed("1 minute left", false)
 	if left > 0.0:
 		return
