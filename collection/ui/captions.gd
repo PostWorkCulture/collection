@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## Subtitles (AAA phase 6 settings extras; Settings → Sound → Subtitles, off by default). The game has no speech, so
 ## they name the sounds you'd otherwise only hear, and which way they are: gunfire, a shotgun, a crossbow, a rocket
-## launched, bat hits, an explosion (a mine or a rocket), a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong. Low in the
+## launched, bat hits, an explosion (a mine or a rocket), a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong,
+## the alarm, the crown, the jail's bars, the ping (NAMES). Low in the
 ## middle, above the controls line, up to four lines in the menus' look; each fades 2.4 s after its sound, and the same
 ## sound from the same way just stays up. Your own shots and swings aren't captioned.
 
@@ -19,6 +20,11 @@ const NAMES := {
 	"star_last": "Tenth star taken", "cash_in": "Cashing in", "cash_fail": "Cash-in stopped",
 	"aim_a": "Aimed at", "aim_b": "Aimed at", "aim_c": "Aimed at", "aim_d": "Aimed at",
 	"dragon_roar": "Dragon roaring", "dragon_fire": "Dragon breathing fire", "dragon_snore": "Snoring",
+	# (17 Dec, a review: these carried news with no caption) the 10-star and 90-point siren, King of the Hill's crown,
+	# Hide & Seek's jail bars, and the ping (a refill, a tag, a catch, the jail's lock under attack, the reveal). Not
+	# the countdown's beats, which the big 3-2-1 shows, nor the Hill's tick, which only the king hears, over their points
+	"alarm_ten": "Alarm", "crown_take": "Crown taken", "crown_lost": "Crown dropped", "crown_home": "Crown appears",
+	"bar_clang1": "Jail bars clanging", "bar_clang2": "Jail bars clanging", "bing": "Ping",
 }
 
 var player: Node
@@ -60,6 +66,8 @@ func setup(p: Node, g: Node) -> void:
 ## a sound just played (audio/sfx.gd): pos is Vector3.INF for a sound that isn't anywhere (the gong)
 func _heard(snd: String, pos: Vector3, range: float) -> void:
 	if not Settings.subtitles or not NAMES.has(snd) or player == null:
+		return
+	if game and String(game.get("state")) == "won":   # (the results are up: the win's own sting isn't news)
 		return
 	var dir := ""
 	if pos != Vector3.INF:

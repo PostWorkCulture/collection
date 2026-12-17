@@ -5030,6 +5030,16 @@ func _caption_checks() -> void:
 	Sfx.play(game, "smash", me - yaw_dir * 9.0, 0.0, 1.0, 30.0)
 	await _wait(0.1)
 	_log("AUTOTEST subtitles off: caption layer shown=%s" % cap.visible)
+	# (17 Dec) the sounds that carry news: the siren, the jail's bars, the ping
+	Settings.subtitles = true
+	for l in cap.lines:
+		(l[1] as Node).queue_free()
+	cap.lines.clear()
+	Sfx.play_ui(game, "alarm_ten", -30.0)
+	Sfx.play(game, "bar_clang1", me + yaw_dir * 12.0 + Vector3.UP, -20.0, 1.0, 45.0)
+	Sfx.play_ui(game, "bing", -30.0)
+	await _wait(0.2)
+	_log("AUTOTEST subtitles, the news sounds: %s (want Alarm, Jail bars clanging with a way, Ping)" % str(cap.lines.map(func(l): return String(l[0]))))
 	Settings.subtitles = was
 	player.invulnerable = false
 	player.place(Vector3(-8, 0.05, -32), 0.0)
