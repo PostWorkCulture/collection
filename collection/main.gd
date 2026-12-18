@@ -1140,6 +1140,10 @@ func _apply_quality() -> void:
 	# 1.2 (when it isn't baked), 1.05, 1.04.
 	var lk: Dictionary = LevelBuilder.Maps.look(String(level.map) if level else _map_choice())
 	_env.sdfgi_energy = float(lk.bounce)
+	if low:   # (18 Dec, the review's G5) Low's flat ambient is the map's own: the house's warm grey washed the others out
+		var la: Array = lk.get("low_ambient", ["#a8a399", 1.0])
+		_env.ambient_light_color = Color(String(la[0]))
+		_env.ambient_light_energy = float(la[1])
 	_env.adjustment_contrast = float(lk.contrast)
 	_env.adjustment_saturation = float(lk.saturation)
 	# the map's sun (Lighthouse Cove's golden hour: low, warm, from over the sea); the others keep the house's
