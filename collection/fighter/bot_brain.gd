@@ -384,18 +384,25 @@ func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
 func _armed() -> bool:
 	return f.gun_id != ""
 
+## someone down with under 3 stars, outside Sniper Splat!: not worth finishing (AAA phase 7, kill pace: they finished
+## everyone). (18 Dec: it was only scored down, so a bot with nobody else in view still picked them and shot them)
+func _not_worth(o: Node) -> bool:
+	return o.downed and int(o.stars) < 3 and game.splat == null   # (Splat Snipers: eliminations are the score)
+
 func _pick_target() -> void:
 	var best: Node = null
 	var best_s := -1e9
 	for o in known_foes:   # (marked ones too, wherever they are: it can go after them; aiming and firing need sight)
 		if o.untouchable():
 			continue   # (King of the Hill: only the king can be hurt, so only the king is worth a shot)
+		if _not_worth(o):
+			continue
 		var dist: float = o.global_position.distance_to(f.global_position)
 		var sc := -dist
 		if f.last_by == o and _now() - f.last_hurt < 4.0:
 			sc += 12.0
-		if o.downed:   # worth finishing only if they carry stars (AAA phase 7, kill pace: they finished everyone)
-			sc += 6.0 if (int(o.stars) >= 3 or game.splat != null) else -30.0   # (Splat Snipers: eliminations are the score)
+		if o.downed:   # (the rest of the downed carry stars, or it's Sniper Splat!)
+			sc += 6.0
 		if o == target:
 			sc += 4.0
 		if bool(_d.revenge) and o == killer:
@@ -1648,6 +1655,8 @@ func _physics_process(dt: float) -> void:
 				if Weapons.is_sniper(gid) and tdist > 5.0:   # (the snipers, 11 Dec) it scopes in, and shoots once it's through the scope
 					aim = true
 					fire = fire and f.ads_k > 0.9
+			if _not_worth(target):   # (18 Dec) gone down since it was picked, with too few stars to be worth finishing
+				fire = false
 	# face the target when fighting it, otherwise the way it's going
 	var want_yaw: float = f.yaw
 	var want_pitch := 0.0
