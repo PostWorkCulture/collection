@@ -7817,6 +7817,14 @@ func _bots_match(cfg: Dictionary) -> void:
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)
 	_log("AUTOTEST bots match: crouched under a low roof %d times (fighter.gd _low_roof_step / _get_up)" % low_roofs)
+	if game.mode == "collection" and game.king == null and game.hide_seek == null and game.splat == null:
+		var lead_ch := 0   # (Pete, 18 Dec, the review's P5) the last minute's leader flashes, and the bots go after them
+		for f in game.fighters:
+			for c in f.get_children():
+				if c.get("lead_chases") != null:
+					lead_ch += int(c.get("lead_chases"))
+		var mm2: Node = hud.minimap if hud else null
+		_log("AUTOTEST bots match (Star Hunt): in the last minute bots set off after the leader %d times; shots on your minimap %d (want some of each if the match got to its last minute)" % [lead_ch, int(mm2.shot_dots) if mm2 else -1])
 	if game.hide_seek != null:
 		var lain := 0
 		var flees := 0
