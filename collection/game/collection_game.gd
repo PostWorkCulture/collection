@@ -568,12 +568,21 @@ func _tick_stars(dt: float) -> void:
 
 ## spreads the stars round the house: of STAR_TRIES good spots, the one furthest from every other star
 ## (another floor counts as 12 m apart)
+## (18 Dec, the review's M3) the floor is picked first (the roof STAR_ROOF of the time), then the spot on it: picked a
+## try at a time, a roof try nearly always won (another floor counts as 12 m further), so about 25% went up there
 func _star_spot(s: Node, far_from := Vector3.INF, far_d := 0.0) -> Variant:
 	var avoid := _avoid_for_star(s)
+	var roof := randf() < STAR_ROOF and not cand_roof.is_empty()
+	var best: Variant = _star_spot_in(cand_roof if roof else cand_in, s, avoid, far_from, far_d)
+	if best == null and roof:   # (no room on the roof: inside, then)
+		best = _star_spot_in(cand_in, s, avoid, far_from, far_d)
+	return best
+
+func _star_spot_in(list: Array[Vector3], s: Node, avoid: Array[Vector3], far_from: Vector3, far_d: float) -> Variant:
 	var best: Variant = null
 	var best_d := -1.0
 	for i in STAR_TRIES:
-		var p: Variant = pick_spot(cand_roof if randf() < STAR_ROOF and not cand_roof.is_empty() else cand_in, avoid, STAR_GAP, far_from, far_d)
+		var p: Variant = pick_spot(list, avoid, STAR_GAP, far_from, far_d)
 		if p == null:
 			break
 		var d := 999.0
