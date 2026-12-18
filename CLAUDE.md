@@ -22,6 +22,7 @@ Read this file and `DESIGN.md` before doing anything. If a request conflicts wit
    The fourth mode, Splat Snipers, has its own plan, `docs/collection/plan_splat.md` (11 Dec): read its Status line before working on it.
    The polish from the whole-game review has its own plan, `docs/collection/plan_polish.md` (15 Dec): read its Status line and ticks before working on it.
    The fourth map, Toybox, has its own plan, `docs/collection/plan_toybox.md` (18 Dec): read its Status line before working on it.
+   The fifth mode, Kill Race, has its own plan, `docs/collection/plan_killrace.md` (18 Dec): read its Status line before working on it.
    **After a context compaction** (or when unsure what was agreed), do the same before carrying on: re-read DESIGN.md (Build status, Known issues, latest Decision log entries) and the plan's Status line, and run `git status` and `git log --oneline -10`. Chat history before the compaction is not a source of truth.
    **Keep the logs current as you go:** anything agreed with Pete, tried and rejected, or left half done goes into DESIGN.md (Decision log / Known issues / Build status) in the same commit, and the plan's Status line moves when a phase does. Before a long task or a natural break, write down where things stand so nothing lives only in the chat.
    **The Decision log holds the last week (Pete, 18 Dec 2026):** older entries are in `docs/collection/decisions/<yyyy-mm>.md`,
