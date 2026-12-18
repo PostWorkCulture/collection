@@ -1,14 +1,17 @@
 extends Control
 ## What came out of the crate (Pete, 4 Dec: pickups in crates "that explode on collection and reveal your item spinning
-## round on screen briefly"): when your crate bursts, the item pops up just under the crosshair, spinning round, with
+## round on screen briefly"): when your crate bursts, the item pops up below the crosshair, spinning round, with
 ## its name under it; after a moment it shrinks away towards your weapon, bottom right. hud.gd makes one and hands it
-## the match; it listens for collection_game's item_revealed.
+## the match; it listens for collection_game's item_revealed. (Pete, 18 Dec, the review's P9: smaller and lower, clear of
+## what you're aiming at, and not at all if you were hit in the last 2 s: mid-fight it covered the view for 1.5 s.)
 
 const UI := preload("res://ui/ui_style.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
 const ItemView := preload("res://crates/item_view.gd")
-const PX := 300             # the picture, on a 1080 p screen
+const PX := 190             # the picture, on a 1080 p screen (300 until 18 Dec)
+const DOWN := 290.0         # its middle this far under the crosshair (150, its top on the crosshair, until 18 Dec)
+const HIT_QUIET := 2.0      # none if you were hit this recently
 const POP := 0.2            # pops in
 const HOLD := 1.25          # then sits, spinning
 const AWAY := 0.35          # then shrinks away
@@ -23,6 +26,7 @@ void fragment() {
 
 var player: Node = null
 var shown := 0              # (the checks) reveals shown
+var skipped := 0            # and left out, mid-fight
 var _view: SubViewport
 var _pic: TextureRect
 var _glow: ColorRect
@@ -69,6 +73,9 @@ func setup(game: Node, p: Node) -> void:
 func _on_revealed(f: Node, kind: String, id: String, skin: String) -> void:
 	if f != player:
 		return
+	if player.has_method("_now") and float(player._now()) - float(player.get("last_hurt")) < HIT_QUIET:
+		skipped += 1   # (the weapon card already shows what came out)
+		return
 	if _view == null:
 		_view = ItemView.new()
 		add_child(_view)
@@ -91,7 +98,7 @@ func _process(dt: float) -> void:
 	var u := vs.y / 1080.0
 	var s := 1.0
 	var a := 1.0
-	var c := Vector2(vs.x * 0.5, vs.y * 0.5 + 150.0 * u)
+	var c := Vector2(vs.x * 0.5, vs.y * 0.5 + DOWN * u)
 	if _t < POP:   # a quick overshoot
 		var k := _t / POP
 		s = lerpf(0.35, 1.0, k) + sin(k * PI) * 0.18

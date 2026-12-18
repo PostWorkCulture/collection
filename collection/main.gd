@@ -1707,6 +1707,7 @@ func _carry_checks() -> void:
 		return
 	var shown0: int = hud.reveal.shown if hud and hud.reveal else -1
 	var what := "%s %s" % [box.kind, box.id]
+	player.last_hurt = -100.0   # (not hit lately: mid-fight the picture is left out, Pete 18 Dec)
 	player.place(box.global_position + Vector3(0.5, 0.1, 0), 0.0)
 	await _wait(0.4)
 	var shown1: int = hud.reveal.shown if hud and hud.reveal else -1
