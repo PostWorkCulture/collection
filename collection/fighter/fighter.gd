@@ -1437,7 +1437,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 			else:
 				game.bolts.fire(self, start, (to - start).normalized())
 		var snd0: Array = g.sound
-		Sfx.play(world, snd0[0], mzp, -1.0 if rocket else -4.0, float(snd0[1]), 60.0 if rocket else 25.0, 0.03)
+		Sfx.play(world, snd0[0], mzp, -1.0 if rocket else -4.0, float(snd0[1]), shot_range(id), 0.03, 60.0 * 0.18 if rocket else 0.0)
 		if rocket:
 			Effects.muzzle_flash(world, mzp, dir)
 			if game:
@@ -1512,12 +1512,26 @@ func _shoot(id: String, g: Dictionary) -> void:
 	var snd: Array = g.sound
 	if paint:   # (Sniper Splat!, Pete's pick of four, 12 Dec) a pop-gun "thwup" in place of the rifle's crack, each gun a little higher or lower as its own was
 		snd = ["paint_shot", 1.0 + (float(snd[1]) - 1.0) * 0.5]
-	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), 45.0, 0.03)
+	Sfx.play(world, snd[0], mz, -3.0, float(snd[1]), shot_range(id) if paint == null else 90.0, 0.03, SHOT_UNIT)
 	bloom = minf(bloom + float(g.bloom), 3.0)
 	if game and (shots % 3 == 1 or Weapons.is_sniper(id)):   # (every sniper shot is heard)
 		game.make_noise(global_position, 40.0, self)
 	_recoil(id, g)
 	_after_shot(world)
+
+## (18 Dec, the review's S1) how far a gun's shot is heard, by kind: every gun faded out by 45 m (the rocket 60, the
+## crossbow 25), so on maps over 100 m across a sniper could kill you without a sound. Far away, out in the open, a shot
+## comes through duller too (audio/sfx.gd). The crossbow stays near-silent; Sniper Splat!'s pop guns 90 m. As loud as
+## before up close (SHOT_UNIT, the old 45 m range's), only carrying further.
+const SHOT_UNIT := 45.0 * 0.18
+func shot_range(id: String) -> float:
+	if id == "crossbow":
+		return 25.0
+	if id == "rocket" or Weapons.is_sniper(id):
+		return 200.0
+	if id in ["akm", "m4", "aug"]:
+		return 120.0
+	return 90.0   # SMGs, pistols, the shotgun
 
 ## each gun's kick (weapons.gd RECOIL): the aim climbs and drifts its own way, the view jolts and springs back, the gun
 ## kicks back and tips up in your hands; aiming takes 40% off

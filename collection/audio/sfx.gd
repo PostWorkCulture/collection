@@ -182,9 +182,10 @@ static func _occlusion(world: Node, pos: Vector3) -> Array:
 		exclude.append(hit.rid)
 	return [walls, floor]
 
-## play `name` at `pos`; range = distance where it fades out, rate = pitch, jitter = random pitch spread. Returns the
-## player (freed when it ends), so a long sound can be stopped: the shop's cash-in
-static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate := 1.0, range := 30.0, jitter := 0.0) -> AudioStreamPlayer3D:
+## play `name` at `pos`; range = distance where it fades out, rate = pitch, jitter = random pitch spread; unit = the
+## distance it's at full volume within (0: range × 0.18; a gunshot keeps a 45 m range's while it carries further).
+## Returns the player (freed when it ends), so a long sound can be stopped: the shop's cash-in
+static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate := 1.0, range := 30.0, jitter := 0.0, unit := 0.0) -> AudioStreamPlayer3D:
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return null
@@ -198,13 +199,17 @@ static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate :=
 	p.volume_db = vol_db + float(TRIM_DB.get(name, 0.0))
 	p.pitch_scale = maxf(0.1, rate + (randf() - 0.5) * 2.0 * jitter)
 	p.max_distance = range
-	p.unit_size = range * 0.18
+	p.unit_size = unit if unit > 0.0 else range * 0.18
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	p.area_mask = AREA_LAYER
 	var occ := _occlusion(world, pos)
 	var walls: int = occ[0]
 	if walls == 0:
-		p.attenuation_filter_cutoff_hz = 20500.0
+		# (18 Dec, the review's S1) out in the open, far off is duller as well as quieter: full from 30 m in, down to
+		# 4 kHz by 150 m (the air takes the top off a far shot)
+		var cam := world.get_viewport().get_camera_3d()
+		var far := clampf(((cam.global_position.distance_to(pos) if cam else 0.0) - 30.0) / 120.0, 0.0, 1.0)
+		p.attenuation_filter_cutoff_hz = 20500.0 * pow(4000.0 / 20500.0, far)
 	elif walls == 1 and not occ[1]:
 		p.attenuation_filter_cutoff_hz = 2200.0    # next door
 		p.volume_db -= 4.0
