@@ -107,6 +107,8 @@ var _hit_t := -1.0                 # time since the last flinch (< 0: none)
 var _hit_big := false
 var _hit_dir := Vector2.ZERO      # where the hit came from in her own frame (x her left, y her front); zero: not known
 var _hit_n := 0                   # light flinches take turns between three clips
+var _hit_air := false             # the flinch came in the air, or knocked her up into it (rocked back further)
+var _hit_fly := 0.0               # how long a heavy hit's flinch has been held while she flies
 var _emote := ""                   # playing a celebration, dance or pose ("" = none)
 var emote_k := 0.0                 # 0 to 1 over EMOTE_LET_GO as an emote starts, back as it ends: the hands let go of the weapon
 const EMOTE_LET_GO := 0.2
@@ -782,6 +784,10 @@ func tick(dt: float, f) -> void:
 	var amt := 0.0
 	if _hit_t >= 0.0:
 		_hit_t += dt
+		if _hit_big and _state in ["jump", "fall"] and _hit_fly < 1.2:   # (18 Dec, C6) a heavy hit's knock up into the
+			_hit_fly += dt                                               # air: held thrown back while she flies, then
+			_hit_air = true                                              # eased off as for any flinch
+			_hit_t = minf(_hit_t, 0.06)
 		var span := 0.6 if _hit_big else 0.4
 		amt = smoothstep(0.0, 0.06, _hit_t) * (1.0 - smoothstep(0.06, span, _hit_t)) * (1.0 if _hit_big else 0.75)   # eased both ways
 		if _hit_t > span:
@@ -808,7 +814,7 @@ func tick(dt: float, f) -> void:
 	# the flinch rocks the chest away from where the hit came from (15 Dec): back from one in front, forward from one
 	# behind, over to the far side from one at the side, and the struck shoulder goes back. Not known: back, as before
 	var rock := _hit_dir.y if _hit_dir != Vector2.ZERO else 1.0
-	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt * rock \
+	twist.pitch = clampf(f.pitch, -0.9, 0.9) * (0.7 if alive and fighting else 0.25 if alive else 0.0) + 0.35 * amt * rock * (1.5 if _hit_air else 1.0) \
 			+ (CROUCH_BACK * _crouch_k)   # (crouched, the back is held straighter)
 	twist.yaw += 0.3 * amt * _hit_dir.x * _hit_dir.y
 	twist.pitch -= _lean
@@ -955,7 +961,12 @@ func hurt(big := false, from := Vector3.ZERO) -> void:
 	if from != Vector3.ZERO:   # which way the hit came from, in her own frame (x her left, y her front)
 		var d := Vector2(from.x, from.z).rotated(body_yaw)
 		_hit_dir = Vector2(d.x, d.y).normalized() if d.length() > 0.01 else Vector2.ZERO
-	if tree and seen and _state == "ground":
+	# (18 Dec, the review's C6) in the air too: only the spine, neck and head take the flinch (its filter, _build), so
+	# the jump's legs carry on; a blast's knock up into the air threw her back with no reaction at all. In the air the
+	# chest is rocked half as far again, thrown back
+	if tree and seen and _state in ["ground", "jump", "fall"]:
+		_hit_air = _state != "ground"
+		_hit_fly = 0.0
 		_hit_n += 1
 		tree.set("parameters/hit_kind/transition_request", "medium" if big else ["light", "jolt", "duck"][_hit_n % 3])
 		tree.set("parameters/hit_seek/seek_request", 0.0)
