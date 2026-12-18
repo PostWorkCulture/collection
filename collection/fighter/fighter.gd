@@ -1301,7 +1301,10 @@ func _attack() -> void:
 		return
 	var g := Weapons.stat(id)
 	shield_t = 0.0    # attacking ends your spawn shield
-	fire_t = float(g.rate)
+	# (Pete, 18 Dec: "faster is more fun") the part of a tick the last gap ran over is carried into this one, so a held
+	# trigger fires at the gun's own rate: it went up to whole ticks, 5–16% slower (the Sting 0.036 s as 0.042). Capped
+	# at one tick, so a fresh pull after a pause doesn't get a short second gap
+	fire_t = float(g.rate) + clampf(fire_t, -1.0 / float(Engine.physics_ticks_per_second), 0.0)
 	if Weapons.is_melee(id):
 		_melee(id, g)
 	else:
