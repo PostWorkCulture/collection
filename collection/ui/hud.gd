@@ -157,6 +157,7 @@ var _hit_down := false
 var _on_target := false    # an enemy under the crosshair, in reach (it turns red)
 var _fps: Label
 var _shield: Label
+var _shield_bar: Control
 var _lb_t := 0.0
 var _clock: Label
 var _cash_card: PanelContainer
@@ -278,6 +279,13 @@ func _ready() -> void:
 	_shield.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin(_shield, Control.PRESET_CENTER, -80, 40, false, false)
 	add_child(_shield)
+	# (18 Dec) and under it a thin bar that runs down with it, in the bubble's colour
+	_shield_bar = Control.new()
+	_shield_bar.custom_minimum_size = Vector2(120, 8)
+	_shield_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_bar.draw.connect(_draw_shield_bar)
+	_pin(_shield_bar, Control.PRESET_CENTER, -60, 60, false, false)
+	add_child(_shield_bar)
 	# centre message: down / eliminated, the countdown, the game's messages
 	_center = _label(72, WHITE, "num")
 	_pin(_center, Control.PRESET_CENTER_TOP, -400, 214, false, false)   # under the star counter and the shop hint
@@ -1973,6 +1981,10 @@ func _process(dt: float) -> void:
 			_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),
 				Weapons.stat(player.gun_id).name, player.ammo, o_name, offer.ammo]
 	_shield.visible = player.alive and player.shield_t > 0.0
+	_shield_bar.visible = _shield.visible
+	if _shield.visible:   # (18 Dec) which cover it is, and how much of it is left
+		_shield.text = "CROWN SHIELD" if player.shield_gold else ("SPAWN SHIELD" if player.shield_whole > 1.0 else "SHIELD")
+		_shield_bar.queue_redraw()
 	var chute_up: bool = player.alive and bool(player.get("chute_on"))
 	_chute_card.modulate.a = move_toward(_chute_card.modulate.a, 1.0 if chute_up else 0.0, dt * (5.0 if chute_up else 3.0))
 	_chute_card.visible = _chute_card.modulate.a > 0.0
@@ -2203,6 +2215,26 @@ func _process_phase3(dt: float) -> void:
 		if _win_t > 2.5 and not _results_card.visible and show_results:
 			_results_card.visible = true
 			_fill_table(_results, 16)
+
+## the protection bubble's time left: a thin rounded bar under its words, the bubble's own colour on a dark track
+func _draw_shield_bar() -> void:
+	if player == null or player.shield_t <= 0.0:
+		return
+	var w := _shield_bar.size.x
+	var k := clampf(player.shield_t / maxf(0.05, player.shield_whole), 0.0, 1.0)
+	var col: Color = Color(1.0, 0.78, 0.25) if player.shield_gold else Color(0.36, 0.86, 1.0)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.02, 0.03, 0.05, 0.55)
+	track.set_corner_radius_all(3)
+	track.anti_aliasing = true
+	_shield_bar.draw_style_box(track, Rect2(0, 1, w, 6))
+	if k > 0.02:
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = col
+		fill.set_corner_radius_all(2)
+		fill.anti_aliasing = true
+		var fw := maxf(4.0, (w - 2.0) * k)
+		_shield_bar.draw_style_box(fill, Rect2((w - fw) * 0.5, 2, fw, 4))   # (it closes in on the middle)
 
 ## the crosshair (ui/crosshair.gd, set up in Settings → Crosshair & hits): its arms open with the gun's current spread;
 ## a dot with the bat; hidden when aiming down iron sights in first person; red over an enemy in reach; the hit marker

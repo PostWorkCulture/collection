@@ -359,7 +359,8 @@ func _take(f: Node) -> void:
 	_still_t = 0.0
 	_last_int = points(f)
 	f.set_marked(true)
-	f.shield_t = maxf(f.shield_t, CROWN_SHIELD)   # (the spawn shield's bubble shows it)
+	f.shield_gold = f.shield_t <= 0.0             # (18 Dec) the crown's bubble is gold (a spawn's, still up, stays blue)
+	f.shield_t = maxf(f.shield_t, CROWN_SHIELD)   # (the protection bubble shows it: shield/shield.gd)
 	_power_t = CROWN_SHIELD
 	takes += 1
 	# (8 Dec) the new crown_take is short, so it's mixed at +1.5 dB to land about 2.5 dB under the old one (Pete: "slightly quieter")

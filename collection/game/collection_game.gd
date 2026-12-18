@@ -2141,6 +2141,11 @@ func warm_up() -> void:
 	for k in ["mine", "stun", "boost"]:
 		rack.add_child(preload("res://gadgets/gadget_model.gd").make(k))
 	rack.add_child(preload("res://gadgets/boost_fx.gd").warm_streak())   # a speed boost's streaks
+	var bub := preload("res://shield/shield.gd").new()   # (18 Dec) the protection bubble: seen at the first respawn
+	rack.add_child(bub)
+	bub.tick(0.2, 1.0, false, false, false, 2.25)
+	bub.shown = 0
+	keep_shaders([preload("res://shield/shield.gd").material()])
 	if gadgets and gadgets.has_method("_fireball"):   # (8 Dec) a blast's fire and smoke (gadgets.gd keeps them)
 		gadgets.call("_fireball", at + fwd * 0.5, 0.6)
 	for k: String in fx.made:   # (not ones the checks count)

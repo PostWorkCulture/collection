@@ -26,6 +26,7 @@ const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
 const ViewHands := preload("res://fighter/view_hands.gd")
 const Chute := preload("res://chute/chute.gd")
+const Shield := preload("res://shield/shield.gd")
 const Uniform := preload("res://game/modes/uniform.gd")
 const ThrowArc := preload("res://gadgets/throw_arc.gd")
 const Dizzy := preload("res://fighter/dizzy.gd")
@@ -189,6 +190,9 @@ var last_by: Node = null
 var respawn_t := 0.0
 var _sinking := false
 var shield_t := 0.0
+var shield_whole := 0.0   # how long the cover you have now was when it began (the HUD's bar)
+var shield_gold := false  # (King of the Hill) it's the crown's: a gold bubble
+var _shield_was := 0.0
 var stars := 0
 var marked := false              # 8+ stars: outlined through walls for everyone
 var kills := 0
@@ -291,8 +295,7 @@ var _shape: CapsuleShape3D
 var _cs: CollisionShape3D
 var _body_mesh: MeshInstance3D
 var _body_mat: StandardMaterial3D
-var _shell: MeshInstance3D
-var _shell_mat: StandardMaterial3D
+var _bubble: Node3D               # the protection bubble (shield/shield.gd)
 var _pivot: Node3D
 var _arm: SpringArm3D
 var cam: Camera3D
@@ -377,21 +380,9 @@ func _ready() -> void:
 	visor.material_override = vmat
 	visor.position = Vector3(0, HEIGHT * 0.33, RADIUS - 0.04)
 	_body_mesh.add_child(visor)
-	# spawn shield: a faint white shell that fades over 2 s
-	_shell = MeshInstance3D.new()
-	var sm := CapsuleMesh.new()
-	sm.radius = RADIUS + 0.12
-	sm.height = HEIGHT + 0.2
-	_shell.mesh = sm
-	_shell_mat = StandardMaterial3D.new()
-	_shell_mat.albedo_color = Color(1, 1, 1, 0.0)
-	_shell_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_shell_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_shell_mat.cull_mode = BaseMaterial3D.CULL_BACK
-	_shell.material_override = _shell_mat
-	_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_shell.visible = false
-	_body_mesh.add_child(_shell)
+	# the protection bubble: the spawn shield, the cover after getting up, a new king's (shield/shield.gd)
+	_bubble = Shield.new()
+	add_child(_bubble)
 	# held weapon in the right hand (body faces +Z, so the right hand is at -X)
 	_held = Node3D.new()
 	_held.position = Vector3(-0.42, 0.15, 0.32)
@@ -445,7 +436,7 @@ func _make_model() -> void:
 	model.setup(cid)
 	_body_mesh.mesh = null
 	for c in _body_mesh.get_children():
-		if c != _shell and c != _held:
+		if c != _held:
 			c.queue_free()
 
 ## put a different rigged character on this fighter (the checks and, later, character select)
@@ -1167,6 +1158,8 @@ func _die(src: Node) -> void:
 	slot = "melee"
 	ads = false
 	_aim_view_off()
+	shield_t = 0.0
+	_bubble.clear()
 	_set_pose_standing()
 	_refresh_weapon_models()
 	Effects.hit_spray(get_parent(), global_position + Vector3.UP * 0.5, Vector3.ZERO, true)
@@ -1268,6 +1261,8 @@ func reset_match(p: Vector3, y: float) -> void:
 		Sfx.muffle(0.0)
 	respawn_at(p, y, true)
 	shield_t = 0.0
+	shield_gold = false
+	_bubble.clear()
 	_refresh_weapon_models()
 
 func _set_pose_standing() -> void:
@@ -1971,7 +1966,10 @@ func _physics_process(dt: float) -> void:
 	fire_t -= dt
 	_fire_buf = maxf(0.0, _fire_buf - dt)
 	swap_t -= dt
+	if shield_t > _shield_was + 0.01:   # (a new one, or a longer one over it)
+		shield_whole = shield_t
 	shield_t = maxf(0.0, shield_t - dt)
+	_shield_was = shield_t
 	bloom = maxf(0.0, bloom - dt * (1.0 if in_fire else 3.0))
 	var id := current_weapon()
 	var melee := Weapons.is_melee(id)
@@ -2907,13 +2905,21 @@ func _update_view(dt: float) -> void:
 		_held.rotation = Vector3(0.6 * sin(u2 * PI), PI + lerpf(-1.3, 1.4, e2), 0.0)   # (right to left: 7 Dec)
 	else:
 		_held.rotation = Vector3(0.0, PI, 0.0)
-	_shell.visible = shield_t > 0.0 and _body_mesh.visible
-	if _shell.visible:
-		_shell_mat.albedo_color.a = 0.22 * clampf(shield_t / SHIELD, 0.0, 1.0)
-		if _up_grace:   # (just back up: the bubble blinks)
-			_shell_mat.albedo_color.a = 0.2 * (0.5 + 0.5 * sin(clock * 38.0))
-	elif _up_grace:
+	# the protection bubble (Pete, 18 Dec; shield/shield.gd): round you while nothing can hurt you, seen from inside in
+	# first person, gold for the crown's; a ring on the floor as it comes and as it goes
+	var was_up: bool = _bubble.visible
+	_bubble.tick(dt, shield_t if alive else 0.0, _up_grace, fp, shield_gold, _shape.height)
+	if (_bubble.visible and not was_up) or _bubble.burst:
+		var bc: Color = Shield.GOLD if shield_gold else Shield.BLUE
+		if _bubble.burst:
+			Effects.fx(get_parent()).ring(global_position + Vector3.UP * 0.08, Vector3.UP, Color(bc.r, bc.g, bc.b, 0.8), 0.8, 2.0, 0.32)
+			_bubble.burst = false
+		else:
+			Effects.fx(get_parent()).ring(global_position + Vector3.UP * 0.08, Vector3.UP, Color(bc.r, bc.g, bc.b, 0.7), 1.5, 0.9, 0.28)
+	if shield_t <= 0.0:
 		_up_grace = false
+		if not _bubble.visible:
+			shield_gold = false
 	_dizzy_stars(dt)
 	_track_swing(dt)
 

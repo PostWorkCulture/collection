@@ -62,6 +62,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
 /collection/stars/         the gold star (mesh, hum, dropped stars), star_glint.gdshader (the glint that sweeps across it) and star_burst.gd (it breaks into tiny sparkly stars when taken)
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/chute/         the parachute's canopy (chute.gd + chute.gdshader: built in code, its opening, swing and fold; fighter.gd flies you under it)
+/collection/shield/        the protection bubble (shield.gd + shield.gdshader: honeycomb glass round whoever can't be hurt just now: the spawn shield, the half second after getting up, a new king's 2 s in gold; fighter.gd ticks it)
 /collection/paint/         Splat Snipers' paint (paint.gd: the balls and their trails of drops, splats on the map, paint on bodies, footprints, goggle splat,
                            scope glint; made by game/modes/splat_mode.gd) and its pictures, tex/ (made by /tools/paint_tex/make_paint.gd)
 /collection/covers/        Hide & Seek's cloth covers: covers.gd places them (drapes on the Mansion's windows, lean-tos against walls, cabanas on its roof),
