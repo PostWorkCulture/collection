@@ -723,10 +723,11 @@ func _read_player_input(dt: float) -> void:
 	var raw := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)
 	var look := pad_look(raw)
 	_tilt_t = _tilt_t + dt if raw.length() > 0.93 else 0.0
+	_assist_find()
 	if look != Vector2.ZERO:
 		_pad_used = true
 		var boost := 1.0 + 0.6 * clampf((_tilt_t - 0.2) / 0.35, 0.0, 1.0)
-		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost * _binos_look()
+		var r := 2.6 * (0.5 + Settings.pad_sensitivity * 0.15) * lerpf(1.0, 0.6 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k) * boost * _binos_look() * _assist_slow()
 		yaw -= look.x * r * dt
 		_look_pitch(-look.y * r * 0.7 * dt * (-1.0 if Settings.pad_invert_y else 1.0))
 	_aim_assist(dt)
@@ -834,18 +835,28 @@ func rumble(weak: float, strong: float, secs: float) -> void:
 	for d in Input.get_connected_joypads():
 		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), secs)
 
-## controller only; on Easy by default (plan: "aim assist on Easy"; Settings → Aim assist: Off / Easy only / On): while you look around with the stick or fire with the
-## trigger, your aim drifts gently onto anyone you could hurt within 8° of it and 40 m away, in sight
-func _aim_assist(dt: float) -> void:
-	if not _pad_used or game == null or Settings.aim_assist == "off" or (Settings.aim_assist == "easy" and Settings.bots != "easy"):
-		return
-	var pad_active := pad_look(Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)) != Vector2.ZERO or Input.get_action_strength("fire") > 0.3
-	if not pad_active:
+## controller only (Settings → Aim assist: Off / Easy bots only / On; On by default since 18 Dec, Pete: the review's
+## P7, it was Easy bots only): while you look around with the stick or fire with the trigger, your aim drifts gently
+## onto anyone you could hurt within 8° of it and 40 m away, in sight, and the stick turns slower over them (to 55%
+## of its speed with them dead ahead, full speed again 5° off)
+const ASSIST_A := 8.0           # degrees off your aim it reaches
+const ASSIST_SLOW := 0.55       # the stick's speed with them dead ahead
+const ASSIST_SLOW_A := 5.0      # and back to full this many degrees off
+var _assist_at := Vector3.INF   # who it found this frame (where it aims on them), or INF
+var _assist_a := PI             # and how far off your aim, radians
+
+func assist_on() -> bool:
+	return _pad_used and game != null and Settings.aim_assist != "off" and not (Settings.aim_assist == "easy" and Settings.bots != "easy")
+
+## the one to drift onto and slow over: anyone you could hurt, in sight, nearest your aim within ASSIST_A
+func _assist_find() -> void:
+	_assist_at = Vector3.INF
+	_assist_a = PI
+	if not assist_on():
 		return
 	var eye := eye_pos()
 	var fwd := aim_forward()
-	var best: Vector3 = Vector3.INF
-	var best_a := deg_to_rad(8.0)
+	var best_a := deg_to_rad(ASSIST_A)
 	for o in game.fighters:
 		if not can_hurt(o):   # (18 Dec: it was anyone alive, so it pulled onto non-kings, team-mates, the jailed and the shielded)
 			continue
@@ -858,9 +869,23 @@ func _aim_assist(dt: float) -> void:
 			var q := PhysicsRayQueryParameters3D.create(eye, tp, LAYER_WORLD)
 			if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 				best_a = a
-				best = tp
-	if best == Vector3.INF:
+				_assist_a = a
+				_assist_at = tp
+
+## the stick's speed over someone (1 with no one near your aim)
+func _assist_slow() -> float:
+	if _assist_at == Vector3.INF:
+		return 1.0
+	return lerpf(ASSIST_SLOW, 1.0, clampf(_assist_a / deg_to_rad(ASSIST_SLOW_A), 0.0, 1.0))
+
+func _aim_assist(dt: float) -> void:
+	if _assist_at == Vector3.INF:
 		return
+	var pad_active := pad_look(Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.0)) != Vector2.ZERO or Input.get_action_strength("fire") > 0.3
+	if not pad_active:
+		return
+	var eye := eye_pos()
+	var best: Vector3 = _assist_at
 	var d2 := best - eye
 	var want_yaw := atan2(d2.x, d2.z)
 	var want_pitch := atan2(d2.y, Vector2(d2.x, d2.z).length())

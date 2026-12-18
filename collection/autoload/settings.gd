@@ -55,7 +55,8 @@ var pad_invert_y := false
 var aim_toggle := false      # aim: hold (false) or press to toggle
 var crouch_hold := false     # crouch: press to toggle (false) or hold
 var vibration := true        # the controller rumbles (fighter.gd rumble)
-var aim_assist := "easy"     # controller only: "off", "easy" (on Easy bots, as before) or "on"
+var aim_assist := "on"       # controller only: "off", "easy" (on Easy bots only) or "on" (the default since 18 Dec, Pete: the review's P7; "easy" before)
+var assist_v := 2           # (a file saved before then, without this, still has the old default "easy": it moves to "on" once)
 # ---- crosshair and hits
 var xh_style := "crossdot"   # "crossdot", "cross", "tee", "dot", "circle"
 var xh_color := "#ffffff"
@@ -105,7 +106,7 @@ const SAVED := [
 	["audio", "mute_unfocused", "mute_unfocused"], ["audio", "subtitles", "subtitles"],
 	["input", "sensitivity", "sensitivity"], ["input", "ads_sensitivity", "ads_sensitivity"], ["input", "invert_y", "invert_y"],
 	["input", "pad_sensitivity", "pad_sensitivity"], ["input", "pad_invert_y", "pad_invert_y"], ["input", "aim_toggle", "aim_toggle"],
-	["input", "crouch_hold", "crouch_hold"], ["input", "aim_assist", "aim_assist"], ["input", "vibration", "vibration"], ["input", "keys", "keys"],
+	["input", "crouch_hold", "crouch_hold"], ["input", "aim_assist", "aim_assist"], ["input", "assist_v", "assist_v"], ["input", "vibration", "vibration"], ["input", "keys", "keys"],
 	["crosshair", "style", "xh_style"], ["crosshair", "color", "xh_color"], ["crosshair", "size", "xh_size"],
 	["crosshair", "thickness", "xh_thick"], ["crosshair", "opacity", "xh_opacity"], ["crosshair", "outline", "xh_outline"],
 	["crosshair", "dynamic", "xh_dynamic"], ["crosshair", "red_on_target", "xh_red"], ["crosshair", "hit_marker", "hit_marker"],
@@ -130,6 +131,10 @@ func _ready() -> void:
 			if window_mode == "windowed":
 				window_mode = "borderless"
 			window_v = 2
+		if not c.has_section_key("input", "assist_v"):   # saved when aim assist was Easy bots only by default
+			if aim_assist == "easy":
+				aim_assist = "on"
+			assist_v = 2
 		if not c.has_section_key("view", "preset"):   # saved before the presets: the preset its quality was
 			var aa_was: String = aa
 			apply_preset(quality if PRESETS.has(quality) else "high")
