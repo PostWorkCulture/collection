@@ -426,6 +426,15 @@ func clock_text() -> String:
 func time_left() -> float:
 	return maxf(0.0, TIME - clock)
 
+## (18 Dec, the HUD's last-10-seconds beat) seconds left on whatever clock is running out now, or -1 with none (overtime,
+## no limit, Hide & Seek's hiding time, which has its own count on the seekers' black screen)
+func secs_left() -> float:
+	if state != "fight" or (king and king.overtime) or (splat and splat.overtime) or overtime or no_limit:
+		return -1.0
+	if hide_seek:
+		return hide_seek.time_left() if hide_seek.phase == "seek" else -1.0
+	return king.time_left() if king else (splat.time_left() if splat else time_left())
+
 ## what the standings count: stars, the crown's points, Hide & Seek's, or Splat Snipers' eliminations
 func score_of(f: Node) -> int:
 	if hide_seek:   # (no points since 15 Dec: the team's rounds are the score; here, who they found)

@@ -1322,6 +1322,22 @@ var _role_was := "?"
 var _count_veil: ColorRect
 var _veil_num: Label
 var _veil_sub: Label
+## (18 Dec, the review's S10) the last 10 seconds on the match's clock (or a Hide & Seek hunt's) beat once a second,
+## the countdown's own marimba, quiet at first and a step higher each of the last 3. Not in overtime
+var _ten_last := -1
+var last_ten_beats := 0   # (the checks)
+func _last_ten() -> void:
+	var left: float = game.secs_left()
+	var s := ceili(left)
+	if left <= 0.0 or s > 10:
+		_ten_last = -1
+		return
+	if s == _ten_last:
+		return
+	_ten_last = s
+	last_ten_beats += 1
+	Sfx.play_ui(self, "count_beat", -15.0 if s > 3 else -10.0, 1.0 if s > 3 else pow(2.0, float(4 - s) * 2.0 / 12.0))
+
 var _count_last := -1
 var counted := 0   # (the checks) seconds shown on the black screen
 func _hide_plate(hs: Node) -> void:
@@ -2015,6 +2031,7 @@ func _process_phase3(dt: float) -> void:
 		_lb_t = 0.25
 		_fill_players()
 	_clock.text = game.clock_text()
+	_last_ten()
 	var kg: Node = game.king   # (King of the Hill: the plate counts the crown's points, a pip for every 10)
 	var hs: Node = game.hide_seek   # (Hide & Seek: the plate says your role and the round)
 	var sp: Node = game.splat   # (Splat Snipers: the plate counts your eliminations; no pips, no goal)
