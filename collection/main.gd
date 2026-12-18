@@ -47,6 +47,7 @@ const MatchStats := preload("res://game/match_stats.gd")
 const Tutorial := preload("res://ui/tutorial.gd")
 const UI := preload("res://ui/ui_style.gd")
 const Captions := preload("res://ui/captions.gd")
+const Version := preload("res://ui/version.gd")
 const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const Uniform := preload("res://game/modes/uniform.gd")
@@ -102,6 +103,7 @@ var _test_no_pause := false   # set while the scripted checks run (after the men
 
 func _ready() -> void:
 	_t_start = Time.get_ticks_msec()
+	print(Version.report())   # (18 Dec, the review's T7) which build, card and renderer, first in the log
 	# physics interpolation is on in project.godot for the fighters and their cameras only (fighter.gd turns it on for
 	# itself); everything else here moves the way it always has
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -8185,6 +8187,26 @@ func _menu_checks() -> void:
 	await _wait(0.2)
 	_log("AUTOTEST pause: paused=%s screen=%s" % [get_tree().paused, menu.screen])
 	await _snap("p5_04_pause.png")
+	# (18 Dec, the review's T7) the build shown small on pause, the log's first line, and Settings → Game → Log folder
+	var log_btn: Button = null
+	menu.show_settings("pause", "game")
+	await get_tree().process_frame
+	for b in menu._root.find_children("*", "Button", true, false):
+		if (b as Button).text == "Open":
+			log_btn = b
+	var opens_was: int = menu.log_opens
+	var found := log_btn != null   # (read now: the pause screen below frees it)
+	if log_btn:
+		log_btn.pressed.emit()
+	var first_line := ""
+	var lf := FileAccess.open("user://logs/godot.log", FileAccess.READ)
+	while lf and not lf.eof_reached() and first_line == "":
+		var ln := lf.get_line()
+		if ln.begins_with("FunTazeeYah "):
+			first_line = ln
+	menu.show_pause()
+	await get_tree().process_frame
+	_log("AUTOTEST version: on pause '%s' (want dev build here, v<date>.<count> · <commit> in a build); Log folder button %s, pressed %d (want found, 1; the checks don't open it); the log's line: %s" % [menu.version_label.text if is_instance_valid(menu.version_label) else "none", "found" if found else "missing", menu.log_opens - opens_was, first_line if first_line != "" else "(not in user://logs/godot.log: headless runs may not write it)"])
 	# every settings tab (Pete, 27 Nov: professional menus, 1v1's as the base)
 	var rows := {}
 	for t in menu.TABS:

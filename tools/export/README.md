@@ -27,7 +27,8 @@
 - A whole run takes about 100 s: the copy, the export (about 60 s) and the zip.
 - The .exe's icon is `collection/icon.png` (the preset's `application/icon`; drawn by `tools/icon/make_icon.py`). Its version is
   stamped into the copy's preset by the script, never the repo's: the commit's date, then how many commits `main` has
-  (`2026.12.15.482`). Right-click the .exe → Properties → Details shows it.
+  (`2026.12.15.482`). Right-click the .exe → Properties → Details shows it. The copy's `project.godot` gets it too, with the
+  commit (`application/config/version`), which the game shows on its start and pause screens and logs (18 Dec, `ui/version.gd`).
 
 ## Updates on itch.io (Pete, 10 Dec 2026)
 Builds go out on itch.io. Players who install with the itch app get each new build by themselves, as a patch.

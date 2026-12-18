@@ -72,6 +72,16 @@ $presetFile = Join-Path $copy "export_presets.cfg"
 $ptext = [IO.File]::ReadAllText($presetFile)
 $ptext = $ptext.Replace('application/file_version=""', "application/file_version=`"$version`"").Replace('application/product_version=""', "application/product_version=`"$version`"")
 [IO.File]::WriteAllText($presetFile, $ptext, (New-Object Text.UTF8Encoding $false))
+# (18 Dec, the review's T7) and the game's own: the version and the commit, which the start and pause screens show
+# small and the log starts with (ui/version.gd)
+Push-Location $root
+$shaV = (git rev-parse --short HEAD).Trim()
+Pop-Location
+$text = [IO.File]::ReadAllText($proj)
+$text = [regex]::Replace($text, '(?m)^config/version=.*\r?\n', '')
+$text = [regex]::Replace($text, '(?m)^(config/name=.*\r?\n)', "`$1config/version=`"$version $shaV`"`n")
+if ($text -notmatch 'config/version=') { throw "Couldn't write the version into the copy's project.godot" }
+[IO.File]::WriteAllText($proj, $text, (New-Object Text.UTF8Encoding $false))
 
 # 2. the export, windowed so the shader baker runs
 $out = Join-Path $root "build\windows"

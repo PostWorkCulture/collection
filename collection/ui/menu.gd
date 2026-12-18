@@ -35,6 +35,7 @@ const Marks := preload("res://ui/mode_marks.gd")
 const PlayButton := preload("res://ui/play_button.gd")
 const StartTile := preload("res://ui/start_tile.gd")
 const CogButton := preload("res://ui/cog_button.gd")
+const Version := preload("res://ui/version.gd")
 const MODE_TILE := Vector2(292, 156)   # the Mode row's cards (Pete, 11 Dec: the modes' marks on the mode selector)
 
 const WHITE := UI.WHITE
@@ -527,6 +528,9 @@ func _cap(parent: Node, text: String, round_cap := false) -> void:
 	parent.add_child(pc)
 
 ## the key hints along the bottom, for the keyboard or (when one is plugged in) the controller
+var version_label: Label   # (the checks)
+var log_opens := 0         # (the checks) Log folder pressed
+
 func _hints() -> void:
 	for c in _footer.get_children():
 		_footer.remove_child(c)
@@ -557,6 +561,13 @@ func _hints() -> void:
 		var l := _label(row, String(h[1]).to_upper(), 12, Color(1, 1, 1, 0.62), UI.spaced(UI.text(600), 2))
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_footer.add_child(row)
+	if screen in ["start", "pause"]:   # (18 Dec, the review's T7) which build this is, small at the line's far end
+		var fill := Control.new()
+		fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_footer.add_child(fill)
+		version_label = _label(_footer, Version.text(), 12, Color(1, 1, 1, 0.4), UI.spaced(UI.text(500), 1))
+		version_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 # ---------------------------------------------------------------- start
 
@@ -1775,6 +1786,16 @@ func _tab_game(p: Node) -> void:
 	_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate; Random: a mix of all three", "bots",
 		[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots")
 	_onoff(p, "Tutorial tips", "step-by-step tips through your next match; they turn off by themselves once it has shown them", "tips")
+	# (18 Dec, the review's T7) the log, to send with a bug report: it starts with the build and the graphics card
+	var open := Button.new()
+	open.text = "Open"
+	_chip(open, false)
+	open.pressed.connect(func():
+		_ui_sound("ui_ok")
+		log_opens += 1
+		if Settings.path != Settings.CHECKS_PATH:   # (the checks walk the menus: no window opening on the desktop)
+			OS.shell_open(Version.log_dir()))
+	_row(p, "Log folder", "the game's log, which says this build (%s) and your graphics card: send it with a bug report" % Version.text(), open)
 
 func _keys_back() -> void:
 	if _keys_from_settings:
