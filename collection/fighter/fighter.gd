@@ -980,8 +980,8 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 			_die(src)
 			return true
 		return false
-	stamina = maxf(0.0, stamina - dmg * 1.2)
-	stam_rest = 0.0
+	# (hits don't touch stamina, nor hold up its refill: Pete, 18 Dec; they took 1.2 a point of damage, so the double
+	# jump failed under fire with nothing on the HUD to say why)
 	hp = maxf(0.0, hp - dmg)
 	if hp <= 0.0:
 		_go_down(src)
