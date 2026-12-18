@@ -25,6 +25,7 @@ const NAMES := {
 	# the countdown's beats, which the big 3-2-1 shows, nor the Hill's tick, which only the king hears, over their points
 	"alarm_ten": "Alarm", "crown_take": "Crown taken", "crown_lost": "Crown dropped", "crown_home": "Crown appears",
 	"bar_clang1": "Jail bars clanging", "bar_clang2": "Jail bars clanging", "bing": "Ping",
+	"nearmiss": "Bullet whizzing past",   # (18 Dec)
 }
 
 var player: Node

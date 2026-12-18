@@ -1482,6 +1482,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 		ends.append(end)
 		if paint and balls.size() < 3:
 			balls.append([end, hit.normal if hit else Vector3.ZERO, struck, struck_head])
+	_near_miss(origin, ends[0], on_foe.keys().any(func(o: Object) -> bool: return o.get("is_player") == true))
 	for foe in on_foe:
 		var h: Array = on_foe[foe]
 		if foe.has_method("hurtable") and not foe.hurtable():
@@ -1518,6 +1519,36 @@ func _shoot(id: String, g: Dictionary) -> void:
 		game.make_noise(global_position, 40.0, self)
 	_recoil(id, g)
 	_after_shot(world)
+
+## (18 Dec, the review's S5) someone else's bullet that goes past your head without hitting you whizzes by (1v1's
+## nearmiss.mp3, in the game but never played): within NEAR_MISS of the camera, where it passed, at most every 0.12 s.
+## Not when it stopped short of you or you're behind whoever fired.
+const NEAR_MISS := 1.5
+static var _whizz_ms := 0
+static var near_misses := 0   # (the checks)
+func _near_miss(from: Vector3, to: Vector3, hit_you: bool) -> void:
+	if is_player or hit_you or not is_inside_tree():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var c := cam.global_position
+	var seg := to - from
+	var l2 := seg.length_squared()
+	if l2 < 1.0:
+		return
+	var t := (c - from).dot(seg) / l2
+	if t <= 0.0 or t >= 1.0:
+		return
+	var p := from + seg * t
+	if p.distance_to(c) > NEAR_MISS:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _whizz_ms < 120:
+		return
+	_whizz_ms = now
+	near_misses += 1
+	Sfx.play(get_parent(), "nearmiss", p, -4.0, randf_range(0.9, 1.1), 10.0)
 
 ## (18 Dec, the review's S1) how far a gun's shot is heard, by kind: every gun faded out by 45 m (the rocket 60, the
 ## crossbow 25), so on maps over 100 m across a sniper could kill you without a sound. Far away, out in the open, a shot
