@@ -24,11 +24,13 @@ const DummyBrain := preload("res://fighter/dummy_brain.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const BotBrain := preload("res://fighter/bot_brain.gd")
 ## the cast: imok 1v1's ten playable characters and their colours, then the four made from the template (Pete, 4 Dec;
-## DESIGN §5); 7 are drawn at random as bots each match
+## DESIGN §5), then six more from three templates, two on each body (Pete, 18 Dec); 7 are drawn at random as bots
+## each match
 const CAST := [
 	["Wednesday", "#d0202a"], ["Lil Pink", "#ff6fae"], ["North West", "#2e8bff"], ["Johnny Rotten", "#e0202a"],
 	["Emo Bunny", "#b79cff"], ["Glitch", "#1fd6ff"], ["Kitty", "#a77bff"], ["Puffa", "#ffd21a"], ["Raven", "#d0202a"], ["Toxic", "#5dff3a"],
 	["Riptide", "#19c2bd"], ["Jinx", "#ff3fa4"], ["Cosmo", "#ff6a55"], ["Rust", "#9fb04e"],
+	["Frost", "#7cc4ec"], ["Blaze", "#ff8c1a"], ["Mint", "#5fe3b0"], ["Nova", "#6a5cff"], ["Hex", "#d02cc4"], ["Mocha", "#c8874a"],
 ]
 const PLAYER_CHARACTER := "wednesday"   # who you play until you pick someone in character select (Settings.character)
 const Hud := preload("res://ui/hud.gd")

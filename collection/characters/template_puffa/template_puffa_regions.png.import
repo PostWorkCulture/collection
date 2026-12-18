@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dhf4yar1tufr0"
+path="res://.godot/imported/template_puffa_regions.png-f5c2d879d6f6839de255bfe477e0a72c.image"
+
+[deps]
+
+source_file="res://characters/template_puffa/template_puffa_regions.png"
+dest_files=["res://.godot/imported/template_puffa_regions.png-f5c2d879d6f6839de255bfe477e0a72c.image"]
+
+[params]
+

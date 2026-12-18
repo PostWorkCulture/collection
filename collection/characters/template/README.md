@@ -60,7 +60,28 @@ the json and run it with `--character=<id>`. No re-rigging, no Blender:
   marked, and are shadow-only in first person.
 
 A character from the template is the template's shape (Glitch's: the hair, the jacket, the trainers). A different
-body shape needs a new model rigged the cast's way (`tools/characters/README.md`).
+body shape needs a new model rigged the cast's way (`tools/characters/README.md`), or another template.
+
+## The other two templates (18 Dec)
+
+Two more bodies, made the same way from other cast members (`python tools/characters/make_template.py puffa
+template_puffa`, then `northwest template_northwest`, then `draw_face.py` on each), so new characters needn't all be
+Glitch's shape. Start one from them with `python tools/characters/new_from_template.py <id> template_puffa` (or
+`template_northwest`). The seven slots mean something a little different on each:
+
+| Slot | `template` (Glitch) | `template_puffa` (Puffa) | `template_northwest` (North West) |
+|---|---|---|---|
+| skin | face, neck, hands | face, neck, hands | face, neck, hands |
+| hair | the spiky hair | the short bowl cut | the long twin tails |
+| top | the jacket | the puffer jacket | the hoodie (and the hair ties) |
+| bottom | the shorts | the joggers | the baggy jeans |
+| shoes | the trainers | the trainers' coloured panels | the chunky boots |
+| accent | the socks' stripes, the jacket's bits | the hoodie under the puffer, the headphones | the smiley on the hoodie |
+| trim | small dark bits | white and cream: soles, laces, zip, drawstrings | white: laces, soles |
+
+Frost and Blaze are made from `template_puffa`, Mint and Nova from `template_northwest`, Hex and Mocha from `template`
+(18 Dec). Raven can't be a template: her hair and coat are the same black and the rig carries her long hair on the
+spine, so nothing tells them apart.
 
 ## Checks
 

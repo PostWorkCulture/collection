@@ -75,6 +75,13 @@ const PERSONALITIES := {
 	"jinx": {"style": "breacher", "aggro": 1.25, "caution": 0.2, "roof": 0.9},          # a little devil: straight at you
 	"cosmo": {"style": "duelist", "aggro": 1.0, "caution": 0.35, "roof": 1.5},          # a space kid: up high, trades shots
 	"rust": {"style": "hunter", "aggro": 0.9, "caution": 0.45, "roof": 0.7},            # a scout: tracks you, stays low
+	# six more from three templates (Pete, 18 Dec)
+	"frost": {"style": "lurker", "aggro": 0.9, "caution": 0.4, "roof": 1.1},            # ice cool: waits for you to come
+	"blaze": {"style": "rusher", "aggro": 1.25, "caution": 0.15, "roof": 0.7},          # hot-headed, straight in
+	"mint": {"style": "flanker", "aggro": 1.0, "caution": 0.35, "roof": 1.0},           # light on her feet: round the side
+	"nova": {"style": "duelist", "aggro": 1.0, "caution": 0.3, "roof": 1.4},            # a star: up high, trades shots
+	"hex": {"style": "hunter", "aggro": 1.05, "caution": 0.35, "roof": 1.2},            # a little witch: follows you
+	"mocha": {"style": "breacher", "aggro": 1.15, "caution": 0.25, "roof": 0.8},        # steady: walks straight in
 }
 const THINK := 0.3
 const SEE_FAR := 60.0          # how far it can spot another player

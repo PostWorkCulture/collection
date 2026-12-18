@@ -18,7 +18,7 @@ extends "res://ui/studio.gd"
 ## The character stands on the spot (a treadmill): its speed is set, it isn't moved.
 
 const CAST := ["wednesday", "lilpink", "northwest", "johnnyrotten", "emobunny", "glitch", "kitty", "puffa", "raven", "toxic",
-	"riptide", "jinx", "cosmo", "rust"]
+	"riptide", "jinx", "cosmo", "rust", "frost", "blaze", "mint", "nova", "hex", "mocha"]
 const TRACK := ["Hips", "Spine2", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
 const ACCEL := 55.0   # the fighter's ground acceleration (m/s^2)
 

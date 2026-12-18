@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bli5fder0du31"
+path="res://.godot/imported/template_northwest_regions.png-5121dcb28c59d3ecfdc78f81b124ac5f.image"
+
+[deps]
+
+source_file="res://characters/template_northwest/template_northwest_regions.png"
+dest_files=["res://.godot/imported/template_northwest_regions.png-5121dcb28c59d3ecfdc78f81b124ac5f.image"]
+
+[params]
+

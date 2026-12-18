@@ -18,11 +18,15 @@ recolour it without touching the rig:
 
 Slots come from each texel's colour (skin tones, light, dark, a saturated accent) and the body part the mesh puts
 there (each triangle goes to the bone that carries most of it), so light on the head is hair and light elsewhere is
-trim. Dark marks on the face (eyes, mouth, brows) are slot 0 and never recoloured; their soft edges are skin, as
-dark as they were, so a mark's outline takes the skin's colour and not the jacket's (13 Dec: the specks of teal,
-pink and white round the template characters' eyes and mouths).
+trim. That rule is Glitch's; a cast member whose colours fall otherwise has its own (SOURCE_SLOTS: Puffa and North
+West, 18 Dec, for template_puffa and template_northwest). Raven can't be one: her hair and her coat are the same
+black and the rig carries her long hair on the spine, so nothing tells them apart. Dark marks on the face (eyes,
+mouth, brows) are slot 0 and never recoloured; their soft edges are skin, as dark as they were, so a mark's outline
+takes the skin's colour and not the jacket's (13 Dec: the specks of teal, pink and white round the template
+characters' eyes and mouths).
 
-Needs Python 3 with numpy and Pillow. Re-run it after re-rigging or cleaning the source character.
+Needs Python 3 with numpy and Pillow. Re-run it after re-rigging or cleaning the source character, then run
+draw_face.py on the template (it measures the face as the greys show it).
 """
 import io
 import json
@@ -132,6 +136,8 @@ def raster_parts(j, bin_, size):
         bone = names[max(acc, key=acc.get)]
         p = part_of(bone, float(pos[tri, 1].mean()), hips_y)
         t = uv[tri] * [W, H]
+        if (t.max(0) - t.min(0)).max() > 0.1 * W:   # a cap the rig added, its UVs strung across the texture (North
+            continue                                 # West's 31 joins): it painted most of the map as one part
         x0, y0 = np.floor(t.min(0)).astype(int)
         x1, y1 = np.ceil(t.max(0)).astype(int)
         x0, y0 = max(x0 - 1, 0), max(y0 - 1, 0)
@@ -174,7 +180,43 @@ def box_blur(a, r):
     return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k])[: a.shape[0], : a.shape[1]] / (k * k)
 
 
-def classify(rgb, part):
+def puffa_slots(slot, part, hue, sat, val, skin, light):
+    """Puffa (18 Dec): his clothes don't follow Glitch's colours. top = the puffer jacket, wherever it hangs (its hem
+    is on the hips and thighs); accent = the black hoodie under it and the headphones round his neck; hair = the grey
+    bowl cut (dark, where Glitch's is light); bottom = the joggers; shoes = the trainers' yellow; trim = everything
+    white or cream that isn't skin (the trainers' soles and laces, the zip, the drawstrings). Skin only on the head
+    and hands: the trainers' cream reads as skin by colour."""
+    yellow = (hue > 35) & (hue < 75) & (sat > 0.45) & (val > 0.35)
+    cream = skin & (part != 1) & (part != 3)
+    slot[cream] = 7
+    slot[light & (part == 5)] = 7
+    slot[(part == 1) & ~skin & ~yellow & ~light] = 2
+    slot[(part == 2) & ~yellow & ~light & ~cream & (val < 0.5)] = 6
+    slot[yellow & ((part == 2) | (part == 4) | (part == 1))] = 3
+    slot[yellow & (part == 5)] = 5
+    return skin & ~cream
+
+
+def northwest_slots(slot, part, hue, sat, val, skin, light):
+    """North West (18 Dec): hair = the blue twin tails, wherever they hang; top = the black hoodie, also where its hem
+    is on the hips; accent = the hoodie's glowing smiley (cyan); bottom = the denim; shoes = the black boots; trim =
+    white and pale grey (laces, soles). Skin only on the head and hands."""
+    blue = (hue > 200) & (hue < 245) & (sat > 0.55) & (val > 0.3)
+    cyan = (hue > 165) & (hue <= 200) & (sat > 0.4) & (val > 0.45)
+    denim = (hue > 190) & (hue < 250) & (sat > 0.10) & (sat <= 0.55) & (val > 0.3) & (val < 0.9) & (part != 1)
+    skin = skin & ((part == 1) | (part == 3))
+    slot[(part == 4) & (val < 0.3)] = 3
+    slot[denim] = 4
+    slot[light & (part == 5)] = 7
+    slot[cyan] = 6
+    slot[blue] = 2
+    return skin
+
+
+SOURCE_SLOTS = {"puffa": puffa_slots, "northwest": northwest_slots}   # the rest: Glitch's rule below
+
+
+def classify(rgb, part, src="glitch"):
     f = rgb.astype(np.float32) / 255.0
     mx, mn = f.max(2), f.min(2)
     val = mx
@@ -192,8 +234,13 @@ def classify(rgb, part):
     slot[light & (part == 5)] = 5
     slot[light & (part == 1)] = 2
     slot[part == 3] = 1                                           # hands are bare
-    slot[skin] = 1
-    slot[accent] = 6
+    if src in SOURCE_SLOTS:
+        skin = SOURCE_SLOTS[src](slot, part, hue, sat, val, skin, light)
+        slot[part == 3] = 1
+        slot[skin] = 1
+    else:
+        slot[skin] = 1
+        slot[accent] = 6
     # face marks: dark texels on the head that sit inside skin
     near_skin = box_blur((skin & (part == 1)).astype(np.float32), 7)
     dark = val < 0.45
@@ -241,7 +288,7 @@ def main():
     part, uv, idx = raster_parts(j, bin_, size)
     covered = part != 0
     part = grow(part, 24)
-    slot, f = classify(rgb, part)
+    slot, f = classify(rgb, part, src)
 
     lum = f @ np.array([0.2126, 0.7152, 0.0722], np.float32)
     shade = np.ones_like(lum)
