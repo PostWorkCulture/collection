@@ -1,9 +1,10 @@
 extends Control
 ## Circular minimap (DESIGN §8), top right: a floor plan of the floor you're on, drawn from the Mansion layout and
-## turned so you always face up; 60 m across. Marked players (8+ stars) show as a gold 5-point star with a dark
+## turned so you always face up; 60 m across (90 on the Valley and the Cove: maps.gd "minimap_m"). Marked players (8+ stars) show as a gold 5-point star with a dark
 ## outline, pinned to the rim when they're out of range. A floor label under it: GROUND / 1ST FLOOR / ROOF.
 
 const MinimapPlan := preload("res://ui/minimap_plan.gd")
+const Ziplines := preload("res://ziplines/ziplines.gd")
 
 const SPAN := 60.0           # metres across the circle
 const PX_PER_M := 4          # floor plan resolution
@@ -52,6 +53,9 @@ var _blocks: ImageTexture = null       # (a map with its own builder) its pieces
 var _rect: ColorRect
 var _mat: ShaderMaterial
 var _label: Label
+var span := SPAN
+var _ways: Array = []    # [where, "zip" / "up" / "lift", top]: the zips' grab spots and the lifts (Pete, 18 Dec, the review's M7)
+var _marks: Array = []   # [where, "lighthouse" / "mill" / "fort"]: the map's landmarks (its site's minimap_marks())
 var _x0 := -60.0
 var _z0 := -45.0
 var _w := 120.0
@@ -83,7 +87,12 @@ func _ready() -> void:
 	var sh := Shader.new()
 	sh.code = SHADER
 	_mat.shader = sh
-	_mat.set_shader_parameter("span", SPAN)
+	var mm: String = level.text("minimap_m") if level.has_method("text") else ""
+	span = float(mm) if mm != "" else SPAN
+	_mat.set_shader_parameter("span", span)
+	_ways = _gather_ways()
+	if level.get("site") and level.site.has_method("minimap_marks"):
+		_marks = level.site.minimap_marks()
 	_mat.set_shader_parameter("origin", Vector2(_x0, _z0))
 	_mat.set_shader_parameter("size_m", Vector2(_w, _d))
 	if _blocks:
@@ -131,6 +140,72 @@ func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
 		return
 	shot_dots += 1
 	_shots[src] = [pos, SHOT_SHOW]
+
+## (Pete, 18 Dec, the review's M7: "the minimap shows ... no ways up or landmarks") where the zips are grabbed and where the
+## lifts are, as small icons, on the floor you're on (the Mansion) or anywhere (a map with one picture for every height)
+func _gather_ways() -> Array:
+	var out: Array = []
+	if level.get("house") and not (level.house as Dictionary).is_empty():   # the grand hall's two lines up through the skylights
+		for L in Ziplines.LINES:
+			out.append([L.pad, "zip", 0.0])
+	for z in level.roof_zips:
+		out.append([Ziplines.roof_pad(z), "up", 0.0])
+	for cz in level.cross_zips:
+		out.append([cz.pad, "zip", 0.0])
+	for l in level.lifts:
+		var b: AABB = l.box
+		out.append([Vector3(b.get_center().x, b.position.y, b.get_center().z), "lift", b.end.y])
+	return out
+
+func _way_shown(w: Array, fl: int) -> bool:
+	if level.get("site"):
+		return true
+	var y: float = (w[0] as Vector3).y
+	if String(w[1]) == "lift":
+		return fl >= floor_index(y + 0.3) and fl <= floor_index(float(w[2]) - 0.3)
+	return floor_index(y + 0.3) == fl
+
+func _way_icon(at: Vector2, kind: String) -> void:
+	var ink := Color(1, 1, 1, 0.92)
+	draw_circle(at, 5.5, Color(0.05, 0.06, 0.08, 0.82))
+	draw_arc(at, 5.5, 0, TAU, 16, Color(1, 1, 1, 0.55), 1.0, true)
+	match kind:
+		"zip":   # a cable across with the handle hanging off it
+			draw_line(at + Vector2(-3.6, -1.8), at + Vector2(3.6, 1.2), ink, 1.3, true)
+			draw_line(at + Vector2(0.2, -0.2), at + Vector2(0.2, 2.6), ink, 1.1, true)
+			draw_line(at + Vector2(-1.3, 2.6), at + Vector2(1.7, 2.6), ink, 1.3, true)
+		"up":    # a vertical zip: an arrow up
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -3.8), at + Vector2(3.0, -0.6), at + Vector2(-3.0, -0.6)]), ink)
+			draw_line(at + Vector2(0, -0.8), at + Vector2(0, 3.6), ink, 1.5, true)
+		_:       # a lift: up and down
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -4.0), at + Vector2(2.7, -1.0), at + Vector2(-2.7, -1.0)]), ink)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, 4.0), at + Vector2(2.7, 1.0), at + Vector2(-2.7, 1.0)]), ink)
+
+const MARK_INK := Color(1.0, 0.95, 0.82)
+func _mark_icon(at: Vector2, kind: String, a: float) -> void:
+	var ink := Color(MARK_INK, a)
+	var dark := Color(0.12, 0.09, 0.05, a)
+	draw_circle(at, 8.5, Color(0.05, 0.06, 0.08, 0.8 * a))
+	draw_arc(at, 8.5, 0, TAU, 24, Color(MARK_INK, 0.8 * a), 1.3, true)
+	match kind:
+		"lighthouse":   # a tapering tower with its lamp lit
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-2.6, 5.2), at + Vector2(2.6, 5.2), at + Vector2(1.5, -2.6), at + Vector2(-1.5, -2.6)]), ink)
+			draw_line(at + Vector2(-2.1, 1.6), at + Vector2(2.1, 1.6), dark, 1.2, true)
+			draw_circle(at + Vector2(0, -4.4), 1.7, Color(GOLD, a))
+			draw_line(at + Vector2(2.2, -4.8), at + Vector2(5.4, -6.0), Color(GOLD, 0.8 * a), 1.0, true)
+			draw_line(at + Vector2(-2.2, -4.8), at + Vector2(-5.4, -6.0), Color(GOLD, 0.8 * a), 1.0, true)
+		"mill":         # the water wheel: a rim and its spokes
+			draw_arc(at, 4.8, 0, TAU, 20, ink, 1.6, true)
+			for i in 4:
+				var d := Vector2.from_angle(i * PI / 4.0) * 4.8
+				draw_line(at - d, at + d, ink, 1.1, true)
+			draw_circle(at, 1.3, ink)
+		_:              # the Fort: a keep with battlements
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-5.2, 5.0), at + Vector2(5.2, 5.0), at + Vector2(5.2, -2.0),
+					at + Vector2(3.6, -2.0), at + Vector2(3.6, -4.6), at + Vector2(1.6, -4.6), at + Vector2(1.6, -2.0),
+					at + Vector2(-1.6, -2.0), at + Vector2(-1.6, -4.6), at + Vector2(-3.6, -4.6), at + Vector2(-3.6, -2.0),
+					at + Vector2(-5.2, -2.0)]), ink)
+			draw_rect(Rect2(at + Vector2(-1.2, 1.4), Vector2(2.4, 3.6)), dark)
 
 ## one floor as a picture: the floor slabs (tops between floor_lo and band_lo) in dark grey, then anything standing
 ## in the band band_lo..band_hi (walls, furniture) in light grey, glass a little darker
@@ -217,10 +292,26 @@ func _draw() -> void:
 	var c := size * 0.5
 	var rad := size.x * 0.5
 	draw_arc(c, rad - 0.5, 0, TAU, 64, Color(0.42, 0.42, 0.42), 1.0, true)
-	var k := size.x / SPAN
+	var k := size.x / span
 	var me: Vector3 = player.global_position
 	var r: Vector3 = player.right()
 	var f: Vector3 = player.forward()
+	# (Pete, 18 Dec, the review's M7) the ways up and across, and the landmarks (pinned to the rim when far, a compass)
+	var fl := floor_index(me.y)
+	for w in _ways:
+		if not _way_shown(w, fl):
+			continue
+		var wd: Vector3 = (w[0] as Vector3) - me
+		var ws := Vector2(wd.x * r.x + wd.z * r.z, -(wd.x * f.x + wd.z * f.z)) * k
+		if ws.length() < rad - 7.0:
+			_way_icon(c + ws, String(w[1]))
+	for mk in _marks:
+		var md: Vector3 = (mk[0] as Vector3) - me
+		var ms := Vector2(md.x * r.x + md.z * r.z, -(md.x * f.x + md.z * f.z)) * k
+		var mfar := ms.length() > rad - 10.0
+		if mfar:
+			ms = ms.normalized() * (rad - 10.0)
+		_mark_icon(c + ms, String(mk[1]), 0.7 if mfar else 1.0)
 	for src in _shots:   # (Star Hunt) where someone fired, a moment
 		var e: Array = _shots[src]
 		var ds: Vector3 = (e[0] as Vector3) - me

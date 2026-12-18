@@ -11,7 +11,8 @@ extends RefCounted
 ##   twin_spots() (if it has spots where a star always comes as two), height(x, z), floor_at(x, z, below),
 ##   nav_y() Vector2(lowest, height) for the bots' navmesh, slope (degrees you walk up), climb_help (pull-up onto
 ##   ledges, and the bots' ledge links), minimap_image(px_per_m) (land and water), minimap_blocks() (its pieces' footprints, Rect2 x by z,
-##   drawn as one smooth outline: ui/minimap_plan.gd), backdrop_shots(), crown_home(space) (King of the
+##   drawn as one smooth outline: ui/minimap_plan.gd), minimap_marks() (if it has landmarks: [[Vector3, "lighthouse" / "mill" /
+##   "fort"]], ui/minimap.gd), backdrop_shots(), crown_home(space) (King of the
 ##   Hill's stand), pen_at() ([spot, yaw]: Hide & Seek's pen), tick(dt, fighters, game), reset_match(), hit(col, dmg, dir, game) -> bool (a shot hit something of
 ##   its own, like a tree), blast(at, radius, game), surface(node, normal) -> String ("" for the game's own guess), and
 ##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none).
@@ -58,6 +59,7 @@ const INFO := {
 		"tip_move": "Head out across the valley: the stars are in the buildings, out in the open and up on the rocks.",
 		"shops_where": "round the valley",
 		"shops_where_short": "round the valley",
+		"minimap_m": 90.0,   # the minimap's width in metres (60 when a map doesn't say; Pete, 18 Dec, the review's M7)
 		"shop_next": "nearer",   # when the shop moves, one of the nearer two of the other three (Pete, 18 Dec: they're 80-117 m apart)
 		# (Pete, 4 Dec: "Valley looks washed out") less real-time bounce and a touch more contrast and colour (main.gd)
 		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08, "low_ambient": ["#97a3ab", 0.85]},
@@ -87,6 +89,7 @@ const INFO := {
 		"tip_move": "Head into the village and down to the beach: the stars are in the cottages and the caves, out on the sand and up on the roofs.",
 		"shops_where": "round the cove",
 		"shops_where_short": "round the cove",
+		"minimap_m": 90.0,
 		"look": {"bounce": 0.35, "contrast": 1.1, "saturation": 1.1, "sun": [-13.0, -68.0], "sun_colour": "#ffb877", "sun_energy": 1.85, "fog": 0.00045, "fog_colour": "#ffd9b0", "sky_warm": "#ffc48e", "sky_warm_amt": 0.85, "low_ambient": ["#9a98a6", 0.8]},
 		"files": [],
 		"own_dir": "res://level/cove/",

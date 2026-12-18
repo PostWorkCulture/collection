@@ -2226,6 +2226,10 @@ func crown_home(space: PhysicsDirectSpaceState3D) -> Vector3:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 1.5, c + Vector3.DOWN * 2.0, 1))
 	return hit.position if not hit.is_empty() else c
 
+## (Pete, 18 Dec, the review's M7) its landmark on the minimap (ui/minimap.gd): the lighthouse
+func minimap_marks() -> Array:
+	return [[LIGHT, "lighthouse"]]
+
 ## Hide & Seek's pen: the bandstand
 func pen_at() -> Array:
 	return [BANDSTAND + Vector3(0, 0.6, 0), PI * 0.5]

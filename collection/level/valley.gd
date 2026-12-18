@@ -911,6 +911,14 @@ func nav_y() -> Vector2:
 	return Vector2(-2.5, 22.0)
 
 ## King of the Hill's stand: the Fort's roof (game/modes/king_mode.gd)
+## (Pete, 18 Dec, the review's M7) its landmarks on the minimap (ui/minimap.gd): the Fort and the mill
+func minimap_marks() -> Array:
+	var out: Array = [[Vector3((Fort.X0 + Fort.X1) * 0.5, Fort.ROOF_Y, (Fort.Z0 + Fort.Z1) * 0.5), "fort"]]
+	for b in blocks:
+		if String(b.name) == "mill":
+			out.append([(b.aabb as AABB).get_center(), "mill"])
+	return out
+
 func crown_home(space: PhysicsDirectSpaceState3D) -> Vector3:
 	var c := Vector3((Fort.X0 + Fort.X1) * 0.5, Fort.ROOF_Y, (Fort.Z0 + Fort.Z1) * 0.5 - 1.2)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(c + Vector3.UP * 4.0, c + Vector3.DOWN * 3.0, 1))
