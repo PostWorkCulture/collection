@@ -1,6 +1,6 @@
 # Plan: Toybox, the fourth map
 
-**Status (18 Dec 2026): concept written, nothing built. Seven questions wait for Pete (section 1); phase 0 ends when he answers them.**
+**Status (18 Dec 2026): phase 0 done (Pete took the recommendation on all seven questions: "Yes, all seven"; DESIGN.md §9d). Phase 1, the grey box, is next. Nothing built.**
 
 Pete, 18 Dec: "Let's go with Toybox, start putting together a solid concept to build including: Clear identified areas to snipe/fight from. Hidden sections To explore. Moving toys. Multiple big toys that can harm you. Multi levels (we should have the highest points in the game too for this one. Vehicles to ride (train etc)". And the same day: "We must ensure the FPS is top, it fits the same style as previous levels and we keep all of the movement/smoothing options we've already discovered and implemented too".
 
@@ -25,7 +25,7 @@ These come before anything else in this plan. Each phase is checked against all 
 - Doorways people use are 2.6 m wide or more (Pete, 13 Dec, the Cove's rule).
 
 ## 1. Decisions for Pete (before anything is built)
-Each has my recommendation first.
+**Answered 18 Dec: Pete took the recommendation on all seven ("Yes, all seven").**
 
 1. **How small you are, and the room's size.** Recommendation: you are 7.5 cm tall (the room is 30 times life size), which makes a 5 × 4.3 m bedroom 150 × 130 m, the Valley's and the Cove's size (corner to corner about 23 s at a run). Smaller players would make a bigger, emptier room.
 2. **The highest point.** Recommendation: the wardrobe's top at 48 m, with the wall shelf (42 m), the bookcase (39 m) and the desk lamp (36 m) under it. The highest place today is the Cove's lighthouse gallery at about 30 m (the Valley's rock tops are 16 m, the Mansion's roof 11 m). Every high place is reached by a fast way up (a zip, a balloon, the biplane), never a long ladder: a 48 m ladder would take 24 s.
@@ -154,7 +154,7 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 - Bots: the navmesh baked once; links for every ladder, zip, balloon, pad, slide and ride; `escape_for()` for the four toys; a whole bot match per mode, with the time bots spend in each area and on each perch measured, and nobody stuck.
 
 ## 10. Phases (each ends with preview pictures for Pete before pushing)
-0. **Decisions** (section 1). DESIGN.md gets a §9d with what's agreed.
+0. **Decisions** (section 1). DESIGN.md gets a §9d with what's agreed. **Done 18 Dec.**
 1. **Grey box.** The room, every piece of furniture and big toy as plain blocks, every way up, spawns, spots, shops, the crown's stand, the bots' map. Playable in every mode with bots. Measured: frame rate at the 12 spots, walk and ride times between areas, what each perch sees, where bots spend their time.
 2. **Rides.** The train, the biplane, the balloons, the truck as a ride; bots using them.
 3. **Toys that harm.** The truck's front, the robot, the jack-in-the-boxes, the marbles; their tells, sounds, the kill feed, bots keeping clear.
