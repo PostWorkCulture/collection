@@ -26,8 +26,11 @@ const Ziplines := preload("res://ziplines/ziplines.gd")
 const BatThrow := preload("res://game/modes/bat_throw.gd")
 
 const DIFF := {
-	"easy": {"react": 2.2, "err": 10.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 2.1, "burst": 2, "pause": [1.3, 2.2], "dmg": 0.7,
-		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0, "contest": 0.4, "lead": 0.0, "feet": false, "swap": false},
+	# (Easy, 18 Dec, the review's P2: its gun bursts came 2.7–4.6 s apart, past the 2 s before you heal, so a gun bot
+	# couldn't down you, while its bat swung flat out, 32 damage a second; now bursts 1.1–2.1 s apart, aim err 8 (was
+	# 10, rof 2.1, pause 1.3–2.2), and "swing": a bat or fist swing no sooner than 1.7× the weapon's rate)
+	"easy": {"react": 2.2, "err": 8.0, "head": 0.0, "turn": 2.0, "sight": 9.0, "hear": 0.4, "revenge": false, "rof": 1.6, "burst": 2, "pause": [0.7, 1.3], "dmg": 0.7,
+		"cover": 0.5, "flank": false, "ambush": 0.0, "clear": 8.0, "dodge": 0.4, "potshot": 10.0, "contest": 0.4, "lead": 0.0, "feet": false, "swap": false, "swing": 1.7},
 	"normal": {"react": 0.8, "err": 3.6, "head": 0.08, "turn": 5.2, "sight": 15.0, "hear": 0.7, "revenge": true, "rof": 1.4, "burst": 5, "pause": [0.5, 1.0], "dmg": 1.0,
 		"cover": 1.0, "flank": true, "ambush": 0.45, "clear": 12.0, "dodge": 1.0, "potshot": 14.0, "contest": 0.7, "lead": 0.7, "feet": false, "swap": true},
 	"hard": {"react": 0.4, "err": 1.6, "head": 0.26, "turn": 10.0, "sight": 20.0, "hear": 0.9, "revenge": true, "rof": 1.15, "burst": 8, "pause": [0.2, 0.45], "dmg": 1.0,
@@ -133,6 +136,7 @@ var _heard := Vector3.INF
 var _heard_t := 0.0
 var _last_seen := {}               # foe → [position, time]
 var _react_t := 0.0                # time spent looking at the current target before it may fire
+var _swing_t := 0.0                # (Easy, 18 Dec) till its next bat or fist swing may start
 var _burst_left := 0
 var _pause_t := 0.0
 var _strafe_dir := 1.0
@@ -1599,6 +1603,7 @@ func _physics_process(dt: float) -> void:
 			agent.target_position = goal
 		_floor_y = f.global_position.y
 	_heard_t -= dt
+	_swing_t -= dt
 	_think_t -= dt
 	if _think_t <= 0.0:
 		_think_t = THINK
@@ -1637,7 +1642,10 @@ func _physics_process(dt: float) -> void:
 		var react: float = float(_d.react) * float(_s.react)
 		if _react_t >= react:
 			if melee:
-				fire = fighting and tdist < float(Weapons.stat(f.current_weapon()).reach) * 0.9
+				var mg := Weapons.stat(f.current_weapon())
+				fire = fighting and tdist < float(mg.reach) * 0.9 and _swing_t <= 0.0
+				if fire and f.fire_t <= 0.0:   # (this tick's swing) the next one no sooner than "swing" × the weapon's rate
+					_swing_t = float(mg.rate) * float(_d.get("swing", 1.0))
 				_try_throw(tdist)
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
