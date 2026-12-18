@@ -891,20 +891,49 @@ static func random_mode() -> String:
 
 ## first spawn of the match: everyone out on the front and back lawns, spread out, facing the house; on the Valley,
 ## at its spawns all round the valley, facing the middle (1v1's): any map with its own builder, at its spawns
+## (18 Dec, the review's B6) a fresh deal each match: you started at the map's first spawn (the Mansion: by the front
+## door) and bot i at the next ones every time, so a map's first seconds always went the same way (King of the Hill's
+## first race to the crown, on the Cove you 78 m from it and a bot 36 m). Now everyone gets a spawn of the map's at
+## random, 8 m apart where there are enough; on the Mansion a lawn spot each, all facing the house (§2). The checks
+## keep you at the first spawn (they set things up round it).
 func _lawn_spawns() -> void:
+	var testing: bool = _autotest().get("enabled", false)
 	if level.site:
-		for i in bots.size():
-			var s: Dictionary = level.spawns[(i + 1) % level.spawns.size()]
-			bots[i].place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
+		var order: Array = level.spawns.duplicate()
+		order.shuffle()
+		if testing:
+			order.erase(level.spawns[0])
+			order.push_front(level.spawns[0])
+		var picked: Array = []
+		for s in order:   # 8 m apart first, then the rest
+			var far := true
+			for q in picked:
+				if Vector2(float(s.x) - float(q.x), float(s.z) - float(q.z)).length() < 8.0:
+					far = false
+					break
+			if far:
+				picked.append(s)
+		for s in order:
+			if not picked.has(s):
+				picked.append(s)
+		var everyone: Array = [player] + bots
+		for i in everyone.size():
+			var s: Dictionary = picked[i % picked.size()]
+			everyone[i].place(Vector3(float(s.x), float(s.y) + 0.05, float(s.z)), float(s.yaw))
 		return
-	var taken: Array[Vector3] = [player.global_position]
-	for f in bots:
+	var taken: Array[Vector3] = []
+	var who: Array = bots.duplicate()
+	if testing:
+		taken.append(player.global_position)
+	else:
+		who.push_front(player)
+	for f in who:
 		var spot: Variant = game.pick_spot(game.cand_out, taken, 8.0)
 		if spot == null:
 			continue
 		var p: Vector3 = spot
 		taken.append(p)
-		f.place(p + Vector3(0, 0.05, 0), 0.0 if p.z < 0.0 else PI)
+		f.place(p + Vector3(0, 0.05, 0), atan2(-p.x, -p.z))   # (facing the house's middle; it was along the wall at the sides)
 
 func set_bot_difficulty(d: String) -> void:
 	Settings.bots = d
