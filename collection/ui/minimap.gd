@@ -112,6 +112,24 @@ func _ready() -> void:
 	_label.add_theme_stylebox_override("normal", badge)
 	_label.position = Vector2(0, 204)
 	add_child(_label)
+	if game and game.has_signal("noise"):
+		game.noise.connect(_on_noise)
+
+## (Pete, 18 Dec, the review's P4) Star Hunt: a short red dot where someone fires within 40 m of you (as far as the shot's
+## noise carries for the bots), so you can find a fight or keep out of one; before, nothing showed until someone had 8
+const SHOT_NEAR := 40.0
+const SHOT_SHOW := 1.2
+const SHOT_RED := Color(0.93, 0.2, 0.16)
+var _shots := {}      # who fired -> [where, seconds left]
+var shot_dots := 0    # (the checks)
+
+func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
+	if radius < 40.0 or player == null or src == player or game == null or String(game.get("mode")) != "collection":
+		return   # (a shot is the 40 m noise; steps and swings are quieter)
+	if pos.distance_to(player.global_position) > SHOT_NEAR:
+		return
+	shot_dots += 1
+	_shots[src] = [pos, SHOT_SHOW]
 
 ## one floor as a picture: the floor slabs (tops between floor_lo and band_lo) in dark grey, then anything standing
 ## in the band band_lo..band_hi (walls, furniture) in light grey, glass a little darker
@@ -167,6 +185,10 @@ func _process(dt: float) -> void:
 		if _shop_t < 0.0 or fmod(_shop_t + dt, SHOP_EVERY) < fmod(_shop_t, SHOP_EVERY):
 			shop_pings += 1
 		_shop_t = maxf(_shop_t, 0.0) + dt
+	for s in _shots.keys():
+		_shots[s][1] = float(_shots[s][1]) - dt
+		if float(_shots[s][1]) <= 0.0:
+			_shots.erase(s)
 	var p: Vector3 = player.global_position
 	var fl := floor_index(p.y)
 	_mat.set_shader_parameter("map", _maps[fl])
@@ -192,6 +214,15 @@ func _draw() -> void:
 	var me: Vector3 = player.global_position
 	var r: Vector3 = player.right()
 	var f: Vector3 = player.forward()
+	for src in _shots:   # (Star Hunt) where someone fired, a moment
+		var e: Array = _shots[src]
+		var ds: Vector3 = (e[0] as Vector3) - me
+		var ss := Vector2(ds.x * r.x + ds.z * r.z, -(ds.x * f.x + ds.z * f.z)) * k
+		if ss.length() > rad - 6.0:
+			ss = ss.normalized() * (rad - 6.0)
+		var fa := minf(1.0, float(e[1]) / 0.4)
+		draw_circle(c + ss, 3.6, Color(SHOT_RED, 0.95 * fa))
+		draw_arc(c + ss, 3.6, 0, TAU, 12, Color(0.18, 0.02, 0.0, 0.8 * fa), 1.2, true)
 	if game:
 		for o in game.fighters:
 			if o == player or not o.alive or not o.marked:
