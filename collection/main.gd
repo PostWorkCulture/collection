@@ -958,6 +958,10 @@ func _inputs() -> void:
 	for a in keys:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
+		else:
+			# (18 Dec, the review's B12) built again (a map switch loads the game again, and the input map outlives it): start
+			# from nothing, so the defaults read below are the defaults, not your own keys, and nothing is added twice
+			InputMap.action_erase_events(a)
 		for k in keys[a]:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
