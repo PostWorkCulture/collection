@@ -7921,6 +7921,17 @@ func _bots_match(cfg: Dictionary) -> void:
 			if String(p.kind) == "gun" and p.active:
 				guns[String(p.id)] = int(guns.get(String(p.id), 0)) + 1
 		_log("AUTOTEST splat: clock %.0f s, overtime %s; eliminations %s; paint balls %d (trail drops %d, in the air now %d; heard as paint_shot %d, as a rifle %d, want 0), splats on the map %d, on people %d (landings heard %d, as paint_splat %d), footprints %d, goggle splats %d, glint frames %d; rainbow crate out %s, its holder's hits %s, bot runs at it %d; gun crates out now %s (want only snipers)" % [game.clock, sp.overtime, ", ".join(el), pt.balls, pt.specks, pt._sp_live.size(), int(Sfx.played.get("paint_shot", 0)), int(Sfx.played.get("hdr", 0)) + int(Sfx.played.get("kar", 0)), pt.world_splats, pt.body_splats, pt.splat_sounds, int(Sfx.played.get("paint_splat", 0)), pt.prints_made, pt.goggles, pt.glints_seen, sp.rainbow_out, sp.rainbow_taken_by.display_name if sp.rainbow_taken_by else "none", runs, str(guns)])
+		# (18 Dec) what the bots did with their snipers: peeks from cover, steady stops at a crouch, trips up to a post
+		var sn := [0, 0, 0, 0, 0]
+		for f in game.fighters:
+			var bb: Node = _brain(f)
+			if bb != null and bb.get("peeks") != null:
+				sn[0] += int(bb.peeks)
+				sn[1] += int(bb.steadies)
+				sn[2] += int(bb.posts)
+				sn[3] += int(bb.posts_reached)
+				sn[4] += int(bb.snipe_shots)
+		_log("AUTOTEST splat snipers: bots peeked from cover %d times, stopped to shoot steady %d, set off for a high post %d and got there %d; shots from a peek, a stop or a post %d (want some of each in a whole match)" % sn)
 	var low_roofs := 0
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)

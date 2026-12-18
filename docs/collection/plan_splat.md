@@ -40,6 +40,6 @@ Phases 1 to 5 *done 11 Dec*:
 - `weapons/weapons.gd` (the five's stats, `SNIPER_IDS`, `random_sniper()`, the rainbow sniper), `weapons/guns/` (their models, by the export agent's `tools/gun_export/` run), `audio/sfx/kar.mp3` (1v1's own).
 - `game/modes/splat_mode.gd` (clock, overtime, eliminations, the awards' counts, the rainbow crate and which bots go for it), hooked into `game/collection_game.gd`, `main.gd`, the HUD, minimap, pause standings, loading, death and results screens.
 - `paint/paint.gd` (balls, splats, body paint, footprints, goggle splat, glint) and its pictures, `paint/tex/`, made by `tools/paint_tex/make_paint.gd`.
-- Bots: `fighter/bot_brain.gd` finishes downed players in this mode (eliminations are the score), makes no shop trips, and the nearest few go for the rainbow crate.
+- Bots: `fighter/bot_brain.gd` finishes downed players in this mode (eliminations are the score), makes no shop trips, and the nearest few go for the rainbow crate. With a sniper they peek from cover, stop to shoot at a crouch and sometimes climb to a high post (Pete, 18 Dec; `_snipe_goal`, DESIGN.md §13).
 
 Each phase is checked on all three maps (Mansion, Valley, Lighthouse Cove) and played live before it's pushed.

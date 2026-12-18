@@ -498,7 +498,7 @@ func _think() -> void:
 	# (or one whose path ends well short of it: the closest the map gets is somewhere else, a pickup the high-tide map
 	# had cut off on the Cove, and it stood at that end for the rest of the match, 10 Dec)
 	var short_end := agent.is_inside_tree() and goal != Vector3.INF and agent.is_navigation_finished() \
-			and f.is_on_floor() and f.global_position.distance_to(goal) > 3.0 and state in ["item", "explore", "roof", "listen", "refill"]
+			and f.is_on_floor() and f.global_position.distance_to(goal) > 3.0 and state in ["item", "explore", "roof", "listen", "refill", "post"]
 	if short_end or (agent.is_inside_tree() and goal != Vector3.INF and not agent.is_navigation_finished() and not agent.is_target_reachable()):
 		match state:
 			"item":
@@ -510,6 +510,10 @@ func _think() -> void:
 				_explore_t = 0.0
 			"roof":
 				_roof_left = 0.0
+			"post":
+				_post_left = 0.0
+			"peek":
+				_peek_left = 0.0
 			"refill":
 				_refill_left = 0.0
 			"chase":
@@ -536,7 +540,7 @@ func _think() -> void:
 	if target:
 		tdist = target.global_position.distance_to(f.global_position)
 	var fight_r: float = (GUN_FIGHT if _armed() else MELEE_FIGHT) * float(_p.aggro)
-	if state != "ambush" and state != "guard":
+	if state not in ["ambush", "guard", "peek", "steady"]:
 		_ambush_face = Vector3.INF
 	if game.hide_seek != null:   # (Hide & Seek: its own goals in place of everything below)
 		_hide_goal(game.hide_seek)
@@ -661,11 +665,12 @@ var _guard_hill_t := 0.0
 var rainbow_runs := 0   # (the checks)
 func _splat_goal(tdist: float, fight_r: float) -> bool:
 	var sp: Node = game.splat
-	if not sp.on or not sp.chasing(f):
+	if not sp.on:
 		return false
-	var at: Vector3 = sp.rainbow_pos()
+	var at: Vector3 = sp.rainbow_pos() if sp.chasing(f) else Vector3.INF
 	if at == Vector3.INF:
-		return false
+		return _snipe_goal(tdist)
+	_snipe_end(true)
 	if target and visible_foes.has(target) and tdist < minf(fight_r, 9.0) and not target.downed:
 		_set_state("fight", target.global_position)
 		return true
@@ -676,6 +681,210 @@ func _splat_goal(tdist: float, fight_r: float) -> bool:
 	if pk and is_instance_valid(pk) and pk.active and f.global_position.distance_to(at) < 1.6 and f.gun_id != Weapons.RAINBOW:
 		pk.swap(f)
 	return true
+
+## (Sniper Splat!, Pete 18 Dec: "bots should favour hiding, peeking and shooting, crouch shooting or scaling high
+## points for good angles sometimes once they have a sniper") With a paint sniper in hand and paint in it, a bot
+## - peeks: seeing someone at range with cover close by, it gets behind the cover, steps back out to where it saw
+##   them, scopes, shoots once and gets back in, for as long as they're about (PEEK_FOR at most);
+## - shoots steady: with no cover close, it stops where it is, crouches and shoots from there for a few seconds
+##   (and in a fight at range it stands still at a crouch for some of its shots: _fight_move);
+## - posts: with nobody about, now and then it climbs to one of the map's high spots (game.cand_roof: the roofs,
+##   rock tops and towers a hard star can be on), of a few the one that sees most of the ground, and waits there at
+##   a crouch, looking round and shooting whoever shows, for POST_STAY.
+## From any of them it shoots out to SNIPE_REACH (walking about, only to its level's potshot range, as ever).
+## Someone inside SNIPE_CLOSE, or hurt enough to want cover, and it fights or runs as ever. How often is its
+## character's: the cautious peek more, the ones keen on roofs post more; Easy does each half as often.
+const SNIPE_REACH := 55.0
+const SNIPE_CLOSE := 9.0
+const PEEK_COVER := 9.0            # cover further off than this isn't worth peeking from
+const PEEK_FOR := [10.0, 18.0]
+const PEEK_OUT := [2.0, 3.2]       # out at the shot this long at most (it goes back in as soon as it has fired)
+const PEEK_IN := [1.2, 2.4]        # behind the cover this long between shots
+const PEEK_LOST := 6.0             # nobody seen for this long: the peek is over
+const STEADY_CHANCE := 0.6
+const STEADY_FOR := [2.5, 4.5]
+const POST_EVERY := [16.0, 30.0]   # seconds between weighing a trip up
+const POST_CHANCE := 0.45          # x how keen its character is on roofs
+const POST_TRIP := 34.0            # it gives the climb this long
+const POST_STAY := [14.0, 24.0]
+var _peek_hide := Vector3.INF      # behind the cover
+var _peek_out := Vector3.INF       # where it shoots from
+var _peek_in := true
+var _peek_t := 0.0                 # this in or out's time left
+var _peek_left := 0.0
+var _peek_seen := 0.0
+var _peek_ammo := 0
+var _peek_cd := 0.0
+var _snipe_low := false            # this peek is shot from a crouch
+var _steady_at := Vector3.INF
+var _steady_left := 0.0
+var _post := Vector3.INF
+var _post_there := false
+var _post_left := 0.0
+var _post_t := 8.0                 # till it next weighs a trip up
+var _post_yaw := 0.0
+var _post_low := true             # from its post it sees as much at a crouch
+var _still := false                # (a fight at range) this stretch it stands still at a crouch
+var _low := false                  # it's at a crouch of its own (not a low roof's)
+var peeks := 0                     # (the checks)
+var steadies := 0
+var posts := 0
+var posts_reached := 0
+var snipe_shots := 0               # shots fired from a peek, a steady stop or a post
+
+## no peek or steady stop any more; with post, no trip up either (a peek or a fight on the way up only holds it up)
+func _snipe_end(post := false) -> void:
+	_peek_hide = Vector3.INF
+	_steady_at = Vector3.INF
+	_steady_left = 0.0
+	if post and _post != Vector3.INF:
+		_post = Vector3.INF
+		_post_there = false
+		_post_t = randf_range(POST_EVERY[0], POST_EVERY[1])
+
+func _snipe_goal(tdist: float) -> bool:
+	_peek_cd -= THINK
+	_post_t -= THINK
+	if not Weapons.is_sniper(f.gun_id) or f.ammo <= 0 or f.downed:
+		_snipe_end(true)
+		return false
+	if f.zip_ride:
+		_snipe_end()
+		return false
+	var seen: bool = target != null and is_instance_valid(target) and visible_foes.has(target) and not target.downed
+	if (seen and tdist < SNIPE_CLOSE) or _wants_cover(tdist) or (_cover != Vector3.INF and _cover_t > 0.0):
+		_snipe_end()   # in its face, or hurt: the usual fight or run
+		return false
+	var lv := 0.5 if difficulty == "easy" else 1.0
+	if seen:
+		_peek_seen = _now()
+		_ambush_face = target.global_position + Vector3.UP * 1.3
+	# a peek under way: in behind the cover, out to the shot, in again
+	if _peek_hide != Vector3.INF:
+		_peek_left -= THINK
+		_peek_t -= THINK
+		if _peek_left <= 0.0 or _now() - _peek_seen > PEEK_LOST:
+			_peek_hide = Vector3.INF
+			_peek_cd = randf_range(4.0, 8.0)
+		else:
+			if _peek_in:
+				if _peek_t <= 0.0 and (f.global_position.distance_to(_peek_hide) < 1.5 or _peek_t < -2.5):
+					_peek_in = false
+					_peek_t = randf_range(PEEK_OUT[0], PEEK_OUT[1]) + 1.0   # (and the steps out)
+					_peek_ammo = f.ammo
+			elif f.ammo < _peek_ammo or _peek_t <= 0.0:
+				_peek_in = true
+				_peek_t = randf_range(PEEK_IN[0], PEEK_IN[1])
+			_set_state("peek", _peek_hide if _peek_in else _peek_out)
+			return true
+	# up at its post it shoots from there; anywhere else, someone at range: a peek if there's cover close, else steady
+	var posted := _post != Vector3.INF and _post_there
+	if seen and not posted and _steady_at == Vector3.INF and _peek_cd <= 0.0 and f.is_on_floor() and not f.on_ladder:
+		_peek_cd = randf_range(5.0, 9.0)
+		if randf() < clampf(0.45 + float(_p.caution), 0.0, 0.95) * lv:
+			var c := _find_cover(target)
+			if c != Vector3.INF and c.distance_to(f.global_position) < PEEK_COVER:
+				_snipe_end()
+				_peek_hide = c
+				_peek_out = f.global_position
+				_peek_in = true
+				_peek_t = randf_range(0.6, 1.4)
+				_peek_left = randf_range(PEEK_FOR[0], PEEK_FOR[1])
+				_snipe_low = randf() < 0.5
+				peeks += 1
+				_set_state("peek", _peek_hide)
+				return true
+		if randf() < STEADY_CHANCE * lv:
+			_snipe_end()
+			_steady_at = f.global_position
+			_steady_left = randf_range(STEADY_FOR[0], STEADY_FOR[1])
+			steadies += 1
+	if _steady_at != Vector3.INF:
+		_steady_left -= THINK
+		if _steady_left > 0.0 and _now() - _peek_seen < 2.0:
+			_set_state("steady", _steady_at)
+			return true
+		_steady_at = Vector3.INF
+	# its post: the climb, then the wait
+	if _post != Vector3.INF:
+		_post_left -= THINK
+		if not _post_there and f.global_position.distance_to(_post) < 1.6 and f.is_on_floor():
+			_post_there = true
+			_post_left = randf_range(POST_STAY[0], POST_STAY[1])
+			posts_reached += 1
+		if _post_left <= 0.0:
+			_snipe_end(true)
+			return false
+		_set_state("post", _post)
+		return true
+	if _post_t <= 0.0 and not seen and f.is_on_floor():
+		_post_t = randf_range(POST_EVERY[0], POST_EVERY[1])
+		if randf() < POST_CHANCE * clampf(float(_p.roof), 0.5, 1.6) * lv:
+			var pp := _pick_post()
+			if pp != Vector3.INF:
+				_post = pp
+				_post_there = false
+				_post_left = POST_TRIP
+				posts += 1
+				_set_state("post", _post)
+				return true
+	return false
+
+## a high spot to shoot from: of up to 24 of the map's tops within 80 m (not the one it's on), the one that sees the
+## most of 14 places people get to (8 on the open ground, 6 on the tops), standing, nearer ones a little ahead; the
+## way to face there (towards what it sees); and whether it sees as much from a crouch (_post_low: then it waits at
+## a crouch, else standing). The Mansion's roof sees little of its own lawns (they're narrow, under its edge), but
+## all of the roof
+func _pick_post() -> Vector3:
+	if game.cand_roof.is_empty() or game.cand_out.is_empty() or not agent.is_inside_tree():
+		return Vector3.INF
+	var me := f.global_position
+	var ground: Array[Vector3] = []
+	for i in 14:
+		var from: Array[Vector3] = game.cand_out if i < 8 else game.cand_roof
+		ground.append(from[randi() % from.size()] + Vector3.UP * 1.2)
+	var best := Vector3.INF
+	var best_s := 1.0   # (it has to see something)
+	for i in 24:
+		var c: Vector3 = game.cand_roof[randi() % game.cand_roof.size()]
+		var d := c.distance_to(me)
+		if d < 5.0 or d > 80.0:
+			continue
+		var eye := c + Vector3.UP * 1.9
+		var eye_low := c + Vector3.UP * 1.25
+		var n := 0
+		var n_low := 0
+		var mid := Vector3.ZERO
+		for g in ground:
+			if g.distance_to(eye) < SNIPE_REACH and g.distance_to(eye) > 6.0 and _clear_line(eye, g):
+				n += 1
+				mid += g
+				if _clear_line(eye_low, g):
+					n_low += 1
+		var sc := float(n) - d / 25.0
+		if sc > best_s:
+			best_s = sc
+			best = c
+			_post_yaw = atan2(mid.x / float(n) - c.x, mid.z / float(n) - c.z)
+			_post_low = n_low * 2 >= n
+	return best
+
+## down to a crouch of its own, or up from it (never out of one a low roof put it in)
+func _crouch(on: bool) -> void:
+	if f.downed or f.lying:
+		_low = false
+		return
+	if on == _low:
+		return
+	if on and (f.crouching or not f.is_on_floor()):
+		return
+	f._set_crouch(on)
+	if on:
+		_low = f.crouching
+	else:
+		_low = false
+		if f.crouching:
+			f._low_roof = true   # (no room to stand here: up by itself once there is)
 
 func _king_goal(tdist: float, fight_r: float) -> bool:
 	var k: Node = game.king
@@ -1701,13 +1910,15 @@ func _physics_process(dt: float) -> void:
 			else:
 				# shoots on the move only out to 20 m unless it's in the fight (AAA phase 7: fewer potshots across the house)
 				var hit_me: bool = f.last_by == target and _now() - f.last_hurt < 4.0
-				fire = tdist < (GUN_REACH if fighting or hit_me or _shop_fight(target) else float(_d.potshot)) and _gun_rhythm(dt)
+				var gid: String = f.current_weapon()
+				# (Sniper Splat!, 18 Dec) from a peek, a steady stop or its post, a sniper shoots as far as it sees
+				var sniping: bool = state in ["peek", "steady", "post"] and Weapons.is_sniper(gid)
+				fire = tdist < (SNIPE_REACH if sniping else (GUN_REACH if fighting or hit_me or _shop_fight(target) else float(_d.potshot))) and _gun_rhythm(dt)
 				# out to stop a carrier at the shop: no shots on the way, at them or anyone, unless they start it (§7; the
 				# review, 2 Dec, found guards tailing at 12 m inside their 14-20 m potshot range firing at the carrier)
 				if _contest != "" and _carrier != null and not _shop_fight(target) and not hit_me:
 					fire = false
 				# (Pete, 2 Dec) the launcher not inside its own blast, the shotgun only where its pellets still hurt (1v1's)
-				var gid: String = f.current_weapon()
 				if (gid == "rocket" and tdist < 7.5) or (gid == "shotgun" and tdist > 18.0):
 					fire = false
 				aim = tdist > 10.0 and Vector2(f.velocity.x, f.velocity.z).length() < 3.0
@@ -1746,7 +1957,10 @@ func _physics_process(dt: float) -> void:
 		want_yaw = _glass_yaw + sin(_now() * 0.9) * 0.8
 	elif move_dir.length() > 0.1:
 		want_yaw = atan2(move_dir.x, move_dir.z)
-	elif (state == "ambush" or state == "guard") and _ambush_face != Vector3.INF:   # waiting: watching the doorway or shop
+	elif state == "post" and _post_there:   # (Sniper Splat!) up at its post: a slow look round, either side of the open ground
+		want_yaw = _post_yaw + sin(_now() * 0.45 + float(get_instance_id() % 7)) * 1.1
+		want_pitch = -0.12
+	elif state in ["ambush", "guard", "peek", "steady"] and _ambush_face != Vector3.INF:   # waiting: watching the doorway, the shop, or where it last saw them
 		var fd := _ambush_face - f.global_position
 		want_yaw = atan2(fd.x, fd.z)
 	var turn: float = float(_d.turn) * dt * (1.6 if state != "fight" else 1.0)
@@ -1757,6 +1971,19 @@ func _physics_process(dt: float) -> void:
 		fire = false
 	f.in_fire = fire
 	f.in_aim = aim
+	# (Sniper Splat!, 18 Dec) at a crouch up at its post, stopped to shoot steady, for some peeks and some of a fight
+	if game.splat != null:
+		var low := false
+		match state:
+			"post":
+				low = _post_there and _post_low
+			"steady":
+				low = true
+			"peek":
+				low = _snipe_low and f.global_position.distance_to(_peek_hide if _peek_in else _peek_out) < 1.3
+			"fight":
+				low = _still and tvis and not Weapons.is_melee(f.current_weapon())
+		_crouch(low)
 	# (tier 2, 15 Dec) standing on a gun it would rather have, with nobody in sight close by: it swaps
 	if is_instance_valid(f.swap_offer) and f.swap_offer_t > 0.0 and _wants_swap(f.swap_offer) \
 			and not (tvis and target.global_position.distance_to(f.global_position) < 14.0):
@@ -2103,6 +2330,11 @@ func _fight_move(tdist: float, melee: bool, dt: float) -> Vector3:
 	if _strafe_t <= 0.0:   # steadier than 1v1's 0.5–1.3 s (Pete, 1 Dec: calmer)
 		_strafe_t = randf_range(1.0, 2.2)
 		_strafe_dir = -_strafe_dir
+		# (Sniper Splat!, 18 Dec) with a sniper, past SNIPE_CLOSE: half of these stretches it stands still at a crouch
+		_still = game.splat != null and not melee and Weapons.is_sniper(f.gun_id) and difficulty != "easy" and randf() < 0.5
+	if _still and tdist > SNIPE_CLOSE and not _wants_cover(tdist):
+		return Vector3.ZERO
+	_still = false if tdist <= SNIPE_CLOSE else _still
 	var strafe: float = float(_s.strafe) * float(_d.get("strafe_k", 1.0))
 	_dodge_t -= dt
 	var hop: float = float(_s.jump) + (DODGE * float(_d.dodge) if _dodge_t > 0.0 and not melee else 0.0)
@@ -2146,6 +2378,8 @@ var _rh_shots := 0
 func _count_shots() -> void:
 	if f.gun_id == _rh_gun and f.ammo < _rh_ammo:
 		_rh_shots += _rh_ammo - f.ammo
+		if state in ["peek", "steady", "post"]:
+			snipe_shots += _rh_ammo - f.ammo
 	_rh_ammo = f.ammo
 	_rh_gun = f.gun_id
 
