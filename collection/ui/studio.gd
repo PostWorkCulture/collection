@@ -19,6 +19,9 @@ class Stand extends Node3D:
 	var on_ladder := false
 	var ladder_n := Vector3.ZERO
 	var ladder_rungs := 0.0
+	var daze_t := 0.0     # (18 Dec: the face reads these, character_model.gd)
+	var hp := 100.0
+	var hp_max := 100.0
 	func is_on_floor() -> bool:
 		return true
 	func current_weapon() -> String:

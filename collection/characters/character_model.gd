@@ -800,8 +800,14 @@ func tick(dt: float, f) -> void:
 		_face_base = "happy"
 	elif _state == "fall" and f.velocity.y < -12.0:
 		_face_base = "shock"
+	elif float(f.daze_t) > 0.0:   # (18 Dec, the review's C9: these three kept the smile) stunned
+		_face_base = "shock"
 	elif _fire_t > 0.7 or _swing_e >= 0.0:
 		_face_base = "cross"
+	elif _threatened(f, dt):   # a gun aimed at her: she scowls back
+		_face_base = "cross"
+	elif float(f.hp) < float(f.hp_max) * 0.3:   # low on health
+		_face_base = "hurt"
 	else:
 		_face_base = ""
 	_blink(dt, not f.alive)
@@ -1118,6 +1124,36 @@ var _face_now := {"curve": 0.0, "open": 0.0, "wide": 1.0, "big": 1.0, "tilt": 0.
 var _face_k := 0.0                # 0: her own face .. 1: all the look
 var _face_sent := -1.0
 var _mouth_z := 8.0               # her own mouth's bend
+
+## (18 Dec, the review's C9) someone close enough to see has a gun up on her (aimed, or just fired) and its aim passes
+## within 0.9 m of her body. No wall check: it's only her face. Looked at five times a second
+var _threat_t := 0.0
+var _threat := false
+func _threatened(f: Node, dt: float) -> bool:
+	_threat_t -= dt
+	if _threat_t > 0.0:
+		return _threat
+	_threat_t = 0.2
+	_threat = false
+	var g: Node = f.get("game")
+	if g == null:
+		return false
+	var body: Vector3 = f.global_position + Vector3.UP * 1.0
+	for o in g.fighters:
+		if o == f or not o.alive or o.downed or String(o.slot) != "gun" or String(o.gun_id) == "":
+			continue
+		if not (o.ads or (o.model != null and float(o.model.get("_fire_t")) > 0.0)) or not o.can_hurt(f):
+			continue
+		var to: Vector3 = body - (o.eye_pos() as Vector3)
+		var d := to.length()
+		if d > 40.0 or d < 0.5:
+			continue
+		var dir: Vector3 = o.aim_forward()
+		var along := to.dot(dir)
+		if along > 0.0 and (to - dir * along).length() < 0.9:
+			_threat = true
+			break
+	return _threat
 
 ## wear a look (one of FACES) for `secs`; a new one replaces the last
 func face(look: String, secs: float) -> void:
