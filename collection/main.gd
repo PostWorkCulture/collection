@@ -1440,7 +1440,12 @@ func _sound_checks() -> void:
 		var sp := n as AudioStreamPlayer3D
 		if sp.stream is AudioStreamOggVorbis and (sp.stream as AudioStreamOggVorbis).loop:
 			bed_buses[String(sp.bus)] = int(bed_buses.get(String(sp.bus), 0)) + 1
-	_log("AUTOTEST mix: %s; looping beds by bus %s (want Beds sends to SFX, ducked by Weapons; Music ducked by Weapons; Master limited at -0.8 dB; every bed on Beds)" % [Sfx.mix_report(), str(bed_buses)])
+	var hb_bus := "-"
+	if heartbeat:
+		for c in heartbeat.get_children():
+			if c is AudioStreamPlayer:
+				hb_bus = String((c as AudioStreamPlayer).bus)
+	_log("AUTOTEST mix: %s; looping beds by bus %s; the heartbeat on %s (want Beds sends to SFX, ducked by Weapons; Music ducked by Weapons; Heartbeat sends to SFX, not ducked; Master limited at -0.8 dB; every bed on Beds; the heartbeat on Heartbeat)" % [Sfx.mix_report(), str(bed_buses), hb_bus])
 	var shot_of := {}      # shot sound -> the guns that play it at pitch 1
 	var no_file: Array = []
 	var off_bus: Array = []

@@ -26,6 +26,7 @@ const TRIM_DB := {"hdr": 9.0, "kar": 9.0, "m4": 4.0, "swordhit": -6.0}
 const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
 const BEDS := "Beds"                # the looping beds' bus (looping())
+const HEART := "Heartbeat"          # (18 Dec, the review's S9) the endgame heartbeat's own bus, under the Effects volume
 const DUCK := {"threshold": -22.0, "ratio": 2.5, "attack_us": 15000.0, "release_ms": 500.0}   # Beds, keyed from Weapons (-24 and 3 took 11.5 dB off with your own MP5 held: too much)
 const MUSIC_DUCK := {"threshold": -20.0, "ratio": 1.6, "attack_us": 20000.0, "release_ms": 700.0}   # Music, the same way
 const CEILING_DB := -0.8            # the Master limiter's
@@ -71,6 +72,11 @@ static func setup() -> void:
 		duck.release_ms = DUCK.release_ms
 		duck.sidechain = "Weapons"
 		AudioServer.add_bus_effect(bi, duck)
+	if AudioServer.get_bus_index(HEART) < 0:   # (18 Dec) not the Music bus: music off kept it quiet, gunfire ducked it
+		AudioServer.add_bus()
+		var hi := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(hi, HEART)
+		AudioServer.set_bus_send(hi, "SFX")
 	var mi := AudioServer.get_bus_index("Music")
 	var music_ducked := false
 	for fx in AudioServer.get_bus_effect_count(mi):
@@ -267,7 +273,12 @@ static func mix_report() -> String:
 		var e := AudioServer.get_bus_effect(0, fx)
 		if e is AudioEffectHardLimiter:
 			ceiling = (e as AudioEffectHardLimiter).ceiling_db
-	return "Beds sends to %s, ducked by %s; Music ducked by %s; Master limited at %.1f dB" % [AudioServer.get_bus_send(bi), key, mkey, ceiling]
+	var hb := AudioServer.get_bus_index(HEART)
+	var hkey := "none"
+	for fx in AudioServer.get_bus_effect_count(hb):
+		if AudioServer.get_bus_effect(hb, fx) is AudioEffectCompressor:
+			hkey = "ducked"
+	return "Beds sends to %s, ducked by %s; Music ducked by %s; Heartbeat sends to %s, %s; Master limited at %.1f dB" % [AudioServer.get_bus_send(bi), key, mkey, AudioServer.get_bus_send(hb), "not ducked" if hkey == "none" else "ducked", ceiling]
 
 ## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues
 static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX") -> void:

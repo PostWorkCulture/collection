@@ -4,8 +4,10 @@ extends Node
 ## PollyannaMedia on Freesound, sound 541434, CC0; its first lub-dub, bass boosted) played on a timer. Silent until
 ## someone has 8 stars; then it beats for everyone, faster and louder at 9, at 10, and fastest while a cash-in runs.
 ## Within each stage it speeds up over RAMP seconds, so it keeps quickening. Stops when nobody has 8, or the match
-## ends. On the Music bus, so the Music volume turns it down.
+## ends. On its own bus, Heartbeat, under the Effects volume (18 Dec, the review's S9: it was on the Music bus, so turning
+## the music off lost the warning and gunfire ducked it).
 
+const Sfx := preload("res://audio/sfx.gd")
 const STREAM := "res://audio/music/heartbeat.mp3"
 const RAMP := 20.0   # seconds to go from a stage's first speed to its last
 # leader's stars -> [beats a minute at first, after RAMP, volume dB at first, after RAMP]
@@ -24,10 +26,11 @@ var _turn := 0
 func setup(_p: Node, g: Node) -> void:
 	game = g
 	var s: AudioStream = load(STREAM) if ResourceLoader.exists(STREAM) else AudioStreamMP3.load_from_file(STREAM)
+	Sfx.setup()
 	for i in 3:   # beats overlap at speed: take turns
 		var a := AudioStreamPlayer.new()
 		a.stream = s
-		a.bus = "Music"
+		a.bus = Sfx.HEART
 		add_child(a)
 		_players.append(a)
 
