@@ -222,6 +222,10 @@ func _ready() -> void:
 	menu.quit_to_menu.connect(_on_quit_to_menu)
 	menu.reset_position.connect(_on_reset_position)
 	menu.settings_changed.connect(_on_settings_changed)
+	# (18 Dec, the review's T10) a controller you were playing with comes unplugged: the match pauses, as on losing focus
+	Input.joy_connection_changed.connect(func(_d: int, connected: bool):
+		if not connected and player != null and player.get("_pad_used"):
+			_pause_for_focus())
 	menu.select_shown.connect(func(i: int):
 		backdrop.stop()
 		if line_up:
