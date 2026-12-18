@@ -7987,8 +7987,14 @@ func _bots_match(cfg: Dictionary) -> void:
 			tot += int(areas[k])
 		var keys: Array = areas.keys()
 		keys.sort_custom(func(a, b): return int(areas[a]) > int(areas[b]))
-		_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d, frames held up in deep water %d, pushed out of a flooding cave %d, stars the tide floated out %d; the tide %s at %.2f m" % [level.map, ", ".join(keys.map(func(k): return "%s %d%%" % [k, roundi(100.0 * int(areas[k]) / maxf(1.0, tot))])), ziplines.rides,
-				game.fighters.reduce(func(a, f): return a + int(f.rides), 0), level.site.pads.reduce(func(a, p): return a + int(p.fires), 0), level.site.floats, level.site.pushes, level.site.floated_stars, level.site.tide_state, level.site.level_y])
+		var parts: String = ", ".join(keys.map(func(k): return "%s %d%%" % [k, roundi(100.0 * int(areas[k]) / maxf(1.0, tot))]))
+		var lift_rides: int = game.fighters.reduce(func(a, f): return a + int(f.rides), 0)
+		var pad_fires: int = level.site.pads.reduce(func(a, p): return a + int(p.fires), 0)
+		if "tide_state" in level.site:
+			_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d, frames held up in deep water %d, pushed out of a flooding cave %d, stars the tide floated out %d; the tide %s at %.2f m" % [level.map, parts, ziplines.rides,
+					lift_rides, pad_fires, level.site.floats, level.site.pushes, level.site.floated_stars, level.site.tide_state, level.site.level_y])
+		else:   # (a map with no tide: Toybox)
+			_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d" % [level.map, parts, ziplines.rides, lift_rides, pad_fires])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took

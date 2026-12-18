@@ -1,0 +1,774 @@
+extends Node3D
+## Toybox, the fourth map (DESIGN.md §9d, docs/collection/plan_toybox.md): a child's bedroom 30 times life size, you a
+## toy figure 7.5 cm tall. Phase 1, the grey box: the room, every piece of furniture and big toy as plain blocks, every
+## way up, the spawns, shops, star spots, the crown's stand and what the bots' map needs. Nothing moves yet (the rides
+## are phase 2, the toys that harm phase 3) and nothing is dressed (phases 4 and 5).
+## North is the window wall (-z). The floor is y 0; the rug's top 0.3. Built with the Cove's kit (level/cove_kit.gd:
+## boxes, stairs, walls with openings, one merged mesh per finish), drawn here in plain colours of its own.
+## What the game asks of a map's builder is listed at the top of level/maps.gd.
+
+const Kit := preload("res://level/cove_kit.gd")
+const JumpPad := preload("res://jump_pad/jump_pad.gd")
+const MinimapPlan := preload("res://ui/minimap_plan.gd")
+
+const HX := 75.0             # the room: x -75..75
+const HZ := 65.0             # z -65..65
+const CEIL := 72.0           # the ceiling (out of reach)
+const TUN := 3.2             # the mouse tunnel inside the west and south walls: its width
+const TUN_H := 3.4           # and its height
+const RUG := Vector3(2.0, 0.0, 6.0)
+const RUG_R := 25.0
+const RUG_H := 0.3           # (under the 0.55 m step: run straight onto it)
+const DOOR := 3.0            # a way through for people (2.6 m or more: Pete, 13 Dec)
+const DOOR_H := 3.3
+const KEEP_TOP := Vector3(-1.4, 15.0, 9.4)   # the crown's stand, on the castle's keep
+const HOLE := 4.5            # the least width of a hole you are meant to fall through (see the keep's trapdoor)
+const SLIDE := 56.0          # degrees: a slide (steeper than `slope`, so nobody walks up it)
+
+## the grey box's colours, by the kit's finish names: the room's wood, the toys' own colours
+const GREY := {"wood": "#c79b63", "wood_dark": "#8d6a45", "cream": "#ece4d2", "white": "#f4f1ea", "blue": "#6f8fd0",
+		"navy": "#4e73ad", "red": "#d9534a", "sand": "#cfae7c", "coral": "#e79aa9", "yellow": "#f2cf5e", "mint": "#9fd0b4",
+		"stone": "#b9b4aa", "berry": "#b4505a", "sage": "#7d9c84", "metal": "#8a9199", "trim": "#f7f3ea"}
+
+var level: Node3D
+var kit                       # cove_kit.gd: everything in the room
+var shell                     # cove_kit.gd: the room itself (floor, walls, ceiling, the tunnel): casts no shadow
+var spawns: Array = []
+var shops: Array = []
+var ground_spots: Array[Vector3] = []
+var inside_spots: Array[Vector3] = []
+var top_spots: Array[Vector3] = []
+var zips: Array = []          # the vertical zips: {box, n, over, edge} (level.roof_zips too)
+var pads: Array = []          # the launch pads
+var _warps: Array = []        # one-way bot links: {a, b, t, c}
+var _ladders: Array = []      # the white ladders, as the layout lists them (lift_links)
+var _twins: Array = []        # spots where a star always comes as two (the wardrobe's top, the wall shelf)
+var _decks: Array = []        # where people stand: [x0, x1, z0, z1, y, kind, name]
+var places := {}              # name -> where you stand at it (the checks' routes)
+var perches := {}             # name -> where a sniper stands (the checks' sight lines)
+var slope := 50.0
+var climb_help := true
+var clear_links := true       # (collection_game.gd) no bot links through a shelf or a floor
+
+func build(lv: Node3D) -> void:
+	level = lv
+	name = "Toybox"
+	var sh := Node3D.new()
+	sh.name = "Room"
+	add_child(sh)
+	shell = Kit.new(sh)
+	kit = Kit.new(self)
+	for k in [shell, kit]:
+		for f in GREY:
+			k.looks[f] = _plain(Color(String(GREY[f])))
+	_room()
+	_castle()
+	await lv.breathe("room, castle")
+	_bed()
+	_box_fort()
+	_windowsill()
+	await lv.breathe("bed, fort, windowsill")
+	_chair_and_desk()
+	_marble_run()
+	_bookcase()
+	await lv.breathe("desk, marble run, bookcase")
+	_wardrobe()
+	_dollhouse()
+	_chest_and_horse()
+	_floor_things()
+	await lv.breathe("wardrobe, dollhouse, chest")
+	shell.commit()
+	kit.commit()
+	for c in sh.get_children():
+		if c is GeometryInstance3D:
+			# (the grey box's light: the room's shell casts no shadow and blocks no bounce light, so the room is lit like
+			# the open air till the art phase lights it through its window, plan section 5)
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			(c as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# the dark places: a warm light each, no shadows (the fairy lights' and the torch's stand-ins)
+	for l in [[-66.0, 6.5, -46.0, 30.0], [-58.0, 6.5, -16.0, 30.0], [26.0, 14.0, 57.0, 34.0], [66.0, 4.0, -57.0, 14.0], [53.5, 3.6, -57.5, 9.0],
+			[2.0, 5.0, 6.0, 9.0], [-29.0, 5.0, -57.0, 16.0], [-15.0, 5.0, -52.0, 18.0], [-66.0, 6.0, 47.0, 16.0]]:
+		var o := OmniLight3D.new()
+		o.position = Vector3(l[0], l[1], l[2])
+		o.omni_range = float(l[3])
+		o.light_color = Color("#ffd9a0")
+		o.light_energy = 1.4
+		o.shadow_enabled = false
+		add_child(o)
+	_spawns_and_shops()
+	_find_spots()
+	await lv.breathe("spots")
+
+func _plain(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.85
+	return m
+
+# ---------------------------------------------------------------- building helpers
+
+## a box by its corners
+func _b(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float, fin: String, solid := true, k = null) -> void:
+	(k if k else kit).box(Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, y1 - y0, z1 - z0), fin, Basis(), solid)
+
+## a floor people stand on, top at y, `t` thick, with a hole in it (x0, z0, sx, sz) or none
+func _slab(x0: float, x1: float, z0: float, z1: float, y: float, t: float, fin: String, hole := Rect2()) -> void:
+	kit._slab_with_hole(x0, z0, x1 - x0, z1 - z0, y - t * 0.5, t, hole, fin)
+
+## where people stand (the star spots, and the bots' time in each part): kind "" (the floor's share, or indoors where
+## something roofs it), "top" (the high places: the roofs' share) or "twin" (a top where a star always comes as two)
+func _deck(x0: float, x1: float, z0: float, z1: float, y: float, kind := "", nm := "") -> void:
+	_decks.append([x0, x1, z0, z1, y, kind, nm])
+
+## a vertical zip (balloons, a cord): its foot `m` out from the face, n out from the face towards the rider, up to
+## `top`, setting you down at `on`
+func _zip(foot: Vector3, top: float, on: Vector3, n: Vector3, nm := "") -> void:
+	var z := {"box": AABB(Vector3(foot.x - 0.3, foot.y, foot.z - 0.3), Vector3(0.6, top - foot.y, 0.6)), "n": n,
+			"over": on + Vector3.UP * 0.02, "edge": Vector3(foot.x - n.x * 1.1, top + 0.3, foot.z - n.z * 1.1)}
+	level.roof_zips.append(z)
+	zips.append(z)
+	if nm != "":
+		places[nm] = foot + n * 1.5
+
+## a zip from one high place down to another, one way
+func _cross(from: Vector3, to: Vector3, sag := 2.0) -> void:
+	level.cross_zips.append({"pad": from, "to": to, "sag": sag, "kit": true})
+
+func _pad(at: Vector3, land: Vector3, nm: String) -> void:
+	var p := JumpPad.new()
+	p.land = land
+	add_child(p)
+	p.global_position = at
+	pads.append(p)
+	kit.aabbs.append(AABB(at + Vector3(-0.9, 0, -0.9), Vector3(1.8, 0.2, 1.8)))   # (no star or weapon lands on it)
+	var out := Vector3(at.x - land.x, 0, at.z - land.z).normalized()
+	var a := at + out * 1.8
+	_warps.append({"a": [a.x, at.y, a.z], "b": [land.x, land.y, land.z], "t": [at.x, at.z], "c": 3.0})
+	places[nm] = at
+
+## a white ladder (DESIGN.md §10) up a face: its middle at the foot, the height it reaches, `out` from the face
+func _ladder(foot: Vector3, top: float, out: Vector3) -> void:
+	var c := foot + out * 0.2
+	var side := Vector3(out.z, 0, -out.x)
+	var box := AABB(Vector3(c.x - 0.45, foot.y - 0.1, c.z - 0.45), Vector3(0.9, top - foot.y + 0.1, 0.9))
+	level.ladders.append(box)
+	level.ladder_normals.append(out)
+	_ladders.append({"b": [box.position.x, box.position.y, box.position.z, box.end.x, box.end.y, box.end.z], "nx": -out.x, "nz": -out.z})
+	var bs := Basis(side, Vector3.UP, out)
+	for s: float in [-0.4, 0.4]:
+		kit.box(c + side * s + Vector3.UP * (top - foot.y) * 0.5, Vector3(0.08, top - foot.y, 0.08), "white", bs, false)
+	var y := foot.y + 0.35
+	while y < top - 0.1:
+		kit.box(Vector3(c.x, y, c.z), Vector3(0.8, 0.06, 0.06), "white", bs, false)
+		y += 0.4
+
+## a flight of steps a to b, standing on whatever is under it
+func _stair(a: Vector3, b: Vector3, w: float, fin: String) -> void:
+	kit.stair(a, b, w, fin, minf(a.y, b.y) - 0.3)
+
+# ---------------------------------------------------------------- the room
+
+func _room() -> void:
+	var x0 := -HX - 1.0 - TUN - 0.8
+	var z1 := HZ + 1.0 + TUN + 0.8
+	_b(x0, HX + 1.0, -1.0, 0.0, -HZ - 1.0, z1, "wood", true, shell)
+	_b(x0, HX + 1.0, CEIL, CEIL + 1.0, -HZ - 1.0, z1, "white", true, shell)
+	# the north wall, with the window over the sill (glass in it: nobody gets out)
+	shell.wall(Vector3(-HX - 1.0, 0, -HZ - 0.5), Vector3(HX + 1.0, 0, -HZ - 0.5), CEIL, [[HX + 1.0 - 2.0, HX + 1.0 + 44.0, 27.0, 60.0]], "cream", 1.0)
+	shell.solid_box(Vector3(21.0, 43.5, -HZ - 0.5), Vector3(46.0, 33.0, 0.6), "cream")
+	_b(HX, HX + 1.0, 0.0, CEIL, -HZ - 1.0, z1, "cream", true, shell)
+	# the west wall: the mouse hole by the door, and the knothole into the toy chest
+	shell.wall(Vector3(-HX - 0.5, 0, -HZ - 1.0), Vector3(-HX - 0.5, 0, HZ + 1.0), CEIL,
+			[[HZ + 1.0 + 36.0, HZ + 1.0 + 36.0 + DOOR, 0.0, DOOR_H], [HZ + 1.0 + 45.5, HZ + 1.0 + 45.5 + DOOR, 0.0, DOOR_H]], "cream", 1.0)
+	# the south wall: the ways out of the tunnel into the dollhouse and the back of the wardrobe
+	shell.wall(Vector3(-HX - 1.0, 0, HZ + 0.5), Vector3(HX + 1.0, 0, HZ + 0.5), CEIL,
+			[[HX + 1.0 - 14.5, HX + 1.0 - 14.5 + DOOR, 0.0, DOOR_H], [HX + 1.0 + 24.5, HX + 1.0 + 24.5 + DOOR, 0.0, DOOR_H]], "cream", 1.0)
+	# the mouse tunnel: inside the west wall from the mouse hole south, then inside the south wall east to the wardrobe
+	var tx0 := -HX - 1.0 - TUN
+	var tz1 := HZ + 1.0 + TUN
+	_b(tx0 - 0.8, tx0, 0.0, CEIL, 33.0, z1, "cream", true, shell)                      # its outer walls
+	_b(tx0 - 0.8, HX + 1.0, 0.0, CEIL, tz1, z1, "cream", true, shell)
+	_b(tx0, -HX - 1.0, 0.0, TUN_H + 0.6, 33.0, 34.0, "cream", true, shell)             # its ends
+	_b(30.0, 31.0, 0.0, TUN_H + 0.6, HZ + 1.0, tz1, "cream", true, shell)
+	_b(tx0, -HX - 1.0, TUN_H, TUN_H + 0.6, 34.0, tz1, "cream", true, shell)            # its ceiling
+	_b(-HX - 1.0, 30.0, TUN_H, TUN_H + 0.6, HZ + 1.0, tz1, "cream", true, shell)
+	_b(tx0 - 0.8, -HX - 1.0, 0.0, CEIL, -HZ - 1.0, 33.0, "cream", true, shell)         # (the rest of the west wall's back)
+	_deck(tx0, -HX - 1.0, 34.0, tz1, 0.0, "in", "tunnel")
+	_deck(-HX - 1.0, 30.0, HZ + 1.0, tz1, 0.0, "in", "tunnel")
+	_deck(-HX, HX, -HZ, HZ, 0.0, "", "floor")
+	# the door on the west wall (out of bounds: drawn only)
+	_b(-HX, -HX + 0.1, 0.0, 60.0, 10.0, 34.0, "white", false, shell)
+	places["the mouse hole"] = Vector3(-HX + 2.0, 0, 37.5)
+	# the rug
+	kit.lathe(RUG, [Vector2(RUG_R, 0.0), Vector2(RUG_R, RUG_H), Vector2(0.0, RUG_H)], "navy", 48, true)
+
+# ---------------------------------------------------------------- the brick castle, on the rug
+
+func _castle() -> void:
+	var x0 := -11.0
+	var x1 := 15.0
+	var z0 := -7.0
+	var z1 := 19.0
+	var wy := 9.0
+	# the walls, their tops a walkway 3 m wide; a gate north and south
+	kit.wall(Vector3(x0 + 5.0, 0, z0 + 1.5), Vector3(x1 - 5.0, 0, z0 + 1.5), wy, [[6.0, 10.0, 0.0, 4.5]], "red", 3.0)
+	kit.wall(Vector3(x0 + 5.0, 0, z1 - 1.5), Vector3(x1 - 5.0, 0, z1 - 1.5), wy, [[6.0, 10.0, 0.0, 4.5]], "red", 3.0)
+	_b(x0, x0 + 3.0, 0.0, wy, z0 + 5.0, z1 - 5.0, "red")
+	_b(x1 - 3.0, x1, 0.0, wy, z0 + 5.0, z1 - 5.0, "red")
+	_deck(x0 + 5.0, x1 - 5.0, z0, z0 + 3.0, wy, "", "castle")
+	_deck(x0 + 5.0, x1 - 5.0, z1 - 3.0, z1, wy, "", "castle")
+	_deck(x0, x0 + 3.0, z0 + 5.0, z1 - 5.0, wy, "", "castle")
+	_deck(x1 - 3.0, x1, z0 + 5.0, z1 - 5.0, wy, "", "castle")
+	# four towers, 18 m: a white ladder up each from the walkway
+	for cx: float in [x0, x1 - 5.0]:
+		for cz: float in [z0, z1 - 5.0]:
+			_b(cx, cx + 5.0, 0.0, 18.0, cz, cz + 5.0, "red")
+			_deck(cx, cx + 5.0, cz, cz + 5.0, 18.0, "top", "castle towers")
+			var east := cx < 0.0
+			_ladder(Vector3(cx + 5.0 if east else cx, wy, cz + (1.5 if cz < 0.0 else 3.5)), 18.0, Vector3(1.0 if east else -1.0, 0, 0))
+	perches["H castle tower"] = Vector3(x0 + 2.5, 18.0, z0 + 2.5)
+	# up from the courtyard to the walkway: a flight along the west wall and one along the east
+	_stair(Vector3(x0 + 4.4, RUG_H, 14.0), Vector3(x0 + 4.4, wy, 2.0), 2.8, "stone")
+	_stair(Vector3(x1 - 4.4, RUG_H, -2.0), Vector3(x1 - 4.4, wy, 10.0), 2.8, "stone")
+	# the keep, 15 m: the dungeon inside at the ground (a gate out to the courtyard), a trapdoor down into it from the top
+	var kx0 := -2.5
+	var kx1 := 6.5
+	var kz0 := 1.5
+	var kz1 := 10.5
+	kit.wall(Vector3(kx0, 0, kz0 + 0.5), Vector3(kx1, 0, kz0 + 0.5), 14.5, [], "red", 1.0)
+	kit.wall(Vector3(kx0, 0, kz1 - 0.5), Vector3(kx1, 0, kz1 - 0.5), 14.5, [[1.2, 1.2 + DOOR, 0.0, DOOR_H]], "red", 1.0)
+	_b(kx0, kx0 + 1.0, 0.0, 14.5, kz0 + 1.0, kz1 - 1.0, "red")
+	_b(kx1 - 1.0, kx1, 0.0, 14.5, kz0 + 1.0, kz1 - 1.0, "red")
+	# (the trapdoor: 4.5 m. A hole you fall through is HOLE or more across: the pull-up (fighter._mantle) reaches 1.25 m
+	# up, and at a run you cross a smaller one before you've dropped that far and are pulled up onto its far side. Played
+	# live at 2.6 and 3.6 m: run straight across. And a bot whose way down was a 3.2 m hole crossed it over and over)
+	_slab(kx0, kx1, kz0, kz1, 15.0, 0.5, "red", Rect2(-0.25, 3.75, HOLE, HOLE))
+	_deck(kx0, kx1, kz0, kz1, 15.0, "", "castle")
+	_deck(kx0 + 1.0, kx1 - 1.0, kz0 + 1.0, kz1 - 1.0, RUG_H, "in", "castle dungeon")
+	_zip(Vector3(4.0, RUG_H, kz1 + 0.8), 15.0, Vector3(4.0, 15.0, kz1 - 1.6), Vector3(0, 0, 1), "the keep's zip")
+	_zip(Vector3(-0.5, RUG_H, kz0 - 0.8), 15.0, Vector3(-0.5, 15.0, kz0 + 1.6), Vector3(0, 0, -1))
+	# the walkway runs right round: a landing inside each corner joins two walls' tops past the tower between them, and
+	# each flight of steps ends on one (the first grey box had none: the north and south walls and all four towers could
+	# not be reached, and a bot sent for a star up there rode the keep's zip up and down all match)
+	for c: Array in [[x0 + 3.0, kx0, z0 + 3.0, 2.0], [kx1, x1 - 3.0, z0 + 3.0, 2.0], [x0 + 3.0, kx0, 10.0, z1 - 3.0], [kx1, x1 - 3.0, 10.0, z1 - 3.0]]:
+		_slab(c[0], c[1], c[2], c[3], wy, 0.6, "red")
+		_deck(c[0], c[1], c[2], c[3], wy, "", "castle")
+	places["the castle's courtyard"] = Vector3(2.0, RUG_H, 13.0)
+	places["the keep's top"] = KEEP_TOP
+	# the bouncy ball by the east wall, up onto its walkway (Hide & Seek's jail takes the open ground west of the castle)
+	_pad(Vector3(x1 + 4.0, RUG_H, 6.0), Vector3(x1 - 1.5, wy, 6.0), "the bouncy ball")
+
+# ---------------------------------------------------------------- the bed, the den under it, the wall shelf
+
+func _bed() -> void:
+	var x0 := -HX
+	var x1 := -43.0
+	var z0 := -62.0
+	var z1 := -3.0
+	_b(x0, x1, 0.0, 30.0, -HZ, z0, "wood_dark")                       # the headboard: a ledge 3 m wide
+	_deck(x0, x1, -HZ, z0, 30.0, "top", "headboard")
+	perches["E headboard"] = Vector3(-59.0, 30.0, -63.5)
+	_b(x0, x1, 9.0, 15.0, z0, z1, "blue")                              # the mattress
+	_deck(x0, x1, z0, z1, 15.0, "", "bed")
+	for lx: float in [x0, x1 - 3.0]:                                   # its legs: the den between them
+		for lz: float in [z0, z1 - 3.0]:
+			_b(lx, lx + 3.0, 0.0, 9.0, lz, lz + 3.0, "wood_dark")
+	# the den: shoeboxes and a slipper for cover
+	_b(-70.0, -62.0, 0.0, 4.0, -50.0, -45.0, "sand")
+	_b(-58.0, -52.0, 0.0, 3.0, -38.0, -30.0, "sand")
+	_b(-71.0, -66.0, 0.0, 5.0, -24.0, -16.0, "sand")
+	_b(-56.0, -49.0, 0.0, 2.6, -14.0, -10.0, "coral")
+	places["the den"] = Vector3(-60.0, 0, -26.0)
+	# the duvet's hills, in steps you jump
+	_b(-70.0, -56.0, 15.0, 16.5, -44.0, -32.0, "navy")
+	_b(-67.0, -59.0, 16.5, 18.0, -41.5, -34.5, "navy")
+	_b(-65.0, -61.0, 18.0, 19.0, -39.5, -36.5, "navy")
+	_b(-58.0, -46.0, 15.0, 16.5, -26.0, -17.0, "navy")
+	_b(-55.0, -49.0, 16.5, 18.0, -24.0, -19.0, "navy")
+	# the pillow fort at the head: three pillows and a front with a way in, a blanket over them, a cushion on top
+	_b(-73.0, -68.0, 15.0, 21.5, -62.0, -49.0, "white")
+	_b(-50.0, -45.0, 15.0, 21.5, -62.0, -49.0, "white")
+	_b(-68.0, -50.0, 15.0, 21.5, -62.0, -58.0, "white")
+	kit.wall(Vector3(-68.0, 15.0, -49.5), Vector3(-50.0, 15.0, -49.5), 6.5, [[7.5, 7.5 + DOOR, 0.0, DOOR_H]], "white", 1.0)
+	_slab(-73.0, -45.0, -62.0, -49.0, 22.0, 0.5, "coral")
+	_deck(-73.0, -45.0, -62.0, -49.0, 22.0, "", "pillow fort")
+	_deck(-68.0, -50.0, -58.0, -50.0, 15.0, "in", "pillow fort")
+	_b(-66.0, -52.0, 22.0, 26.0, -62.0, -53.0, "white")
+	_deck(-66.0, -52.0, -62.0, -53.0, 26.0, "top", "pillow fort")
+	_stair(Vector3(-71.0, 15.0, -38.0), Vector3(-71.0, 22.0, -48.8), 3.0, "coral")     # the duvet up onto the blanket
+	_stair(Vector3(-46.5, 22.0, -57.0), Vector3(-52.0, 26.0, -57.0), 3.0, "coral")     # the blanket up onto the cushion
+	_stair(Vector3(-62.0, 26.0, -54.0), Vector3(-62.0, 30.0, -61.9), 3.0, "coral")     # the cushion up onto the headboard
+	places["inside the pillow fort"] = Vector3(-59.0, 15.0, -54.0)
+	# the wall shelf over the bed, 42 m: balloons up to it from the blanket
+	_b(x0, -69.0, 41.0, 42.0, -52.0, -20.0, "wood_dark")
+	_deck(x0, -69.0, -52.0, -20.0, 42.0, "twin", "wall shelf")
+	for tz: float in [-44.0, -36.0, -27.0]:
+		_b(-74.0, -72.0, 42.0, 45.0, tz, tz + 2.0, "yellow")
+	_zip(Vector3(-68.2, 22.0, -51.0), 42.0, Vector3(-70.6, 42.0, -51.0), Vector3(1, 0, 0), "the shelf's balloons")
+	perches["B wall shelf"] = Vector3(-70.0, 42.0, -32.0)
+	# onto the mattress: a cord at its foot, a launch pad, and the hanging blanket (a slide down)
+	_zip(Vector3(-68.0, 0, z1 + 0.8), 15.0, Vector3(-68.0, 15.0, z1 - 1.6), Vector3(0, 0, 1), "the bed's cord")
+	_pad(Vector3(-37.0, 0, -8.0), Vector3(-47.0, 15.0, -8.0), "the launch pad by the bed")
+	var run := 15.0 / tan(deg_to_rad(SLIDE))
+	kit.ramp(Vector3(x1 + run, 0.0, -30.0), Vector3(x1, 15.0, -30.0), 6.0, 0.5, "navy")
+	places["the bed's foot"] = Vector3(-59.0, 15.0, -8.0)
+
+# ---------------------------------------------------------------- the box fort
+
+func _box_fort() -> void:
+	var x0 := -36.0
+	var x1 := -8.0
+	var z0 := -HZ
+	var z1 := -40.0
+	var f1 := 7.5
+	var top := 15.0
+	var t := 0.6
+	var win := [8.5, 11.5]   # the upstairs windows: up from the wall's foot
+	# its outside: flap doors at the ground, open windows upstairs
+	kit.wall(Vector3(x0, 0, z1 - t * 0.5), Vector3(x1, 0, z1 - t * 0.5), top, [[6.0, 6.0 + DOOR, 0.0, DOOR_H], [21.0, 21.0 + DOOR, 0.0, DOOR_H],
+			[10.5, 14.9, win[0], win[1]], [15.9, 20.3, win[0], win[1]]], "sand", t)
+	kit.wall(Vector3(x0, 0, z0 + t * 0.5), Vector3(x1, 0, z0 + t * 0.5), top, [], "sand", t)
+	kit.wall(Vector3(x0 + t * 0.5, 0, z0 + t), Vector3(x0 + t * 0.5, 0, z1 - t), top, [[12.4, 12.4 + DOOR, 0.0, DOOR_H], [16.5, 20.9, win[0], win[1]]], "sand", t)
+	kit.wall(Vector3(x1 - t * 0.5, 0, z0 + t), Vector3(x1 - t * 0.5, 0, z1 - t), top, [[0.4, 0.4 + DOOR, 0.0, DOOR_H], [16.5, 20.9, win[0], win[1]]], "sand", t)
+	# inside at the ground: two walls make three rooms
+	kit.wall(Vector3(-22.0, 0, z0 + t), Vector3(-22.0, 0, z1 - t), f1 - 0.5, [[7.0, 7.0 + DOOR, 0.0, DOOR_H]], "sand", t)
+	kit.wall(Vector3(x0 + t, 0, -51.0), Vector3(-22.3, 0, -51.0), f1 - 0.5, [[2.0, 2.0 + DOOR, 0.0, DOOR_H]], "sand", t)
+	# upstairs: one wall, two ways through
+	kit.wall(Vector3(-32.0, f1, -51.5), Vector3(-12.0, f1, -51.5), top - 0.5 - f1, [[3.0, 3.0 + DOOR, 0.0, DOOR_H], [13.0, 13.0 + DOOR, 0.0, DOOR_H]], "sand", t)
+	# the floors, and the flights up through them
+	_slab(x0 + t, x1 - t, z0 + t, z1 - t, f1, 0.5, "sand", Rect2(-11.8, -57.0, 3.2, 12.2))
+	_slab(x0 + t, x1 - t, z0 + t, z1 - t, top, 0.5, "sand", Rect2(-35.4, -59.2, 3.2, 13.2))
+	_stair(Vector3(-10.2, 0.0, -44.0), Vector3(-10.2, f1, -57.0), 2.8, "wood")
+	_stair(Vector3(-33.8, f1, -59.0), Vector3(-33.8, top, -46.0), 2.8, "wood")
+	_deck(x0 + t, x1 - t, z0 + t, z1 - t, 0.0, "in", "box fort")
+	_deck(x0 + t, x1 - t, z0 + t, z1 - t, f1, "in", "box fort")
+	_deck(x0, x1, z0, z1, top, "", "box fort")
+	places["the box fort"] = Vector3(-28.5, 0, -38.0)
+	places["the box fort's roof"] = Vector3(-20.0, top, -50.0)
+
+# ---------------------------------------------------------------- the windowsill
+
+func _windowsill() -> void:
+	_b(-2.0, 44.0, 25.0, 27.0, -HZ, -61.0, "white")
+	_deck(-2.0, 44.0, -HZ, -61.0, 27.0, "top", "windowsill")
+	for px: float in [5.0, 20.0, 35.0]:   # plant pots: the only cover
+		_b(px, px + 3.0, 27.0, 30.0, -64.5, -61.8, "coral")
+	_zip(Vector3(0.5, 0, -60.2), 27.0, Vector3(0.5, 27.0, -62.6), Vector3(0, 0, 1), "the curtain cord")
+	_zip(Vector3(42.0, 0, -60.2), 27.0, Vector3(42.0, 27.0, -62.6), Vector3(0, 0, 1))
+	perches["F windowsill"] = Vector3(14.0, 27.0, -62.5)
+
+# ---------------------------------------------------------------- the chair and the desk
+
+func _chair_and_desk() -> void:
+	# the chair: its seat at 13 m is the step up to the desk
+	_b(40.0, 54.0, 11.5, 13.0, -52.0, -38.0, "wood")
+	_deck(40.0, 54.0, -50.0, -38.0, 13.0, "", "chair")
+	for lx: float in [40.0, 52.0]:
+		for lz: float in [-52.0, -40.0]:
+			_b(lx, lx + 2.0, 0.0, 11.5, lz, lz + 2.0, "wood")
+	_b(40.0, 54.0, 13.0, 27.0, -52.0, -50.0, "wood")                   # its back: a ledge 2 m wide
+	_deck(40.0, 54.0, -52.0, -50.0, 27.0, "top", "chair")
+	_stair(Vector3(52.0, 0.0, -19.0), Vector3(52.0, 13.0, -37.8), 3.0, "berry")        # a flight of books up to the seat
+	_stair(Vector3(41.5, 13.0, -44.0), Vector3(54.0, 22.0, -44.0), 2.8, "berry")       # and on up to the desk,
+	_b(54.0, 57.2, 21.6, 22.0, -45.5, -42.5, "yellow")                                 # over a ruler
+	_zip(Vector3(47.0, 13.0, -49.2), 27.0, Vector3(47.0, 27.0, -51.0), Vector3(0, 0, 1))
+	places["the chair's seat"] = Vector3(47.0, 13.0, -42.0)
+	# the desk, 22 m: its top, the drawers' block at the north end (hollow at the ground: the way through from the
+	# bottom drawer), two legs at the south end, open leg room between
+	_b(57.0, HX, 20.0, 22.0, -HZ, -27.0, "wood")
+	_deck(57.0, HX, -HZ, -27.0, 22.0, "", "desk")
+	_b(57.0, HX, 5.5, 20.0, -HZ, -51.0, "wood_dark")
+	kit.wall(Vector3(57.3, 0, -HZ), Vector3(57.3, 0, -51.0), 5.5, [[6.0, 6.0 + DOOR, 0.0, DOOR_H]], "wood_dark", 0.6)
+	kit.wall(Vector3(57.6, 0, -51.3), Vector3(HX, 0, -51.3), 5.5, [[7.0, 7.0 + DOOR, 0.0, DOOR_H]], "wood_dark", 0.6)
+	_deck(57.6, HX, -HZ, -51.6, 0.0, "in", "desk drawer")
+	for lx: float in [57.0, HX - 2.0]:
+		_b(lx, lx + 2.0, 0.0, 20.0, -29.0, -27.0, "wood")
+	# the bottom drawer, pulled out: in at its west end, out through its back into the drawers' block
+	kit.wall(Vector3(50.0, 0, -61.2), Vector3(57.0, 0, -61.2), 5.0, [], "wood", 0.6)
+	kit.wall(Vector3(50.0, 0, -53.8), Vector3(57.0, 0, -53.8), 5.0, [], "wood", 0.6)
+	kit.wall(Vector3(50.3, 0, -60.9), Vector3(50.3, 0, -54.1), 5.0, [[1.9, 1.9 + DOOR, 0.0, DOOR_H]], "wood", 0.6)
+	_b(50.0, 57.0, 4.6, 5.0, -61.5, -53.5, "wood")
+	_deck(50.6, 57.0, -60.9, -54.1, 0.0, "in", "desk drawer")
+	places["the bottom drawer"] = Vector3(48.0, 0, -57.5)
+	places["under the desk"] = Vector3(66.0, 0, -40.0)
+	_zip(Vector3(66.0, 0, -26.2), 22.0, Vector3(66.0, 22.0, -28.6), Vector3(0, 0, 1), "the desk's cord")
+	# on the desk: a stack of books, the lamp's arm up from it to the shade (36 m), a pencil pot and a snow globe
+	_b(68.0, 74.0, 22.0, 26.0, -40.0, -34.0, "berry")
+	_deck(68.0, 74.0, -40.0, -34.0, 26.0, "", "desk")
+	_stair(Vector3(71.0, 22.0, -28.2), Vector3(71.0, 26.0, -33.9), 2.8, "berry")
+	kit.ramp(Vector3(71.0, 26.0, -40.0), Vector3(71.0, 36.0, -52.0), 2.8, 0.5, "metal")
+	_b(64.0, 72.0, 35.0, 36.0, -60.0, -52.0, "yellow")
+	_deck(64.0, 72.0, -60.0, -52.0, 36.0, "top", "desk lamp")
+	_b(67.25, 68.75, 22.0, 35.0, -56.75, -55.25, "metal")
+	_b(59.0, 62.0, 22.0, 29.0, -33.0, -30.0, "mint")
+	_b(59.0, 64.0, 22.0, 27.0, -52.5, -47.5, "white")
+	perches["D desk lamp"] = Vector3(66.0, 36.0, -54.0)
+	places["the desk"] = Vector3(62.0, 22.0, -40.0)
+
+# ---------------------------------------------------------------- the marble run
+
+func _marble_run() -> void:
+	_b(38.0, 50.0, 0.0, 30.0, -22.0, -10.0, "yellow")
+	_deck(38.0, 50.0, -22.0, -10.0, 30.0, "top", "marble run")
+	_zip(Vector3(44.0, 0, -9.2), 30.0, Vector3(44.0, 30.0, -11.6), Vector3(0, 0, 1), "the marble run's cord")
+	var run := 30.0 / tan(deg_to_rad(SLIDE))                           # its slide down, west onto the floor
+	kit.ramp(Vector3(38.0 - run, 0.0, -16.0), Vector3(38.0, 30.0, -16.0), 4.0, 0.5, "mint")
+	_cross(Vector3(64.6, 36.0, -54.0), Vector3(48.0, 30.0, -19.5))     # the lamp's shade down to the marble run
+	places["the marble run's top"] = Vector3(44.0, 30.0, -16.0)
+
+# ---------------------------------------------------------------- the bookcase
+
+func _bookcase() -> void:
+	var x0 := 66.0
+	var z0 := 14.0
+	var z1 := 48.0
+	_b(x0, HX, 0.0, 39.0, z0, z0 + 0.6, "wood_dark")
+	_b(x0, HX, 0.0, 39.0, z1 - 0.6, z1, "wood_dark")
+	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 10.0, 0.5, "wood_dark")
+	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 20.0, 0.5, "wood_dark", Rect2(x0, 30.0, 2.9, 14.2))
+	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 30.0, 0.5, "wood_dark", Rect2(68.8, 15.8, 2.7, 12.7))
+	_slab(x0, HX, z0, z1, 39.0, 1.0, "wood_dark", Rect2(x0, 32.5, 2.9, 12.7))
+	for y: float in [0.0, 10.0, 20.0, 30.0]:
+		_deck(x0, HX, z0 + 0.6, z1 - 0.6, y, "in", "bookcase")
+	_deck(x0, HX, z0, z1, 39.0, "top", "bookcase")
+	# books up to the first shelf, outside, and a book lying flat as the landing you step in from; then shelf to shelf
+	# inside, in two lanes (played live, and a bot stood there 45 s: with one lane the back of the next flight walled in
+	# the top of the one before, on the second shelf and at the outside flight's top)
+	_stair(Vector3(64.5, 0.0, 13.0), Vector3(64.5, 10.0, 26.0), 2.8, "berry")
+	_b(63.1, x0, 9.4, 10.0, 26.0, 29.6, "berry")
+	_stair(Vector3(67.5, 10.0, 44.0), Vector3(67.5, 20.0, 30.0), 2.4, "berry")
+	_stair(Vector3(70.1, 20.0, 16.0), Vector3(70.1, 30.0, 28.5), 2.4, "berry")
+	_stair(Vector3(67.5, 30.0, 45.0), Vector3(67.5, 39.0, 32.5), 2.4, "berry")
+	# books: cover on every shelf, and on the second a row with a passage behind it (the book tunnel)
+	for bz: float in [16.0, 26.0, 37.0]:
+		_b(71.5, HX, 0.0, 6.0, bz, bz + 6.0, "sage")
+		_b(71.5, HX, 10.0, 16.0, bz + 2.0, bz + 7.0, "mint")
+		_b(71.5, HX, 30.0, 36.0, bz, bz + 5.0, "sage")
+	_b(71.5, 72.3, 20.0, 26.0, 18.0, 44.0, "blue")
+	places["the book tunnel"] = Vector3(73.6, 20.0, 31.0)
+	_zip(Vector3(65.2, 0, 46.0), 39.0, Vector3(67.6, 39.0, 46.6), Vector3(-1, 0, 0), "the bookcase's balloons")
+	_cross(Vector3(68.0, 39.0, 15.5), Vector3(61.0, 22.0, -29.5), 3.0)   # the bunting down to the desk
+	perches["C bookcase top"] = Vector3(69.0, 39.0, 24.0)
+
+# ---------------------------------------------------------------- the wardrobe
+
+func _wardrobe() -> void:
+	var x0 := 10.0
+	var x1 := 42.0
+	var z0 := 49.0
+	_b(x0, x0 + 1.0, 0.0, 47.0, z0, HZ, "wood_dark")
+	_b(x1 - 1.0, x1, 0.0, 47.0, z0, HZ, "wood_dark")
+	# its front: the door ajar, 8 m of way in
+	kit.wall(Vector3(x0 + 1.0, 0, z0 + 0.5), Vector3(x1 - 1.0, 0, z0 + 0.5), 47.0, [[11.0, 19.0, 0.0, 34.0]], "wood_dark", 1.0)
+	# the shelf inside at 36 m (balloons up to it at its open west end), and the top at 48 m (the kite string up to it)
+	_slab(16.0, x1 - 1.0, z0 + 1.0, HZ, 36.0, 1.0, "wood")
+	_deck(16.0, x1 - 1.0, z0 + 1.0, HZ, 36.0, "in", "wardrobe")
+	_slab(x0, x1, z0, HZ, 48.0, 1.0, "wood_dark", Rect2(34.5, 60.2 - HOLE - 0.2, 3.0, HOLE + 0.2))
+	_deck(x0, x1, z0, HZ, 48.0, "twin", "wardrobe top")
+	_deck(x0 + 1.0, x1 - 1.0, z0 + 1.0, HZ, 0.0, "in", "wardrobe")
+	_zip(Vector3(15.4, 0, 60.0), 36.0, Vector3(17.8, 36.0, 60.0), Vector3(-1, 0, 0), "the wardrobe's balloons")
+	# (played live: you walk north along the shelf into the string, and it sets you down past the hole, by the back wall)
+	_zip(Vector3(36.0, 36.0, 59.7), 48.0, Vector3(36.0, 48.0, 62.0), Vector3(0, 0, -1), "the kite string")
+	# coats: two to the floor and two hung, a forest to fight in; shoes by the door
+	_b(17.5, 20.5, 0.0, 30.0, 54.0, 62.0, "sage")
+	_b(23.5, 26.5, DOOR_H + 0.4, 30.0, 54.0, 62.0, "berry")
+	_b(29.5, 32.5, 0.0, 30.0, 54.0, 62.0, "blue")
+	_b(36.5, 39.5, DOOR_H + 0.4, 30.0, 52.0, 57.0, "coral")
+	_b(33.5, 40.5, 0.0, 2.6, 50.4, 53.0, "stone")
+	places["inside the wardrobe"] = Vector3(22.0, 0, 58.0)
+	# on top: a suitcase and a toy rocket, and the ribbon down to the castle's keep
+	_b(12.0, 22.0, 48.0, 51.0, 58.0, 64.0, "sand")
+	_b(37.0, 40.0, 48.0, 54.0, 51.0, 54.0, "red")
+	_cross(Vector3(24.0, 48.0, 50.2), Vector3(4.6, 15.0, 8.8), 3.0)
+	perches["A wardrobe top"] = Vector3(26.0, 48.0, 50.5)
+
+# ---------------------------------------------------------------- the dollhouse
+
+func _dollhouse() -> void:
+	var x0 := -32.0
+	var x1 := -8.0
+	var z0 := 53.0
+	var fl := [9.0, 18.0, 27.0]
+	_b(x0, x0 + 0.6, 0.0, 27.0, z0, HZ, "coral")
+	_b(x1 - 0.6, x1, 0.0, 27.0, z0, HZ, "coral")
+	# its front is open; two walls on each floor make three rooms, joined along the back
+	for y: float in [0.0, 9.0, 18.0]:
+		for px: float in [-24.3, -16.3]:   # (a door in each: the west room upstairs had no way in but the stairwell)
+			kit.wall(Vector3(px + 0.3, y, z0), Vector3(px + 0.3, y, 58.3), 8.5, [[1.2, 1.2 + DOOR, 0.0, DOOR_H]], "coral", 0.6)
+		_deck(x0 + 0.6, x1 - 0.6, z0, HZ, y, "in", "dollhouse")
+	# (each hole runs to the side wall, over the landing at its flight's foot: a 1.2 m strip of floor left beside one was
+	# a spot no bot could reach)
+	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[0], 0.5, "white", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
+	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[1], 0.5, "white", Rect2(-23.0, 58.5, 13.2, 3.0))
+	_slab(x0, x1, z0, HZ, fl[2], 0.5, "berry", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
+	_stair(Vector3(-30.0, 0.0, 63.5), Vector3(-17.0, 9.0, 63.5), 2.8, "wood")
+	_stair(Vector3(-10.0, 9.0, 60.0), Vector3(-23.0, 18.0, 60.0), 2.8, "wood")
+	_stair(Vector3(-30.0, 18.0, 63.5), Vector3(-17.0, 27.0, 63.5), 2.8, "wood")
+	_deck(x0, x1, z0, HZ, 27.0, "top", "dollhouse roof")
+	perches["G dollhouse roof"] = Vector3(-20.0, 27.0, 54.5)
+	places["the dollhouse"] = Vector3(-20.0, 0, 50.0)
+
+# ---------------------------------------------------------------- the toy chest and the rocking horse
+
+func _chest_and_horse() -> void:
+	# the chest: 13 m of wall, a tray inside its east end to land on, the pit below, the knothole out at the back
+	var x1 := -51.0
+	kit.wall(Vector3(-HX, 0, 40.6), Vector3(x1, 0, 40.6), 13.0, [], "navy", 1.2)
+	kit.wall(Vector3(-HX, 0, 53.4), Vector3(x1, 0, 53.4), 13.0, [], "navy", 1.2)
+	_b(x1 - 1.2, x1, 0.0, 13.0, 41.2, 52.8, "navy")
+	_slab(-57.0, x1 - 1.2, 41.2, 52.8, 13.0, 0.6, "navy")
+	_deck(-57.0, x1, 41.2, 52.8, 13.0, "", "toy chest")
+	_deck(-HX, x1 - 1.2, 41.2, 52.8, 0.0, "in", "toy chest")
+	_pad(Vector3(-44.0, 0, 38.0), Vector3(-54.5, 13.0, 47.0), "the launch pad by the chest")
+	_zip(Vector3(x1 + 0.8, 0, 43.0), 13.0, Vector3(x1 - 1.8, 13.0, 43.0), Vector3(1, 0, 0))
+	places["the toy chest's pit"] = Vector3(-66.0, 0, 47.0)
+	# the rocking horse: its back at 12 m, a pad up to it
+	_b(-48.0, -37.0, 9.0, 12.0, 47.0, 50.0, "sand")
+	_deck(-48.0, -37.0, 47.0, 50.0, 12.0, "", "rocking horse")
+	for lx: float in [-47.5, -39.0]:
+		for lz: float in [45.0, 50.5]:
+			_b(lx, lx + 1.5, 0.0, 9.0, lz, lz + 1.5, "sand")
+	_pad(Vector3(-33.0, 0, 48.5), Vector3(-41.0, 12.0, 48.5), "the pad by the horse")
+
+# ---------------------------------------------------------------- the floor's cover
+
+func _floor_things() -> void:
+	# blocks, a ball's stand-in, pencils, a slipper and a skateboard: cover out on the open floor
+	for b in [[-30.0, -24.0, 3.0, -24.0, -18.0, "yellow"], [-28.0, -25.0, 6.0, 26.0, 29.0, "mint"], [22.0, 26.0, 4.0, -40.0, -36.0, "red"],
+			[30.0, 34.0, 3.0, 30.0, 36.0, "blue"], [50.0, 58.0, 2.6, 2.0, 5.0, "coral"], [-4.0, 2.0, 2.4, 38.0, 41.0, "sand"],
+			[14.0, 17.0, 5.0, -34.0, -31.0, "berry"], [-52.0, -46.0, 3.0, 14.0, 20.0, "stone"], [46.0, 49.0, 4.0, 38.0, 44.0, "yellow"],
+			[-18.0, -6.0, 0.5, -30.0, -29.0, "red"], [56.0, 57.0, 0.5, 16.0, 30.0, "mint"]]:
+		_b(b[0], b[1], 0.0, b[2], b[3], b[4], String(b[5]))
+
+# ---------------------------------------------------------------- spawns, shops, spots
+
+const SPAWN_SPOTS := [[-4.0, -58.0], [20.0, -58.0], [70.0, -12.0], [70.0, 6.0], [58.0, 58.0], [48.0, 60.0], [1.0, 60.0],
+		[-42.0, 60.0], [-70.0, 30.0], [-70.0, 20.0], [-36.0, -16.0], [-22.0, -34.0]]
+
+func _spawns_and_shops() -> void:
+	for s in SPAWN_SPOTS:
+		var x: float = s[0]
+		var z: float = s[1]
+		spawns.append({"x": x, "y": height(x, z), "z": z, "yaw": atan2(RUG.x - x, RUG.z - z)})   # (facing the rug: forward is (sin yaw, cos yaw))
+	for s in [[2.0, RUG_H, 23.0, "the castle gate"], [62.0, 22.0, -40.0, "the desk"], [-59.0, 15.0, -8.0, "the bed"], [-20.0, 0.0, 47.0, "the dollhouse"]]:
+		var p := Vector3(s[0], s[1], s[2])
+		shops.append([p, String(s[3])])
+		places["shop " + String(s[3])] = p
+
+func height(x: float, z: float) -> float:
+	return RUG_H if Vector2(x - RUG.x, z - RUG.z).length() < RUG_R else 0.0
+
+## the highest piece's top under (x, z) below `below`, or the floor
+func floor_at(x: float, z: float, below: float) -> float:
+	var y := height(x, z)
+	for b in kit.flat_tops:
+		if x > b.position.x and x < b.end.x and z > b.position.z and z < b.end.z and b.end.y < below and b.end.y > y:
+			y = b.end.y
+	return y
+
+## nothing solid where someone would stand at p, m clear all round
+func _clear(p: Vector3, m: float) -> bool:
+	var body := AABB(p + Vector3(-m, 0.25, -m), Vector3(m * 2.0, 1.9, m * 2.0))
+	for b in kit.aabbs:
+		if b.intersects(body):
+			return false
+	for s in shops:
+		if (s[0] as Vector3).distance_to(p) < 3.0:
+			return false
+	return true
+
+## something overhead within 13 m (the den, a room, a shelf): indoors
+func _roofed(p: Vector3) -> bool:
+	for b in kit.aabbs:
+		if b.position.y > p.y + 2.0 and b.position.y < p.y + 13.0 and p.x > b.position.x and p.x < b.end.x and p.z > b.position.z and p.z < b.end.z:
+			return true
+	return false
+
+## inside the castle's walls: indoors for the stars' share, and not the open ground Hide & Seek's jail looks for by the
+## crown's stand (modes/jail.gd spot: it stood in the south gate's mouth, and its footprint is cut from the bots' map in
+## every mode, so the gate was shut to them)
+func _courtyard(p: Vector3) -> bool:
+	return p.y < 1.0 and p.x > -8.0 and p.x < 12.0 and p.z > -4.0 and p.z < 16.0
+
+## a spot every 3 m on every deck, clear of every piece: the floor's go to the ground's share (indoors where something
+## roofs them), the high places' to the roofs' share
+func _find_spots() -> void:
+	for d in _decks:
+		var kind := String(d[5])
+		var step := 3.0 if float(d[4]) < 0.5 and kind == "" else 2.5
+		var x: float = float(d[0]) + 1.0
+		while x <= float(d[1]) - 1.0:
+			var z: float = float(d[2]) + 1.0
+			while z <= float(d[3]) - 1.0:
+				var p := Vector3(x, maxf(float(d[4]), height(x, z)) if float(d[4]) < 0.5 else float(d[4]), z)
+				if _clear(p, 0.55) and absf(floor_at(x, z, p.y + 1.0) - p.y) < 0.05:
+					if kind == "top" or kind == "twin":
+						top_spots.append(p)
+						if kind == "twin":
+							_twins.append(p)
+					elif kind == "in" or _roofed(p) or _courtyard(p):
+						inside_spots.append(p)
+					else:
+						ground_spots.append(p)
+				z += step
+			x += step
+
+# ---------------------------------------------------------------- what the game asks a map's builder (level/maps.gd)
+
+func bounds() -> Dictionary:
+	return {"x0": -HX - 1.0 - TUN - 1.0, "x1": HX + 1.0, "z0": -HZ - 1.0, "z1": HZ + 1.0 + TUN + 1.0}
+
+func warps() -> Array:
+	return _warps
+
+## the bots' navmesh: from the floor to the wardrobe's top
+func nav_y() -> Vector2:
+	return Vector2(-0.5, 53.0)
+
+## nav-only layers inside the flights (the bake reads solids as their surfaces), and paths go round the pads: only a
+## pad's own link crosses it
+func nav_carve(src: NavigationMeshSourceGeometryData3D, _lv := 0.0) -> void:
+	var sf: PackedVector3Array = kit.stair_fill()
+	if not sf.is_empty():
+		src.add_faces(sf, Transform3D())
+	for p in pads:
+		var c: Vector3 = (p as Node3D).global_position
+		var r := 1.0
+		src.add_projected_obstruction(PackedVector3Array([Vector3(c.x - r, 0, c.z - r), Vector3(c.x + r, 0, c.z - r), Vector3(c.x + r, 0, c.z + r), Vector3(c.x - r, 0, c.z + r)]), c.y - 0.5, 2.5, false)
+
+func hiding_spots() -> Array:
+	return inside_spots
+
+func lift_links() -> Array:
+	return _ladders
+
+func twin_spots() -> Array:
+	return _twins
+
+## King of the Hill's stand: the top of the castle's keep
+func crown_home(space: PhysicsDirectSpaceState3D) -> Vector3:
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(KEEP_TOP + Vector3.UP * 1.5, KEEP_TOP + Vector3.DOWN * 2.0, 1))
+	return hit.position if not hit.is_empty() else KEEP_TOP
+
+## Hide & Seek's pen: the castle's courtyard
+func pen_at() -> Array:
+	return [Vector3(2.0, RUG_H, 13.5), PI]
+
+func tick(_dt: float, _fighters: Array, _game: Node) -> void:
+	pass
+
+func reset_match() -> void:
+	pass
+
+func hit(_col: Object, _dmg: float, _dir: Vector3, _game: Node) -> bool:
+	return false
+
+func blast(_at: Vector3, _radius: float, _game: Node) -> void:
+	pass
+
+## what a shot hit is made of: a wooden room of wooden and plastic toys
+func surface(n: Node, _normal: Vector3) -> String:
+	return "wood" if n.has_meta("finish") else ""
+
+func escape_for(_f: Node) -> Vector3:
+	return Vector3.INF
+
+## the start screen's backdrop: slow camera moves round the room
+func backdrop_shots() -> Array:
+	return [
+		[Vector3(-30, 44, -40), Vector3(-10, 44, -46), Vector3(10, 6, 14), Vector3(14, 6, 16), 12.0],
+		[Vector3(40, 3.0, 34), Vector3(30, 3.4, 30), Vector3(2, 9, 6), Vector3(2, 10, 6), 11.0],
+		[Vector3(60, 28, -30), Vector3(52, 30, -24), Vector3(-40, 14, -30), Vector3(-44, 14, -24), 11.0],
+		[Vector3(26, 50, 52), Vector3(18, 50, 50), Vector3(0, 4, 0), Vector3(-6, 4, -4), 10.0],
+	]
+
+## the minimap's picture: the room's floor
+func minimap_image(px_per_m: int) -> Image:
+	var b := bounds()
+	return MinimapPlan.ground(float(b.x0), float(b.z0), int(float(b.x1) - float(b.x0)), int(float(b.z1) - float(b.z0)), px_per_m,
+			func(x: float, z: float) -> float: return 1.0 if absf(x) < HX and absf(z) < HZ else -1.0, 0.0,
+			Color(0.42, 0.36, 0.28, 0.6), Color(0.5, 0.43, 0.33, 0.7), 2.0)
+
+## the minimap's solid pieces: every footprint over a metre square and a metre tall
+func minimap_blocks() -> Array:
+	var out: Array = []
+	for b in kit.aabbs:
+		if b.size.y > 1.0 and b.size.x * b.size.z > 1.0 and b.position.y < 30.0:
+			out.append(Rect2(b.position.x, b.position.z, b.size.x, b.size.z))
+	return out
+
+# ---------------------------------------------------------------- the checks (phase 1: measured)
+
+## which part of the room p is in (the bots' match: time in each): the deck under them, or the floor
+func area_of(p: Vector3) -> String:
+	var best := "floor"
+	var best_y := -1.0
+	for d in _decks:
+		var y: float = d[4]
+		if String(d[6]) != "floor" and p.x >= float(d[0]) and p.x <= float(d[1]) and p.z >= float(d[2]) and p.z <= float(d[3]) and y <= p.y + 0.6 and y > best_y:
+			if y > 0.5 or String(d[5]) == "in":
+				best_y = y
+				best = String(d[6])
+	if best == "floor" and p.y < 1.0 and _roofed(Vector3(p.x, 0.0, p.z)) and p.x < -43.0 and p.z < -3.0:
+		best = "den"
+	if best == "floor" and Vector2(p.x - RUG.x, p.z - RUG.z).length() < RUG_R:
+		best = "rug"
+	return best
+
+## the bots' ways between the places, by their map: metres and seconds at a run (a zip or a pad counted as its line)
+func routes(map: RID) -> PackedStringArray:
+	var out := PackedStringArray()
+	var from := ["shop the castle gate", "the den", "shop the dollhouse"]
+	for a in from:
+		for b in places:
+			if b != a:
+				out.append(_route(map, String(a), String(b)))
+	# every star and weapon spot must be somewhere the bots' map reaches (a bot sent after one it can't get to rides the
+	# nearest zip up and down for the whole match)
+	var gate: Vector3 = places["shop the castle gate"]
+	var miss := {}
+	var eg := PackedStringArray()
+	var n := 0
+	var all := 0
+	for list: Array in [ground_spots, inside_spots, top_spots]:
+		for p: Vector3 in list:
+			all += 1
+			var path := NavigationServer3D.map_get_path(map, gate, p, true)
+			if path.is_empty() or (path[path.size() - 1] as Vector3).distance_to(p) > 1.5:
+				n += 1
+				var k := area_of(p)
+				miss[k] = int(miss.get(k, 0)) + 1
+				if eg.size() < 12:
+					eg.append("(%.1f, %.1f, %.1f)%s" % [p.x, p.y, p.z, "" if path.is_empty() else " its path ends at %s" % str((path[path.size() - 1] as Vector3).snappedf(0.1))])
+	out.append("spots the bots' map doesn't reach from the castle gate: %d of %d %s %s (want 0, or the one under Hide & Seek's jail)" % [n, all, miss, ", ".join(eg)])
+	return out
+
+func _route(map: RID, a: String, b: String) -> String:
+	var pa: Vector3 = places[a]
+	var pb: Vector3 = places[b]
+	var path := NavigationServer3D.map_get_path(map, pa, pb, true)
+	if path.is_empty() or (path[path.size() - 1] as Vector3).distance_to(pb) > 2.5:
+		return "%s -> %s: NO WAY (ends %.1f m short)" % [a, b, (path[path.size() - 1] as Vector3).distance_to(pb) if not path.is_empty() else -1.0]
+	var m := 0.0
+	for i in range(1, path.size()):
+		m += path[i].distance_to(path[i - 1])
+	return "%s -> %s: %.0f m, %.0f s" % [a, b, m, m / 8.6]
+
+## what each perch sees: the share of the floor's spots, of the indoor spots, and which other perches
+func sight(space: PhysicsDirectSpaceState3D) -> PackedStringArray:
+	var out := PackedStringArray()
+	for k in perches:
+		var eye: Vector3 = (perches[k] as Vector3) + Vector3.UP * 1.9
+		var seen := [0, 0]
+		var sets: Array = [ground_spots, inside_spots]
+		for i in 2:
+			for p in sets[i]:
+				if space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, (p as Vector3) + Vector3.UP * 1.2, 1)).is_empty():
+					seen[i] += 1
+		var others := PackedStringArray()
+		for o in perches:
+			if o != k and space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, (perches[o] as Vector3) + Vector3.UP * 1.5, 1)).is_empty():
+				others.append(String(o).substr(0, 1))
+		out.append("%s (%.0f m): sees %d%% of the open floor's spots, %d%% of the indoor ones, and perches %s" % [k, eye.y - 1.9,
+				roundi(100.0 * seen[0] / maxf(1.0, ground_spots.size())), roundi(100.0 * seen[1] / maxf(1.0, inside_spots.size())), ", ".join(others)])
+	return out

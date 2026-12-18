@@ -20,6 +20,10 @@ extends RefCounted
 
 const ORDER := ["mansion", "valley", "cove"]
 
+## maps being built: not in the start screen's list, Random or Next map in a build players get; a run from the editor
+## lists them after the others, and `--map=<name>` or a check's "map" plays one anywhere
+const BUILDING := ["toybox"]
+
 const INFO := {
 	"mansion": {
 		"name": "The Mansion",
@@ -94,6 +98,30 @@ const INFO := {
 		"files": [],
 		"own_dir": "res://level/cove/",
 	},
+	# (Toybox, DESIGN.md §9d; docs/collection/plan_toybox.md) the grey box: its words and look are first drafts, the
+	# look the default sun till the art phase lights the room through its window
+	"toybox": {
+		"name": "Toybox",
+		"site": "res://level/toybox.gd",
+		"building": "Building the bedroom",
+		"label": "TOYBOX",
+		"stars": "Find 10, hidden round the bedroom: in the castle, the box fort and the dollhouse, under the bed, out on the floor and up on the furniture",
+		"shop": "Hold 10 and stand at the open shop; one of four round the bedroom, you only see which up close, and it moves every minute",
+		"shop_hint": "Find the open shop and cash in",
+		"blurb": "A bat, then whatever you find. Find 10 of the gold stars hidden round the bedroom, then get to the open shop and cash them in: first to cash in wins.",
+		"goal": "Start with a bat · find 10 hidden stars · cash them in at the open shop · first to cash in wins",
+		"stars_where": "round the bedroom",
+		"crown_where": "on the castle's keep",
+		"crown_where_long": "on the castle's keep, in the middle of the rug",
+		"pen_where": "at the jail by the castle",
+		"tip_move": "Head for the castle on the rug: the stars are in the toys, under the bed, out on the floor and up on the furniture.",
+		"shops_where": "round the bedroom",
+		"shops_where_short": "round the bedroom",
+		"minimap_m": "90",   # (the Valley's size: the big maps' width, Pete, 18 Dec)
+		"look": {"bounce": 0.4, "contrast": 1.05, "saturation": 1.05},
+		"files": [],
+		"own_dir": "res://level/toybox/",
+	},
 }
 
 ## the start screen's Random (Pete, 10 Dec: "Add a random option to map selection in the menu, it should be last after
@@ -129,5 +157,8 @@ static func choices() -> Array:
 	var out: Array = []
 	for m in ORDER:
 		out.append([m, name_of(m)])
+	if OS.has_feature("editor"):
+		for m in BUILDING:
+			out.append([m, name_of(m) + " (grey box)"])
 	out.append(["random", String(RANDOM.name)])
 	return out

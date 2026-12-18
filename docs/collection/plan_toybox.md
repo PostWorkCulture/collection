@@ -1,6 +1,6 @@
 # Plan: Toybox, the fourth map
 
-**Status (18 Dec 2026): phase 0 done (Pete took the recommendation on all seven questions: "Yes, all seven"; DESIGN.md §9d). Phase 1, the grey box, is next. Nothing built.**
+**Status (18 Dec 2026): phase 1 done: the grey box is built and plays in every mode with bots (`--map=toybox`; hidden from players). Its numbers are in section 12 and DESIGN.md's Decision log. Still owed from phase 1: the frame-rate run on a quiet PC. Phase 2, the rides, is next.**
 
 Pete, 18 Dec: "Let's go with Toybox, start putting together a solid concept to build including: Clear identified areas to snipe/fight from. Hidden sections To explore. Moving toys. Multiple big toys that can harm you. Multi levels (we should have the highest points in the game too for this one. Vehicles to ride (train etc)". And the same day: "We must ensure the FPS is top, it fits the same style as previous levels and we keep all of the movement/smoothing options we've already discovered and implemented too".
 
@@ -47,18 +47,19 @@ North is the window wall. Numbers are the first pass; the grey box settles them.
 | **East: the marble run** | A tall tower of spiral chutes. You ride its slide down. Its marbles roll out along the lane across the floor | 30 m | The quick way down from the desk side, in the open |
 | **South-east: the bookcase** | Four shelves of books stepped like ledges, a book tunnel behind one row | shelves at 10, 20 and 30 m, top 39 m | Ledge to ledge, with cover at every step |
 | **South: the wardrobe** | A wardrobe with its door ajar. Inside: hanging coats, a hill of shoes, hat boxes, a shelf. On top: a suitcase and a toy rocket | inside shelf 36 m, top 48 m | The top is the highest perch in the game. Inside is the darkest, closest place on the map |
-| **South: the dollhouse** | A three-floor dollhouse with its front open, small stairs inside, an attic and a roof | floors at 0, 8 and 16 m, roof 27 m | Room to room, the Mansion in small |
+| **South: the dollhouse** | A three-floor dollhouse with its front open, small stairs inside, an attic and a roof | floors at 0, 9 and 18 m, roof 27 m | Room to room, the Mansion in small |
 | **South-west: the toy chest and the rocking horse** | An open chest with a pit of small toys inside; a rocking horse beside it that rocks when you run along it | chest rim 13 m, horse 12 m | A pit to drop into and climb out of; the horse is a see-saw |
 | **The floor** | Floorboards with blocks, a ball, pencils, a slipper and a skateboard lying about as cover | 0 m | Fast and exposed. The train, the truck, the robot and the marbles all work here |
 
 **Ways up and across** (every one a bot link too):
-- White toy ladders: up the castle's walls and towers, the bed's foot, the dollhouse's roof, the toy chest's rim, the bookcase's first shelf.
-- Zips (the game's own, 11 m/s): a kite string up the inside of the wardrobe to its top; a string of bunting from the bookcase's top down to the desk; a ribbon from the wardrobe's top down to the castle's keep (one way: the fast way back into the fight).
-- Three bunches of balloons (a vertical zip with balloons on it): the pillow fort up to the wall shelf, the floor up to the wardrobe's inside shelf, the floor up to the bookcase's top.
-- The chair to the desk; the drawers as steps; a ruler as a bridge from the stack of books to the lamp's arm; the lamp's arm as a ramp to its shade.
+As built in the grey box (18 Dec; the first pass had more ladders, and long ladders became zips, which bots ride both ways):
+- White toy ladders: only the castle's four towers, from the wall-walk to their tops. Stairs everywhere else: the castle's walls, the duvet, the pillow fort and headboard, the box fort, the chair's books, the bookcase's books shelf to shelf, the dollhouse's three flights.
+- Thirteen zips straight up (the game's own, 11 m/s), each a cord, a string or a bunch of balloons: two up the keep, the bed's cord, the shelf's balloons (the bed's blanket, 22 m, up to the wall shelf), two curtain cords to the windowsill, the chair's seat up to the top of its back, the desk's cord, the marble run's cord, the bookcase's balloons, the wardrobe's balloons (floor to its inside shelf), the kite string (inside shelf to the wardrobe's top) and the toy chest's cord.
+- Three zips across, one way: the lamp's shade down to the marble run, the bunting from the bookcase's top down to the desk, the ribbon from the wardrobe's top down to the keep (the fast way back into the fight).
+- The chair to the desk; books and the lamp's arm up to its shade; the drawer pulled out under the desk.
 - The marble run's slide and the hanging blanket at the bed's side: both slides down, like the Cove's slipway.
-- A bouncy rubber ball by the castle (the Valley's bouncy tyres) onto its wall; two launch pads (the Valley's rainbow pads): the floor onto the bed's foot, and the floor onto the toy chest.
-- The rides (section 4).
+- A bouncy rubber ball east of the castle onto its wall; three launch pads: the floor onto the bed's foot, onto the toy chest, and onto the rocking horse.
+- The rides (section 4): phase 2.
 
 ## 3. Where to snipe, where to fight, where to hide
 
@@ -143,7 +144,7 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 ## 8. Modes
 - **Collection (Star Hunt):** stars on all three kinds of spot (floor, inside, tops). A star on the wardrobe's top or the wall shelf always comes as two (the Valley's perches' rule). Four shops, one open at a time and moving as on the other maps: by the castle's south gate, on the desk, on the bed's foot, in front of the dollhouse. 12 spawns round the walls, facing the rug.
 - **King of the Hill:** the crown's stand is the castle's keep.
-- **Hide & Seek:** the jail is in the castle's courtyard. The room is full of places, and the cloth covers fit as socks, flannels and blankets.
+- **Hide & Seek:** the jail stands on the rug just west of the castle (the game's own rule: the open ground nearest the crown's stand; the courtyard, the first idea, shut the south gate to bots). The room is full of places, and the cloth covers fit as socks, flannels and blankets.
 - **Sniper Splat!:** nothing special needed; paint shows well on the toys.
 
 ## 9. How it gets built (Godot)
@@ -155,7 +156,7 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 
 ## 10. Phases (each ends with preview pictures for Pete before pushing)
 0. **Decisions** (section 1). DESIGN.md gets a §9d with what's agreed. **Done 18 Dec.**
-1. **Grey box.** The room, every piece of furniture and big toy as plain blocks, every way up, spawns, spots, shops, the crown's stand, the bots' map. Playable in every mode with bots. Measured: frame rate at the 12 spots, walk and ride times between areas, what each perch sees, where bots spend their time.
+1. **Grey box. Done 18 Dec (section 12).** The room, every piece of furniture and big toy as plain blocks, every way up, spawns, spots, shops, the crown's stand, the bots' map. Playable in every mode with bots. Measured: frame rate at the 12 spots, walk and ride times between areas, what each perch sees, where bots spend their time.
 2. **Rides.** The train, the biplane, the balloons, the truck as a ride; bots using them.
 3. **Toys that harm.** The truck's front, the robot, the jack-in-the-boxes, the marbles; their tells, sounds, the kill feed, bots keeping clear.
 4. **Art: the room and furniture.** Floor, walls, window, bed and bedding, desk, bookcase, wardrobe, light.
@@ -170,3 +171,12 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 - **Bots on many levels and moving rides.** More links than any map so far. The boats' way of doing it works on the Cove; the grey box and phase 2 each end with a whole bot match.
 - **Tight places and the camera.** The den, drawer, tunnels and dungeon are where a third-person camera and a held weapon misbehave. The sizes in section 6 are the guard, and `move_sweep` plus live play are the check.
 - **Art volume in code.** A room full of toys is a lot to draw. The kit and MultiMesh make the repeats cheap; the robot, the train and the biplane are the three pieces that need the most care.
+
+## 12. Phase 1 results (18 Dec)
+The grey box is `collection/level/toybox.gd`. What changed from this plan while building it, and what was measured, is in DESIGN.md's Decision log (18 Dec, "Toybox's grey box"). In short:
+- **Bots:** their map reaches every star spot but the one under Hide & Seek's jail; nobody stuck in Star Hunt, King of the Hill or Sniper Splat! matches; matches run like the Valley's, slower than the Mansion's.
+- **Movement:** `move_sweep` true, "both" and "edges" are clean. The "toybox_ways" check (section 6) is not written yet: every way was played by hand instead. It comes with phase 2, when the rides need it.
+- **Frame rate:** not shown against the 120 rule yet (the PC was busy); no slower than the Mansion in the same minutes. The wardrobe's top and the windowsill were the two slow spots in the one quiet run.
+- **Perches:** none sees more than 55% of the open floor or 29% of the indoor spots; bots spent under 5% of their time on any of them.
+- **The parachute** (added to the game the same day) opens off every high place: from the wardrobe's top you glide most of the way across the room. Section 3's counters to the high perches should be read again with that in mind before phase 2.
+- **Pictures:** `docs/screenshots/toybox/greybox_*.jpg`.
