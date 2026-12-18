@@ -15,6 +15,7 @@ const MansionRoof := preload("res://level/mansion_roof.gd")
 const Wildlife := preload("res://level/wildlife.gd")
 const Ambient := preload("res://level/ambient.gd")
 const MansionLife := preload("res://level/mansion_life.gd")
+const MansionGrass := preload("res://level/mansion_grass.gd")
 const Maps := preload("res://level/maps.gd")
 const Palette := preload("res://level/palette.gd")
 const Materials := preload("res://level/materials.gd")
@@ -62,6 +63,7 @@ var roof_cover := {}             # mansion_roof.gd's result: {pieces, footprints
 var wildlife: Node3D             # wildlife.gd: birds overhead (both maps); the Valley's roof birds, butterflies, dragonflies, fish
 var ambient: Node3D              # ambient.gd: cloud shadows, falling leaves, dust in the sunbeams (both maps)
 var life: Node3D                 # mansion_life.gd: the Mansion's fans, fire, tub steam, fountains, clock, robot vacuum
+var grass: Node3D                # mansion_grass.gd: grass tufts on its lawns (18 Dec, G9)
 var _removed: Node3D
 
 var _grid_tex: ImageTexture
@@ -191,6 +193,9 @@ func _add_wildlife(vm: Node3D) -> void:
 		life = MansionLife.new()
 		add_child(life)
 		life.build(self)
+		grass = MansionGrass.new()   # (18 Dec, G9) the Valley's tufts, thinly, on its lawns
+		add_child(grass)
+		grass.build(self)
 	ambient = Ambient.new()   # (last: it marks what the clouds fall on, so it comes after everything outdoors is built)
 	add_child(ambient)
 	ambient.build(self, vm)

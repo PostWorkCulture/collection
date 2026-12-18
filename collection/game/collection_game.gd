@@ -2510,6 +2510,8 @@ func _tick_props(dt: float) -> void:
 		level.wildlife.tick(dt, fighters)
 	if level.site:   # the map's own moving parts (the Valley: trees, water, grass, pads, bridges, the Fort)
 		level.site.tick(dt, fighters, self)
+	if level.grass:   # (18 Dec, G9) the Mansion's lawn tufts part round whoever runs through them
+		level.grass.tick(fighters)
 	_loose_t -= dt
 	if _loose_t <= 0.0:   # anything knocked out of the world goes home
 		_loose_t = 1.0

@@ -101,7 +101,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            wind.gd (the wind on both maps: trees, grass and flowers sway in gusts and part round you, the Fort's flag ripples),
                            wildlife.gd (birds overhead on both maps; the Valley's roof birds, butterflies, dragonflies and jumping fish),
                            ambient.gd (both maps: cloud shadows, falling leaves, dust in the sunbeams indoors; wisps() for steam),
-                           mansion_life.gd (the Mansion's turning fans, library fire, tub steam, flowing fountains, ticking clock) and
+                           mansion_life.gd (the Mansion's turning fans, library fire, tub steam, flowing fountains, ticking clock), mansion_grass.gd (grass tufts on its lawns) and
                            robot_vacuum.gd (its robot vacuum on the ground floor),
                            trees.gd (plants the Valley's own tree models, from valley_trees/ made by tools/valley_export/extract_trees.gd, on the Mansion), materials.gd (the shared surface finishes: matte,
                            wood, tile, prop; and kit(): one shared material per thing built in code, for both maps) and style/ (drawn brick and lawn, made by /tools/stylise/make_textures.py)
