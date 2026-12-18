@@ -51,7 +51,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            for Lighthouse Cove's bay, no map places them yet)
 /collection/shop/          shop_cover.gd: the rainbow cone over each shop; kiosk.scn: the Mansion's kiosk for the Valley's shops
                            (made by tools/shop_export/extract_kiosk.gd)
-/collection/stars/         the gold star (mesh, hum, dropped stars) and star_burst.gd (it breaks into tiny sparkly stars when taken)
+/collection/stars/         the gold star (mesh, hum, dropped stars), star_glint.gdshader (the glint that sweeps across it) and star_burst.gd (it breaks into tiny sparkly stars when taken)
 /collection/crown/         the gold crown that floats over whoever has the most stars
 /collection/chute/         the parachute's canopy (chute.gd + chute.gdshader: built in code, its opening, swing and fold; fighter.gd flies you under it)
 /collection/paint/         Splat Snipers' paint (paint.gd: the balls and their trails of drops, splats on the map, paint on bodies, footprints, goggle splat,

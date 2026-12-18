@@ -3,6 +3,8 @@ extends Node3D
 ## (#ffc83a, metalness 0.85, roughness 0.22, emissive #a8700a at 0.55). Floats 1.05 m up, spins 1.6 rad/s, bobs
 ## ±0.08 m. Nothing under it: no glow disc (Pete, 24 Nov: minimal and clean). It hums quietly in 3D so you can find
 ## one by ear (approved improvement). Taken, it breaks into tiny sparkly stars (star_burst.gd; Pete, 9 Dec).
+## Now and then a glint sweeps across it (star_glint.gdshader, its overlay; Pete, 18 Dec, the review's G7), each star at
+## its own moment, so a star doesn't read as more of the Mansion's gold trim.
 ## A `dropped` star is one a player lost: it lies where they fell for 5 s and is never replaced.
 ## A `bonus` star is the second of a pair beside a map star in a hard spot (collection_game.gd _maybe_pair): it stays
 ## until someone takes it and is never replaced.
@@ -15,6 +17,8 @@ const BEVEL := 0.025
 static var _mesh: ArrayMesh
 static var _mat: StandardMaterial3D
 static var _hum: AudioStreamWAV
+static var _glint: ShaderMaterial
+const GLINT := preload("res://stars/star_glint.gdshader")
 
 var dropped := false
 var bonus := false
@@ -28,6 +32,8 @@ func _ready() -> void:
 	_spin = MeshInstance3D.new()
 	_spin.mesh = star_mesh()
 	_spin.material_override = star_material()
+	_spin.material_overlay = glint_material()
+	_spin.set_instance_shader_parameter("phase", randf() * 3.4)
 	_spin.position.y = 1.05
 	add_child(_spin)
 	_player = AudioStreamPlayer3D.new()
@@ -72,6 +78,13 @@ static func star_material() -> StandardMaterial3D:
 	_mat.emission = Color("#a8700a")
 	_mat.emission_energy_multiplier = 0.55
 	return _mat
+
+## the glint that sweeps across every star (shared; each star sets its own moment, "phase")
+static func glint_material() -> ShaderMaterial:
+	if _glint == null:
+		_glint = ShaderMaterial.new()
+		_glint.shader = GLINT
+	return _glint
 
 ## (18 Dec, the review's G2) gold with nothing to reflect went a dull brown, being mostly metal: indoors in the Mansion
 ## on Medium and Low, where the room probes are off with screen-space reflections and the sky isn't reflected
