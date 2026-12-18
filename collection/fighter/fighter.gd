@@ -259,6 +259,15 @@ var swap_t := 0.0
 var bloom := 0.0
 var ads := false
 var ads_k := 0.0                 # 0 = hip, 1 = fully aimed
+## (Pete, 18 Dec: "I still want the ADS you get in TPV as FPV") aiming a gun in third person, the view goes in from
+## over your shoulder to your eye and you get the first-person sights: the gun's own sight, a sniper's scope, the
+## launcher's optic, their full zoom. It comes back out as the gun comes down. Till then third person only zoomed in
+## to 45 degrees over the shoulder, with the crosshair and no sights (so a sniper had no scope).
+var aim_view := 0.0              # 0 = over the shoulder, 1 = at your eye
+var _aim_fp := false             # the view is close enough in to be first person: your body out of the way, hands up
+const AIM_VIEW_IN := 0.08        # seconds in (the gun's own time to the eye is 0.05 to 0.12)
+const AIM_VIEW_OUT := 0.1        # seconds back out
+const AIM_VIEW_FP := 0.7         # from here in it's first person (the camera is under a metre from your eye)
 var punch_left := false
 var swing_t := 0.0
 const SWING := 0.3               # a bat swing (or a punch) lasts this long on screen (Pete, 27 Nov: a more obvious swing; was 0.26)
@@ -455,7 +464,7 @@ func switch_character(cid: String) -> void:
 	model_changed.emit()
 
 func apply_camera_mode() -> void:
-	var fp := Settings.camera_mode == "first" and not downed and is_player and not _emote_view
+	var fp := first_person()
 	_arm.spring_length = 0.0 if fp else (EMOTE_ARM if _emote_view else 4.2)
 	_arm.position = Vector3.ZERO if fp else (Vector3(0, 0.2, 0) if _emote_view else Vector3(0.9, 0.55, 0))   # over the right shoulder
 	_emote_turn = _emote_side(PI) if _emote_view else 0.0   # (dancing: the camera comes round in front of you)
@@ -467,7 +476,18 @@ func apply_camera_mode() -> void:
 	cam.fov = Settings.fov
 
 func first_person() -> bool:
-	return is_player and Settings.camera_mode == "first" and not downed and not _emote_view
+	return is_player and (Settings.camera_mode == "first" or _aim_fp) and not downed and not _emote_view
+
+## aiming a gun in third person: should the view be on its way in to your eye? Not on a ladder, a zip or under the
+## parachute, where the first-person gun is put away
+func _aim_view_wanted() -> bool:
+	return is_player and ads and alive and not downed and not lying and not _emote_view and slot == "gun" \
+			and Settings.camera_mode != "first" and not chute_on and not zip_ride and not (on_ladder and not is_on_floor())
+
+## straight back over the shoulder (down, out, a new match)
+func _aim_view_off() -> void:
+	aim_view = 0.0
+	_aim_fp = false
 
 ## ---- emotes in play (15 Dec, the review's tier 2): a dance or a cheer where you stand, on B or D-pad up ("emote").
 ## Standing on the ground only; it ends when you move, jump, fire, aim or are hit. While yours lasts the camera
@@ -1065,6 +1085,7 @@ func _go_down(src: Node) -> void:
 	collision_layer = LAYER_DOWNED
 	collision_mask = LAYER_WORLD
 	slot = "gun" if slot == "gun" and gun_id != "" else "melee"
+	_aim_view_off()
 	_refresh_weapon_models()
 	Effects.hit_spray(get_parent(), global_position + Vector3.UP * 1.0, Vector3.ZERO, true)
 	Sfx.play(get_parent(), "down", global_position, 0.0, 1.0, 30.0)
@@ -1145,6 +1166,7 @@ func _die(src: Node) -> void:
 		Sfx.muffle(0.0)
 	slot = "melee"
 	ads = false
+	_aim_view_off()
 	_set_pose_standing()
 	_refresh_weapon_models()
 	Effects.hit_spray(get_parent(), global_position + Vector3.UP * 0.5, Vector3.ZERO, true)
@@ -1165,6 +1187,7 @@ func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	stamina = STAM_MAX
 	shield_t = SHIELD
 	_up_grace = false
+	_aim_view_off()
 	bloom = 0.0
 	collision_layer = LAYER_BODY
 	collision_mask = LAYER_WORLD | LAYER_BODY
@@ -1538,7 +1561,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 		Effects.tracer(world, mz, end)
 	var bdir := (end - mz).normalized() if end.distance_to(mz) > 0.1 else dir
 	# (your own flash is drawn at half size while you aim through a reflex sight: it sits in the bottom of the window)
-	var through_sight: bool = is_player and ads_k > 0.5 and Settings.camera_mode == "first" and String(Weapons.ads(id).get("sight", "")) == "optic"
+	var through_sight: bool = is_player and ads_k > 0.5 and first_person() and String(Weapons.ads(id).get("sight", "")) == "optic"
 	Effects.muzzle_flash(world, mz, bdir, 0.5 if through_sight else 1.0)
 	# a spent case out of the right side, for you and anyone near the camera
 	var vcam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -2718,6 +2741,16 @@ func _update_view(dt: float) -> void:
 		_body_turn = lerp_angle(_body_turn, wrapf(_chute_head - yaw, -PI, PI) if chute_on else 0.0, minf(1.0, dt * 8.0))
 		_body_bank = lerpf(_body_bank, _chute_bank() if chute_on else 0.0, minf(1.0, dt * 6.0))
 		_body_mesh.rotation = Vector3(reel.x, yaw + _body_turn, reel.y + _body_bank)
+	# (Pete, 18 Dec) aiming a gun in third person takes the view in to your eye, for the first-person sights
+	if is_player:
+		var in_now := _aim_view_wanted()
+		aim_view = move_toward(aim_view, 1.0 if in_now else 0.0, dt / (AIM_VIEW_IN if in_now else AIM_VIEW_OUT))
+		if Settings.camera_mode == "first":
+			aim_view = 0.0
+		var close := aim_view >= AIM_VIEW_FP
+		if close != _aim_fp:
+			_aim_fp = close
+			apply_camera_mode()
 	var fp := first_person()
 	# aiming eases in and out (weapons.gd ADS: each kind of gun its own time)
 	var ae := ads_k * ads_k * (3.0 - 2.0 * ads_k)
@@ -2728,8 +2761,9 @@ func _update_view(dt: float) -> void:
 			var zx := zoom_x()
 			_zx_shown = zx if _zx_shown <= 0.0 or ads_k < 0.5 else lerpf(_zx_shown, zx, minf(1.0, dt * 16.0))   # (a notch eases in)
 			zoom = rad_to_deg(2.0 * atan(tan(deg_to_rad(Settings.fov) * 0.5) / _zx_shown))
-		if not fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees
-			zoom = maxf(zoom, minf(45.0, Settings.fov))
+		if not fp or _aim_fp:   # over the shoulder the optics' zoom would lose her: no closer than 45 degrees there,
+			# and the sight's own zoom as the view comes in to the eye (18 Dec)
+			zoom = lerpf(maxf(zoom, minf(45.0, Settings.fov)), zoom, aim_view * aim_view * (3.0 - 2.0 * aim_view))
 		cam.fov = lerpf(Settings.fov, zoom, ae) if not Weapons.is_melee(current_weapon()) else Settings.fov
 		# the boost widens the view while you run, and kicks it wider as you take it (none of it while aiming in)
 		var run_v := Vector2(velocity.x, velocity.z).length()
@@ -2741,7 +2775,7 @@ func _update_view(dt: float) -> void:
 			_arm.position = Vector3(0.0, 0.2, 0.0)
 			_emote_turn = _emote_side(_emote_turn)
 			_arm.rotation.y = lerp_angle(_arm.rotation.y, _emote_turn, 1.0 - exp(-dt * 8.0))
-		elif not fp:
+		elif not fp or _aim_fp:   # (the third-person camera, on its way to your eye and back too)
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not (downed or lying) else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)
@@ -2749,6 +2783,10 @@ func _update_view(dt: float) -> void:
 				var ck := chute_k * chute_k * (3.0 - 2.0 * chute_k)
 				_arm.spring_length = lerpf(_arm.spring_length, CHUTE_CAM.x, ck)
 				_arm.position = _arm.position.lerp(Vector3(0.5, CHUTE_CAM.y, 0.0), ck)
+			if aim_view > 0.0:   # (aimed: in from the shoulder to the eye)
+				var av := aim_view * aim_view * (3.0 - 2.0 * aim_view)
+				_arm.spring_length = lerpf(_arm.spring_length, 0.0, av)
+				_arm.position = _arm.position.lerp(Vector3.ZERO, av)
 		# Hide & Seek's binoculars up (binoculars.gd): the view zooms, and over the shoulder it goes to the eyes with
 		# the body out of the way (the HUD draws the two lenses)
 		var bk := binos_k()
