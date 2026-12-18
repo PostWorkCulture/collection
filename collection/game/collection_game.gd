@@ -690,7 +690,9 @@ func _take_star(f: Node, s: Node) -> void:
 	if f.is_player:
 		feed("You found a star (%d/%d)" % [f.stars, STARS], true)
 		if f.stars >= STARS:
-			center_msg.emit("%d STARS" % STARS, "Get outside to the shop and cash them in", 2.6)
+			# (18 Dec, the review's B8: §6's words are the Mansion's; the Valley's and the Cove's shops aren't "outside")
+			var how: String = "Get outside to the shop and cash them in" if level == null or level.site == null else String(level.text("shop_hint"))
+			center_msg.emit("%d STARS" % STARS, how, 2.6)
 
 ## (Pete, 10 Dec: "rising a little in pitch with each star you hold") the ding's playback rate for the nth star held:
 ## up the C major scale from its E (audio/sfx/star_ding.mp3), in key with the pluck's C E G; the 9th is an octave and
