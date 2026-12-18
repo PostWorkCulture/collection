@@ -1108,8 +1108,13 @@ func _apply_quality() -> void:
 	_env.ambient_light_color = Color(0.66, 0.64, 0.6)
 	_env.ambient_light_energy = 1.0 if low else 0.8
 	# with the bake in, its light and probes replace the real-time bounce; (18 Dec, the review's B15) and on the Mansion
-	# it's off from the start: it ran all through the build, before the bake went in, for nothing
-	_env.sdfgi_enabled = not low and _lightmap == null and not _bake_coming
+	# it's off from the start: it ran all through the build, before the bake went in, for nothing. (Pete, 18 Dec, the
+	# review's G6) Medium has none on the big open maps either (maps.gd "medium_bounce": false): Medium is meant for a
+	# GTX 1660 at 60, and there the sky's own light does (the shade a little paler; less sky light, tried at 0.35 and
+	# 0.62, changed nothing that showed: the exposure takes it back)
+	var lk: Dictionary = LevelBuilder.Maps.look(String(level.map) if level else _map_choice())
+	var med_flat: bool = q == "medium" and not bool(lk.get("medium_bounce", true))
+	_env.sdfgi_enabled = not low and not med_flat and _lightmap == null and not _bake_coming
 	_indoors = -1   # _process sets the reflections again
 	_env.sdfgi_use_occlusion = true
 	_env.sdfgi_energy = 1.2
@@ -1150,7 +1155,6 @@ func _apply_quality() -> void:
 	# brightness, the Mansion's at 5-25%). Less bounce and a touch more contrast and colour give it the house's depth.
 	# Each map's numbers are in level/maps.gd ("look"): the Valley's bounce 0.4, contrast 1.1, colour 1.08; the Mansion's
 	# 1.2 (when it isn't baked), 1.05, 1.04.
-	var lk: Dictionary = LevelBuilder.Maps.look(String(level.map) if level else _map_choice())
 	_env.sdfgi_energy = float(lk.bounce)
 	if low:   # (18 Dec, the review's G5) Low's flat ambient is the map's own: the house's warm grey washed the others out
 		var la: Array = lk.get("low_ambient", ["#a8a399", 1.0])

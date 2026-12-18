@@ -66,13 +66,15 @@ const INFO := {
 		"minimap_m": "90",   # the minimap's width in metres (60 when a map doesn't say; Pete, 18 Dec, the review's M7)
 		"shop_next": "nearer",   # when the shop moves, one of the nearer two of the other three (Pete, 18 Dec: they're 80-117 m apart)
 		# (Pete, 4 Dec: "Valley looks washed out") less real-time bounce and a touch more contrast and colour (main.gd)
-		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08, "low_ambient": ["#97a3ab", 0.85]},
+		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08, "low_ambient": ["#97a3ab", 0.85], "medium_bounce": false},
 		"files": ["res://level/valley/"],
 		"own_dir": "res://level/valley/",
 	},
 	# (Lighthouse Cove, DESIGN.md §9c) golden hour all match: a low warm sun from the west-south-west, over the sea.
 	# "sun": [pitch, yaw] in degrees (main.gd _apply_quality), "sun_colour", "sun_energy", "fog" (the haze), "sky_warm" and
 	# "sky_warm_amt" (the low sky warmed round the sun, level/sky.gdshader); the other maps keep the default.
+	# "medium_bounce" (any map, 18 Dec, the review's G6): false turns the real-time bounce light off on Medium too (the
+	# Valley and the Cove: big and open, where it cost most), leaving the sky's light; High and Ultra keep it.
 	# "low_ambient" (any map, 18 Dec): [colour, energy], the flat ambient on Low, which has no bounce light; the house's
 	# warm grey ["#a8a399", 1.0] when a map doesn't say. The Valley's and the Cove's are cooler and a little lower, a sky's
 	# fill, so their shadows keep some depth
@@ -94,7 +96,7 @@ const INFO := {
 		"shops_where": "round the cove",
 		"shops_where_short": "round the cove",
 		"minimap_m": "90",
-		"look": {"bounce": 0.35, "contrast": 1.1, "saturation": 1.1, "sun": [-13.0, -68.0], "sun_colour": "#ffb877", "sun_energy": 1.85, "fog": 0.00045, "fog_colour": "#ffd9b0", "sky_warm": "#ffc48e", "sky_warm_amt": 0.85, "low_ambient": ["#9a98a6", 0.8]},
+		"look": {"bounce": 0.35, "contrast": 1.1, "saturation": 1.1, "medium_bounce": false, "sun": [-13.0, -68.0], "sun_colour": "#ffb877", "sun_energy": 1.85, "fog": 0.00045, "fog_colour": "#ffd9b0", "sky_warm": "#ffc48e", "sky_warm_amt": 0.85, "low_ambient": ["#9a98a6", 0.8]},
 		"files": [],
 		"own_dir": "res://level/cove/",
 	},
