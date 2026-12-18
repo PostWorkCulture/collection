@@ -123,7 +123,12 @@ static func star_mesh() -> ArrayMesh:
 	_mesh = st.commit()
 	return _mesh
 
-## a soft two-note hum (G3 + D4) with a slow swell, made in code: 2 s, looping
+## (18 Dec, the review's S11) four tiny high chimes in each 2 s loop over the hum: [start s, Hz]. The low pure tones
+## alone were hard to place by ear; high, short sounds are what ears find a direction from
+const SPARKS := [[0.11, 2637.0], [0.57, 3136.0], [0.96, 3520.0], [1.39, 2960.0]]
+const SPARK_A := 0.045   # their loudness against the hum's 0.35 (about 15 dB under it)
+
+## a soft two-note hum (G3 + D4) with a slow swell, and a quiet sparkle (SPARKS), made in code: 2 s, looping
 static func hum_stream() -> AudioStreamWAV:
 	if _hum:
 		return _hum
@@ -135,6 +140,11 @@ static func hum_stream() -> AudioStreamWAV:
 		var t := float(i) / rate
 		var swell := 0.75 + 0.25 * sin(TAU * 0.5 * t)
 		var v := (sin(TAU * 196.0 * t) * 0.55 + sin(TAU * 294.0 * t) * 0.3 + sin(TAU * 392.0 * t) * 0.08) * swell * 0.35
+		for sp in SPARKS:
+			var d: float = t - float(sp[0])
+			if d >= 0.0 and d < 0.5:   # a soft start (4 ms), then gone in about a quarter of a second
+				var env := exp(-d / 0.07) * minf(1.0, d / 0.004)
+				v += (sin(TAU * float(sp[1]) * d) + 0.4 * sin(TAU * float(sp[1]) * 2.0 * d)) * env * SPARK_A
 		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
 	_hum = AudioStreamWAV.new()
 	_hum.format = AudioStreamWAV.FORMAT_16_BITS
