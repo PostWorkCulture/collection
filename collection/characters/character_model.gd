@@ -669,7 +669,9 @@ func tick(dt: float, f) -> void:
 				_gait_t = 0.0
 				tree.set("parameters/free/transition_request", want)
 			tree.set("parameters/walk_ts/scale", clampf(aspeed / maxf(0.1, _speed("walk2")), 0.6, 1.7))
-			tree.set("parameters/run_ts/scale", clampf(aspeed / maxf(0.1, _speed("sprint")), 0.7, 1.5))
+			# (18 Dec, the review's C1) up to 1.8× the clip's speed: capped at 1.5 (about 9.5 m/s), a bat or fists run
+			# (11.2 m/s) slid the feet
+			tree.set("parameters/run_ts/scale", clampf(aspeed / maxf(0.1, _speed("sprint")), 0.7, 1.8))
 		elif kind == "crouch":
 			var top: float = _rings[kind]
 			var pos := minf(aspeed, top)
