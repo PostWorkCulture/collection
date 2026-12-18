@@ -2262,13 +2262,15 @@ func _zip_try(line: Dictionary, what: String, at: Vector3, how: String, want: bo
 		Input.action_release("jump")
 	elif how == "run":
 		Input.action_press("move_forward")
-	var t0 := Time.get_ticks_msec()
+	# (18 Dec) in game time: counted in real time, a busy machine at 1-2 fps gave the game a tenth of it and the hall
+	# zip's "stopped in the ring" failed
+	var took := 0.0
 	var secs := 1.0 if how != "run" else 1.8
-	while not player.zip_ride and Time.get_ticks_msec() - t0 < int(secs * 1000.0):
+	while not player.zip_ride and took < secs:
 		await get_tree().physics_frame
+		took += get_physics_process_delta_time()
 	Input.action_release("move_forward")
 	var rode: bool = player.zip_ride
-	var took := (Time.get_ticks_msec() - t0) / 1000.0
 	ziplines.drop(player)
 	ziplines.reset_match()
 	return [rode == want, "%s: grabbed=%s%s (want %s), from %.1f m off the ring's middle, %.1f m up" % [what, rode, (" after %.2f s" % took) if rode else "", want, Vector2(p0.x - line.pad.x, p0.z - line.pad.z).length(), p0.y - (line.pad as Vector3).y]]
