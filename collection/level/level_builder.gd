@@ -11,6 +11,7 @@ extends Node3D
 const MansionEdits := preload("res://level/mansion_edits.gd")
 const MansionProps := preload("res://level/mansion_props.gd")
 const MansionEstate := preload("res://level/mansion_estate.gd")
+const MansionRoof := preload("res://level/mansion_roof.gd")
 const Wildlife := preload("res://level/wildlife.gd")
 const Ambient := preload("res://level/ambient.gd")
 const MansionLife := preload("res://level/mansion_life.gd")
@@ -57,6 +58,7 @@ var shop_pos := Vector3.ZERO
 var edits := {}                  # mansion_edits.gd's result: {scope (the telescope's pivot), ...}
 var dressed_props := {}          # mansion_props.gd's result: {placed, grounds, missing}
 var estate := {}                 # mansion_estate.gd's result: {trees, avenue, missing}
+var roof_cover := {}             # mansion_roof.gd's result: {pieces, footprints ([Rect2, top] each, for the minimap)}
 var wildlife: Node3D             # wildlife.gd: birds overhead (both maps); the Valley's roof birds, butterflies, dragonflies, fish
 var ambient: Node3D              # ambient.gd: cloud shadows, falling leaves, dust in the sunbeams (both maps)
 var life: Node3D                 # mansion_life.gd: the Mansion's fans, fire, tub steam, fountains, clock, robot vacuum
@@ -134,6 +136,7 @@ func build() -> void:
 	dressed_props = MansionProps.apply(self)
 	await breathe("edits, props")
 	estate = MansionEstate.apply(self)
+	roof_cover = MansionRoof.new().build(self)   # (Pete, 18 Dec, the review's M6)
 	await breathe("estate")
 	_add_wildlife(null)
 	await breathe("life")

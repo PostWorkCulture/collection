@@ -225,6 +225,12 @@ func _plan(floor_lo: float, band_lo: float, band_hi: float, ground: bool) -> Ima
 		if float(a[1]) < band_hi and float(a[4]) > band_lo:
 			var glass: bool = int(b.g) == 1 or b.p == "glass"
 			_box(img, a[0], a[2], a[3], a[5], Color(0.5, 0.55, 0.6, 1) if glass else Color(0.8, 0.8, 0.8, 1))
+	var rc: Variant = level.get("roof_cover")   # (the roof's shed, tanks and units: mansion_roof.gd, 18 Dec)
+	if rc is Dictionary:
+		for fp in (rc as Dictionary).get("footprints", []):
+			var fr: Rect2 = fp[0]
+			if 11.35 < band_hi and 11.35 + float(fp[1]) > band_lo:
+				_box(img, fr.position.x, fr.position.y, fr.end.x, fr.end.y, Color(0.8, 0.8, 0.8, 1))
 	return ImageTexture.create_from_image(img)
 
 ## a box's footprint on the plan, its edges smoothed (15 Dec, ui/minimap_plan.gd; they snapped to a quarter metre)

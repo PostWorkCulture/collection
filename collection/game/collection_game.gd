@@ -1694,7 +1694,7 @@ func _find_spots() -> void:
 			var lawn := absf(z) > hz + 1.0 or absf(x) > hx + 1.0   # the garden all round (the sides open since 1 Dec)
 			if inside:
 				var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 16.0, z), Vector3(x, 9.0, z), 1))
-				if r and r.normal.y > 0.8 and r.position.y > 10.5 and not (r.collider as Node).has_meta("glass"):   # (not on a skylight)
+				if r and r.normal.y > 0.8 and r.position.y > 10.5 and not (r.collider as Node).has_meta("glass") and not (r.collider as Node).has_meta("no_spots"):   # (not on a skylight, nor on the roof's tanks, shed and units)
 					var rp: Vector3 = r.position
 					sq.transform = Transform3D(Basis(), rp + Vector3.UP * 1.05)
 					if space.intersect_shape(sq, 1).is_empty():

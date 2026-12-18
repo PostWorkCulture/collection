@@ -75,7 +75,7 @@ One Godot project in `/collection/` (open `collection/project.godot`). Folders a
                            level.site, and maps.gd lists what the game asks of one), Mansion builder + mansion_layout.json (colliders, ladders, lifts, spawns, short cuts), mansion.glb (its look,
                            exported from the web game with /tools/mansion_export/), mansion_features.gd (lifts, pole, trampolines,
                            portals, pool, ball pit, ballroom, windows, hot tubs, Hall of Fame, star ceiling, telescope),
-                           mansion_edits.gd (Pete's room changes on top of the export), hall_of_fame/ (its posters),
+                           mansion_edits.gd (Pete's room changes on top of the export), mansion_roof.gd (the roof's cover: a shed, water tanks, air-con units), hall_of_fame/ (its posters),
                            mansion_lights.gd (each room's lights), mansion_props.gd (the Tripo props in place of web furniture,
                            hedges, urn topiary and the trees outside), water/caustics/sky shaders,
                            valley.gd (the Valley, the second map, built from valley/valley.glb and valley_layout.json, exported from 1v1 by tools/valley_export/; `--map=valley` or the start screen's Map),
