@@ -745,6 +745,19 @@ func _update_alarm(now: int, before: int) -> void:
 			if ALARM_SOUND != "":
 				Sfx.play_ui(self, ALARM_SOUND, -6.0)
 
+## (18 Dec, the review's S6) stars spilling where someone fell: the star ding falling a step for each star dropped,
+## from the note of the most they held, 70 ms apart (dropped stars were silent), with a caption
+var drop_runs := 0   # (the checks)
+func _drop_run(at: Vector3, held: int, k: int) -> void:
+	drop_runs += 1
+	if Sfx.listener.is_valid():
+		Sfx.listener.call("stars_dropped", at, 28.0)   # (the subtitles: the ding alone is a star taken)
+	for i in mini(k, 5):
+		Sfx.play(self, "star_ding", at, -5.0 - 1.5 * i, ding_rate(maxi(1, held - i)), 28.0, 0.02)
+		await get_tree().create_timer(0.07).timeout
+		if not is_inside_tree():
+			return
+
 ## lose up to n stars; they drop where you fell as pickups for STAR_DROP_LIFE, at most `drop` of them (-1: all)
 func lose_stars(f: Node, n: int, drop := -1) -> void:
 	var k: int = mini(n, f.stars)
@@ -759,6 +772,8 @@ func lose_stars(f: Node, n: int, drop := -1) -> void:
 		feed("%s lost %d star%s" % [f.display_name, k, "" if k == 1 else "s"], false)
 	if drop >= 0:
 		k = mini(k, drop)
+	if k > 0:
+		_drop_run(f.global_position + Vector3.UP * 0.6, before, k)
 	var space := get_world_3d().direct_space_state
 	for i in k:
 		var s := Star.new()

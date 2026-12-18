@@ -26,6 +26,7 @@ const NAMES := {
 	"alarm_ten": "Alarm", "crown_take": "Crown taken", "crown_lost": "Crown dropped", "crown_home": "Crown appears",
 	"bar_clang1": "Jail bars clanging", "bar_clang2": "Jail bars clanging", "bing": "Ping",
 	"nearmiss": "Bullet whizzing past",   # (18 Dec)
+	"stars_dropped": "Stars dropped",     # (18 Dec: told by collection_game.gd _drop_run; its dings alone are a star taken)
 }
 
 var player: Node
