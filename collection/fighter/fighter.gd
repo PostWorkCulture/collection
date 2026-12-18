@@ -630,7 +630,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var s := 0.0006 * (0.5 + Settings.sensitivity * 0.25) * (lerpf(1.0, 0.65 * _ads_look() * Settings.ads_sensitivity / 100.0, ads_k)) * _binos_look()
 		yaw -= e.relative.x * s
 		_look_pitch(-e.relative.y * s * (-1.0 if Settings.invert_y else 1.0))
-	if e.is_action_pressed("emote"):
+	if e.is_action_pressed("emote") and not (e is InputEventJoypadButton and dpad_zooms()):   # (18 Dec: D-pad up zooms a scope too)
 		emote_now()
 	if e.is_action_pressed("camera_toggle"):
 		Settings.camera_mode = "first" if Settings.camera_mode == "third" else "third"
@@ -780,8 +780,16 @@ func scope_zoom(d: int) -> void:
 		Sfx.play_ui(self, "ui_move", -4.0, 0.9 + 0.06 * scope_x)
 
 ## the wheel (up in, down out) or the d-pad (up in, down out) while a sniper is aimed in (or, any: binoculars up)
+## (18 Dec) the D-pad's up and down zoom what's at your eye just now (a sniper's scope, the binoculars), so they
+## don't dance (up, "emote") or show the scores (down, "scoreboard", ui/hud.gd) as well
+func dpad_zooms() -> bool:
+	return _scoped() or (is_instance_valid(binos) and binos.up())
+
+func _scoped() -> bool:
+	return slot == "gun" and ads_k >= 0.5 and not downed and String(Weapons.ads(current_weapon()).get("sight", "")) == "scope"
+
 func _zoom_step(e: InputEvent, any := false) -> int:
-	if not any and (slot != "gun" or ads_k < 0.5 or downed or String(Weapons.ads(current_weapon()).get("sight", "")) != "scope"):
+	if not any and not _scoped():
 		return 0
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:

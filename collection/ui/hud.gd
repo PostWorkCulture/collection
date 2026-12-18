@@ -560,10 +560,18 @@ func _on_won(f: Node) -> void:
 	_win_sub.text = String(game.how_won()).to_upper()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func _dpad_down_held() -> bool:
+	for d in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_DOWN):
+			return true
+	return false
+
 ## (15 Dec) hold Tab (D-pad down) for everyone's score, big, in the middle; let go and it's gone. The list top left
 ## stays as it is. Not in Hide & Seek, whose score is the teams' rounds, already on screen
 func _board_tick(dt: float) -> void:
 	var want: bool = game != null and game.hide_seek == null and game.state in ["fight", "countdown"] and InputMap.has_action("scoreboard") and Input.is_action_pressed("scoreboard")
+	if want and player != null and player.dpad_zooms() and _dpad_down_held():   # (18 Dec) D-pad down zooms the scope out then
+		want = false
 	if want != _board_card.visible:
 		_board_card.visible = want
 		_board_t = 0.0
