@@ -25,12 +25,15 @@ const CharacterModel := preload("res://characters/character_model.gd")
 const BotBrain := preload("res://fighter/bot_brain.gd")
 ## the cast: imok 1v1's ten playable characters and their colours, then the four made from the template (Pete, 4 Dec;
 ## DESIGN §5), then six more from three templates, two on each body (Pete, 18 Dec); 7 are drawn at random as bots
-## each match
+## each match. The order is character select's row (Pete, 18 Dec: "Mix characters up that have the same body shape in
+## the menu so they don't stand next to each other looking the same too much"): the seven on Glitch's body (G) every
+## third place, Puffa's three (P) and North West's three (N) six apart, the seven with bodies of their own (-) between
 const CAST := [
-	["Wednesday", "#d0202a"], ["Lil Pink", "#ff6fae"], ["North West", "#2e8bff"], ["Johnny Rotten", "#e0202a"],
-	["Emo Bunny", "#b79cff"], ["Glitch", "#1fd6ff"], ["Kitty", "#a77bff"], ["Puffa", "#ffd21a"], ["Raven", "#d0202a"], ["Toxic", "#5dff3a"],
-	["Riptide", "#19c2bd"], ["Jinx", "#ff3fa4"], ["Cosmo", "#ff6a55"], ["Rust", "#9fb04e"],
-	["Frost", "#7cc4ec"], ["Blaze", "#ff8c1a"], ["Mint", "#5fe3b0"], ["Nova", "#6a5cff"], ["Hex", "#d02cc4"], ["Mocha", "#c8874a"],
+	["Wednesday", "#d0202a"], ["Glitch", "#1fd6ff"], ["Lil Pink", "#ff6fae"], ["Puffa", "#ffd21a"],         # - G - P
+	["Riptide", "#19c2bd"], ["North West", "#2e8bff"], ["Johnny Rotten", "#e0202a"], ["Jinx", "#ff3fa4"],  # G N - G
+	["Frost", "#7cc4ec"], ["Emo Bunny", "#b79cff"], ["Cosmo", "#ff6a55"], ["Mint", "#5fe3b0"],           # P - G N
+	["Kitty", "#a77bff"], ["Hex", "#d02cc4"], ["Blaze", "#ff8c1a"], ["Raven", "#d0202a"],                # - G P -
+	["Rust", "#9fb04e"], ["Nova", "#6a5cff"], ["Toxic", "#5dff3a"], ["Mocha", "#c8874a"],                # G N - G
 ]
 const PLAYER_CHARACTER := "wednesday"   # who you play until you pick someone in character select (Settings.character)
 const Hud := preload("res://ui/hud.gd")
