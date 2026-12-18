@@ -553,7 +553,7 @@ func _tick_limit() -> void:
 	var left := time_left()
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
-		Sfx.play_ui(self, "gong", -6.0)
+		Sfx.gong(self, "minute", -6.0)
 		center_msg.emit("1 MINUTE LEFT", "The most stars at 0:00 wins · the leader shows on the map", 2.2)   # (17 Dec: the feed only shows kills)
 		feed("1 minute left", false)
 	if left > 0.0:
@@ -572,7 +572,7 @@ func _tick_limit() -> void:
 		_win(top[0])
 	elif not overtime:
 		overtime = true
-		Sfx.play_ui(self, "gong", -4.0)
+		Sfx.gong(self, "overtime", -4.0)
 		center_msg.emit("OVERTIME", "A tie at %d · the next star wins" % best, 2.5)
 		feed("Time's up: a tie at %d. Overtime" % best, false)
 
@@ -760,7 +760,7 @@ func _update_mark(f: Node, before: int) -> void:
 	f.set_marked(now >= MARK)
 	if now >= MARK and before < MARK:
 		feed("%s %s %d stars: %s marked" % ["You" if f.is_player else f.display_name, "have" if f.is_player else "has", now, "you're" if f.is_player else "they're"], f.is_player)
-		Sfx.play_ui(self, "gong", -6.0)
+		Sfx.gong(self, "marked", -6.0)
 		leader_marked.emit(f)
 
 ## the 9-star alarm (Pete, 3 Dec: "When someone has collected 9 stars there should be a subtle alarm that goes off and
@@ -903,7 +903,7 @@ func move_shop(why: String) -> void:
 	_open_shop(others.pick_random())
 	# the feed doesn't say where to (Pete, 30 Nov: you find it by going to look)
 	feed("The shop has moved%s" % ((" (%s)" % why) if why != "" else ""), false)
-	Sfx.play_ui(self, "gong", -10.0)
+	Sfx.gong(self, "shop", -10.0)
 
 func _cashing() -> bool:
 	for f in cash_t:
@@ -1033,7 +1033,10 @@ func _win(f: Node) -> void:
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
 	if not hide_seek:
-		Sfx.play_ui(self, "crown_take" if (king or splat) else ("gong" if on_time else "cash"), 1.5 if (king or splat) else -2.0)
+		if on_time and not (king or splat):
+			Sfx.gong(self, "win", -2.0)
+		else:
+			Sfx.play_ui(self, "crown_take" if (king or splat) else "cash", 1.5 if (king or splat) else -2.0)
 	var you_won: bool = f.is_player
 	if hide_seek:   # (Pete, 14 Dec: the winning team wins)
 		you_won = hide_seek.won_by(hide_seek._player())

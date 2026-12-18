@@ -35,6 +35,22 @@ static var _streams := {}
 static var listener := Callable()   # told of every sound played (name, where, range): the subtitles, ui/captions.gd
 static var _setup_done := false
 static var played := {}             # name -> times played (the checks)
+static var gongs := {}              # (the checks) gong kind -> times struck
+## (18 Dec, the review's S3) one gong told 14 kinds of news apart only by the feed. Now each kind has its strikes (one,
+## two or three), the gap between them, its pitch and its own caption ("gong_" + kind in ui/captions.gd):
+## kind -> [strikes, gap s, pitch]. Low and slow is an ending, high and single is a nudge, two is a warning.
+const GONGS := {
+	"minute": [2, 0.5, 1.0],       # a minute left (every timed mode)
+	"overtime": [3, 0.32, 0.92],   # a tie at 0:00
+	"marked": [1, 0.0, 1.12],      # someone reached 8 stars
+	"shop": [1, 0.0, 1.3],         # the shop moved
+	"hill": [1, 0.0, 1.3],         # the Hill moved (King of the Hill)
+	"win": [3, 0.6, 0.78],         # the match is won on time
+	"round": [1, 0.0, 1.0],        # a round starts (Hide & Seek)
+	"round_end": [2, 0.55, 0.85],  # a round ends (Hide & Seek)
+	"jail": [2, 0.22, 1.2],        # the jail broken open (Hide & Seek)
+	"crate": [2, 0.3, 1.42],       # the golden crate is out (Sniper Splat!)
+}
 
 ## make the buses once (they aren't in a project file, so the open editor can't lose them)
 static func setup() -> void:
@@ -280,13 +296,29 @@ static func mix_report() -> String:
 			hkey = "ducked"
 	return "Beds sends to %s, ducked by %s; Music ducked by %s; Heartbeat sends to %s, %s; Master limited at %.1f dB" % [AudioServer.get_bus_send(bi), key, mkey, AudioServer.get_bus_send(hb), "not ducked" if hkey == "none" else "ducked", ceiling]
 
-## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues
-static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX") -> void:
+## the gong for one kind of news (GONGS), at vol_db for its first strike, each after a little quieter
+static func gong(world: Node, kind: String, vol_db := -6.0) -> void:
+	var g: Array = GONGS.get(kind, [1, 0.0, 1.0])
+	if world == null or not world.is_inside_tree():
+		return
+	gongs[kind] = int(gongs.get(kind, 0)) + 1
+	if listener.is_valid():
+		listener.call("gong_" + kind, Vector3.INF, 0.0)
+	play_ui(world, "gong", vol_db, g[2], "SFX", false)
+	for i in range(1, int(g[0])):
+		# (real time: the win's slow motion would drag the strikes apart; the match's pause holds them)
+		world.get_tree().create_timer(float(g[1]) * i, false, false, true).timeout.connect(func() -> void:
+			if is_instance_valid(world) and world.is_inside_tree():
+				play_ui(world, "gong", vol_db - 2.0 * i, float(g[2]) * (1.0 - 0.01 * i), "SFX", false))
+
+## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues. tell: false leaves it out of
+## the captions (the gong's later strikes)
+static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX", tell := true) -> void:
 	var s := _stream(name)
 	if s == null or world == null or not world.is_inside_tree():
 		return
 	played[name] = int(played.get(name, 0)) + 1
-	if listener.is_valid():
+	if tell and listener.is_valid():
 		listener.call(name, Vector3.INF, 0.0)
 	setup()
 	var p := AudioStreamPlayer.new()

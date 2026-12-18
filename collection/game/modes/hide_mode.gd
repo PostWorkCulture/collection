@@ -434,7 +434,7 @@ func _jailbreak(by: Node) -> void:
 		spots.erase(g)
 	game.feed("%s broke the jail · %d free" % ["You" if by.is_player else String(by.display_name), out.size()], by.is_player or out.has(_player()), true)
 	news([by, "BROKE THE JAIL OPEN"], "%d hider%s free again" % [out.size(), "" if out.size() == 1 else "s"])
-	Sfx.play_ui(game, "gong", -8.0, 1.2)
+	Sfx.gong(game, "jail", -8.0)
 	var p: Node = _player()
 	if p != null and out.has(p):
 		game.center_msg.emit("FREE!", "%d s head start, run!" % roundi(SAFE_T), 2.0)
@@ -712,7 +712,7 @@ func _next_round() -> void:
 			mates.append(String(f.display_name))
 	var w_mates := (" with " + ", ".join(mates)) if not mates.is_empty() else ""
 	game.center_msg.emit("ROUND %d · YOUR TEAM %s" % [round_i, "SEEKS" if you_seek else "HIDES"], ("Count to %d%s" % [roundi(phase_t), w_mates]) if you_seek else ("Hide%s! Hold %s to lie flat" % [w_mates, _key("crouch")]), 2.8)
-	Sfx.play_ui(game, "gong", -8.0)
+	Sfx.gong(game, "round", -8.0)
 
 ## the count: 10 s with you seeking, the bot hiders put straight in the spots they'd have run to (bot_brain.gd
 ## hide_spot_now); else 30 s for you to find one
@@ -778,7 +778,7 @@ func _end_round(who: String) -> void:
 		sweeps += 1
 	phase = "card"
 	phase_t = CARD_T
-	Sfx.play_ui(game, "gong", -6.0)
+	Sfx.gong(game, "round_end", -6.0)
 	var left: Array = hiders()
 	var sub := ""
 	if who == "seekers":

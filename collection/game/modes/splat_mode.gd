@@ -148,7 +148,7 @@ func _tick_clock() -> void:
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
 		if rainbow_pick == null:   # (17 Dec) the golden crate comes out the same frame: its gong and card are the minute's
-			Sfx.play_ui(game, "gong", -6.0)
+			Sfx.gong(game, "minute", -6.0)
 			game.center_msg.emit("1 MINUTE LEFT", "The most eliminations at 0:00 wins", 2.2)
 		game.feed("1 minute left", false)
 	if left > 0.0:
@@ -166,7 +166,7 @@ func _tick_clock() -> void:
 		game._win(top[0])
 	elif not overtime:
 		overtime = true
-		Sfx.play_ui(game, "gong", -4.0)
+		Sfx.gong(game, "overtime", -4.0)
 		game.center_msg.emit("OVERTIME", "A tie at %d · the next elimination wins" % best, 2.5)
 		game.feed("Time's up: a tie at %d. Overtime" % best, false)
 
@@ -199,7 +199,7 @@ func _rainbow() -> void:
 	p.crated = true
 	p.show_at(p.global_position, Weapons.RAINBOW)
 	rainbow_pick = p
-	Sfx.play_ui(game, "gong", -3.0)
+	Sfx.gong(game, "crate", -3.0)
 	game.center_msg.emit("RAINBOW SNIPER", "1 minute left · a golden crate is out · one hit downs", 2.5)
 
 ## the nearest few bots to the golden crate go for it (by difficulty), the rest play on

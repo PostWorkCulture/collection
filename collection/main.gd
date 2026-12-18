@@ -5109,10 +5109,14 @@ func _caption_checks() -> void:
 	var yaw_dir := Vector3(sin(player.yaw), 0, cos(player.yaw))
 	Sfx.play(game, "smgnova", me + yaw_dir.cross(Vector3.UP) * 14.0 + Vector3.UP, -3.0, 1.0, 45.0)
 	Sfx.play(game, "smash", me - yaw_dir * 9.0 + Vector3.UP, 0.0, 1.0, 30.0)
-	Sfx.play_ui(game, "gong", -10.0)
+	Sfx.gong(game, "shop", -10.0)
 	Sfx.play(game, "smgnova", me + Vector3(0, 1, 0.5), -3.0, 1.0, 45.0)   # your own: not captioned
 	await _wait(0.6)
-	_log("AUTOTEST subtitles: %s" % str(cap.lines.map(func(l): return String(l[0]))))
+	_log("AUTOTEST subtitles: %s (want Gunfire and Glass breaking with ways, Gong: the shop moved)" % str(cap.lines.map(func(l): return String(l[0]))))
+	var g_before := int(Sfx.played.get("gong", 0))
+	Sfx.gong(game, "overtime", -40.0)
+	await _wait(1.0)
+	_log("AUTOTEST gong kinds: overtime struck %d times (want 3); kinds named in the captions %d of %d" % [int(Sfx.played.get("gong", 0)) - g_before, Sfx.GONGS.keys().filter(func(k): return Captions.NAMES.has("gong_" + k)).size(), Sfx.GONGS.size()])
 	await _snap("p6_60_subtitles.png")
 	Settings.subtitles = false
 	Sfx.play(game, "smash", me - yaw_dir * 9.0, 0.0, 1.0, 30.0)

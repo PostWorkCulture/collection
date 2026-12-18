@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Subtitles (AAA phase 6 settings extras; Settings → Sound → Subtitles, off by default). The game has no speech, so
 ## they name the sounds you'd otherwise only hear, and which way they are: gunfire, a shotgun, a crossbow, a rocket
-## launched, bat hits, an explosion (a mine or a rocket), a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong,
+## launched, bat hits, an explosion (a mine or a rocket), a stun grenade, glass breaking, someone going down or eliminated, a star humming nearby, the gong (by what it marks),
 ## the alarm, the crown, the jail's bars, the ping (NAMES). Low in the
 ## middle, above the controls line, up to four lines in the menus' look; each fades 2.4 s after its sound, and the same
 ## sound from the same way just stays up. Your own shots and swings aren't captioned.
@@ -17,6 +17,11 @@ const NAMES := {
 	"smgnova": "Gunfire", "shot_mp5": "Gunfire", "shot_uzi": "Gunfire", "shot_vector": "Gunfire", "shot_p90": "Gunfire", "shot_ump": "Gunfire", "shot_sting": "Gunfire", "shot_aug": "Gunfire", "pistol": "Gunfire", "pistol_shot": "Gunfire", "revolver_shot": "Gunfire", "akm": "Gunfire", "m4": "Gunfire", "hdr": "Sniper shot", "kar": "Sniper shot", "paint_shot": "Paint shot", "crossbow": "Crossbow", "swordhit": "Bat hit", "fisthit": "Punch",
 	"spas": "Shotgun", "rpg": "Rocket launched", "explode": "Explosion", "stun": "Stun grenade", "smash": "Glass breaking", "down": "Someone going down",
 	"kill": "Someone eliminated", "gong": "Gong", "stun_ring": "Ears ringing",
+	# (18 Dec, the review's S3) the gong by what it marks (audio/sfx.gd gong())
+	"gong_minute": "Gong: one minute left", "gong_overtime": "Gong: overtime", "gong_marked": "Gong: someone has 8 stars",
+	"gong_shop": "Gong: the shop moved", "gong_hill": "Gong: the Hill moved", "gong_win": "Gong: match won",
+	"gong_round": "Gong: round starts", "gong_round_end": "Gong: round over", "gong_jail": "Gong: the jail broken open",
+	"gong_crate": "Gong: the golden crate is out",
 	"star_last": "Tenth star taken", "cash_in": "Cashing in", "cash_fail": "Cash-in stopped",
 	"aim_a": "Aimed at", "aim_b": "Aimed at", "aim_c": "Aimed at", "aim_d": "Aimed at",
 	"dragon_roar": "Dragon roaring", "dragon_fire": "Dragon breathing fire", "dragon_snore": "Snoring",

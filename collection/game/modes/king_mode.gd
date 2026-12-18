@@ -272,7 +272,7 @@ func _tick_clock() -> void:
 	var left := time_left()
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
-		Sfx.play_ui(game, "gong", -6.0)
+		Sfx.gong(game, "minute", -6.0)
 		game.center_msg.emit("1 MINUTE LEFT", "The most points at 0:00 wins", 2.2)   # (17 Dec: the feed only shows kills)
 		game.feed("1 minute left", false)
 	if left > 0.0:
@@ -293,7 +293,7 @@ func _tick_clock() -> void:
 		game._win(top[0])
 	elif not overtime:
 		overtime = true
-		Sfx.play_ui(game, "gong", -4.0)
+		Sfx.gong(game, "overtime", -4.0)
 		game.center_msg.emit("OVERTIME", "A tie at %d · the next point wins" % best, 2.5)
 		game.feed("Time's up: a tie at %d. Overtime" % best, false)
 
@@ -551,7 +551,7 @@ func _move_hill(i: int, say: bool) -> void:
 	_hill_mat.set_shader_parameter("tall", tall)
 	if say:
 		hill_moves += 1
-		Sfx.play_ui(game, "gong", -10.0)
+		Sfx.gong(game, "hill", -10.0)
 		game.feed("The Hill has moved", false)
 
 func _pick_chasers() -> void:
