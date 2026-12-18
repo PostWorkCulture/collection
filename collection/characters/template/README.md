@@ -46,8 +46,9 @@ the json and run it with `--character=<id>`. No re-rigging, no Blender:
 
 - **colours**: any of the seven slots (`skin`, `hair`, `top`, `bottom`, `shoes`, `accent`, `trim`) as `"#rrggbb"`,
   a colour name, or `[r, g, b]` from 0 to 1. Each slot keeps its own folds and shading. Slots left out stay as the
-  texture has them. Eyes and mouth are never recoloured. Made once when the character loads (about half a second),
-  then shared by every copy in the match.
+  texture has them. Eyes and mouth are never recoloured. Bake them into the character's own texture with
+  `python tools/characters/bake_look.py <id>` after any change (and after `draw_face.py`): the game wears that.
+  Until then it recolours at load, about half a second, with a warning.
 - **texture**: a colour texture painted on the template's layout (start from `template_colour.jpg`, use
   `template_guide.png` to see which island is which part). Used as it is; colours, if given, paint over their slots.
 - **attach**: things on bones. `bone` is any bone in the skeleton (Head, Neck, Spine, Spine1, Spine2, Hips,

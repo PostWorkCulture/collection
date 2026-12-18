@@ -101,6 +101,9 @@ On Windows run the Blender steps as `blender.exe -b --factory-startup --python <
    the skin colour changes much; run it again then).
    `make_template.py <source> <out> --only=regions` rewrites just a template's colour map (the soft edges of the
    face's dark marks are skin there, not the jacket's slot).
+   `bake_look.py [id ...]` paints a template character's `_look` colours onto its texture ahead, the sum the game
+   would do at load, into `<id>_look.jpg`, and stamps the json's `_look.baked` with what it used; the game wears it
+   while the colours still match (no ids: every character with colours). Run it last, after any colour change.
 
 Checking in the game: `godot --path collection --fixed-fps 60 --resolution 900x900 res://characters/character_review.tscn
 -- --out=<folder>` puts each character alone in the menu's studio and writes stills (body, face close-ups, every

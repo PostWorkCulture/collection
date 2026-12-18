@@ -529,7 +529,20 @@
   },
   "texture": "",
   "attach": [],
-  "template": "template"
+  "template": "template",
+  "baked": {
+   "texture": "res://characters/jinx/jinx_look.jpg",
+   "colours": {
+    "skin": "#ecd9cf",
+    "hair": "#e0218a",
+    "top": "#17171b",
+    "bottom": "#232329",
+    "shoes": "#e0218a",
+    "accent": "#ff3fa4",
+    "trim": "#d8d8de"
+   },
+   "from": ""
+  }
  },
  "_mouth": {
   "y": 2.3345,

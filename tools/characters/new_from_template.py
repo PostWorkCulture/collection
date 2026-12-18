@@ -34,7 +34,8 @@ def main():
     look.update({"template": tid, "colours": {}, "texture": "", "attach": []})
     meta["_look"] = look                                     # "regions" stays the template's own map
     (out / f"{cid}.json").write_text(json.dumps(meta, indent=1))
-    print(f"made {out}: fill in _look in {cid}.json, then run godot --path collection -- --character={cid}")
+    print(f"made {out}: fill in _look in {cid}.json, bake it (python tools/characters/bake_look.py {cid}), "
+          f"then run godot --path collection -- --character={cid}")
 
 
 if __name__ == "__main__":

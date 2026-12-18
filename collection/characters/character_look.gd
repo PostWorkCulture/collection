@@ -12,8 +12,9 @@ extends RefCounted
 ##                {"bone": "Spine2", "mesh": "box", "size": [0.3, 0.3, 0.12], "colour": "#333333", "pos": [0, 0, -0.18]}]
 ##   }
 ## A colour paints over its slot of the texture (the swapped one if there is one), keeping that texel's light and
-## dark; slots without a colour keep the texture. "pos" is game metres from the bone, along the body as it stands
-## (x to its left, y up, z forward), "rot" degrees in the same frame, "scale" a multiplier; "mesh" is box, sphere,
+## dark; slots without a colour keep the texture. tools/characters/bake_look.py does that ahead and adds
+## "baked": {"texture", "colours", "from"}; the baked texture is worn while the colours and swapped texture match.
+## "pos" is game metres from the bone, along the body as it stands (x to its left, y up, z forward), "rot" degrees in the same frame, "scale" a multiplier; "mesh" is box, sphere,
 ## cylinder or capsule ("size" in metres) for when there is no model yet.
 
 const SLOTS := ["keep", "skin", "hair", "top", "bottom", "shoes", "accent", "trim"]
@@ -42,6 +43,15 @@ static func texture_for(cid: String, look: Dictionary, own: Texture2D) -> Textur
 	var key := "%s:%d" % [cid, look.hash()]
 	if _cache.has(key):
 		return _cache[key]
+	# (18 Dec) baked by tools/characters/bake_look.py: worn as it is while the colours and swapped texture still match,
+	# so the line-up's twenty don't take 0.6 s a template character to load
+	var baked: Dictionary = look.get("baked", {})
+	if not cols.is_empty() and not baked.is_empty():
+		var bpath := String(baked.get("texture", ""))
+		if baked.get("colours", {}) == cols and String(baked.get("from", "")) == tpath and ResourceLoader.exists(bpath):
+			_cache[key] = load(bpath) as Texture2D
+			return _cache[key]
+		push_warning("%s: _look colours changed since the bake: recolouring at load (run tools/characters/bake_look.py %s)" % [cid, cid])
 	var base_tex: Texture2D = own
 	if tpath != "":
 		if not ResourceLoader.exists(tpath):

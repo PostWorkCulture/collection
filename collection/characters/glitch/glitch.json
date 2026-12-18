@@ -3,6 +3,13 @@
   "regions": "res://characters/template/template_regions.png",
   "colours": {
    "hair": "#936844"
+  },
+  "baked": {
+   "texture": "res://characters/glitch/glitch_look.jpg",
+   "colours": {
+    "hair": "#936844"
+   },
+   "from": ""
   }
  },
  "idle": {

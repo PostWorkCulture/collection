@@ -583,7 +583,20 @@
     ]
    }
   ],
-  "template": "template"
+  "template": "template",
+  "baked": {
+   "texture": "res://characters/rust/rust_look.jpg",
+   "colours": {
+    "skin": "#d9ad8c",
+    "hair": "#a8481c",
+    "top": "#465426",
+    "bottom": "#b89b6e",
+    "shoes": "#4a3222",
+    "accent": "#efe6cf",
+    "trim": "#2f3320"
+   },
+   "from": ""
+  }
  },
  "_mouth": {
   "y": 2.33445,

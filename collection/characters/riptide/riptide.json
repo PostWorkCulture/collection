@@ -593,7 +593,20 @@
     ]
    }
   ],
-  "template": "template"
+  "template": "template",
+  "baked": {
+   "texture": "res://characters/riptide/riptide_look.jpg",
+   "colours": {
+    "skin": "#c99670",
+    "hair": "#c9a25c",
+    "top": "#0b7f86",
+    "bottom": "#1c2026",
+    "shoes": "#f2f0ea",
+    "accent": "#f4f1e8",
+    "trim": "#0d4f52"
+   },
+   "from": ""
+  }
  },
  "_mouth": {
   "y": 2.33434,
