@@ -59,6 +59,7 @@ var pts := {}                 # fighter -> points (float)
 var reign_best := {}          # fighter -> longest reign, seconds
 var knocks := {}              # fighter -> crowns knocked off others
 var hill_spots: Array[Vector3] = []
+var hill_areas: Array = []   # (the Mansion, the checks) the areas its spots were seeded from
 var hill_i := -1
 var hill_next := -1           # where it goes next (picked as it moves)
 var hill_t := HILL_MOVE
@@ -609,19 +610,25 @@ func _stand_top() -> Vector3:
 	return home + Vector3.UP * (STAND_H + FLOAT)
 
 ## six open spots spread over the map (inside both floors, the roof, the lawns; on the Valley the open ground, the
-## buildings and the rock tops) that a bot can walk to: furthest-point picks from a sample of the floor spots
+## buildings and the rock tops) that a bot can walk to: furthest-point picks from a sample of the floor spots. On the
+## Mansion one from each area first (Pete, 18 Dec, the review's M4): the furthest-point picks alone put the Hill on the
+## lawns 49% of the time, the roof 32%, upstairs 15% and the ground floor 4%
 func _pick_hill_spots() -> Array[Vector3]:
 	var pool: Array[Vector3] = []
 	pool.append_array(game.cand_in)
 	pool.append_array(game.cand_roof)
 	pool.append_array(game.cand_out)
+	var roof_from: int = game.cand_in.size()
+	var out_from: int = roof_from + game.cand_roof.size()
 	var space := get_world_3d().direct_space_state
 	var map := get_world_3d().navigation_map
 	var ok: Array[Vector3] = []
+	var area_of := {}   # spot -> "ground", "upstairs", "roof" or "lawn" (the Mansion's)
 	for t in 600:
 		if pool.is_empty():
 			break
-		var p: Vector3 = pool[randi() % pool.size()]
+		var at_i := randi() % pool.size()
+		var p: Vector3 = pool[at_i]
 		if Vector2(p.x - home.x, p.z - home.z).length() < HILL_GAP and absf(p.y - home.y) < 4.0:
 			continue
 		if NavigationServer3D.map_get_closest_point(map, p).distance_to(p) > 0.8:
@@ -640,10 +647,24 @@ func _pick_hill_spots() -> Array[Vector3]:
 				shut += 1
 		if shut <= 2:
 			ok.append(p)
+			area_of[p] = ("lawn" if at_i >= out_from else ("roof" if at_i >= roof_from else ("upstairs" if p.y > 4.5 else "ground")))
 	var out: Array[Vector3] = []
 	if ok.is_empty():
 		return out
-	out.append(ok[randi() % ok.size()])
+	if game.level.site == null:   # (the Mansion) one from each area, in a random order
+		var areas := {}
+		for p in ok:
+			if not areas.has(area_of[p]):
+				areas[area_of[p]] = []
+			(areas[area_of[p]] as Array).append(p)
+		var names: Array = areas.keys()
+		names.shuffle()
+		for a in names:
+			var some: Array = areas[a]
+			out.append(some[randi() % some.size()])
+		hill_areas = names
+	else:
+		out.append(ok[randi() % ok.size()])
 	while out.size() < HILL_SPOTS and out.size() < ok.size():
 		var far := -1.0
 		var pick := Vector3.INF
