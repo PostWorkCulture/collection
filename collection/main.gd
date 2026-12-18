@@ -90,6 +90,7 @@ var _env: Environment
 var _sun: DirectionalLight3D
 var _probes: Node3D
 var _lightmap: LightmapGI    # the baked lighting, when level/lightmap/ has a bake
+var _bake_coming := false    # the Mansion is being built and its bake will go in (no real-time bounce meanwhile)
 var _key_defaults := {}
 
 var _t_start := 0
@@ -118,6 +119,7 @@ func _ready() -> void:
 	await loading.shown()
 	_inputs()
 	Sfx.setup()
+	_bake_coming = _map_choice() == "mansion" and Lightmap.available()
 	_environment()
 	_apply_display()
 	level = LevelBuilder.new()
@@ -139,6 +141,10 @@ func _ready() -> void:
 		lights.level_ref = level
 	else:
 		_house_lights()
+	if _bake_coming:   # (no bake after all: the real-time bounce on, as before)
+		_bake_coming = false
+		if _lightmap == null:
+			_apply_quality()
 	game = CollectionGame.new()
 	game.name = "Game"
 	game.level = level
@@ -1097,7 +1103,9 @@ func _apply_quality() -> void:
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if low else Environment.AMBIENT_SOURCE_SKY
 	_env.ambient_light_color = Color(0.66, 0.64, 0.6)
 	_env.ambient_light_energy = 1.0 if low else 0.8
-	_env.sdfgi_enabled = not low and _lightmap == null   # with the bake in, its light and probes replace the real-time bounce
+	# with the bake in, its light and probes replace the real-time bounce; (18 Dec, the review's B15) and on the Mansion
+	# it's off from the start: it ran all through the build, before the bake went in, for nothing
+	_env.sdfgi_enabled = not low and _lightmap == null and not _bake_coming
 	_indoors = -1   # _process sets the reflections again
 	_env.sdfgi_use_occlusion = true
 	_env.sdfgi_energy = 1.2
