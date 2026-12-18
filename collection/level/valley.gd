@@ -839,6 +839,22 @@ func lift_links() -> Array:
 func twin_spots() -> Array[Vector3]:
 	return perches.twin_spots
 
+## Hide & Seek's hiding places (bot_brain _pick_hide_spot), as the Cove has (18 Dec, the review's M5: with none the bots
+## hid out on the open ground the Valley's star spots mostly are): the buildings' floors, the barn's loft, and the open
+## ground with something over it (under the footbridge, the boathouse, an overhang). Not the Fort's cave: its dragon.
+var _hide_spots: Array[Vector3] = []
+func hiding_spots() -> Array:
+	if _hide_spots.is_empty() and is_inside_tree():
+		_hide_spots.append_array(inside_spots)
+		if barn_pad:
+			_hide_spots.append(barn_pad.land)
+		var space := get_world_3d().direct_space_state
+		for p in ground_spots:
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.4, p + Vector3.UP * 7.0, 1)
+			if not space.intersect_ray(q).is_empty():
+				_hide_spots.append(p)
+	return _hide_spots
+
 ## one-way bot links up stepping rocks, a jump each: the Fort's climb (valley_fort.gd)
 func step_links() -> Array:
 	return fort.step_links()
