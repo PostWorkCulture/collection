@@ -6,8 +6,8 @@
 #                                          itch app get the update by themselves; only the changed parts download)
 #
 # -Push sends build\windows\ to the itch.io page in tools\export\itch.txt ("user/game"), channel "windows", tagged
-# with the commit. It refuses a build of a collection\ with changes that aren't committed, so every upload is a
-# commit on main. butler must be installed and logged in once (`butler login`, see README.md).
+# with the commit. It refuses a build of a collection\ with changes or new files that aren't committed, so every
+# upload is a commit on main. butler must be installed and logged in once (`butler login`, see README.md).
 #
 # Uses the "Windows Desktop" preset in collection/export_presets.cfg and Godot 4.7.2's export templates, which live
 # outside the repo in %APPDATA%\Godot\export_templates\4.7.2.stable (Godot's own download, see README.md here).
@@ -36,9 +36,11 @@ if ($Push) {
     if (-not (Test-Path $itchFile)) { throw "No itch.io page set: put 'user/game' in $itchFile" }
     $target = (Get-Content $itchFile -TotalCount 1).Trim()
     Push-Location $root
-    $pending = $null -ne (git status --porcelain --untracked-files=no -- collection)
+    # (18 Dec, the review's B13: new files too, not only changed ones. The copy below takes the folder as it is, so an
+    # untracked file went up in a build that said it was a commit. Ignored files, such as .godot\, don't count)
+    $pending = $null -ne (git status --porcelain -- collection)
     Pop-Location
-    if ($pending) { throw "collection\ has changes that aren't committed: commit them first, so the upload is a commit" }
+    if ($pending) { throw "collection\ has changes or new files that aren't committed: commit them first (or build from a clean worktree), so the upload is a commit" }
 }
 
 if ($Godot -eq "") {

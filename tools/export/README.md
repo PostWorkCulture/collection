@@ -38,7 +38,7 @@ Builds go out on itch.io. Players who install with the itch app get each new bui
 
 exports, uploads `build\windows\` with butler to the page in `tools\export\itch.txt` (one line, `user/game`, the end
 of the page's address `https://user.itch.io/game`) on the `windows` channel, tagged with the commit, then zips as usual.
-It stops before exporting if butler is missing, `itch.txt` is missing or `collection\` has changes that aren't committed.
+It stops before exporting if butler is missing, `itch.txt` is missing or `collection\` has changes or new (untracked, not ignored) files that aren't committed.
 
 Once per PC: install butler (itch's own download, https://itch.io/docs/butler/installing.html, put on the PATH), then
 `butler login`, which opens the browser to sign in to itch.io; the key it keeps stays on the PC. Check with
