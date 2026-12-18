@@ -2,8 +2,10 @@ extends Node3D
 ## Toybox, the fourth map (DESIGN.md §9d, docs/collection/plan_toybox.md): a child's bedroom 30 times life size, you a
 ## toy figure 7.5 cm tall. Phase 1, the grey box: the room, every piece of furniture and big toy as plain blocks, every
 ## way up, the spawns, shops, star spots, the crown's stand and what the bots' map needs. Phase 2, the rides: two
-## trains round the room, the truck on its road, the biplane on its string (toys/). Nothing harms yet (phase 3) and
-## nothing is dressed (phases 4 and 5).
+## trains round the room, the truck on its road, the biplane on its string (toys/). Phase 3, the toys that harm: the
+## truck's front, the wind-up robot on its line west of the rug, three jack-in-the-boxes at pinch points and the giant
+## marbles down their lane on the north floor; bots keep clear of each (escape_for). Nothing is dressed (phases 4
+## and 5).
 ## North is the window wall (-z). The floor is y 0; the rug's top 0.3. Built with the Cove's kit (level/cove_kit.gd:
 ## boxes, stairs, walls with openings, one merged mesh per finish), drawn here in plain colours of its own.
 ## What the game asks of a map's builder is listed at the top of level/maps.gd.
@@ -15,6 +17,10 @@ const ToyTrack := preload("res://toys/toy_track.gd")
 const Train := preload("res://toys/train.gd")
 const Truck := preload("res://toys/truck.gd")
 const Biplane := preload("res://toys/biplane.gd")
+const ToyKnock := preload("res://toys/toy_knock.gd")
+const Robot := preload("res://toys/robot.gd")
+const JackBox := preload("res://toys/jack_box.gd")
+const Marbles := preload("res://toys/marbles.gd")
 
 const HX := 75.0             # the room: x -75..75
 const HZ := 65.0             # z -65..65
@@ -46,6 +52,20 @@ const HOOK := Vector3(0.0, CEIL, 0.0)    # the ceiling hook the biplane's string
 const SKY := [[-64.0, 42.0, -50.0], [-64.0, 42.0, -44.0], [-64.0, 42.0, -19.5], [-64.0, 42.0, -12.0], [-54.0, 45.0, 6.0], [-28.0, 49.0, 32.0],
 		[2.0, 48.0, 44.0], [12.0, 48.0, 44.0], [40.0, 48.0, 44.0], [50.0, 48.0, 44.0], [61.0, 45.0, 26.0], [63.0, 40.0, -4.0],
 		[56.0, 37.0, -32.0], [34.0, 36.5, -50.0], [0.0, 38.0, -55.0], [-44.0, 41.0, -58.0], [-60.0, 41.8, -57.0]]
+# the toys that harm (phase 3)
+const ROBOT_LINE := [Vector3(-29.0, 0.0, -17.0), Vector3(-29.0, 0.0, 27.0)]   # west of the rug, the bed's foot to the door end; clear of the train's loop
+const LANE_Z := -24.0        # the marbles' lane: along the north floor from the marble run's north face (the chute down it)
+const LANE_X := [38.5, -38.9]   # west to the sock at the bed's side (a marble's middle stops its own radius short of it)
+const SOCK_X := -40.0
+const LANE_W := 3.0
+const CHUTE_TOP := Vector3(49.0, 30.0, LANE_Z)
+## the jack-in-the-boxes: what it guards, its middle (x, z), the way it faces (x, z), the glove's reach, where its lid
+## throws you (x, y, z) and how far over that you go, and the side bots leave its mat by (0: the nearer)
+const JACKS := [["the den's foot", -53.0, 0.5, -1.0, 0.0, 5.0, [-53.0, 15.0, -7.5], 2.0, 0.0],
+		["the wardrobe's door", 18.3, 47.2, 1.0, 0.0, 5.0, [18.3, 48.0, 51.8], 3.0, -1.0],
+		["the bookcase's balloons", 63.5, 39.5, 0.0, 1.0, 4.2, [69.8, 10.0, 45.8], 3.0, 0.0]]   # (north of the balloons, facing
+		# south across the way to them from the room: its mat stops just short of the balloons, which would lift you out
+		# of the punch, and its lid's throw goes over the bookcase's second flight onto the first shelf)
 const RIDE_STATES := ["item", "explore", "roof", "listen", "refill"]   # what a bot may be doing when it takes a train
 const RIDE_CHANCE := 0.7     # how often it does, a train waiting close by and going its way (its next station nearer
 							 # where the bot is going than the bot is now; a bot looking round takes any)
@@ -87,6 +107,12 @@ var bot_rides := 0            # trains the bots have boarded, and the seconds th
 var bot_ride_secs := 0.0
 var bot_passed := [0, 0, 0]   # and why it let one go: the next station no nearer its goal, it chose not to, a wall between
 var _rides_in := false        # they go into the map once the bots' map is baked
+var knocks: Node              # toys/toy_knock.gd: the harm and the throw every toy here deals
+var robot: Node3D
+var marbles: Node3D
+var jacks: Array = []         # toys/jack_box.gd, in JACKS' order
+var dangers: Array = []       # every toy that harms (the truck among them): each answers danger_for(a bot)
+var bot_dodges := 0           # (the checks) times a bot was sent out of a toy's way
 var _riding := {}             # a bot's id -> {train, from, off, wagon, on}
 var _asked := {}              # a bot's id -> the train's stop it last made its mind up about
 
@@ -118,7 +144,8 @@ func build(lv: Node3D) -> void:
 	_floor_things()
 	await lv.breathe("wardrobe, dollhouse, chest")
 	_rides()
-	await lv.breathe("rides")
+	_dangers()
+	await lv.breathe("rides, dangers")
 	shell.commit()
 	kit.commit()
 	for c in sh.get_children():
@@ -581,8 +608,8 @@ func _chest_and_horse() -> void:
 func _floor_things() -> void:
 	# blocks, a ball's stand-in, pencils, a slipper and a skateboard: cover out on the open floor (phase 2: the blue block
 	# and a pencil moved off the track, and the coral block is now the low one beside the truck's charger, level with
-	# its load bed)
-	for b in [[-30.0, -24.0, 3.0, -24.0, -18.0, "yellow"], [-28.0, -25.0, 6.0, 26.0, 29.0, "mint"], [22.0, 26.0, 4.0, -40.0, -36.0, "red"],
+	# its load bed; phase 3: the yellow and mint blocks moved east, off the robot's line and the marbles' lane)
+	for b in [[-23.5, -17.5, 3.0, -20.0, -14.0, "yellow"], [-22.5, -19.5, 6.0, 27.0, 30.0, "mint"], [22.0, 26.0, 4.0, -40.0, -36.0, "red"],
 			[30.0, 34.0, 3.0, 38.0, 44.0, "blue"], [28.9, 31.2, 1.2, 9.0, 17.0, "coral"], [-4.0, 2.0, 2.4, 38.0, 41.0, "sand"],
 			[14.0, 17.0, 5.0, -34.0, -31.0, "berry"], [-52.0, -46.0, 3.0, 14.0, 20.0, "stone"], [46.0, 49.0, 4.0, 38.0, 44.0, "yellow"],
 			[-18.0, -6.0, 0.5, -30.0, -29.0, "red"], [64.0, 65.0, 0.5, -10.0, 4.0, "mint"]]:
@@ -642,14 +669,71 @@ func _rides() -> void:
 	sky.timetable(Biplane.SPEED, [], Biplane.ACCEL, [[sky.nearest(through[1]), sky.nearest(through[2]), Biplane.SLOW], [sky.nearest(through[7]), sky.nearest(through[8]), Biplane.SLOW]])
 	plane = Biplane.make(sky, HOOK)
 
+# ---------------------------------------------------------------- the toys that harm (phase 3)
+
+## the robot on its line, the marbles' chute, lane and sock, the three jack-in-the-boxes; and the truck's front. The
+## jack-in-the-boxes are solid and stand still, so they go in now (the bots' map is baked round them); the robot and
+## the marbles go in with the rides
+func _dangers() -> void:
+	knocks = ToyKnock.new()
+	knocks.name = "ToyKnocks"
+	add_child(knocks)
+	truck.knocks = knocks
+	robot = Robot.make(ROBOT_LINE[0], ROBOT_LINE[1])
+	robot.knocks = knocks
+	# the marbles: a chute down the marble run's north face, a lane along the floor (drawn only: nothing to trip on, as
+	# the rails are), a sock at the bed's side that stops them (flush with the hanging blanket's side: no gap to wedge in)
+	var x0 := SOCK_X
+	var x1: float = LANE_X[0]
+	kit.ramp(Vector3(x1, 0.0, LANE_Z), CHUTE_TOP, LANE_W, 0.3, "mint", false)
+	kit.box(Vector3((x0 + x1) * 0.5, 0.02, LANE_Z), Vector3(x1 - x0, 0.04, LANE_W), "wood_dark", Basis(), false)
+	for sz: float in [-1.0, 1.0]:
+		kit.box(Vector3((x0 + x1) * 0.5, 0.07, LANE_Z + sz * (LANE_W * 0.5 + 0.12)), Vector3(x1 - x0, 0.14, 0.24), "wood", Basis(), false)
+	var x := x0
+	while x < x1:   # (no star or weapon in the lane)
+		kit.aabbs.append(AABB(Vector3(x, 0, LANE_Z - LANE_W * 0.5 - 0.4), Vector3(4.0, 0.2, LANE_W + 0.8)))
+		x += 4.0
+	_b(SOCK_X - 3.0, SOCK_X, 0.0, 2.6, -27.0, -21.0, "white")
+	marbles = Marbles.make(CHUTE_TOP, Vector3(x1, 0.0, LANE_Z), Vector3(float(LANE_X[1]), 0.0, LANE_Z))
+	marbles.knocks = knocks
+	for j: Array in JACKS:
+		var jb: Node3D = JackBox.make(float(j[5]))
+		jb.name = "JackBox " + String(j[0])
+		jb.land = Vector3(j[6][0], j[6][1], j[6][2])
+		jb.over = float(j[7])
+		jb.exit_side = float(j[8])
+		jb.knocks = knocks
+		add_child(jb)
+		var at := Vector3(float(j[1]), 0.0, float(j[2]))
+		var way := Vector3(float(j[3]), 0.0, float(j[4]))
+		jb.transform = Transform3D(Basis.looking_at(way, Vector3.UP), at)
+		jacks.append(jb)
+		# (its box and its mat: no star or weapon on either, and the box on the minimap)
+		var h := JackBox.SIZE * 0.5
+		kit.aabbs.append(AABB(at + Vector3(-h, 0, -h), Vector3(h * 2.0, JackBox.TOP, h * 2.0)))
+		var mat := AABB(at + way * h + Vector3(-absf(way.z) * h, 0, -absf(way.x) * h), Vector3.ZERO).expand(at + way * (h + float(j[5])) + Vector3(absf(way.z) * h, 0.2, absf(way.x) * h))
+		kit.aabbs.append(mat)
+		places["jack " + String(j[0])] = at + way * (h + float(j[5]) + 2.0)
+	dangers = [truck, robot, marbles] + jacks
+
+## (the checks) the toys' own facts
+func danger_report() -> String:
+	var by := func(nm: String) -> String: return "%d hits (%d thrown)" % [int(knocks.hits.get(nm, 0)), int(knocks.throws.get(nm, 0))]
+	return "the truck %s; the robot %d stamps, %s; the jack-in-the-boxes %d pops, %s, %d thrown up off a lid; the marbles %d lots, %s; bots sent out of a toy's way %d times" % [
+			by.call("The truck"), int(robot.stamps), by.call("The robot"), jacks.reduce(func(a: int, j: Node) -> int: return a + int(j.pops), 0), by.call("A jack-in-the-box"),
+			int(knocks.lifts), int(marbles.rolls), by.call("A marble"), bot_dodges]
+
 func _exit_tree() -> void:   # (left before the rides went in: free them, they're in no tree)
 	if not _rides_in:
-		for r in trains + [truck, plane]:
+		for r in trains + [truck, plane, robot, marbles]:
 			if r != null and is_instance_valid(r) and not (r as Node).is_inside_tree():
 				(r as Node).free()
 		trains = []
 		truck = null
 		plane = null
+		robot = null
+		marbles = null
+		dangers = []
 
 ## (the bots: fighter/bot_brain.gd asks every tick) a train for f: where to walk to board one waiting close by and
 ## going its way, or where to stand on its wagon while it rides; Vector3.INF when it should go its own way. A train
@@ -857,18 +941,21 @@ func tick(_dt: float, fighters: Array, game: Node) -> void:
 	if not _rides_in:
 		if String(game.get("state")) == "loading":
 			return
-		_rides_in = true   # (the bots' map is baked: in go the rides)
-		for r in trains + [truck, plane]:
+		_rides_in = true   # (the bots' map is baked: in go the rides, the robot and the marbles)
+		for r in trains + [truck, plane, robot, marbles]:
 			add_child(r)
-	for r in trains + [truck]:
+	for r in trains + dangers:
 		r.fighters = fighters
+	knocks.game = game
 
 func reset_match() -> void:
 	_riding.clear()
 	_asked.clear()
-	if _rides_in:   # every match starts with the trains at the same stations
-		for r in trains + [truck, plane]:
+	if _rides_in:   # every match starts with the trains at the same stations, the robot wound up, the marbles up their tower
+		for r in trains + [plane] + dangers:
 			r.reset()
+	if knocks != null:
+		knocks.reset()
 
 func hit(_col: Object, _dmg: float, _dir: Vector3, _game: Node) -> bool:
 	return false
@@ -880,7 +967,17 @@ func blast(_at: Vector3, _radius: float, _game: Node) -> void:
 func surface(n: Node, _normal: Vector3) -> String:
 	return "wood" if n.has_meta("finish") else ""
 
-func escape_for(_f: Node) -> Vector3:
+## (the bots: fighter/bot_brain.gd asks, as on the Valley for its dragon) where to step to out of a toy's way: off the
+## truck's road as it comes, away from the robot's stamp, off a jack-in-the-box's mat while its tune plays, out of the
+## marbles' lane; Vector3.INF with nothing coming
+func escape_for(f: Node) -> Vector3:
+	if not _rides_in or not f.is_on_floor():
+		return Vector3.INF
+	for d in dangers:
+		var to: Vector3 = d.danger_for(f)
+		if to != Vector3.INF:
+			bot_dodges += 1
+			return to
 	return Vector3.INF
 
 ## the start screen's backdrop: slow camera moves round the room

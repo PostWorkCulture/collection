@@ -1,6 +1,6 @@
 # Plan: Toybox, the fourth map
 
-**Status (18 Dec 2026): phases 1 and 2 done: the grey box is built and plays in every mode with bots (`--map=toybox`; hidden from players), and its rides run (two trains, the truck's bed, the biplane; section 13). Numbers are in sections 12 and 13 and DESIGN.md's Decision log. Still owed from phase 1: the frame-rate run on a quiet PC. Phase 3, the toys that harm, is next.**
+**Status (18 Dec 2026): phases 1 to 3 done: the grey box is built and plays in every mode with bots (`--map=toybox`; hidden from players), its rides run (two trains, the truck's bed, the biplane; section 13), and its four toys that harm are in (the truck's front, the robot, three jack-in-the-boxes, the marbles; section 14). Numbers are in sections 12 to 14 and DESIGN.md's Decision log. Still owed from phase 1: the frame-rate run on a quiet PC. Phase 4, the art of the room and furniture, is next.**
 
 Pete, 18 Dec: "Let's go with Toybox, start putting together a solid concept to build including: Clear identified areas to snipe/fight from. Hidden sections To explore. Moving toys. Multiple big toys that can harm you. Multi levels (we should have the highest points in the game too for this one. Vehicles to ride (train etc)". And the same day: "We must ensure the FPS is top, it fits the same style as previous levels and we keep all of the movement/smoothing options we've already discovered and implemented too".
 
@@ -108,6 +108,8 @@ As built in the grey box (18 Dec; the first pass had more ladders, and long ladd
 | **Jack-in-the-boxes (three)** | At three pinch points: the den's south entrance, the wardrobe's door, the corner by the bookcase | A closed box plays its tune as you come near, and 2.5 s later the lid flies open and a boxing glove punches out. It closes after 3 s and can go again after 12 s | The music box tune, getting faster; the lid rattling | The glove: 40 and it throws you 15 m. It's also a jump you can choose to take: stand on the lid and it throws you up onto the nearest high place, unhurt |
 | **The giant marbles** | The lane from the marble run across the north floor to a sock at the bed's side | Every 30 s three glass marbles as tall as you roll down the tower and along the lane, one after another | A rumble as they drop through the tower (about 4 s before they reach the floor); the lane is a wooden gutter you can see | Each: 50 and it knocks you down. Jump them or step out of the gutter |
 
+*As built (phase 3, section 14):* the numbers above, with these differences. **The truck** harms only at 5 m/s or more (pulling away from its charger it moves you aside) and throws you about 11 m. **The robot's** line is west of the rug at x -29, 44 m long; it stamps after every three steps, a red ring on the floor shows the stamp's reach while its foot is up, and its shoulders are reached with a running double jump off the mattress. **The jack-in-the-boxes** throw you about 20 m; the lid throws you onto the mattress (the den's), the wardrobe's top (the wardrobe's) and the bookcase's first shelf; the bookcase's stands north of the balloons facing south, not at their foot (the balloons lifted you out of the punch). **A marble** throws you out of the lane; it doesn't put you in the downed state. The lane is 77 m, drawn only, and the marbles roll at 11 m/s.
+
 **Toys that move and do no harm** (for a room that feels alive):
 - Three clockwork mice that scurry along the skirting boards and scatter when you come close (the Cove's crabs).
 - The rocking horse, which tips as you run along its back; the rubber ball, which squashes when you land on it.
@@ -161,7 +163,7 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 0. **Decisions** (section 1). DESIGN.md gets a §9d with what's agreed. **Done 18 Dec.**
 1. **Grey box. Done 18 Dec (section 12).** The room, every piece of furniture and big toy as plain blocks, every way up, spawns, spots, shops, the crown's stand, the bots' map. Playable in every mode with bots. Measured: frame rate at the 12 spots, walk and ride times between areas, what each perch sees, where bots spend their time.
 2. **Rides. Done 18 Dec (section 13).** The train, the biplane, the balloons, the truck as a ride; bots using them.
-3. **Toys that harm.** The truck's front, the robot, the jack-in-the-boxes, the marbles; their tells, sounds, the kill feed, bots keeping clear.
+3. **Toys that harm. Done 18 Dec (section 14).** The truck's front, the robot, the jack-in-the-boxes, the marbles; their tells, sounds, the kill feed, bots keeping clear.
 4. **Art: the room and furniture.** Floor, walls, window, bed and bedding, desk, bookcase, wardrobe, light.
 5. **Art: the toys and the hidden places.** The castle, the fort, the dollhouse, the chest, the marble run, the rides and the four dangers; the den, the mouse tunnel and the rest.
 6. **Life and sound.** The harmless moving toys, dust, every sound, the new footsteps.
@@ -193,3 +195,13 @@ The rides are `collection/toys/` (train.gd, truck.gd, biplane.gd on toy_track.gd
 - **Frame rate:** not shown (the PC was busy again). Draw calls are the same as before the rides.
 - **Played by hand:** every ride on and off, both noses, a bot on a wagon. Not: stepping off the wing in mid-flight, boarding the truck at speed.
 - **Pictures:** `docs/screenshots/toybox/rides_*.jpg`.
+
+## 14. Phase 3 results (18 Dec)
+The toys that harm are `collection/toys/` (truck.gd's front, robot.gd, jack_box.gd, marbles.gd, and toy_knock.gd for the harm and the throw), placed by `level/toybox.gd`. What changed from section 4 is noted under its table and in DESIGN.md's Decision log (18 Dec, "Toybox's toys that harm"). In short:
+- **Built:** all four, in plain blocks, with their tells (headlights and engine; red eyes, a ring on the floor and a whine; the tune and the rattling lid; the rumble) and eleven sounds. A toy's elimination reads as the toy's in the kill feed and is nobody's kill.
+- **Thrown, not downed:** every hit throws you clear, so one toy doesn't hit you twice.
+- **Bots** step out of each toy's way and are caught 0 to 2 times a match. That may be too careful for the toys to matter in a bot match: a tuning choice left open.
+- **Checks:** "toybox_ways" has six new parts, all passing. Bot matches in all four modes: no errors, nobody stuck. `move_sweep` true, "both" and "edges": 0 stuck; one small snag on the castle's wall (phase 1's).
+- **Frame rate:** not shown against the 120 rule. One run of the 22 spots on High with 8 bots, with other sessions at work on the PC: 20 spots at 141 to 167 fps, the castle's courtyard 127, the castle's wall walk 113 (under 120); 169 to 699 draw calls a spot. No earlier run was kept to set it beside, so whether phase 3 costs anything at the castle isn't known; the quiet-PC run is still owed (Known issues).
+- **Played by hand:** hit by and dodged every toy, every lid throw, the robot's shoulder. Not: a controller, the other three modes, a fight beside a toy.
+- **Pictures:** `docs/screenshots/toybox/dangers_*.jpg`.

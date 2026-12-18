@@ -1,12 +1,19 @@
 extends RefCounted
-## Toybox's rides, checked (autotest.json "toybox_ways": true with "map": "toybox" and "bots": false; main.gd runs
-## it): nothing solid in any ride's way all round its loop, a wagon, the truck's bed and the biplane's wing each carry
-## you, the engine and the truck move you off their way without harm, and the biplane's wing passes level with the
-## wall shelf and the wardrobe's top, close enough to run across.
+## Toybox's rides and the toys that harm, checked (autotest.json "toybox_ways": true with "map": "toybox" and
+## "bots": false; main.gd runs it): nothing solid in any ride's or toy's way, a wagon, the truck's bed and the
+## biplane's wing each carry you, the engine moves you off its way without harm, and the biplane's wing passes level
+## with the wall shelf and the wardrobe's top, close enough to run across. Phase 3: the truck's front harms at speed
+## and not as it pulls away; the robot's stamp reaches 4 m and no further, not while it's run down, and its shoulders
+## carry you; each jack-in-the-box plays its tune, punches whoever is on its mat and throws whoever is on its lid up
+## to its high place unhurt, and rests; a marble hits in its lane and not beside it; an elimination by a toy says so
+## in the feed and is nobody's kill.
 
 const Train := preload("res://toys/train.gd")
 const Truck := preload("res://toys/truck.gd")
 const Biplane := preload("res://toys/biplane.gd")
+const Robot := preload("res://toys/robot.gd")
+const JackBox := preload("res://toys/jack_box.gd")
+const Marbles := preload("res://toys/marbles.gd")
 
 static func run(m: Node) -> void:
 	var site: Node3D = m.level.site
@@ -26,6 +33,7 @@ static func run(m: Node) -> void:
 			own.append((c as CollisionObject3D).get_rid())
 	own.append(truck.body.get_rid())
 	own.append(plane.body.get_rid())
+	own.append(site.robot.body.get_rid())
 	for job: Array in [["the engine", tr.cars[0], site.track, Train.ENGINE * 0.32, false], ["a wagon", tr.cars[1], site.track, Train.WAGON * 0.32, false],
 			["the truck", truck.body, site.road, Truck.LENGTH * 0.3, false], ["the biplane", plane.body, site.sky, 0.0, true]]:
 		var body: Node3D = job[1]
@@ -76,7 +84,7 @@ static func run(m: Node) -> void:
 	say.call("a wagon carried you %.1f m in its first 4.5 s away from %s, and after 20 s you are %.1f m from the station, on wagon %d, %.2f m from its middle, health %.0f of %.0f: %s" % [
 			moved, site.station_names[0], from.distance_to(pl.global_position), w2, off, float(pl.hp), hp, "PASS" if w == 1 and w2 == 1 and moved > 8.0 and float(pl.hp) >= hp else "FAIL"])
 	# 3. the engine moves you off the track, no harm: stood on the rails 6 m ahead of it at speed
-	for job: Array in [["the engine", tr, site.track, Train.ENGINE * 0.5, Train.WIDTH * 0.5, 6.0], ["the truck", truck, site.road, Truck.LENGTH * 0.5, Truck.WIDTH * 0.5, 9.0]]:
+	for job: Array in [["the engine", tr, site.track, Train.ENGINE * 0.5, Train.WIDTH * 0.5, 6.0]]:
 		var ride: Node3D = job[1]
 		var path = job[2]
 		var tries := 0
@@ -142,4 +150,221 @@ static func run(m: Node) -> void:
 		s += 0.5
 	say.call("the biplane flies between %.1f and %.1f m; its wing tip runs level with %s for %.0f m (%.2f m off at the nearest) and with %s for %.0f m (%.2f m off): %s" % [lo, hi,
 			decks[0][1], runs[0], gaps[0], decks[1][1], runs[1], gaps[1], "PASS" if runs[0] >= 12.0 and runs[1] >= 12.0 and gaps[0] > 0.2 and gaps[1] > 0.2 else "FAIL"])
+	await _dangers(m, site, pl, say, space, own)
 	site.reset_match()
+
+## whether a ball of radius r at p touches anything solid but `own`
+static func _blocked(space: PhysicsDirectSpaceState3D, p: Vector3, r: float, own: Array[RID]) -> String:
+	var sh := SphereShape3D.new()
+	sh.radius = r
+	var pq := PhysicsShapeQueryParameters3D.new()
+	pq.shape = sh
+	pq.transform = Transform3D(Basis(), p)
+	pq.collision_mask = 1
+	pq.exclude = own
+	pq.margin = 0.0
+	for h in space.intersect_shape(pq, 1):
+		return str((h.collider as Node).name)
+	return ""
+
+static func _full(pl: Node) -> float:
+	pl.hp = pl.hp_max
+	pl.shield_t = 0.0
+	return float(pl.hp)
+
+## phase 3: the toys that harm
+static func _dangers(m: Node, site: Node3D, pl: CharacterBody3D, say: Callable, space: PhysicsDirectSpaceState3D, own: Array[RID]) -> void:
+	var tree: SceneTree = m.get_tree()
+	var truck: Node3D = site.truck
+	var robot: Node3D = site.robot
+	var marbles: Node3D = site.marbles
+	var knocks: Node = site.knocks
+	# 7. nothing solid on the robot's line (its own shapes, every half metre) or in the marbles' lane (a ball its size)
+	var hits := 0
+	var eg := PackedStringArray()
+	var d := 0.0
+	var line: Vector3 = robot.b - robot.a
+	while d <= line.length():
+		var xf := Transform3D(Basis.looking_at(line.normalized(), Vector3.UP), robot.a + line.normalized() * d)
+		for cs in robot.body.get_children():
+			if not (cs is CollisionShape3D):
+				continue
+			var pq := PhysicsShapeQueryParameters3D.new()
+			pq.shape = (cs as CollisionShape3D).shape
+			pq.transform = xf * (cs as CollisionShape3D).transform * Transform3D(Basis(), Vector3.UP * 0.06)   # (a hair off the floor it stands on)
+			pq.collision_mask = 1
+			pq.exclude = own
+			pq.margin = 0.0
+			for h in space.intersect_shape(pq, 2):
+				hits += 1
+				if eg.size() < 4:
+					eg.append("%s at %s" % [str((h.collider as Node).name), str(xf.origin.snappedf(0.1))])
+		d += 0.5
+	var lane_hits := 0
+	d = 0.0
+	var lane: Vector3 = marbles.end - marbles.foot
+	while d <= lane.length():
+		var what := _blocked(space, marbles.foot + lane.normalized() * d + Vector3.UP * (Marbles.R + 0.06), Marbles.R, own)
+		if what != "":
+			lane_hits += 1
+			if eg.size() < 6:
+				eg.append("%s in the lane at %.0f m" % [what, d])
+		d += 1.0
+	say.call("the robot's line (%.0f m) and the marbles' lane (%.0f m): %d and %d places where something solid is in the way %s: %s" % [line.length(), lane.length(), hits, lane_hits, ", ".join(eg), "PASS" if hits + lane_hits == 0 else "FAIL"])
+	# 8. the truck's front: at speed 60 and a throw; as it pulls away from its charger, moved aside and no harm
+	var tries := 0
+	while float(truck.speed_now) < Truck.SPEED * 0.95 and tries < 1200:
+		tries += 1
+		await tree.physics_frame
+	var s0: float = site.road.nearest(truck.body.global_position)
+	var stood: Vector3 = (site.road.at(s0 + Truck.LENGTH * 0.5 + 9.0) as Vector3) + Vector3.UP * 0.1
+	pl.place(stood, 0.0)
+	var hp := _full(pl)
+	var far := 0.0
+	var high := 0.0
+	for i in 150:
+		await tree.physics_frame
+		far = maxf(far, Vector2(pl.global_position.x - stood.x, pl.global_position.z - stood.z).length())
+		high = maxf(high, pl.global_position.y)
+	var lost := hp - float(pl.hp)
+	hp = _full(pl)
+	truck.t = float(site.road.stops[0][3]) - 0.3   # (about to leave its charger)
+	await tree.physics_frame
+	await tree.physics_frame
+	var nose: Vector3 = truck.body.global_transform * Vector3(0, 0.1, -Truck.LENGTH * 0.5 - 0.7)
+	pl.place(nose, 0.0)
+	var was: int = truck.shoved
+	await m._wait(1.6)
+	var p := pl.global_position
+	var on_road: Vector3 = site.road.at(site.road.nearest(p))
+	var side := Vector2(p.x - on_road.x, p.z - on_road.z).length()
+	say.call("the truck's front at %.0f m/s took %.0f health and threw you %.1f m, %.1f m up (want %.0f, 6 m or more); pulling away from its charger it moved you aside (%d ticks, %.2f m off its line) and took %.0f: %s" % [
+			Truck.SPEED, lost, far, high, Truck.HARM, int(truck.shoved) - was, side, hp - float(pl.hp),
+			"PASS" if is_equal_approx(lost, Truck.HARM) and far >= 6.0 and int(truck.shoved) > was and float(pl.hp) >= hp and side > Truck.WIDTH * 0.5 else "FAIL"])
+	# 9. the robot: its stamp at 3 m (hit and pushed away), at 6 m (nothing), run down (nothing); its shoulders carry you
+	var res: Array = []
+	for want: float in [3.0, 6.0]:
+		tries = 0
+		while not (String(robot.phase) == "step" and int(robot._steps) == 0 and float(robot.wound) > 12.0) and tries < 6000:
+			tries += 1
+			await tree.physics_frame
+		# (three steps on, its foot comes down here: stand `want` to its side of that)
+		tries = 0
+		while String(robot.phase) != "raise" and tries < 600:
+			tries += 1
+			await tree.physics_frame
+		var foot: Vector3 = robot.foot_spot()
+		var out: Vector3 = robot.body.global_basis.x * signf(float(robot._foot))
+		stood = foot + out * want + Vector3.UP * 0.1
+		pl.place(stood, 0.0)
+		hp = _full(pl)
+		var n0: int = robot.stamps
+		await m._wait(Robot.RAISE + 0.8)
+		res.append([hp - float(pl.hp), Vector2(pl.global_position.x - stood.x, pl.global_position.z - stood.z).length(), int(robot.stamps) - n0])
+	# run down: stood right by its foot, through what would have been two stamps
+	robot.wound = 0.05
+	tries = 0
+	while String(robot.phase) != "down" and tries < 900:
+		tries += 1
+		await tree.physics_frame
+	stood = robot.body.global_position + robot.body.global_basis.x * 3.4 + Vector3.UP * 0.1
+	pl.place(stood, 0.0)
+	hp = _full(pl)
+	var n1: int = robot.stamps
+	await m._wait(6.0)
+	var down_lost := hp - float(pl.hp)
+	var down_stamps: int = int(robot.stamps) - n1
+	# its shoulders: up there as it winds up, carried along its walk
+	pl.place(robot.body.global_transform * Vector3(2.6, Robot.SHOULDER + 0.1, 0.0), 0.0)
+	var start := pl.global_position
+	hp = _full(pl)
+	robot._t = Robot.DOWN - 0.5
+	var rode := 0.0   # (the way it went, not how far it ended from the start: it turns round at its line's end)
+	for i in 9 * Engine.physics_ticks_per_second:
+		await tree.physics_frame
+		rode += Vector2(pl.global_position.x - start.x, pl.global_position.z - start.z).length()
+		start = pl.global_position
+	var up: bool = robot.aboard(pl)
+	say.call("the robot's stamp: stood 3 m from its foot %.0f health and pushed %.1f m (want %.0f, 2 m or more), stood 6 m off %.0f and %.1f m (%d and %d stamps came); run down 6 s beside its foot: %d stamps, %.0f health; on its shoulder for 9 s of its walk: carried %.1f m, still up there %s, health lost %.0f: %s" % [
+			float(res[0][0]), float(res[0][1]), Robot.HARM, float(res[1][0]), float(res[1][1]), int(res[0][2]), int(res[1][2]), down_stamps, down_lost, rode, str(up), hp - float(pl.hp),
+			"PASS" if is_equal_approx(float(res[0][0]), Robot.HARM) and float(res[0][1]) >= 2.0 and float(res[1][0]) == 0.0 and float(res[1][1]) < 0.5 and int(res[0][2]) == 1 and int(res[1][2]) == 1
+					and down_stamps == 0 and down_lost == 0.0 and rode > 12.0 and up and float(pl.hp) >= hp else "FAIL"])
+	# 10. each jack-in-the-box: stood on its mat it plays its tune and punches (40, thrown 8 m or more); stood on its lid
+	# you're thrown up onto its high place unhurt; and it does nothing while it rests
+	for i in site.jacks.size():
+		var jb: Node3D = site.jacks[i]
+		jb.reset()
+		var mat: Vector3 = jb.to_global(Vector3(0.0, 0.1, -(JackBox.SIZE * 0.5 + 1.6)))
+		pl.place(mat, 0.0)
+		hp = _full(pl)
+		var t0 := 0.0
+		var tuned := false
+		while String(jb.phase) != "open" and t0 < 5.0:
+			await tree.physics_frame
+			t0 += 1.0 / Engine.physics_ticks_per_second
+			tuned = tuned or String(jb.phase) == "tune"
+		var least := hp   # (health starts coming back while you lie where it threw you)
+		for k in int(2.2 * Engine.physics_ticks_per_second):
+			await tree.physics_frame
+			least = minf(least, float(pl.hp))
+		var thrown := Vector2(pl.global_position.x - mat.x, pl.global_position.z - mat.z).length()
+		var took := hp - least
+		var came_to := pl.global_position
+		# resting: back on the mat, nothing happens
+		pl.place(mat, 0.0)
+		hp = _full(pl)
+		var pops0: int = jb.pops
+		await m._wait(2.0)
+		var rest_ok: bool = int(jb.pops) == pops0 and float(pl.hp) >= hp and String(jb.phase) in ["open", "rest"]
+		# its lid
+		jb.reset()
+		pl.place(jb.to_global(Vector3(0.0, JackBox.TOP + 0.1, 0.0)), 0.0)
+		hp = _full(pl)
+		await m._wait(JackBox.TUNE + 4.0)
+		var land: Vector3 = jb.land
+		var miss := Vector2(pl.global_position.x - land.x, pl.global_position.z - land.z).length()
+		var dy := pl.global_position.y - land.y
+		say.call("the jack-in-the-box at %s: its tune %s, then %.1f s after you stepped on its mat it took %.0f health and threw you %.1f m (want %.0f, 8 m or more); back on the mat while it rests: %s; off its lid you came down %.1f m from its high place, %.2f m off its height, on the floor %s, health lost %.0f (the punch left you at %s, the lid at %s): %s" % [
+				String(site.JACKS[i][0]), "played" if tuned else "DID NOT PLAY", t0, took, thrown, JackBox.HARM, "nothing" if rest_ok else "IT WENT AGAIN", miss, dy, str(pl.is_on_floor()), hp - float(pl.hp),
+				str(came_to.snappedf(0.1)), str(pl.global_position.snappedf(0.1)),
+				"PASS" if tuned and absf(t0 - JackBox.TUNE) < 0.3 and is_equal_approx(took, JackBox.HARM) and thrown >= 8.0 and rest_ok and miss < 2.5 and absf(dy) < 0.6 and float(pl.hp) >= hp else "FAIL"])
+		jb.reset()
+	# 11. a marble: in its lane 50 and knocked out of it; 3 m beside the lane nothing
+	var mres: Array = []
+	for beside: float in [0.0, 3.0]:
+		marbles.t = Marbles.FIRST - 0.2
+		var mid: Vector3 = marbles.foot.lerp(marbles.end, 0.4) + Vector3(0.0, 0.1, beside)
+		pl.place(mid, 0.0)
+		hp = _full(pl)
+		var least := hp   # (health comes back by itself while the rest roll by)
+		for i in int((marbles.busy_secs() + 0.6) * Engine.physics_ticks_per_second):
+			await tree.physics_frame
+			least = minf(least, float(pl.hp))
+		mres.append([hp - least, absf(pl.global_position.z - marbles.foot.z)])
+	say.call("a marble: stood in its lane it took %.0f health and left you %.1f m from the lane's middle (want %.0f or more as three come by, 2 m or more); stood 3 m beside the lane: %.0f health, %.1f m: %s" % [
+			float(mres[0][0]), float(mres[0][1]), Marbles.HARM, float(mres[1][0]), float(mres[1][1]),
+			"PASS" if float(mres[0][0]) >= Marbles.HARM and float(mres[0][1]) >= 2.0 and float(mres[1][0]) == 0.0 else "FAIL"])
+	# 12. an elimination by a toy: the feed names it and it's nobody's kill
+	var lines: Array = []
+	var heard := func(text: String, _mine: bool) -> void: lines.append(text)
+	m.game.feed_msg.connect(heard)
+	_full(pl)
+	var kills0: int = m.game.fighters.reduce(func(a: int, f: Node) -> int: return a + int(f.kills), 0)
+	var deaths0: int = pl.deaths
+	pl.hp = 1.0
+	knocks._cool.clear()
+	knocks.knock(pl, robot, Robot.HARM, Vector3.UP * 3.0, pl.global_position + Vector3.FORWARD)
+	var went_down: bool = pl.downed
+	pl.dhp = 1.0
+	knocks._cool.clear()
+	knocks.knock(pl, robot, Robot.HARM, Vector3.UP * 3.0, pl.global_position + Vector3.FORWARD)
+	await m._wait(0.5)
+	var kills1: int = m.game.fighters.reduce(func(a: int, f: Node) -> int: return a + int(f.kills), 0)
+	m.game.feed_msg.disconnect(heard)
+	say.call("a toy's elimination: down %s, then eliminated %s; the feed says %s; kills among everyone %d (was %d): %s" % [str(went_down), str(not pl.alive or int(pl.deaths) > deaths0), str(lines), kills1, kills0,
+			"PASS" if went_down and int(pl.deaths) > deaths0 and lines.size() == 1 and String(lines[0]).begins_with("The robot eliminated") and kills1 == kills0 else "FAIL"])
+	tries = 0
+	while not pl.alive and tries < 900:
+		tries += 1
+		await tree.physics_frame
+	say.call(site.danger_report())

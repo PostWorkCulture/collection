@@ -33,6 +33,10 @@ const NAMES := {
 	"bar_clang1": "Jail bars clanging", "bar_clang2": "Jail bars clanging", "bing": "Ping",
 	"nearmiss": "Bullet whizzing past",   # (18 Dec)
 	"stars_dropped": "Stars dropped",     # (18 Dec: told by collection_game.gd _drop_run; its dings alone are a star taken)
+	# (18 Dec) Toybox's toys that harm: each one's warning, and its hit. Not the robot's footfalls (once a second)
+	"robot_raise": "Robot about to stamp", "robot_stamp": "Robot stamping", "jack_tune": "Jack-in-the-box winding up",
+	"jack_pop": "Jack-in-the-box springing", "truck_hit": "Truck hitting someone", "marble_hit": "Marble hitting someone",
+	"marbles_roll": "Marbles rolling",   # (told by toys/marbles.gd as a lot sets off: its rumble is a loop)
 }
 
 var player: Node

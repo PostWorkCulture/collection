@@ -8030,6 +8030,8 @@ func _bots_match(cfg: Dictionary) -> void:
 			_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d" % [level.map, parts, ziplines.rides, lift_rides, pad_fires])
 		if level.site.has_method("ride_report"):   # (Toybox's rides: the trains' timetable, how often the bots took one)
 			_log("AUTOTEST %s rides: %s" % [level.map, level.site.ride_report()])
+		if level.site.has_method("danger_report"):   # (Toybox's toys that harm: how often each hit someone, and the bots' dodges)
+			_log("AUTOTEST %s dangers: %s" % [level.map, level.site.danger_report()])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took

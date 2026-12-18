@@ -1,7 +1,8 @@
 extends RefCounted
-## What Toybox's rides are built from (toys/train.gd, truck.gd, biplane.gd): a moving floor set up as the boats are
-## (boats/boat.gd), a toy's look as one mesh in plain colours (the grey box: the art pass dresses them), and the
-## shove that moves whoever stands in a toy's way to one side, with no harm.
+## What Toybox's toys are built from (toys/train.gd, truck.gd, biplane.gd, robot.gd, jack_box.gd, marbles.gd): a
+## moving floor set up as the boats are (boats/boat.gd), a toy's look as one mesh in plain colours (the grey box: the
+## art pass dresses them), its moving parts and lamps, and the shove that moves whoever stands in a toy's way to one
+## side, with no harm. (The harm some of them do is toys/toy_knock.gd.)
 
 const LAYER_WORLD := 1
 const LAYER_BODY := 2
@@ -47,6 +48,26 @@ static func show(b: Node3D, st: SurfaceTool) -> MeshInstance3D:
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	b.add_child(mi)
 	return mi
+
+## a toy's moving part (a leg, a lid, a key): a mesh on a pivot of its own on `parent`, drawn between ticks as it moves
+static func part(parent: Node3D, st: SurfaceTool, pivot: Vector3, nm: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = nm
+	n.position = pivot
+	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	parent.add_child(n)
+	show(n, st)
+	return n
+
+## a material that glows (a toy's lamps, the robot's eyes): its own, so its colour can change
+static func lit(col: Color, energy := 1.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	m.roughness = 0.5
+	return m
 
 static func _quad(st: SurfaceTool, q: Array, n: Vector3, col: Color) -> void:
 	var face: Vector3 = (q[1] - q[0]).cross(q[2] - q[0])

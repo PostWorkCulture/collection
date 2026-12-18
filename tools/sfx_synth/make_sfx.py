@@ -34,6 +34,10 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   (Pete's pick, B of four)
 - the stun grenade (12 Dec): stun_ring, your ears ringing with soft cartoon tweets while you're stunned
 - Hide & Seek's jail (15 Dec): bar_clang1-2, a bat on the jail's iron bars, calling your team to come and free you
+- Toybox's toys that harm (18 Dec; each has its own seed): the truck's truck_engine (a loop) and truck_hit; the wind-up robot's
+  robot_tick and robot_wind (loops: walking, and run down winding itself back up), robot_raise (its foot up: the warning),
+  robot_step and robot_stamp; a jack-in-the-box's jack_tune (2.5 s, getting faster, the game's own phrase) and jack_pop;
+  the marbles' marble_rumble (a loop) and marble_hit
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1503,6 +1507,194 @@ CHUTE = (chute_open, chute_wind, chute_fold)
 CHUTE_LOOPS = (chute_wind,)
 
 
+# ---------------------------------------------------------------- Toybox's toys that harm (18 Dec)
+
+def _tin(r, secs, f0, decay, rattle=0.3):
+    """a knock on a hollow tin toy: a few clangy partials that don't line up, and a short rattle of its loose parts"""
+    t = t_of(secs)
+    x = np.zeros_like(t)
+    for mul, amp in ((1.0, 1.0), (1.47, 0.6), (2.09, 0.45), (2.83, 0.3), (3.71, 0.2), (5.2, 0.1)):
+        x += amp * np.sin(2 * np.pi * f0 * mul * t + r.uniform(0, 6.28)) * np.exp(-t * decay * (0.6 + 0.4 * mul))
+    x += highpass(r.normal(0, 1, len(t)), 2500) * np.exp(-t * decay * 2.5) * rattle
+    return x * np.minimum(1.0, t / 0.001)
+
+
+def truck_engine():
+    """the monster truck (loops, 2 s; the game raises its pitch with its speed): a toy's electric motor, its gears' buzz
+    and its big plastic tyres' rumble"""
+    r = np.random.default_rng(601)
+    n = int(SR * 2.0)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    ph = np.cumsum(2 * np.pi * 96.0 * (1.0 + 0.012 * np.sin(2 * np.pi * 1.0 * t))) / SR
+    motor = np.sin(ph) * 0.4 + np.sin(2 * ph) * 0.28 + np.sin(3 * ph) * 0.16 + np.sign(np.sin(6 * ph)) * 0.05
+    gears = highpass(lowpass(r.normal(0, 1, m), 3200), 900) * (0.6 + 0.4 * np.sin(2 * np.pi * 48 * t))
+    tyres = lowpass(lowpass(r.normal(0, 1, m), 140), 180)
+    gears *= 0.1 / gears.std()
+    tyres *= 0.3 / tyres.std()
+    return finish(_loop(motor + gears + tyres, n), 0.5, 0.0)
+
+
+def truck_hit():
+    """the truck's front knocking someone flying: a hard plastic whack, a low thump and a toy horn's short honk"""
+    r = np.random.default_rng(602)
+    t = t_of(0.55)
+    thump = np.sin(2 * np.pi * (70 + 60 * np.exp(-t * 30)) * t) * np.exp(-t * 14) * 0.9
+    whack = lowpass(highpass(r.normal(0, 1, len(t)), 500), 3500) * np.exp(-t * 60) * 0.8
+    honk = (np.sign(np.sin(2 * np.pi * 392 * t)) * 0.5 + np.sign(np.sin(2 * np.pi * 494 * t)) * 0.5) * env_ad(np.maximum(t - 0.06, 0), 0.01, 9) * (t > 0.06)
+    return finish(thump + whack + lowpass(honk, 2600) * 0.22, 0.8, 0.05)
+
+
+def robot_tick():
+    """the wind-up robot walking (loops, 1 s; the game slows it as the spring runs down): clockwork, tick and tock, over
+    the whirr of its gears"""
+    r = np.random.default_rng(603)
+    n = SR
+    out = np.zeros(n)
+    for i in range(4):
+        f = 2300.0 if i % 2 == 0 else 1750.0
+        dn = int(SR * 0.07)
+        t = np.arange(dn) / SR
+        k = np.sin(2 * np.pi * f * t) * np.exp(-t * 240) * 0.6 + np.sin(2 * np.pi * f * 0.41 * t) * np.exp(-t * 130) * 0.4
+        k += highpass(r.normal(0, 1, dn), 3000) * np.exp(-t * 800) * 0.4
+        place(out, k * np.minimum(1.0, t / 0.0008), i * 0.25 + 0.005)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    whirr = highpass(lowpass(r.normal(0, 1, m), 1800), 600) * (0.7 + 0.3 * np.sin(2 * np.pi * 16 * t))
+    whirr *= 0.07 / whirr.std()
+    return finish(out + _loop(whirr, n), 0.5, 0.0)
+
+
+def robot_wind():
+    """the robot run down, its key winding itself back up (loops, 1.2 s): a ratchet's quick clicks and the spring's creak"""
+    r = np.random.default_rng(604)
+    n = int(SR * 1.2)
+    out = np.zeros(n)
+    for i in range(12):
+        dn = int(SR * 0.04)
+        t = np.arange(dn) / SR
+        f = 1500.0 + 60.0 * (i % 6)
+        k = np.sin(2 * np.pi * f * t) * np.exp(-t * 330) * 0.5 + highpass(r.normal(0, 1, dn), 2500) * np.exp(-t * 700) * 0.5
+        place(out, k * np.minimum(1.0, t / 0.0006), i * 0.1 + 0.004)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    creak = np.sin(2 * np.pi * 310 * t + 3.0 * np.sin(2 * np.pi * (1 / 1.2) * 5 * t)) * 0.08
+    return finish(out + _loop(creak, n), 0.45, 0.0)
+
+
+def robot_raise():
+    """its foot going up before a stamp (1 s): a servo's rising whine and three warning pips, quicker each time"""
+    r = np.random.default_rng(605)
+    t = t_of(1.0)
+    ph = np.cumsum(2 * np.pi * (180.0 + 520.0 * (t / 1.0) ** 1.5)) / SR
+    whine = (np.sin(ph) * 0.5 + np.sin(2 * ph) * 0.2) * np.minimum(1.0, t / 0.05)
+    whine += highpass(lowpass(r.normal(0, 1, len(t)), 3000), 1200) * 0.05
+    out = whine * 0.6
+    for at in (0.1, 0.5, 0.78):
+        p = t_of(0.12)
+        place(out, np.sin(2 * np.pi * 1320 * p) * env_ad(p, 0.004, 26) * 0.5, at)
+    return finish(out, 0.6, 0.03)
+
+
+def robot_step():
+    """one of its footfalls: a tin foot down flat on a wooden floor, the thud under it"""
+    r = np.random.default_rng(606)
+    t = t_of(0.5)
+    thud = np.sin(2 * np.pi * (52 + 40 * np.exp(-t * 28)) * t) * np.exp(-t * 11)
+    out = thud * 0.9
+    place(out, _tin(r, 0.3, 430.0, 28, 0.25) * 0.35, 0.0)
+    return finish(out, 0.75, 0.05)
+
+
+def robot_stamp():
+    """the stamp: a great tin foot slammed down, a deep boom, the floorboards' crack and everything on it rattling"""
+    r = np.random.default_rng(607)
+    t = t_of(1.3)
+    boom = np.sin(2 * np.pi * (38 + 75 * np.exp(-t * 20)) * t) * np.exp(-t * 4.5)
+    crack = lowpass(highpass(r.normal(0, 1, len(t)), 300), 2600) * np.exp(-t * 42)
+    out = boom * 1.0 + crack * 0.7
+    place(out, _tin(r, 0.8, 260.0, 9, 0.5) * 0.45, 0.0)
+    for i in range(7):   # (what's on the floor nearby, settling)
+        place(out, _tin(r, 0.12, r.uniform(900, 2200), 60, 0.6) * 0.1 * (1.0 - i / 9.0), 0.12 + i * 0.07 + r.uniform(0, 0.03))
+    return finish(out, 0.89, 0.1)
+
+
+def _comb(f, secs, decay):
+    """one tooth of a music box's comb"""
+    return bell(f, secs, decay, ((1, 1.0), (2.0, 0.25), (3.0, 0.08), (5.4, 0.12), (8.9, 0.04)))
+
+
+def jack_tune():
+    """a jack-in-the-box about to go (2.5 s): its music box plays a little climbing phrase, each note sooner than the last,
+    the crank clicking round under it, stopping on the note before home (the pop is the answer). The phrase is the game's own."""
+    r = np.random.default_rng(608)
+    out = np.zeros(int(SR * 2.5))
+    C5, D5, E5, F5, G5, A5, B5, C6, D6, E6 = 523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5, 1174.66, 1318.51
+    notes = [G5, E5, G5, C6, A5, F5, A5, D6, B5, G5, B5, D6, E6, D6, C6, B5, C6, D6, B5]
+    at = 0.03
+    gap = 0.25
+    for i, f in enumerate(notes):
+        if at > 2.42:
+            break
+        place(out, _comb(f, 0.5, 9) * 0.5, at)
+        if i % 2 == 0:
+            place(out, _comb(f / 2, 0.5, 9) * 0.2, at)
+        c = t_of(0.02)
+        place(out, highpass(r.normal(0, 1, len(c)), 2000) * np.exp(-c * 400) * 0.12, at + gap * 0.5)   # (the crank)
+        at += gap
+        gap = max(0.075, gap * 0.9)
+    return finish(out, 0.6, 0.01)
+
+
+def jack_pop():
+    """it goes: the lid's bang, a big spring's boing and the glove's whoosh and thwack"""
+    r = np.random.default_rng(609)
+    t = t_of(0.9)
+    bang = lowpass(r.normal(0, 1, len(t)), 3000) * np.exp(-t * 55) * 0.9 + np.sin(2 * np.pi * 150 * t) * np.exp(-t * 24) * 0.7
+    f = 150.0 + 380.0 * np.exp(-t * 3.2) * (1.0 + 0.35 * np.sin(2 * np.pi * 15 * t) * np.exp(-t * 3))
+    boing = np.sin(np.cumsum(2 * np.pi * f) / SR) * np.exp(-t * 4.2) * 0.6
+    boing += np.sin(2.0 * np.cumsum(2 * np.pi * f) / SR) * np.exp(-t * 6) * 0.2
+    out = bang + boing
+    w = t_of(0.2)
+    place(out, lowpass(highpass(r.normal(0, 1, len(w)), 600), 3500) * np.sin(np.pi * w / 0.2) ** 2 * 0.3, 0.02)
+    p = t_of(0.25)
+    place(out, (np.sin(2 * np.pi * (95 + 70 * np.exp(-p * 40)) * p) * np.exp(-p * 20) + lowpass(r.normal(0, 1, len(p)), 1800) * np.exp(-p * 70) * 0.7) * 0.8, 0.13)
+    return finish(out, 0.89, 0.08)
+
+
+def marble_rumble():
+    """the marbles on their way (loops, 2 s): heavy glass rolling on wood, a low rumble that wobbles as they turn, and
+    their small clicks against the chute's sides"""
+    r = np.random.default_rng(610)
+    n = int(SR * 2.0)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    low = lowpass(lowpass(r.normal(0, 1, m), 110), 160) * (0.75 + 0.25 * np.sin(2 * np.pi * 3.5 * t) * np.sin(2 * np.pi * 0.5 * t + 1.0))
+    grit = highpass(lowpass(r.normal(0, 1, m), 1400), 400) * (0.6 + 0.4 * np.sin(2 * np.pi * 7 * t))
+    low *= 0.5 / low.std()
+    grit *= 0.09 / grit.std()
+    x = _loop(low + grit, n)
+    for i in range(9):
+        c = t_of(0.05)
+        f = r.uniform(2400, 3800)
+        place(x, np.sin(2 * np.pi * f * c) * np.exp(-c * 200) * r.uniform(0.05, 0.12), r.uniform(0.02, 1.9))
+    return finish(x, 0.5, 0.0)
+
+
+def marble_hit():
+    """a marble knocking someone out of its lane: a glassy clack and the thump of its weight"""
+    r = np.random.default_rng(611)
+    t = t_of(0.5)
+    thump = np.sin(2 * np.pi * (80 + 70 * np.exp(-t * 35)) * t) * np.exp(-t * 15) * 0.9
+    clack = (np.sin(2 * np.pi * 2900 * t) * 0.5 + np.sin(2 * np.pi * 4350 * t) * 0.3 + np.sin(2 * np.pi * 6100 * t) * 0.15) * np.exp(-t * 90)
+    knock = lowpass(r.normal(0, 1, len(t)), 2200) * np.exp(-t * 80) * 0.5
+    return finish(thump + clack * 0.6 + knock, 0.8, 0.05)
+
+
+TOYS = (truck_engine, truck_hit, robot_tick, robot_wind, robot_raise, robot_step, robot_stamp, jack_tune, jack_pop, marble_rumble, marble_hit)
+TOY_LOOPS = (truck_engine, robot_tick, robot_wind, marble_rumble)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1522,7 +1714,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL + CHUTE:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL + CHUTE + TOYS:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS or fn in CHUTE_LOOPS else "mp3")
+            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS or fn in CHUTE_LOOPS or fn in TOY_LOOPS else "mp3")
