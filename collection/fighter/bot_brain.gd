@@ -1177,7 +1177,7 @@ func _dragon_flee() -> Vector3:
 
 ## a person busy with something doesn't chase everyone they see (AAA phase 7, tuning the match length: the bots were
 ## fighting nonstop, a kill every 2–3 s, and the dropped piles decided the match): it takes the fight when they're close,
-## just hit it, are downed (to finish), are marked or carry far more stars, or when it has nothing else to do
+## just hit it, are downed (to finish) or are marked (8+ stars)
 func _worth_fighting(tdist: float, fight_r: float) -> bool:
 	if target.downed and int(target.stars) < 3 and game.splat == null:
 		return false
@@ -1185,6 +1185,8 @@ func _worth_fighting(tdist: float, fight_r: float) -> bool:
 		return true
 	if _contest != "" and _carrier != null and not (f.last_by == target and _now() - f.last_hurt < 4.0):
 		return false   # out to stop the carrier at the shop: no fight on the way (with them or anyone) unless they start one
+	if target.marked and game.king == null:   # 8+ stars: everyone's after them, so any bot in range takes the fight (Pete,
+		return true                           # 18 Dec; King of the Hill's king is marked too, and its own goals say who chases)
 	if tdist < fight_r * 0.5 or target.downed or bool(target.alive) == false:
 		return true
 	if f.last_by == target and _now() - f.last_hurt < 4.0:
