@@ -22,6 +22,7 @@ extends AnimatableBody3D
 
 const Sfx := preload("res://audio/sfx.gd")
 const Palette := preload("res://level/palette.gd")
+const Materials := preload("res://level/materials.gd")
 
 const LAYER_WORLD := 1
 const LAYER_BODY := 2      # standing players (fighter.gd)
@@ -792,6 +793,7 @@ static func _material(id: String) -> Material:
 			mt.emission_enabled = true
 			mt.emission = col
 			mt.emission_energy_multiplier = 2.2
+			Materials.lift(mt)   # (G1)
 			mt.roughness = 0.4
 		"flag":
 			mt.cull_mode = BaseMaterial3D.CULL_DISABLED

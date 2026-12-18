@@ -85,6 +85,18 @@ const SIGNATURE := {
 static func signature(cid: String) -> Dictionary:
 	var s: Array = SIGNATURE.get(cid, ["pose_happy_idle", "cel_victory", "dance_raise_roof"])
 	return {"pose": s[0], "cel": s[1], "dance": s[2]}
+## (Pete, 18 Dec, the review's G1) how pale each character's clothes are: the share of their texture (with its look's
+## colours) brighter than 0.6, measured in the game on 18 Dec. The body's soft rim (0.5) keeps dark clothes' shape
+## against dark backgrounds, but on pale ones it lit a white halo round the edges (Puffa's yellow jacket): a share of
+## 0.15 or less keeps 0.5, 0.5 or more gets 0.2, eased between. A character not listed keeps 0.5: measure a new one
+## (the share of its albedo texture's texels over 0.6 luminance) and add it.
+const PALE := {
+	"wednesday": 0.02, "emobunny": 0.52, "puffa": 0.60, "kitty": 0.09, "lilpink": 0.15, "jinx": 0.05, "riptide": 0.28,
+	"cosmo": 0.62, "raven": 0.03, "toxic": 0.02, "johnnyrotten": 0.05, "northwest": 0.05, "rust": 0.19, "glitch": 0.06,
+	"frost": 0.71, "blaze": 0.23, "mint": 0.65, "nova": 0.51, "hex": 0.13, "mocha": 0.34,
+}
+static func rim_for(cid: String) -> float:
+	return lerpf(0.5, 0.2, smoothstep(0.15, 0.5, float(PALE.get(cid, 0.0))))
 const EMOTES := CELEBRATIONS + DANCES + POSES                # game metres from the wrist to the middle of the palm, along the hand
 
 var id := ""
@@ -209,14 +221,15 @@ func setup(cid: String) -> void:
 		var an := player.get_animation(a)
 		an.loop_mode = Animation.LOOP_LINEAR if a in LOOPS else Animation.LOOP_NONE
 	# own copies of the materials (so marking one character doesn't mark them all), with a soft rim so the dark
-	# clothes keep their shape against dark backgrounds
+	# clothes keep their shape against dark backgrounds (softer on pale clothes: PALE)
+	var rim := rim_for(cid)
 	for mi in meshes:
 		for s in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(s)
 			if mat is StandardMaterial3D:
 				var c := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				c.rim_enabled = true
-				c.rim = 0.5
+				c.rim = rim
 				c.rim_tint = 0.6
 				c.roughness = 0.62
 				c.cull_mode = BaseMaterial3D.CULL_DISABLED   # the 1v1 models are drawn two-sided: thin cloth (Puffa's jacket) shows no holes

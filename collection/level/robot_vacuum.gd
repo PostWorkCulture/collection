@@ -5,6 +5,7 @@ extends Node3D
 ## don't see it. How: two short rays a tenth of a second (its bumper and the floor just ahead), nothing else.
 
 const Sfx := preload("res://audio/sfx.gd")
+const Materials := preload("res://level/materials.gd")
 
 const SPEED := 0.32          # m/s
 const R := 0.21              # its radius
@@ -92,7 +93,7 @@ func _physics_process(dt: float) -> void:
 			_turn = _rng.randf_range(2.0, 3.6)
 		_last = position
 		_still_t = 0.0
-	_led.emission_energy_multiplier = 1.4 + 0.8 * sin(Time.get_ticks_msec() / 1000.0 * 2.4)
+	_led.emission_energy_multiplier = 1.4 + Materials.glow_lift(_led.emission) + 0.8 * sin(Time.get_ticks_msec() / 1000.0 * 2.4)
 
 ## "bump" (something in the way), "edge" (no floor just ahead, or a step), or "" (clear)
 func _blocked() -> String:
@@ -140,7 +141,7 @@ func _make_look() -> void:
 	_led.albedo_color = Color("#6dffa6")
 	_led.emission_enabled = true
 	_led.emission = Color("#3dff88")
-	_led.emission_energy_multiplier = 1.6
+	_led.emission_energy_multiplier = 1.6 + Materials.glow_lift(_led.emission)   # (G1: glows as before over the 1.8 threshold)
 	var bristle := StandardMaterial3D.new()
 	bristle.albedo_color = Color("#3a6fd8")
 	bristle.roughness = 0.8

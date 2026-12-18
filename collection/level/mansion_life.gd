@@ -197,7 +197,7 @@ func _make_fire() -> void:
 	_embers.albedo_color = Color("#3a1408")
 	_embers.emission_enabled = true
 	_embers.emission = Color("#ff5a14")
-	_embers.emission_energy_multiplier = 2.0
+	_embers.emission_energy_multiplier = 2.0 + Materials.glow_lift(_embers.emission)   # (G1)
 	var bed := _box(Vector3(0.36, 0.035, 1.1), _embers)
 	bed.position = Vector3(0.08, 0.115, 0)
 	root.add_child(bed)
@@ -260,7 +260,7 @@ func _box(size: Vector3, mat: Material) -> MeshInstance3D:
 func _tick_fire() -> void:
 	var flick := sin(_t * 13.0) * 0.25 + sin(_t * 7.3 + 1.0) * 0.2 + sin(_t * 23.0) * 0.1
 	_fire_light.light_energy = 2.0 + flick
-	_embers.emission_energy_multiplier = 2.0 + sin(_t * 1.7) * 0.5 + flick * 0.6
+	_embers.emission_energy_multiplier = 2.0 + Materials.glow_lift(_embers.emission) + sin(_t * 1.7) * 0.5 + flick * 0.6
 	var cam := get_viewport().get_camera_3d()
 	if cam:   # (only when you're on the ground floor near the library: as the house's own lights, mansion_lights.gd)
 		var p := cam.global_position

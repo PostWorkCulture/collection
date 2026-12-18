@@ -8,6 +8,7 @@ extends Node3D
 ## All look only: no colliders (they stand beyond the edge walls), one mesh for every rock, one for every buoy.
 
 const CoveLook := preload("res://level/cove_look.gd")
+const Materials := preload("res://level/materials.gd")
 
 ## the rocks: [x, z, radius, height]; low reef rocks are wide and flat, the stacks tall
 const ROCKS := [
@@ -172,6 +173,7 @@ func _buoy(kind: String) -> Node3D:
 	lm.emission_enabled = true
 	lm.emission = Color("#ffe39a")
 	lm.emission_energy_multiplier = 1.5
+	Materials.lift(lm)   # (G1)
 	add.call(lamp, Vector3(0, 2.5, 0), lm)
 	add.call(deck, Vector3(0, -0.36, 0), dark, Vector3(PI, 0, 0))   # (its dark underside, seen at the waterline)
 	return n

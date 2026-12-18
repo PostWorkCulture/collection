@@ -225,6 +225,7 @@ func _materials(look_root: Node3D) -> void:
 	crystal.emission_enabled = true
 	crystal.emission = Color(0.3, 0.9, 0.8)
 	crystal.emission_energy_multiplier = 1.4
+	Materials.lift(crystal)   # (G1)
 	crystal.roughness = 0.15
 	_mats.crystal = crystal
 	var slit := StandardMaterial3D.new()

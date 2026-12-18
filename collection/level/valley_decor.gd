@@ -12,6 +12,8 @@ extends Node3D
 ## LOW (a head's height) only flat things hang, so you never run or look into any of it. Each hut's things are one mesh
 ## with a surface a colour (a dozen draws a hut, none past SEEN).
 
+const Materials := preload("res://level/materials.gd")
+
 const S := 1.3
 const FLOOR := 1.6 * S
 const EAVE := 4.8 * S           # the walls' tops
@@ -570,6 +572,7 @@ func _mat(k: String) -> Material:
 		m.emission_enabled = true
 		m.emission = m.albedo_color
 		m.emission_energy_multiplier = 2.4
+		Materials.lift(m)   # (G1: glows as before over the 1.8 threshold)
 	else:
 		m.albedo_color = Color(String(COLOURS.get(k, "#ff00ff")))
 		m.roughness = 0.8

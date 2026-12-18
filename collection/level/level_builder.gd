@@ -491,6 +491,10 @@ func _fix_materials(n: Node, seen: Dictionary) -> void:
 					m.cull_mode = BaseMaterial3D.CULL_BACK   # one layer, not both sides of the cone
 					m.albedo_color.a *= 0.5                  # with glow and haze on top, half the web's strength reads the same
 				m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				if m.emission_enabled and m.emission_texture == null:   # a lamp (G1): glows as before over the 1.8 threshold;
+					var lc := m.emission.srgb_to_linear()                # the faint ones (a lit print) stay as they are
+					if maxf(lc.r, maxf(lc.g, lc.b)) * float(m.get_meta("glow0", m.emission_energy_multiplier)) >= 0.5:
+						Materials.lift(m)
 		_fix_materials(c, seen)
 
 ## the house's materials that play one of the game's master colours (level/palette.gd; Pete, 4 Dec: both maps one

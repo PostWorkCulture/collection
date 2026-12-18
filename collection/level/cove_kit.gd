@@ -75,6 +75,7 @@ func _init(r: Node3D) -> void:
 ## how each finish is drawn (cove_build.gdshader): 0 limewash, 1 cut stone, 2 slates, 3 boards, 4 cobbles, 5 plain
 const PATTERN := {"stone": 1, "cobble": 4, "wood": 3, "wood_dark": 3, "slate": 2, "slate_dark": 2, "slate_plum": 2, "slate_sage": 2, "tile": 2, "metal": 5, "sand": 5, "rock": 1, "navy": 3, "sage": 3, "berry": 3, "leaf": 5, "bloom": 5, "bloom2": 5, "trim": 5, "brass": 5}
 const BUILD := preload("res://level/cove_build.gdshader")
+const Materials := preload("res://level/materials.gd")
 
 func material(finish: String) -> Material:
 	if not _mat.has(finish) and finish in ["glass", "lamp"]:
@@ -90,6 +91,7 @@ func material(finish: String) -> Material:
 			g.emission_enabled = true
 			g.emission = Color(1.0, 0.86, 0.5)
 			g.emission_energy_multiplier = 3.0
+			Materials.lift(g)   # (G1: glows as before over the 1.8 threshold)
 		_mat[finish] = g
 	if not _mat.has(finish):
 		var f: Array = FINISH[finish]

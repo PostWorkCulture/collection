@@ -1063,6 +1063,9 @@ func _inputs() -> void:
 ## the SHOP sign, gentle colour grading. No vignette: the design stays minimal and clean.
 const EXPOSURE_MIN := 70.0    # ISO-style: 100 is the fixed exposure the house was lit for
 const EXPOSURE_MAX := 200.0
+## (Pete, 18 Dec, the review's G1) where the glow starts: at 1.1 sunlit pale walls, the water's crests and pale clothes
+## haloed white; what is made to glow carries level/materials.gd GLOW_LIFT more light, so it glows as before
+const GLOW_FROM := 1.8
 
 func _environment() -> void:
 	var we := WorldEnvironment.new()
@@ -1141,7 +1144,7 @@ func _apply_quality() -> void:
 	_env.glow_enabled = Settings.glow
 	_env.glow_intensity = 0.4
 	_env.glow_bloom = 0.0                   # bloom lifted the whole picture: only bright lamps and signs glow now
-	_env.glow_hdr_threshold = 1.1
+	_env.glow_hdr_threshold = GLOW_FROM
 	_sun.light_volumetric_fog_energy = 0.8
 	_sun_far = {"low": 60.0, "ultra": 160.0}.get(sh, 120.0)
 	_sun.directional_shadow_max_distance = _sun_far

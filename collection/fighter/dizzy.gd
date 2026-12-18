@@ -5,6 +5,7 @@ extends Node3D
 ## stunned (fighter.gd), shown while they are; it pops in, and shrinks away as the stun runs out.
 
 const Star := preload("res://stars/star.gd")
+const Materials := preload("res://level/materials.gd")
 const N := 3
 const R := 0.4          # how far out they circle
 const SIZE := 0.36      # of the gold star's size: about 30 cm across (at 0.24 they were lost against a pale wall at 10 m)
@@ -35,6 +36,7 @@ static func _material() -> StandardMaterial3D:
 	_mat.emission_enabled = true
 	_mat.emission = Color("#ffbf1f")
 	_mat.emission_energy_multiplier = 1.8
+	Materials.lift(_mat)   # (G1: glows as before over the 1.8 threshold)
 	return _mat
 
 ## shown this frame: k is how much stun is left (1 down to 0 over its last second)

@@ -10,6 +10,8 @@ extends RefCounted
 ##   sides ("lime surge", Pete, 10 Dec; yellow and blue before)
 ## The glowing parts pulse (a shader on TIME), so they shimmer on the pickup and stay lit in the crate pictures.
 
+const Materials := preload("res://level/materials.gd")
+
 const YELLOW := Color(1.0, 0.8, 0.08)
 const DARK := Color(0.13, 0.14, 0.16)
 const STUN_BLUE := Color("#00a8ff")
@@ -42,7 +44,7 @@ static func _mat(col: Color, metal := 0.0, rough := 0.5, glow := 0.0) -> Standar
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission = col
-		m.emission_energy_multiplier = glow
+		m.emission_energy_multiplier = glow + (Materials.glow_lift(col) if glow >= 1.0 else 0.0)   # (G1: a light, the mine's)
 	return m
 
 static func _pulse(col: Color, glow := 2.0, rate := 6.0) -> ShaderMaterial:
@@ -52,7 +54,7 @@ static func _pulse(col: Color, glow := 2.0, rate := 6.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _pulse_shader
 	m.set_shader_parameter("col", col)
-	m.set_shader_parameter("glow", glow)
+	m.set_shader_parameter("glow", glow + Materials.glow_lift(col))   # (G1: glows as before over the 1.8 threshold)
 	m.set_shader_parameter("rate", rate)
 	return m
 

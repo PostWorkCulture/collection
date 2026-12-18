@@ -1041,7 +1041,7 @@ void fragment() {
 	ALBEDO = mix(vec3(0.86, 0.62, 0.24), vec3(1.0, 0.86, 0.5), flake * 0.6);
 	METALLIC = 1.0;
 	ROUGHNESS = mix(0.32, 0.12, flake);
-	EMISSION = vec3(1.0, 0.9, 0.65) * flake * tw * 2.2;
+	EMISSION = vec3(1.0, 0.9, 0.65) * flake * tw * 2.9;   // (2.2 till the glow started at 1.8: G1)
 }"""
 
 func _setup_hall_of_fame() -> void:

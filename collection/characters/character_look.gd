@@ -180,7 +180,7 @@ static func attach(m: Node3D, a: Dictionary) -> Node3D:
 			if mat is StandardMaterial3D:   # its own copy, so being marked shows it through walls with the body
 				var c := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				c.rim_enabled = true   # the body's soft rim (character_model.gd), so a board or a pack keeps its shape
-				c.rim = 0.5            # against a dark background as the clothes do (17 Dec)
+				c.rim = m._mats[0].rim if not m._mats.is_empty() else 0.5   # against a dark background as the clothes do (17 Dec)
 				c.rim_tint = 0.6
 				mi.set_surface_override_material(s, c)
 				m._mats.append(c)

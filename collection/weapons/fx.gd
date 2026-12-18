@@ -12,6 +12,7 @@ extends Node3D
 
 const ADD := preload("res://weapons/fx_add.gdshader")
 const FIRE := preload("res://weapons/fx_fire.gdshader")
+const Materials := preload("res://level/materials.gd")
 const TRACERS := 64
 const FLASHES := 14
 const RINGS := 16
@@ -134,7 +135,7 @@ static func mat(kind: String, baked := 0.0, hot := 0.6) -> ShaderMaterial:
 	m.set_shader_parameter("tex", tex(kind))
 	m.set_shader_parameter("baked", baked)
 	m.set_shader_parameter("hot", hot)
-	m.set_shader_parameter("boost", 1.7 if kind == "streak" or kind == "line" else 1.0)
+	m.set_shader_parameter("boost", 1.7 + Materials.GLOW_LIFT if kind == "streak" or kind == "line" else 1.0)   # (G1: tracers glow as before)
 	_res[key] = m
 	return m
 

@@ -12,6 +12,7 @@ extends Node3D
 
 const Effects := preload("res://weapons/effects.gd")
 const Sfx := preload("res://audio/sfx.gd")
+const Materials := preload("res://level/materials.gd")
 
 const W := 3.6            # outside, square
 const H := 2.5            # the bars' height
@@ -458,7 +459,7 @@ func _look() -> void:
 	_lock_mat.albedo_color = GOLD.lerp(HOT, k)
 	_lock_mat.emission_enabled = hits > 0
 	_lock_mat.emission = HOT
-	_lock_mat.emission_energy_multiplier = 1.6 * k
+	_lock_mat.emission_energy_multiplier = (1.6 + Materials.glow_lift(HOT)) * k   # (G1)
 	_pips.visible = hits > 0
 	_pips.text = "●".repeat(hits) + "○".repeat(HITS - hits)
 	_pips.modulate = Color(1.0, 0.9, 0.5).lerp(HOT, k)

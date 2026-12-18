@@ -121,3 +121,22 @@ static func finish_all(root: Node, kind: String) -> void:
 			var m := mi.mesh.surface_get_material(si) as BaseMaterial3D
 			if m and not m.has_meta("finish"):
 				finish(m, kind)
+
+## (Pete, 18 Dec, the review's G1) the glow starts at 1.8, not 1.1 (main.gd GLOW_FROM), so sunlit pale walls, water
+## and clothes no longer halo white. Whatever is made to glow (lamps, lanterns, embers, a LED, the stun's stars, a hot
+## lock) carries this much more light than before, so it glows as it did: the glow takes what is over the threshold.
+const GLOW_LIFT := 0.7
+
+## the energy to add to an emission of colour `col` to lift its brightest channel by GLOW_LIFT
+static func glow_lift(col: Color) -> float:
+	var l := col.srgb_to_linear()
+	return GLOW_LIFT / maxf(0.05, maxf(l.r, maxf(l.g, l.b)))
+
+## an emissive material made to glow, lifted by GLOW_LIFT (once: the energy it came with is kept in a meta, as imported
+## materials are shared and the house is built again on a map change)
+static func lift(m: BaseMaterial3D) -> void:
+	if not m.emission_enabled:
+		return
+	if not m.has_meta("glow0"):
+		m.set_meta("glow0", m.emission_energy_multiplier)
+	m.emission_energy_multiplier = float(m.get_meta("glow0")) + glow_lift(m.emission)
