@@ -1,5 +1,5 @@
 extends Node
-## Saved player settings, stored in user://settings.cfg. Phase 1: camera, field of view, mouse sensitivity; phase 4:
+## Saved player settings, stored in user://settings.cfg (the checks: settings_checks.cfg). Phase 1: camera, field of view, mouse sensitivity; phase 4:
 ## bot difficulty; phase 5: graphics quality, volumes in 10% steps, key bindings. 27 Nov (Pete: "professional menus
 ## with all the options you'd typically find in an FPS", 1v1's settings as the base): display, aim and controller
 ## feel, the crosshair and hit feedback, and a reset. ui/menu.gd shows them; main.gd, fighter.gd and hud.gd use them.
@@ -88,6 +88,10 @@ var open_select := false     # and opens character select once it's built (Play 
 var kept := {}               # path -> resource: the models, textures and lightmap already read, kept between reloads (main.gd, not saved)
 
 const PATH := "user://settings.cfg"
+## (18 Dec, the review's T4) the checks (autotest.json, or --autotest=<file>, "enabled": true) keep their own settings
+## file: they read and wrote the player's own (the 17 Dec menu check left its character in it)
+const CHECKS_PATH := "user://settings_checks.cfg"
+var path := PATH
 ## what's saved: [section, key, property]
 const SAVED := [
 	["view", "camera", "camera_mode"], ["view", "fov", "fov"], ["view", "quality", "quality"], ["view", "aa", "aa"],
@@ -114,9 +118,12 @@ func _ready() -> void:
 	for s in SAVED:
 		var v: Variant = get(s[2])
 		_defaults[s[2]] = v.duplicate() if v is Dictionary else v
-	_carry_over()
+	if _checks_running():
+		path = CHECKS_PATH
+	else:
+		_carry_over()
 	var c := ConfigFile.new()
-	if c.load(PATH) == OK:
+	if c.load(path) == OK:
 		for s in SAVED:
 			set(s[2], c.get_value(s[0], s[1], get(s[2])))
 		if not c.has_section_key("display", "window_v"):   # saved when windowed was the default
@@ -129,6 +136,21 @@ func _ready() -> void:
 			if aa_was != aa:
 				aa = aa_was
 				preset = "custom"
+	if path == CHECKS_PATH:
+		window_mode = "windowed"   # (the checks run in a window, at the size --resolution gives)
+
+## the checks are running: autotest.json (or the file --autotest= names) with "enabled": true, as main.gd reads it
+static func _checks_running() -> bool:
+	var file := "res://autotest.json"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autotest="):
+			file = a.trim_prefix("--autotest=")
+			if not file.begins_with("res://") and not file.is_absolute_path():
+				file = "res://" + file
+	if not FileAccess.file_exists(file):
+		return false
+	var t: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	return t is Dictionary and bool((t as Dictionary).get("enabled", false))
 
 ## (Pete, 11 Dec: the game renamed FunTazeeYah, "remove imok completely") the user folder is named after the game, so
 ## it moved from app_userdata\imok Collection to app_userdata\FunTazeeYah: the first start under the new name copies
@@ -172,17 +194,17 @@ func save() -> void:
 	var c := ConfigFile.new()
 	for s in SAVED:
 		c.set_value(s[0], s[1], get(s[2]))
-	c.save(PATH)
+	c.save(path)
 
 ## save one setting and leave the rest of the file as it was (the menu's song: nothing you set, so nothing else you
 ## were part-way through changing is written with it)
 func save_one(prop: String) -> void:
 	var c := ConfigFile.new()
-	c.load(PATH)
+	c.load(path)
 	for s in SAVED:
 		if s[2] == prop:
 			c.set_value(s[0], s[1], get(prop))
-	c.save(PATH)
+	c.save(path)
 
 ## every setting back to how it came, keys included (then saved)
 func reset_all() -> void:

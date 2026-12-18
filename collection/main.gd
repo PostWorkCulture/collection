@@ -7925,7 +7925,7 @@ func _mouse_move(at: Vector2, v: Vector2) -> void:
 	await get_tree().process_frame
 
 func _menu_checks() -> void:
-	var cfg_before := FileAccess.get_file_as_string(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else ""   # (character select saves)
+	var cfg_before := FileAccess.get_file_as_string(Settings.path) if FileAccess.file_exists(Settings.path) else ""   # (character select saves)
 	var char_before: String = Settings.character
 	_log("AUTOTEST menu: start screen shown=%s state=%s backdrop=%s" % [menu.visible and menu.screen == "start", game.state, backdrop.running and backdrop.cam.current])
 	await _snap("p5_01_start_menu.png")
@@ -8170,11 +8170,11 @@ func _menu_checks() -> void:
 	_log("AUTOTEST reset all: fov %.0f, crosshair %s, keys saved %d" % [Settings.fov, Settings.xh_style, Settings.keys.size()])
 	# leave the saved settings as they were before the checks
 	if cfg_before != "":
-		var fw := FileAccess.open(Settings.PATH, FileAccess.WRITE)
+		var fw := FileAccess.open(Settings.path, FileAccess.WRITE)
 		fw.store_string(cfg_before)
 		fw.close()
 	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
 	Settings.character = char_before   # (with no saved file, _ready keeps what's in memory)
 	Settings._ready()
 	_on_settings_changed("all")
