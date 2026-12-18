@@ -8,7 +8,8 @@ extends Node3D
 ##   her head and chest turn back towards the aim (up to 25 degrees); three gaits by speed, stand, walk and run, with
 ##   one eased cross-fade between them (30 Nov)
 ## - fighting with fists or the bat (just attacked, or aiming): she faces the aim; the legs use the rifle set's runs
-##   in every direction (30 Nov; forward the legs turn up to 40 degrees towards where she's going)
+##   in every direction (30 Nov; forward the legs turn up to 40 degrees towards where she's going); and backing away
+##   with the bat, within 60 degrees of straight back, she does the same, backpedalling (Pete, 18 Dec, the review's C11)
 ## - every change of clip eases in and out, and the legs' speed follows the body's with a little lag, so starts,
 ##   stops and turns don't snap (30 Nov; Pete: "simple, smooth movements with no glitches")
 ## - with a gun: she faces the aim and runs with the rifle 8-way set (forward, back, sideways, diagonals); the gun is
@@ -81,6 +82,9 @@ var hand_up := Vector3.UP
 var _fist := [Vector3.FORWARD, Vector3.FORWARD]   # per hand: the way a gripped bat leaves the fist (forward in the T-pose)
 var _along := [Vector3.UP, Vector3.UP]   # per hand (right, left), in its bone space: wrist to fingers in the T-pose
 var body_yaw := 0.0
+const BACK_IN := 60.0    # degrees either side of straight back where backing with the bat faces the aim (C11) ...
+const BACK_OUT := 70.0   # ... and where it lets go
+var _backing := false
 var _hang := Vector3.ZERO   # the look's own offset from the body (on a ladder, lying down), before the step ease
 var _lift := 0.0       # lifted this much so that lying down, no part of her is under the floor
 # each part as a ball round a bone, in the model's own units (measured from her mesh): [bone, towards bone, along, radius]
@@ -565,6 +569,14 @@ func tick(dt: float, f) -> void:
 	_fire_t = maxf(0.0, _fire_t - dt)
 	var aiming: bool = f.ads or _fire_t > 0.0
 	var fighting := gun or _combat > 0.0 or aiming
+	# (Pete, 18 Dec, the review's C11) backing away with the bat she keeps facing the aim and backpedals, within 60° of
+	# straight back (out at 70°: no flicking round at the edge); she turned and ran at the camera
+	if w == "bat" and speed > 1.0 and not f.crouching and f.alive and not f.downed:
+		var back_a := absf(wrapf(atan2(v.x, v.z) - yaw, -PI, PI))
+		_backing = back_a > deg_to_rad(180.0 - (BACK_IN if not _backing else BACK_OUT))
+	else:
+		_backing = false
+	fighting = fighting or _backing
 	var flat: bool = f.get("lying") == true   # (Hide & Seek: lying flat; posed like a downed body)
 	var alive: bool = f.alive and not f.downed and not flat
 	# which way the body faces
