@@ -141,6 +141,7 @@ func build(lv: Node3D) -> void:
 	_barn_pad()
 	_buildings()
 	_find_spots()
+	_spawns_off_shops()
 	features = ValleyFeatures.new()
 	add_child(features)
 	features.build(self, _look_root, special)
@@ -780,6 +781,43 @@ func _clear(p: Vector3, m: float) -> bool:
 			return false
 	return true
 
+## (18 Dec, the review's M9) no spawn within SHOP_CLEAR of a shop, the Cove's rule (11 Dec): seven of 1v1's fifteen
+## were, the closest 11.6 m. Each of those moves to the nearest open ground spot SHOP_CLEAR from every shop and 8 m from
+## every other spawn, facing the map's middle
+const SHOP_CLEAR := 24.0
+var spawns_moved := 0   # (the checks)
+func _spawns_off_shops() -> void:
+	for i in spawns.size():
+		var s: Dictionary = spawns[i]
+		var at := Vector3(float(s.x), float(s.y), float(s.z))
+		if shop_dist(at) >= SHOP_CLEAR:
+			continue
+		var best := Vector3.INF
+		var best_d := 1e9
+		for g in ground_spots:
+			if shop_dist(g) < SHOP_CLEAR:
+				continue
+			var near := false
+			for j in spawns.size():
+				if j != i and Vector2(g.x - float(spawns[j].x), g.z - float(spawns[j].z)).length() < 8.0:
+					near = true
+					break
+			var d := Vector2(g.x - at.x, g.z - at.z).length()
+			if not near and d < best_d:
+				best_d = d
+				best = g
+		if best != Vector3.INF:
+			spawns[i] = {"x": best.x, "y": best.y, "z": best.z, "yaw": atan2(-best.x, -best.z)}
+			spawns_moved += 1
+
+## metres (across the ground) to the nearest shop
+func shop_dist(p: Vector3) -> float:
+	var d := 1e9
+	for s in shops:
+		var q: Vector3 = s[0]
+		d = minf(d, Vector2(p.x - q.x, p.z - q.z).length())
+	return d
+
 ## open ground every 3 m: dry, gentle, clear of every collider
 func _find_spots() -> void:
 	var x := -HX + 3.0
@@ -938,6 +976,14 @@ func routes(map: RID) -> PackedStringArray:
 	out.append("hut decor: %d huts, %d pieces in %d draws; nothing that stands out from a wall comes lower than %.2f m over the floor (want %.2f or more)" % [decor.huts, decor.pieces, decor.draws, decor.lowest, decor.LOW])
 	out.append("rocks taken out: %d faces, %d of 1v1's boxes (the boulder in the music hut's east door)" % [rocks_out, rock_boxes])
 	out.append("rope bridges: %d planks that give underfoot, %d faces lifted out of the look" % [bridges.planks, bridges.faces])
+	var spawn_near := 1e9
+	var spawn_on := 0
+	for s in spawns:
+		var sp := Vector3(float(s.x), float(s.y), float(s.z))
+		spawn_near = minf(spawn_near, shop_dist(sp))
+		if NavigationServer3D.map_get_closest_point(map, sp).distance_to(sp) < 1.0:
+			spawn_on += 1
+	out.append("spawns: %d, %d moved off the shops; the nearest any is to a shop %.1f m (want %.0f or more); on the navigation mesh %d; hiding places %d" % [spawns.size(), spawns_moved, spawn_near, SHOP_CLEAR, spawn_on, hiding_spots().size()])
 	var mid := ["the middle", Vector3(0, height(0, 0) + 0.5, 0)]
 	for b in blocks:
 		out.append(_route(map, mid, [b.name, (b.pos as Vector3) + Vector3(0, 0.5, 0)]))
