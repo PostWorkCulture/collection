@@ -2736,7 +2736,18 @@ const BINOS_LOW := Vector3(0.0, -0.17, -0.32)    # first person: the binoculars 
 const BINOS_EYE := Vector3(0.0, -0.02, -0.1)     # and on their way up to the eyes
 const BINOS_TIP := -0.2                          # held low, tipped down this far
 const BINOS_VIEW_SIZE := 1.0
+## (18 Dec, the review's B9) dancing, cheering and the winner's moment: the hands ease off the weapon over 0.2 s
+## (character_model.gd emote_k) and it's put away from halfway, so the emote's own arms play (they stayed pinned to
+## the bat or gun)
 func _hold_in_hand() -> void:
+	_hold_now()
+	var ek: float = model.emote_k
+	if ek > 0.0:
+		model.hik.weights = [float(model.hik.weights[0]) * (1.0 - ek), float(model.hik.weights[1]) * (1.0 - ek)]
+		if ek >= 0.5:
+			_held.visible = false
+
+func _hold_now() -> void:
 	var w := current_weapon()
 	if w == "fists" and not (is_instance_valid(binos) and binos.hold_k > 0.0):
 		return

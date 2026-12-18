@@ -108,6 +108,8 @@ var _hit_big := false
 var _hit_dir := Vector2.ZERO      # where the hit came from in her own frame (x her left, y her front); zero: not known
 var _hit_n := 0                   # light flinches take turns between three clips
 var _emote := ""                   # playing a celebration, dance or pose ("" = none)
+var emote_k := 0.0                 # 0 to 1 over EMOTE_LET_GO as an emote starts, back as it ends: the hands let go of the weapon
+const EMOTE_LET_GO := 0.2
 var _emote_t := 0.0
 var _emote_next := ""              # after a one-off celebration ends, this plays (a dance)
 var _stance := 0.0
@@ -732,7 +734,10 @@ func tick(dt: float, f) -> void:
 	_bank = lerpf(_bank, clampf(acc_l * 0.002, -0.07, 0.07) if on else 0.0, minf(1.0, dt * 4.0))
 	# arms over the top
 	var arms_on := 0.0
-	if alive and not (f.on_ladder and not ground):
+	# (18 Dec, the review's B9) an emote's own arms: none over the top (the pistol's held them out on the aim through
+	# every dance), and the fighter lets go of the weapon as emote_k comes up (fighter.gd _hold_in_hand)
+	emote_k = move_toward(emote_k, 1.0 if _emote != "" else 0.0, dt / EMOTE_LET_GO)
+	if alive and not (f.on_ladder and not ground) and _emote == "":
 		if w == "fists" and fighting:
 			tree.set("parameters/arms_kind/transition_request", "guard")
 			arms_on = 1.0
