@@ -2354,7 +2354,9 @@ func _draw_binos(c: Vector2, k: float) -> void:
 
 ## an enemy right under the crosshair and in reach: guns 150 m, the bat (or fists) its reach
 func _enemy_in_sights() -> bool:
-	if player == null or not player.alive or player.downed or game == null or player.cam == null:
+	# (18 Dec, found playing: a map switch's reload_current_scene took the player out of the tree a frame before the
+	# HUD, whose next look down the crosshair had no world to ask: a script error, and a debugger break in the editor)
+	if player == null or not player.is_inside_tree() or not player.alive or player.downed or game == null or player.cam == null:
 		return false
 	var cam: Camera3D = player.cam
 	var id: String = player.current_weapon()
