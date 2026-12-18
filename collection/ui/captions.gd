@@ -22,6 +22,7 @@ const NAMES := {
 	"gong_shop": "Gong: the shop moved", "gong_hill": "Gong: the Hill moved", "gong_win": "Gong: match won",
 	"gong_round": "Gong: round starts", "gong_round_end": "Gong: round over", "gong_jail": "Gong: the jail broken open",
 	"gong_crate": "Gong: the golden crate is out",
+	"paint_splat": "Paint splat",   # (18 Dec, the review's S4)
 	"star_last": "Tenth star taken", "cash_in": "Cashing in", "cash_fail": "Cash-in stopped",
 	"aim_a": "Aimed at", "aim_b": "Aimed at", "aim_c": "Aimed at", "aim_d": "Aimed at",
 	"dragon_roar": "Dragon roaring", "dragon_fire": "Dragon breathing fire", "dragon_snore": "Snoring",

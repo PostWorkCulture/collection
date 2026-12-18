@@ -14,6 +14,7 @@ extends Node3D
 ## paint/tex/, made by tools/paint_tex/make_paint.gd.
 
 const Effects := preload("res://weapons/effects.gd")
+const Sfx := preload("res://audio/sfx.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 
 const TEX := "res://paint/tex/"
@@ -51,6 +52,7 @@ var prints_made := 0
 var goggles := 0
 var glints_seen := 0
 var specks := 0       # drops left along shots
+var splat_sounds := 0 # landings heard (the checks)
 
 var _speck_mm: MultiMesh
 var _sp_pos := PackedVector3Array()
@@ -340,12 +342,19 @@ func _land(ball: Node3D, at: Vector3, normal: Vector3, foe: Node, head: bool, co
 	if not on:
 		return
 	var out := normal if normal.length() > 0.1 else -dir
+	# (18 Dec, the review's S4: paint landed without a sound) a wet splat, higher and shorter than a splash in water;
+	# fuller on a body, and on your own goggles right in your ears
 	if foe != null and is_instance_valid(foe) and foe.alive:
 		_paint_body(foe, at, dir, col, head)
 		if foe.is_player:
 			goggle_splat(col, head)
+			Sfx.play_ui(self, "paint_splat", -7.0 if head else -10.0, randf_range(1.55, 1.7))
+		else:
+			Sfx.play(self, "paint_splat", at, -9.0, 1.75, 24.0, 0.12)
 	elif normal.length() > 0.1:
 		_splat_world(at, normal, col)
+		Sfx.play(self, "paint_splat", at, -13.0, 2.05, 20.0, 0.15)
+	splat_sounds += 1
 	# drops of it flying off (round drops in one colour: no confetti)
 	Effects._burst(self, at + out * 0.03, Effects._drop_mesh(0.02, col), 9 if foe else 7, 0.45, Vector2(1.4, 3.6), 12.0, out, 65.0, Vector2(0.6, 1.4))
 

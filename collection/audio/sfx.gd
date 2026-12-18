@@ -27,6 +27,9 @@ const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
 const BEDS := "Beds"                # the looping beds' bus (looping())
 const HEART := "Heartbeat"          # (18 Dec, the review's S9) the endgame heartbeat's own bus, under the Effects volume
+## sounds played from another's file under their own name (counted and captioned as themselves): (18 Dec, the review's
+## S4) Sniper Splat!'s paint landing is 1v1's splash.mp3, played higher and shorter by paint/paint.gd
+const ALIAS := {"paint_splat": "splash"}
 const DUCK := {"threshold": -22.0, "ratio": 2.5, "attack_us": 15000.0, "release_ms": 500.0}   # Beds, keyed from Weapons (-24 and 3 took 11.5 dB off with your own MP5 held: too much)
 const MUSIC_DUCK := {"threshold": -20.0, "ratio": 1.6, "attack_us": 20000.0, "release_ms": 700.0}   # Music, the same way
 const CEILING_DB := -0.8            # the Master limiter's
@@ -208,7 +211,7 @@ static func _occlusion(world: Node, pos: Vector3) -> Array:
 ## distance it's at full volume within (0: range × 0.18; a gunshot keeps a 45 m range's while it carries further).
 ## Returns the player (freed when it ends), so a long sound can be stopped: the shop's cash-in
 static func play(world: Node, name: String, pos: Vector3, vol_db := 0.0, rate := 1.0, range := 30.0, jitter := 0.0, unit := 0.0) -> AudioStreamPlayer3D:
-	var s := _stream(name)
+	var s := _stream(ALIAS.get(name, name))
 	if s == null or world == null or not world.is_inside_tree():
 		return null
 	played[name] = int(played.get(name, 0)) + 1
@@ -314,7 +317,7 @@ static func gong(world: Node, kind: String, vol_db := -6.0) -> void:
 ## a flat (non-positional) sound for things that happen to you: hurt, hit markers, cues. tell: false leaves it out of
 ## the captions (the gong's later strikes)
 static func play_ui(world: Node, name: String, vol_db := 0.0, rate := 1.0, bus := "SFX", tell := true) -> void:
-	var s := _stream(name)
+	var s := _stream(ALIAS.get(name, name))
 	if s == null or world == null or not world.is_inside_tree():
 		return
 	played[name] = int(played.get(name, 0)) + 1
