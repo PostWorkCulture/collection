@@ -470,20 +470,21 @@ func _bookcase() -> void:
 	_b(x0, HX, 0.0, 39.0, z0, z0 + 0.6, "wood_dark")
 	_b(x0, HX, 0.0, 39.0, z1 - 0.6, z1, "wood_dark")
 	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 10.0, 0.5, "wood_dark")
-	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 20.0, 0.5, "wood_dark", Rect2(x0, 30.0, 2.9, 14.2))
+	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 20.0, 0.5, "wood_dark", Rect2(x0, 30.0, 2.6, 14.2))
 	_slab(x0, HX, z0 + 0.6, z1 - 0.6, 30.0, 0.5, "wood_dark", Rect2(68.8, 15.8, 2.7, 12.7))
-	_slab(x0, HX, z0, z1, 39.0, 1.0, "wood_dark", Rect2(x0, 32.5, 2.9, 12.7))
+	_slab(x0, HX, z0, z1, 39.0, 1.0, "wood_dark", Rect2(x0, 32.5, 2.6, 12.7))
 	for y: float in [0.0, 10.0, 20.0, 30.0]:
 		_deck(x0, HX, z0 + 0.6, z1 - 0.6, y, "in", "bookcase")
 	_deck(x0, HX, z0, z1, 39.0, "top", "bookcase")
 	# books up to the first shelf, outside, and a book lying flat as the landing you step in from; then shelf to shelf
 	# inside, in two lanes (played live, and a bot stood there 45 s: with one lane the back of the next flight walled in
-	# the top of the one before, on the second shelf and at the outside flight's top)
+	# the top of the one before, on the second shelf and at the outside flight's top). The west lane's flights are flush
+	# with the shelves' open edge: 0.3 m in, a bot stood on the lip beside one, pressed to its side, for 195 s
 	_stair(Vector3(64.5, 0.0, 13.0), Vector3(64.5, 10.0, 26.0), 2.8, "berry")
 	_b(63.1, x0, 9.4, 10.0, 26.0, 29.6, "berry")
-	_stair(Vector3(67.5, 10.0, 44.0), Vector3(67.5, 20.0, 30.0), 2.4, "berry")
+	_stair(Vector3(67.2, 10.0, 44.0), Vector3(67.2, 20.0, 30.0), 2.4, "berry")
 	_stair(Vector3(70.1, 20.0, 16.0), Vector3(70.1, 30.0, 28.5), 2.4, "berry")
-	_stair(Vector3(67.5, 30.0, 45.0), Vector3(67.5, 39.0, 32.5), 2.4, "berry")
+	_stair(Vector3(67.2, 30.0, 45.0), Vector3(67.2, 39.0, 32.5), 2.4, "berry")
 	# books: cover on every shelf, and on the second a row with a passage behind it (the book tunnel)
 	for bz: float in [16.0, 26.0, 37.0]:
 		_b(71.5, HX, 0.0, 6.0, bz, bz + 6.0, "sage")
