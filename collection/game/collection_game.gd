@@ -1891,9 +1891,12 @@ var spawn_compare := false   # (the checks) count what the furthest-spot rule wo
 ## is much nearer someone (15 Dec; the furthest spot till then, which could be at the far end of someone's sights).
 ## A line is from their eyes to your chest, through nothing solid; someone down doesn't count as looking. sight false:
 ## the old rule. {} with no spawn, else {"s": the spawn, "d": metres to the nearest of them, "seen": in sight}
+## (18 Dec, the review's M8) one of the best three at random, any within SPAWN_NEAR_BEST of the best's score: the single
+## best always won, so the same few rooms got most respawns (the Mansion's master bedroom about 29%). sight false: the
+## old rule's single best, for the checks' comparison.
+const SPAWN_NEAR_BEST := 0.7
 func spawn_pick(f: Node, sight := true) -> Dictionary:
-	var out := {}
-	var best := -1.0
+	var ranked: Array = []   # [score, {"s", "d", "seen"}]
 	for s in level.spawns:
 		if float(s.y) > 10.0:
 			continue   # not the 3 roof spawns: they always measure furthest, and the game happens indoors
@@ -1906,11 +1909,20 @@ func spawn_pick(f: Node, sight := true) -> Dictionary:
 			d = minf(d, o.global_position.distance_to(p))
 			if not seen and not o.downed and _ray_clear(o.eye_pos(), p + Vector3.UP * 1.5):
 				seen = true
-		var score := d * (SPAWN_SEEN if seen and sight else 1.0)
-		if score > best:
-			best = score
-			out = {"s": s, "d": d, "seen": seen}
-	return out
+		ranked.append([d * (SPAWN_SEEN if seen and sight else 1.0), {"s": s, "d": d, "seen": seen}])
+	if ranked.is_empty():
+		return {}
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	if not sight:
+		return ranked[0][1]
+	var top: Array = [ranked[0]]
+	var first: Dictionary = ranked[0][1]
+	for i in range(1, mini(3, ranked.size())):
+		var c: Dictionary = ranked[i][1]
+		# (and no more in sight, or nearer than 15 m, than the best was)
+		if float(ranked[i][0]) >= float(ranked[0][0]) * SPAWN_NEAR_BEST and (first.seen or not c.seen) and float(c.d) >= minf(float(first.d), 15.0):
+			top.append(ranked[i])
+	return top[randi() % top.size()][1]
 
 # ---------------------------------------------------------------- the world getting hit
 
