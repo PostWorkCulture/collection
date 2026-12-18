@@ -312,7 +312,7 @@ func _tip(id: String) -> Array:
 		"stars":
 			return ["Find the stars", "Ten to find. They hum, so you can hear one through a wall. Walk into it to take it.", []]
 		"cash":
-			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + Maps.text(mp, "shops_where") + " and only lights up when you're close. Stand at it to start: a cone goes up, and 5 seconds in it wins. You can fight in the cone; step out or go down and it stops.", []]
+			return ["Cash in", "With 10 stars, get to the open shop. It's one of four " + Maps.text(mp, "shops_where") + " and only lights up when you're close; once you have 10, your minimap flashes it every 10 seconds. Stand at it to start: a cone goes up, and 5 seconds in it wins. You can fight in the cone; step out or go down and it stops.", []]
 		"gun":
 			return ["A gun", "No reloading. When it's empty you keep it: take it to the open shop and it's filled again.",
 				[[["weapon_melee"], "Bat"], [["weapon_gun"], "Gun"], [["interact"], "Swap for another gun you're standing on"]]]
@@ -329,7 +329,7 @@ func _tip(id: String) -> Array:
 		"marked_you":
 			return ["You're marked", "With 8 stars everyone sees you through walls and on their minimap. Get to 10 and cash in.", []]
 		"ten":
-			return ["Ten stars", "Get to the open shop: one of the four " + Maps.text(mp, "shops_where_short") + ", lit up only when you're close. Stand at it to start, then stay in its cone for 5 seconds: you can fight in there. Going down stops it, and the shop moves every minute.", []]
+			return ["Ten stars", "Get to the open shop: one of the four " + Maps.text(mp, "shops_where_short") + ", lit up only when you're close. Your minimap flashes it every 10 seconds. Stand at it to start, then stay in its cone for 5 seconds: you can fight in there. Going down stops it, and the shop moves every minute.", []]
 	return [id, "", []]
 
 ## a row of key chips ("Q / RMB") and what they do
