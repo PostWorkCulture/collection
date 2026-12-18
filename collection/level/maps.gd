@@ -58,6 +58,7 @@ const INFO := {
 		"tip_move": "Head out across the valley: the stars are in the buildings, out in the open and up on the rocks.",
 		"shops_where": "round the valley",
 		"shops_where_short": "round the valley",
+		"shop_next": "nearer",   # when the shop moves, one of the nearer two of the other three (Pete, 18 Dec: they're 80-117 m apart)
 		# (Pete, 4 Dec: "Valley looks washed out") less real-time bounce and a touch more contrast and colour (main.gd)
 		"look": {"bounce": 0.4, "contrast": 1.1, "saturation": 1.08, "low_ambient": ["#97a3ab", 0.85]},
 		"files": ["res://level/valley/"],

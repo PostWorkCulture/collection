@@ -854,12 +854,17 @@ func _open_shop(i: int) -> void:
 	ShopOutline.show_open(level, outlines, i, fighters, level.SHOP_SIZE)   # the other three: outlines you walk through
 	shop_moved.emit(i)
 
-## the open shop moves to one of the other three
+## the open shop moves to one of the other three (on a map whose shops are far apart, maps.gd "shop_next": "nearer",
+## one of the nearer two: Pete, 18 Dec, the review's M10, the Valley's are 80-117 m apart)
 func move_shop(why: String) -> void:
 	var others: Array = []
 	for i in level.shop_spots.size():
 		if i != shop_i:
 			others.append(i)
+	if String(level.text("shop_next")) == "nearer" and others.size() > 2 and shop_i >= 0:
+		var here: Vector3 = level.shop_spots[shop_i].pos
+		others.sort_custom(func(a: int, b: int) -> bool: return here.distance_to(level.shop_spots[a].pos) < here.distance_to(level.shop_spots[b].pos))
+		others = others.slice(0, 2)
 	_open_shop(others.pick_random())
 	# the feed doesn't say where to (Pete, 30 Nov: you find it by going to look)
 	feed("The shop has moved%s" % ((" (%s)" % why) if why != "" else ""), false)
