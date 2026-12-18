@@ -261,7 +261,11 @@ func _ready() -> void:
 	# muzzle flash 75)
 	Sfx.preload_all()
 	game.won.connect(func(f):
-		_music("matchend")
+		# (18 Dec, the review's S7) the match-end music with the podium, after the win's sting and its "win"/"lose": all
+		# three and the music started in one frame
+		create_tween().tween_callback(func() -> void:
+			if game.state == "won":
+				_music("matchend")).set_delay(PODIUM_AFTER)
 		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6). Arms out wide, not the
 		# overhead cheer: raised right up, these models' sleeves twist and pinch (30 Nov)
 		if f.model:
@@ -390,8 +394,7 @@ func _on_play() -> void:
 	_use_character(dev_character() if dev_character() != "" else String(Settings.character))
 	player.cam.current = true
 	hud.visible = true
-	music_kind = ""
-	music.stop()
+	_music_out()
 	game.begin_countdown()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -511,6 +514,7 @@ func _reset_match(play: bool) -> void:
 	add_child(veil)
 	var tw := black.create_tween()
 	tw.tween_property(black, "color:a", 1.0, VEIL_IN)
+	_music_out(VEIL_IN)   # (going with the picture)
 	await tw.finished
 	var t0 := Time.get_ticks_msec()
 	get_tree().paused = true   # (still, while everything's put back)
@@ -518,6 +522,7 @@ func _reset_match(play: bool) -> void:
 	_end_podium()
 	music_kind = ""
 	music.stop()
+	music.volume_db = 0.0
 	if ziplines:
 		ziplines.reset_match()
 	if String(Settings.bots) == "random":   # (Random bots: their levels dealt again, as each match does)
@@ -745,8 +750,27 @@ func _music(which: String) -> void:
 		(s as AudioStreamMP3).loop = which != "menu"
 	music_kind = which
 	music_song = file
+	if _music_tw:
+		_music_tw.kill()
+	music.volume_db = 0.0
 	music.stream = s
 	music.play()
+
+## (18 Dec, the review's S7) the music fades out over `secs` and stops (it was cut dead at Play and at a reset)
+var _music_tw: Tween
+func _music_out(secs := 0.7) -> void:
+	music_kind = ""
+	if not music.playing:
+		return
+	if _music_tw:
+		_music_tw.kill()
+	_music_tw = create_tween()
+	_music_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_music_tw.tween_property(music, "volume_db", -40.0, secs).set_ease(Tween.EASE_IN)
+	_music_tw.tween_callback(func() -> void:
+		if music_kind == "":
+			music.stop()
+		music.volume_db = 0.0)
 
 func _add_dummies() -> void:
 	for d in DUMMIES:

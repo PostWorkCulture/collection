@@ -988,7 +988,15 @@ func _win(f: Node) -> void:
 	var you_won: bool = f.is_player
 	if hide_seek:   # (Pete, 14 Dec: the winning team wins)
 		you_won = hide_seek.won_by(hide_seek._player())
-	Sfx.play_ui(self, "win" if you_won else "lose", -4.0)
+	# (18 Dec, the review's S7) the "win"/"lose" a moment after the sting, not on top of it (main.gd starts the music at
+	# the podium)
+	var wl: String = "win" if you_won else "lose"
+	if hide_seek:
+		Sfx.play_ui(self, wl, -4.0)
+	else:
+		get_tree().create_timer(0.4).timeout.connect(func() -> void:
+			if is_inside_tree() and state == "won":
+				Sfx.play_ui(self, wl, -4.0))
 	if hide_seek:
 		feed("%s won, %d rounds to %d" % ["Your team" if you_won else "The other team", hide_seek.team_wins(hide_seek.winning_team()), hide_seek.team_wins(1 - hide_seek.winning_team())], true)
 	else:
