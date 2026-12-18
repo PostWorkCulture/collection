@@ -122,7 +122,7 @@ func _step_stun(s: Dictionary, dt: float, space: PhysicsDirectSpaceState3D) -> f
 func predict(f: Node) -> Dictionary:
 	var l := _launch(f)
 	var s := {"pos": l[0], "vel": l[1], "landed": false, "rest": false}
-	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var dt := Engine.time_scale / float(Engine.physics_ticks_per_second)   # (a step's time, as the grenade will take it)
 	var space := _space()
 	var pts := PackedVector3Array([s.pos])
 	var t := 0.0

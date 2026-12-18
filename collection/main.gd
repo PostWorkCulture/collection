@@ -6323,11 +6323,11 @@ func _king_checks() -> void:
 	var spot: Vector3 = kg.home + Vector3(5, 0.05, 2)
 	player.place(spot, 0.0)
 	var s0: int = kg.slips
-	Engine.time_scale = 4.0
+	_check_speed(4.0)
 	await _wait(19.0)
 	var held_19: bool = kg.holder == player
 	await _wait(1.6)
-	Engine.time_scale = 1.0
+	_check_speed(1.0)
 	var slipped: bool = kg.slips == s0 + 1 and kg.holder == null
 	_log("AUTOTEST king slip: still held at 19 s=%s, slipped off by 20.5 s=%s" % [held_19, slipped])
 	# the 6-minute clock (Pete, 6 Dec): counts down, the gong at a minute left, a tie at 0:00 goes to overtime (nobody
@@ -6594,7 +6594,7 @@ func _rematch_check(cfg: Dictionary) -> void:
 	var fresh := _match_now()
 	_log("AUTOTEST rematch: fresh build %s" % str(fresh))
 	var huds: Array = [hud.get_instance_id()]
-	Engine.time_scale = float(cfg.get("speed", 3.0))
+	_check_speed(float(cfg.get("speed", 3.0)))
 	var rounds: int = int(cfg.get("rounds", 3))
 	var kinds0 := {}   # what the nodes are after the second reset, to compare with the last (nothing should pile up)
 	for n in rounds:
@@ -6647,7 +6647,7 @@ func _rematch_check(cfg: Dictionary) -> void:
 		if not last:
 			while game.state != "fight":
 				await get_tree().physics_frame
-	Engine.time_scale = 1.0
+	_check_speed(1.0)
 	_log("AUTOTEST rematch: a new HUD each time %s, start screen %s, line-up %s, mouse free %s (want true, start, true, true)" % [huds.size() == rounds + 1 and not huds.slice(1).has(huds[0]), menu.screen, line_up != null, Input.mouse_mode == Input.MOUSE_MODE_VISIBLE])
 	_log("AUTOTEST done")
 	get_tree().quit()
@@ -7472,6 +7472,15 @@ func _hour_min() -> float:
 func _hour_up(cfg: Dictionary) -> bool:
 	return _hour_on(cfg) and _hour_min() * 60.0 >= float(cfg.hour_secs)
 
+## (18 Dec, the review's B14) the checks' "speed": the clock that much faster, with the physics steps still the game's
+## own 1/120 s. Engine.time_scale alone stretched each step (1/40 s at 3x), so the 3x match-length and kill-pace studies
+## played a coarser game than anyone does; and as many more steps a frame are let through
+func _check_speed(s: float) -> void:
+	var k := maxf(s, 1.0)
+	Engine.time_scale = s
+	Engine.physics_ticks_per_second = roundi(float(ProjectSettings.get_setting("physics/common/physics_ticks_per_second", 120)) * k)
+	Engine.max_physics_steps_per_frame = ceili(float(ProjectSettings.get_setting("physics/common/max_physics_steps_per_frame", 8)) * k)
+
 func _bots_match(cfg: Dictionary) -> void:
 	if _hour_on(cfg) and not Settings.has_meta("hour_t0"):
 		Settings.set_meta("hour_t0", Time.get_ticks_msec())
@@ -7479,7 +7488,7 @@ func _bots_match(cfg: Dictionary) -> void:
 	if _hour_on(cfg):
 		_log("AUTOTEST hour: match %d starts at %.1f min (load %d ms)" % [int(Settings.get_meta("hour_n", 1)), _hour_min(), load_ms])
 	var limit: float = cfg.get("match_secs", 300.0)
-	Engine.time_scale = float(cfg.get("speed", 1.0))
+	_check_speed(float(cfg.get("speed", 1.0)))
 	_log("AUTOTEST nav: %d roof zip and lift links of %d, %d short cuts of %d, %d window links" % [game.ladder_links, level.roof_zips.size() + level.ladders.size() + level.lifts.size(), game.warp_links, level.layout.get("warps", []).size(), game.window_links])
 	# (11 Dec: bots jump where a person does) the links that take a jump, by the move each asks for
 	_log("AUTOTEST jump links: up %d, up by two jumps %d, down %d, a step across %d, a hop %d, a leap %d, by a perch %d; made in %d ms" % [game.ledge_up, game.ledge_up2, game.ledge_down, game.ledge_step, game.ledge_hop, game.ledge_leap, game.via_links, game.ledge_ms])
@@ -7724,7 +7733,7 @@ func _bots_match(cfg: Dictionary) -> void:
 			player.apply_camera_mode()
 			game.debug = sh.get("debug", false)
 			await _snap(sh.file)
-	Engine.time_scale = 1.0
+	_check_speed(1.0)
 	for hk in hooks:
 		(hk[0] as Signal).disconnect(hk[1])
 	var total_stars := 0
