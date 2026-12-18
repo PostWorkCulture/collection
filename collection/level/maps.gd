@@ -15,7 +15,9 @@ extends RefCounted
 ##   "fort"]], ui/minimap.gd), backdrop_shots(), crown_home(space) (King of the
 ##   Hill's stand), pen_at() ([spot, yaw]: Hide & Seek's pen), tick(dt, fighters, game), reset_match(), hit(col, dmg, dir, game) -> bool (a shot hit something of
 ##   its own, like a tree), blast(at, radius, game), surface(node, normal) -> String ("" for the game's own guess), and
-##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none).
+##   escape_for(fighter) -> Vector3 (where a bot runs from a danger of its own, Vector3.INF for none); and, if it has
+##   rides a bot may take, ride_for(fighter, goal, state) -> Vector3 (the spot to walk to or stand on while it boards
+##   and rides, Vector3.INF to go its own way: fighter/bot_brain.gd asks every tick).
 ## The Mansion has no site: it's built by LevelBuilder itself from its layout (level.site stays null).
 
 const ORDER := ["mansion", "valley", "cove"]

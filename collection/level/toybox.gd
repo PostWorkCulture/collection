@@ -1,8 +1,9 @@
 extends Node3D
 ## Toybox, the fourth map (DESIGN.md §9d, docs/collection/plan_toybox.md): a child's bedroom 30 times life size, you a
 ## toy figure 7.5 cm tall. Phase 1, the grey box: the room, every piece of furniture and big toy as plain blocks, every
-## way up, the spawns, shops, star spots, the crown's stand and what the bots' map needs. Nothing moves yet (the rides
-## are phase 2, the toys that harm phase 3) and nothing is dressed (phases 4 and 5).
+## way up, the spawns, shops, star spots, the crown's stand and what the bots' map needs. Phase 2, the rides: two
+## trains round the room, the truck on its road, the biplane on its string (toys/). Nothing harms yet (phase 3) and
+## nothing is dressed (phases 4 and 5).
 ## North is the window wall (-z). The floor is y 0; the rug's top 0.3. Built with the Cove's kit (level/cove_kit.gd:
 ## boxes, stairs, walls with openings, one merged mesh per finish), drawn here in plain colours of its own.
 ## What the game asks of a map's builder is listed at the top of level/maps.gd.
@@ -10,6 +11,10 @@ extends Node3D
 const Kit := preload("res://level/cove_kit.gd")
 const JumpPad := preload("res://jump_pad/jump_pad.gd")
 const MinimapPlan := preload("res://ui/minimap_plan.gd")
+const ToyTrack := preload("res://toys/toy_track.gd")
+const Train := preload("res://toys/train.gd")
+const Truck := preload("res://toys/truck.gd")
+const Biplane := preload("res://toys/biplane.gd")
 
 const HX := 75.0             # the room: x -75..75
 const HZ := 65.0             # z -65..65
@@ -24,6 +29,27 @@ const DOOR_H := 3.3
 const KEEP_TOP := Vector3(-1.4, 15.0, 9.4)   # the crown's stand, on the castle's keep
 const HOLE := 4.5            # the least width of a hole you are meant to fall through (see the keep's trapdoor)
 const SLIDE := 56.0          # degrees: a slide (steeper than `slope`, so nobody walks up it)
+# the rides (phase 2)
+const TRACK_N := -43.6       # the train's loop, on the floor: its north run (z): through the den, the fort's south rooms, under the chair, into the desk's leg room
+const TRACK_S := 34.0        # its south run, along the rug's edge
+const TRACK_W := -62.0       # its west run (x), up the middle of the den
+const TRACK_E := 61.0        # its east run: out between the desk's legs, then stepping in to
+const TRACK_E2 := 58.0       # here, clear of the bookcase's stair
+## where the engine stops, in the order the plan names them
+const STATIONS := [["Under-Bed", -62.0, -32.0], ["Fort", -19.0, TRACK_N], ["Desk", 61.0, -30.0], ["Castle Halt", -8.0, TRACK_S]]
+const ROAD := [33.0, 52.0, -3.0, 29.0]   # the truck's road, east of the rug inside the train's loop: x0, x1, z0, z1
+const CHARGER := Vector3(33.0, 0.0, 13.0)
+const HOOK := Vector3(0.0, CEIL, 0.0)    # the ceiling hook the biplane's string hangs from
+## the biplane's loop: the middle of its lower wing's top. Four points in a line make a dead level, dead straight run
+## between the middle two: one along the wall shelf (42 m), one along the front of the wardrobe's top (48 m), its wing
+## tip half a metre off each (you run across the gap)
+const SKY := [[-64.0, 42.0, -50.0], [-64.0, 42.0, -44.0], [-64.0, 42.0, -19.5], [-64.0, 42.0, -12.0], [-54.0, 45.0, 6.0], [-28.0, 49.0, 32.0],
+		[2.0, 48.0, 44.0], [12.0, 48.0, 44.0], [40.0, 48.0, 44.0], [50.0, 48.0, 44.0], [61.0, 45.0, 26.0], [63.0, 40.0, -4.0],
+		[56.0, 37.0, -32.0], [34.0, 36.5, -50.0], [0.0, 38.0, -55.0], [-44.0, 41.0, -58.0], [-60.0, 41.8, -57.0]]
+const RIDE_STATES := ["item", "explore", "roof", "listen", "refill"]   # what a bot may be doing when it takes a train
+const RIDE_CHANCE := 0.7     # how often it does, a train waiting close by and going its way (its next station nearer
+							 # where the bot is going than the bot is now; a bot looking round takes any)
+const RIDE_NEARER := 10.0    # it stays on past its station when the one after is this much nearer still
 
 ## the grey box's colours, by the kit's finish names: the room's wood, the toys' own colours
 const GREY := {"wood": "#c79b63", "wood_dark": "#8d6a45", "cream": "#ece4d2", "white": "#f4f1ea", "blue": "#6f8fd0",
@@ -49,6 +75,20 @@ var perches := {}             # name -> where a sniper stands (the checks' sight
 var slope := 50.0
 var climb_help := true
 var clear_links := true       # (collection_game.gd) no bot links through a shelf or a floor
+var track                     # toy_track.gd: the train's loop
+var road                      # the truck's
+var sky                       # the biplane's
+var trains: Array = []        # toys/train.gd: two, half a lap apart
+var truck: Node3D
+var plane: Node3D
+var station_names: Array = [] # in the order the track's stops are in
+var bot_asks := 0             # (the checks) times a bot was near enough a waiting train to think about it,
+var bot_rides := 0            # trains the bots have boarded, and the seconds they've spent aboard
+var bot_ride_secs := 0.0
+var bot_passed := [0, 0, 0]   # and why it let one go: the next station no nearer its goal, it chose not to, a wall between
+var _rides_in := false        # they go into the map once the bots' map is baked
+var _riding := {}             # a bot's id -> {train, from, off, wagon, on}
+var _asked := {}              # a bot's id -> the train's stop it last made its mind up about
 
 func build(lv: Node3D) -> void:
 	level = lv
@@ -77,6 +117,8 @@ func build(lv: Node3D) -> void:
 	_chest_and_horse()
 	_floor_things()
 	await lv.breathe("wardrobe, dollhouse, chest")
+	_rides()
+	await lv.breathe("rides")
 	shell.commit()
 	kit.commit()
 	for c in sh.get_children():
@@ -324,21 +366,24 @@ func _box_fort() -> void:
 	var top := 15.0
 	var t := 0.6
 	var win := [8.5, 11.5]   # the upstairs windows: up from the wall's foot
+	# (phase 2) the train's way through the two south rooms: in by the west wall, through the wall between, out by the
+	# east. 4.6 m wide (the engine and someone it is moving aside), measured along those walls from their north end
+	var rail := [TRACK_N - 2.3 - (z0 + t), TRACK_N + 2.3 - (z0 + t), 0.0, 4.4]
 	# its outside: flap doors at the ground, open windows upstairs
 	kit.wall(Vector3(x0, 0, z1 - t * 0.5), Vector3(x1, 0, z1 - t * 0.5), top, [[6.0, 6.0 + DOOR, 0.0, DOOR_H], [21.0, 21.0 + DOOR, 0.0, DOOR_H],
 			[10.5, 14.9, win[0], win[1]], [15.9, 20.3, win[0], win[1]]], "sand", t)
 	kit.wall(Vector3(x0, 0, z0 + t * 0.5), Vector3(x1, 0, z0 + t * 0.5), top, [], "sand", t)
-	kit.wall(Vector3(x0 + t * 0.5, 0, z0 + t), Vector3(x0 + t * 0.5, 0, z1 - t), top, [[12.4, 12.4 + DOOR, 0.0, DOOR_H], [16.5, 20.9, win[0], win[1]]], "sand", t)
-	kit.wall(Vector3(x1 - t * 0.5, 0, z0 + t), Vector3(x1 - t * 0.5, 0, z1 - t), top, [[0.4, 0.4 + DOOR, 0.0, DOOR_H], [16.5, 20.9, win[0], win[1]]], "sand", t)
+	kit.wall(Vector3(x0 + t * 0.5, 0, z0 + t), Vector3(x0 + t * 0.5, 0, z1 - t), top, [[12.4, 12.4 + DOOR, 0.0, DOOR_H], rail, [15.8, 18.3, win[0], win[1]]], "sand", t)   # (a wall takes one opening at each place along it: the windows moved off the train's)
+	kit.wall(Vector3(x1 - t * 0.5, 0, z0 + t), Vector3(x1 - t * 0.5, 0, z1 - t), top, [[0.4, 0.4 + DOOR, 0.0, DOOR_H], rail, [13.5, 17.9, win[0], win[1]]], "sand", t)
 	# inside at the ground: two walls make three rooms
-	kit.wall(Vector3(-22.0, 0, z0 + t), Vector3(-22.0, 0, z1 - t), f1 - 0.5, [[7.0, 7.0 + DOOR, 0.0, DOOR_H]], "sand", t)
+	kit.wall(Vector3(-22.0, 0, z0 + t), Vector3(-22.0, 0, z1 - t), f1 - 0.5, [[7.0, 7.0 + DOOR, 0.0, DOOR_H], rail], "sand", t)
 	kit.wall(Vector3(x0 + t, 0, -51.0), Vector3(-22.3, 0, -51.0), f1 - 0.5, [[2.0, 2.0 + DOOR, 0.0, DOOR_H]], "sand", t)
 	# upstairs: one wall, two ways through
 	kit.wall(Vector3(-32.0, f1, -51.5), Vector3(-12.0, f1, -51.5), top - 0.5 - f1, [[3.0, 3.0 + DOOR, 0.0, DOOR_H], [13.0, 13.0 + DOOR, 0.0, DOOR_H]], "sand", t)
 	# the floors, and the flights up through them
-	_slab(x0 + t, x1 - t, z0 + t, z1 - t, f1, 0.5, "sand", Rect2(-11.8, -57.0, 3.2, 12.2))
+	_slab(x0 + t, x1 - t, z0 + t, z1 - t, f1, 0.5, "sand", Rect2(-11.8, -57.0, 3.2, 10.6))
 	_slab(x0 + t, x1 - t, z0 + t, z1 - t, top, 0.5, "sand", Rect2(-35.4, -59.2, 3.2, 13.2))
-	_stair(Vector3(-10.2, 0.0, -44.0), Vector3(-10.2, f1, -57.0), 2.8, "wood")
+	_stair(Vector3(-10.2, 0.0, -46.5), Vector3(-10.2, f1, -57.0), 2.8, "wood")   # (phase 2: its foot 2.5 m back, clear of the track)
 	_stair(Vector3(-33.8, f1, -59.0), Vector3(-33.8, top, -46.0), 2.8, "wood")
 	_deck(x0 + t, x1 - t, z0 + t, z1 - t, 0.0, "in", "box fort")
 	_deck(x0 + t, x1 - t, z0 + t, z1 - t, f1, "in", "box fort")
@@ -533,12 +578,165 @@ func _chest_and_horse() -> void:
 # ---------------------------------------------------------------- the floor's cover
 
 func _floor_things() -> void:
-	# blocks, a ball's stand-in, pencils, a slipper and a skateboard: cover out on the open floor
+	# blocks, a ball's stand-in, pencils, a slipper and a skateboard: cover out on the open floor (phase 2: the blue block
+	# and a pencil moved off the track, and the coral block is now the low one beside the truck's charger, level with
+	# its load bed)
 	for b in [[-30.0, -24.0, 3.0, -24.0, -18.0, "yellow"], [-28.0, -25.0, 6.0, 26.0, 29.0, "mint"], [22.0, 26.0, 4.0, -40.0, -36.0, "red"],
-			[30.0, 34.0, 3.0, 30.0, 36.0, "blue"], [50.0, 58.0, 2.6, 2.0, 5.0, "coral"], [-4.0, 2.0, 2.4, 38.0, 41.0, "sand"],
+			[30.0, 34.0, 3.0, 38.0, 44.0, "blue"], [28.9, 31.2, 1.2, 9.0, 17.0, "coral"], [-4.0, 2.0, 2.4, 38.0, 41.0, "sand"],
 			[14.0, 17.0, 5.0, -34.0, -31.0, "berry"], [-52.0, -46.0, 3.0, 14.0, 20.0, "stone"], [46.0, 49.0, 4.0, 38.0, 44.0, "yellow"],
-			[-18.0, -6.0, 0.5, -30.0, -29.0, "red"], [56.0, 57.0, 0.5, 16.0, 30.0, "mint"]]:
+			[-18.0, -6.0, 0.5, -30.0, -29.0, "red"], [64.0, 65.0, 0.5, -10.0, 4.0, "mint"]]:
 		_b(b[0], b[1], 0.0, b[2], b[3], b[4], String(b[5]))
+
+# ---------------------------------------------------------------- the rides (phase 2)
+
+## the train's loop and its two trains, the truck's road and the truck, the biplane's path and the biplane: made here
+## while the map loads, put in by tick() once the bots' map is baked (a moving floor baked in where it started would
+## leave a ghost of itself on their map: boats/boat.gd)
+func _rides() -> void:
+	# the train: a loop of the whole room on the floor, about 390 m
+	track = ToyTrack.new()
+	track.lay(ToyTrack.rounded([Vector3(TRACK_W, 0, TRACK_N), Vector3(TRACK_E, 0, TRACK_N), Vector3(TRACK_E, 0, -22.0), Vector3(TRACK_E2, 0, -6.0),
+			Vector3(TRACK_E2, 0, TRACK_S), Vector3(TRACK_W, 0, TRACK_S)], 5.0))
+	var st: Array = []
+	for sn in STATIONS:
+		st.append([track.nearest(Vector3(sn[1], 0, sn[2])), Train.WAIT, String(sn[0])])
+	st.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	station_names = st.map(func(a: Array) -> String: return String(a[2]))
+	track.timetable(Train.SPEED, st, Train.ACCEL)
+	var s := 0.0
+	while s < track.length - 0.5:   # its rails and sleepers, drawn only (nothing to trip on), and no star or weapon on them
+		var p: Vector3 = track.at(s)
+		var bs := Basis.looking_at(track.dir(s), Vector3.UP)
+		kit.box(p + Vector3.UP * 0.03, Vector3(2.5, 0.06, 0.4), "wood_dark", bs, false)
+		var q: Vector3 = track.at(s + 1.0)
+		var b2 := Basis.looking_at(track.dir(s + 1.0), Vector3.UP)
+		for sx: float in [-0.9, 0.9]:
+			kit.box(q + b2.x * sx + Vector3.UP * 0.09, Vector3(0.1, 0.06, 2.08), "metal", b2, false)
+		kit.aabbs.append(AABB(p + Vector3(-1.7, 0, -1.7), Vector3(3.4, 0.2, 3.4)))
+		s += 2.0
+	trains = [Train.make(track, ["#d9534a", "#6f8fd0", "#f2cf5e", "#9fd0b4"]), Train.make(track, ["#4e73ad", "#e79aa9", "#cfae7c", "#7d9c84"])]
+	trains[1].ahead = track.lap * 0.5
+	for i in STATIONS.size():
+		places["station " + String(STATIONS[i][0])] = Vector3(STATIONS[i][1], 0, STATIONS[i][2])
+	# the truck: a road east of the rug, inside the train's loop (they never cross), its charger on the west side
+	road = ToyTrack.new()
+	road.lay(ToyTrack.rounded([Vector3(ROAD[0], 0, ROAD[2]), Vector3(ROAD[1], 0, ROAD[2]), Vector3(ROAD[1], 0, ROAD[3]), Vector3(ROAD[0], 0, ROAD[3])], 5.0))
+	road.timetable(Truck.SPEED, [[road.nearest(CHARGER), Truck.WAIT]], Truck.ACCEL)
+	s = 0.0
+	while s < road.length - 0.5:
+		var p: Vector3 = road.at(s + 1.0)
+		kit.box(p + Vector3.UP * 0.015, Vector3(3.4, 0.03, 2.1), "stone", Basis.looking_at(road.dir(s + 1.0), Vector3.UP), false)
+		kit.aabbs.append(AABB(p + Vector3(-2.0, 0, -2.0), Vector3(4.0, 0.2, 4.0)))
+		s += 2.0
+	kit.box(CHARGER + Vector3(-2.6, 0.6, -5.2), Vector3(1.0, 1.2, 1.0), "metal")   # the charger: a post at the block's end
+	truck = Truck.make(road)
+	places["the truck's charger"] = CHARGER + Vector3(2.5, 0, 0)
+	# the biplane: a loop of the room between 36 and 50 m, level past the wall shelf and the wardrobe's top
+	sky = ToyTrack.new()
+	var through: Array = []
+	for c in SKY:
+		through.append(Vector3(c[0], c[1], c[2]))
+	sky.lay(ToyTrack.smooth(through, 24))
+	# (slow along its two level runs, so you can walk on and off: the 2nd to 3rd points and the 8th to 9th)
+	sky.timetable(Biplane.SPEED, [], Biplane.ACCEL, [[sky.nearest(through[1]), sky.nearest(through[2]), Biplane.SLOW], [sky.nearest(through[7]), sky.nearest(through[8]), Biplane.SLOW]])
+	plane = Biplane.make(sky, HOOK)
+
+func _exit_tree() -> void:   # (left before the rides went in: free them, they're in no tree)
+	if not _rides_in:
+		for r in trains + [truck, plane]:
+			if r != null and is_instance_valid(r) and not (r as Node).is_inside_tree():
+				(r as Node).free()
+		trains = []
+		truck = null
+		plane = null
+
+## (the bots: fighter/bot_brain.gd asks every tick) a train for f: where to walk to board one waiting close by and
+## going its way, or where to stand on its wagon while it rides; Vector3.INF when it should go its own way. A train
+## is slower than a run (6 m/s against 8.6): they take one for the ride now and then, not to get there sooner, and
+## only when the next station is a good deal nearer where they're going. They don't use the truck or the biplane.
+func ride_for(f: Node3D, goal: Vector3, state: String) -> Vector3:
+	if not _rides_in or goal == Vector3.INF:
+		return Vector3.INF
+	var id := f.get_instance_id()
+	var at := f.global_position
+	if _riding.has(id):
+		var r: Dictionary = _riding[id]
+		var tr: Node3D = r.train
+		var w: int = tr.aboard(f)
+		var wt: Array = tr.waiting()
+		if not (state in RIDE_STATES):
+			_riding.erase(id)   # (a fight, the shop: the ride's over)
+			return Vector3.INF
+		if bool(r.on):
+			if w < 0:
+				_riding.erase(id)   # (knocked or shoved off)
+				return Vector3.INF
+			bot_ride_secs += get_physics_process_delta_time()
+			if int(wt[0]) == int(r.off):   # at its station: off it gets by its own way, unless the next is nearer still
+				var nx: int = tr.next_stop(int(r.off))
+				if _stop_at(nx).distance_to(goal) + RIDE_NEARER < _stop_at(int(r.off)).distance_to(goal):
+					r.off = nx
+				else:
+					_riding.erase(id)
+					return Vector3.INF
+			return tr.wagon_spot(w)
+		if w >= 0:
+			r.on = true
+			bot_rides += 1
+			return tr.wagon_spot(w)
+		if int(wt[0]) != int(r.from) or float(wt[1]) < 0.4:
+			_riding.erase(id)   # (it left without it)
+			return Vector3.INF
+		return tr.wagon_spot(int(r.wagon))
+	if not (state in RIDE_STATES) or not f.is_on_floor() or at.y > 1.0:
+		return Vector3.INF
+	for tr: Node3D in trains:
+		var wt: Array = tr.waiting()
+		if int(wt[0]) < 0:
+			continue
+		var stamp := "%d/%d/%d" % [tr.get_instance_id(), int((float(tr.t) + float(tr.ahead)) / float(track.lap)), int(wt[0])]
+		if String(_asked.get(id, "")) == stamp:
+			continue   # (it made its mind up about this stop already)
+		var best := -1
+		var bd := (float(wt[1]) - 1.0) * 8.0   # (as far off as it can run before the train leaves, with a second in hand)
+		for k in Train.WAGONS:
+			var d: float = (tr.wagon_spot(k) as Vector3).distance_to(at)
+			if d < bd:
+				bd = d
+				best = k
+		if best < 0:
+			continue
+		_asked[id] = stamp
+		bot_asks += 1
+		var nx: int = tr.next_stop(int(wt[0]))
+		# going somewhere: only when the next station is nearer it than the bot is. Looking round (its goal is anywhere
+		# it hasn't been): any train
+		var gain: float = at.distance_to(goal) - _stop_at(nx).distance_to(goal)
+		if state != "explore" and gain < 0.0:
+			bot_passed[0] += 1
+			continue
+		if randf() > RIDE_CHANCE:
+			bot_passed[1] += 1
+			continue
+		var spot: Vector3 = tr.wagon_spot(best)
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, spot + Vector3.UP * 0.9, 1))
+		if not hit.is_empty() and not (hit.collider is AnimatableBody3D):
+			bot_passed[2] += 1
+			continue   # (a wall between them)
+		_riding[id] = {"train": tr, "from": int(wt[0]), "off": nx, "wagon": best, "on": false}
+		return spot
+	return Vector3.INF
+
+func _stop_at(i: int) -> Vector3:
+	return track.at(float(track.stops[i][0]))
+
+## (the checks) the rides' own facts
+func ride_report() -> String:
+	var names := PackedStringArray()
+	for i in (track.stops as Array).size():
+		names.append("%s at %.0f s" % [station_names[i], float(track.stops[i][2])])
+	return "the train's loop %.0f m, a lap %.0f s (%s), two trains %.0f s apart; the truck's road %.0f m, a lap %.1f s; the biplane's loop %.0f m, a lap %.0f s at %.1f m/s; bots were near a waiting train %d times and boarded %d times, %.0f s aboard in all (let go: %d going the wrong way, %d by choice, %d a wall between)" % [
+			track.length, track.lap, ", ".join(names), float(trains[1].ahead), road.length, road.lap, sky.length, sky.lap, sky.speed, bot_asks, bot_rides, bot_ride_secs, bot_passed[0], bot_passed[1], bot_passed[2]]
 
 # ---------------------------------------------------------------- spawns, shops, spots
 
@@ -654,11 +852,22 @@ func crown_home(space: PhysicsDirectSpaceState3D) -> Vector3:
 func pen_at() -> Array:
 	return [Vector3(2.0, RUG_H, 13.5), PI]
 
-func tick(_dt: float, _fighters: Array, _game: Node) -> void:
-	pass
+func tick(_dt: float, fighters: Array, game: Node) -> void:
+	if not _rides_in:
+		if String(game.get("state")) == "loading":
+			return
+		_rides_in = true   # (the bots' map is baked: in go the rides)
+		for r in trains + [truck, plane]:
+			add_child(r)
+	for r in trains + [truck]:
+		r.fighters = fighters
 
 func reset_match() -> void:
-	pass
+	_riding.clear()
+	_asked.clear()
+	if _rides_in:   # every match starts with the trains at the same stations
+		for r in trains + [truck, plane]:
+			r.reset()
 
 func hit(_col: Object, _dmg: float, _dir: Vector3, _game: Node) -> bool:
 	return false

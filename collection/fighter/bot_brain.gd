@@ -149,6 +149,7 @@ var _pause_t := 0.0
 var _strafe_dir := 1.0
 var _strafe_t := 0.0
 var _stuck_t := 0.0
+var _rides := -1                   # whether this map's builder has rides for the bots (ride_for): -1 not looked yet
 var _last_pos := Vector3.ZERO
 var _aim_err := Vector2.ZERO
 var _aim_head := false
@@ -1650,6 +1651,15 @@ func _physics_process(dt: float) -> void:
 		_think_t = THINK
 		_think()
 	var move_dir := _path_dir()
+	# (Toybox, 18 Dec) a map's rides: its builder may send it to board a train waiting close by and going its way, and
+	# has it stand on its wagon till its station (ride_for: the spot to walk to, or Vector3.INF for its own way)
+	if _rides < 0:
+		_rides = 1 if game.level.site != null and game.level.site.has_method("ride_for") else 0
+	if _rides == 1 and goal != Vector3.INF and not f.downed and not f.on_ladder and not f.zip_ride:
+		var spot: Vector3 = game.level.site.ride_for(f, goal, state)
+		if spot != Vector3.INF:
+			var to_spot := Vector3(spot.x - f.global_position.x, 0.0, spot.z - f.global_position.z)
+			move_dir = to_spot.normalized() if to_spot.length() > 0.4 else Vector3.ZERO
 	if is_instance_valid(f.binos) and not (f.is_player and not f.autopilot):   # (Hide & Seek) it takes its binoculars in hand and up while it stops to look (a
 		# weapon of their own: fighter.gd slot "binos"), and the bat again after
 		f.binos.want = state == "glass"

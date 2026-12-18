@@ -1,6 +1,6 @@
 # Plan: Toybox, the fourth map
 
-**Status (18 Dec 2026): phase 1 done: the grey box is built and plays in every mode with bots (`--map=toybox`; hidden from players). Its numbers are in section 12 and DESIGN.md's Decision log. Still owed from phase 1: the frame-rate run on a quiet PC. Phase 2, the rides, is next.**
+**Status (18 Dec 2026): phases 1 and 2 done: the grey box is built and plays in every mode with bots (`--map=toybox`; hidden from players), and its rides run (two trains, the truck's bed, the biplane; section 13). Numbers are in sections 12 and 13 and DESIGN.md's Decision log. Still owed from phase 1: the frame-rate run on a quiet PC. Phase 3, the toys that harm, is next.**
 
 Pete, 18 Dec: "Let's go with Toybox, start putting together a solid concept to build including: Clear identified areas to snipe/fight from. Hidden sections To explore. Moving toys. Multiple big toys that can harm you. Multi levels (we should have the highest points in the game too for this one. Vehicles to ride (train etc)". And the same day: "We must ensure the FPS is top, it fits the same style as previous levels and we keep all of the movement/smoothing options we've already discovered and implemented too".
 
@@ -92,8 +92,11 @@ As built in the grey box (18 Dec; the first pass had more ladders, and long ladd
 
 **Vehicles you ride.** Each is a moving floor on its own route, as the Cove's boats are (`boats/boat.gd`): it carries whoever stands on it, and shots from it and at it work as anywhere.
 - **The train.** A wooden engine and three open wagons on a loop of the whole room, about 400 m: under the bed, through the box fort, under the chair and the desk, past the marble run and the bookcase, along the wardrobe and the dollhouse, and round. Four stations, where it stops for 5 s: Under-Bed, Fort, Desk and Castle Halt. About 6 m/s, so a lap takes about 90 s; two trains half a lap apart mean one comes by every 45 s. The wagons' floors are low enough to run straight onto. The engine pushes you off the track and does no harm. It whistles before each station.
+  *As built (phase 2, section 13):* 390 m and 97 s a lap, a train every 48 s. East along the north wall through the box fort's two south rooms, south down the east side past the desk and the bookcase, west along the rug's south edge (not right along the wardrobe and the dollhouse: too much stands there), north under the bed.
 - **The biplane.** A toy biplane hanging on a string from a hook in the ceiling, flying a slow circle of the room that climbs and dips between 36 and 50 m. You stand on its wings. It passes close enough to step off at the wall shelf and the wardrobe's top, and close to the windowsill's curtain rail. One lap is about 40 s. It's the most exposed place on the map.
+  *As built:* 36.4 to 49.1 m, a lap 53 s: 9.5 m/s round the room, slowing to 3.5 m/s along the wall shelf and the wardrobe's top with its wing tip level with each, so you can walk on and off. It doesn't pass the windowsill.
 - **The monster truck's back.** The truck that harms (below) has a flat load bed. Jump onto it from a block as it passes and it carries you round its road at 12 m/s.
+  *As built:* its road is a 93 m loop on the floor east of the rug, inside the train's loop (they never cross), a lap 15.8 s with 6 s at its charger. A block stands beside the charger, level with the bed: walk on from it, or jump up from the road. Its front moves you aside with no harm until phase 3.
 - **Balloons.** The three bunches under "Ways up": hold the string and rise.
 
 **Big toys that harm you.** Each is seen and heard well before it hits, each has a safe time, and bots keep clear of each (`escape_for()`, the hook the dragon uses).
@@ -157,7 +160,7 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 ## 10. Phases (each ends with preview pictures for Pete before pushing)
 0. **Decisions** (section 1). DESIGN.md gets a §9d with what's agreed. **Done 18 Dec.**
 1. **Grey box. Done 18 Dec (section 12).** The room, every piece of furniture and big toy as plain blocks, every way up, spawns, spots, shops, the crown's stand, the bots' map. Playable in every mode with bots. Measured: frame rate at the 12 spots, walk and ride times between areas, what each perch sees, where bots spend their time.
-2. **Rides.** The train, the biplane, the balloons, the truck as a ride; bots using them.
+2. **Rides. Done 18 Dec (section 13).** The train, the biplane, the balloons, the truck as a ride; bots using them.
 3. **Toys that harm.** The truck's front, the robot, the jack-in-the-boxes, the marbles; their tells, sounds, the kill feed, bots keeping clear.
 4. **Art: the room and furniture.** Floor, walls, window, bed and bedding, desk, bookcase, wardrobe, light.
 5. **Art: the toys and the hidden places.** The castle, the fort, the dollhouse, the chest, the marble run, the rides and the four dangers; the den, the mouse tunnel and the rest.
@@ -175,8 +178,18 @@ A closed room is the cheapest kind of map this game has had: no horizon, no sea,
 ## 12. Phase 1 results (18 Dec)
 The grey box is `collection/level/toybox.gd`. What changed from this plan while building it, and what was measured, is in DESIGN.md's Decision log (18 Dec, "Toybox's grey box"). In short:
 - **Bots:** their map reaches every star spot but the one under Hide & Seek's jail; nobody stuck in Star Hunt, King of the Hill or Sniper Splat! matches; matches run like the Valley's, slower than the Mansion's.
-- **Movement:** `move_sweep` true, "both" and "edges" are clean. The "toybox_ways" check (section 6) is not written yet: every way was played by hand instead. It comes with phase 2, when the rides need it.
+- **Movement:** `move_sweep` true, "both" and "edges" are clean. The "toybox_ways" check (section 6) was not written in phase 1: every way was played by hand instead. Phase 2 wrote it, for the rides (section 13).
 - **Frame rate:** not shown against the 120 rule yet (the PC was busy); no slower than the Mansion in the same minutes. The wardrobe's top and the windowsill were the two slow spots in the one quiet run.
 - **Perches:** none sees more than 55% of the open floor or 29% of the indoor spots; bots spent under 5% of their time on any of them.
 - **The parachute** (added to the game the same day) opens off every high place: from the wardrobe's top you glide most of the way across the room. Section 3's counters to the high perches should be read again with that in mind before phase 2.
 - **Pictures:** `docs/screenshots/toybox/greybox_*.jpg`.
+
+## 13. Phase 2 results (18 Dec)
+The rides are `collection/toys/` (train.gd, truck.gd, biplane.gd on toy_track.gd and toy_parts.gd), placed by `level/toybox.gd`. What changed from section 4 is noted there under each ride and in DESIGN.md's Decision log (18 Dec, "Toybox's rides"). In short:
+- **Built:** two trains (390 m loop, a lap 97 s, four stations, one by every 48 s), the truck on a 93 m road with a block beside its charger to board from, the biplane (36 to 49 m, a lap 53 s, slow along the wall shelf and the wardrobe's top). The balloons were phase 1's zips. All plain colours, no sound.
+- **A ride's nose** moves you aside and does no harm. The truck's front starts to harm in phase 3.
+- **Bots** take a train 0 to 3 times a match, when it is going their way; they don't use the truck or the biplane.
+- **Checks:** "toybox_ways" (new) passes: nothing solid in any ride's way, each ride carries you, each nose moves you aside unharmed. Bot matches in all four modes: no errors. `move_sweep` true, "both" and "edges": clean.
+- **Frame rate:** not shown (the PC was busy again). Draw calls are the same as before the rides.
+- **Played by hand:** every ride on and off, both noses, a bot on a wagon. Not: stepping off the wing in mid-flight, boarding the truck at speed.
+- **Pictures:** `docs/screenshots/toybox/rides_*.jpg`.

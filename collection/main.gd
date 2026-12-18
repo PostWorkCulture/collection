@@ -1807,6 +1807,9 @@ func _run_autotest(cfg: Dictionary) -> void:
 		await _low_roof_check()
 	if cfg.get("lair_corners", false) and level.valley_map and level.valley_map.fort:
 		await _lair_corners()
+	if cfg.get("toybox_ways", false) and level.site and level.site.has_method("ride_report"):   # (Toybox, phase 2: every ride ridden)
+		const ToyboxCheck := preload("res://level/toybox_check.gd")
+		await ToyboxCheck.run(self)
 	if cfg.get("reset", false):
 		await _reset_check()
 	if cfg.get("star_burst", false):
@@ -8008,6 +8011,8 @@ func _bots_match(cfg: Dictionary) -> void:
 					lift_rides, pad_fires, level.site.floats, level.site.pushes, level.site.floated_stars, level.site.tide_state, level.site.level_y])
 		else:   # (a map with no tide: Toybox)
 			_log("AUTOTEST %s: the bots' time in each part: %s; zip rides %d, lift rides %d, jump pads fired %d" % [level.map, parts, ziplines.rides, lift_rides, pad_fires])
+		if level.site.has_method("ride_report"):   # (Toybox's rides: the trains' timetable, how often the bots took one)
+			_log("AUTOTEST %s rides: %s" % [level.map, level.site.ride_report()])
 	if level.valley_map:
 		_log("AUTOTEST valley: time in a building %d%%, on or at a rock %d%%, zip rides %d, launch pads %d, tyre bounces %d, bot-seconds on the rope bridges %.0f" % [roundi(100.0 * in_valley[0] / maxf(1.0, outdoor[1])), roundi(100.0 * in_valley[1] / maxf(1.0, outdoor[1])), ziplines.rides, level.valley_map.dressing.launches, level.valley_map.dressing.bounces, level.valley_map.bridges.on_frames / float(Engine.physics_ticks_per_second)])
 		# (4 Dec: bots follow you anywhere) the ways up they took
