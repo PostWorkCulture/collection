@@ -87,6 +87,7 @@ const BACK_OUT := 70.0   # ... and where it lets go
 var _backing := false
 var _hang := Vector3.ZERO   # the look's own offset from the body (on a ladder, lying down), before the step ease
 var _lift := 0.0       # lifted this much so that lying down, no part of her is under the floor
+var sunk := 0.0        # (18 Dec, C10) the dead body drawn this far down, sinking away before the respawn (fighter.gd)
 # each part as a ball round a bone, in the model's own units (measured from her mesh): [bone, towards bone, along, radius]
 const LIE_BALLS := [["Head", "Neck", -0.42, 0.45], ["Spine2", "", 0.0, 0.28], ["Spine1", "", 0.0, 0.3], ["Hips", "", 0.0, 0.26],
 	["LeftHand", "", 0.0, 0.17], ["RightHand", "", 0.0, 0.17], ["LeftForeArm", "", 0.0, 0.2], ["RightForeArm", "", 0.0, 0.2],
@@ -621,7 +622,9 @@ func tick(dt: float, f) -> void:
 	_lift = 0.0 if limp else move_toward(_lift, want_lift, dt * (3.0 if not alive or f.downed else 6.0))
 	hang.y += _lift
 	_hang = _hang.lerp(hang, minf(1.0, dt * 10.0))
-	position = _hang + Vector3(0, float(f._step_dy) if "_step_dy" in f else 0.0, 0)   # (and eases up or down a step with the view, not in one frame)
+	position = _hang + Vector3(0, (float(f._step_dy) if "_step_dy" in f else 0.0) - sunk, 0)   # (and eases up or down a step with the view, not in one frame)
+	if rag:   # (limp, the bones are placed in the world: the ragdoll draws them down)
+		rag.sink = sunk
 	# a fighter stands bladed (lead shoulder to the target): the boxing clips turn the hips about 40 degrees to the
 	# right, so standing in the fight stance the whole body is turned back partway to the left
 	# (the rifle runs used for fighting side-steps and the backpedal keep the chest square, so no turn there)
@@ -1261,6 +1264,8 @@ func set_push(dir: Vector3, speed: float, carry := Vector3.ZERO) -> void:
 func restart() -> void:
 	if rag:
 		rag.stop()
+		rag.sink = 0.0
+	sunk = 0.0
 	_push = Vector3.ZERO
 	_carry = Vector3.ZERO
 	stop_emote()

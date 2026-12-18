@@ -202,6 +202,10 @@ func stop() -> void:
 		_holder.queue_free()
 		_holder = null
 
+## (18 Dec, the review's C10) the body drawn this far down, sinking into the ground before the respawn; the bodies
+## themselves stay where they lie
+var sink := 0.0
+
 func _process_modification_with_delta(delta: float) -> void:
 	if not on:
 		return
@@ -230,5 +234,6 @@ func _process_modification_with_delta(delta: float) -> void:
 		if not is_instance_valid(rb):
 			continue
 		var bw: Transform3D = rb.get_global_transform_interpolated() * (_rel[n] as Transform3D).affine_inverse()
+		bw.origin.y -= sink
 		var g := inv * bw
 		sk.set_bone_global_pose(int(_ids[n]), Transform3D(g.basis.orthonormalized(), g.origin))

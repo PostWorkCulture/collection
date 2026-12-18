@@ -35,9 +35,11 @@ var _fi_i := 0
 var _sparks: Array[GPUParticles3D] = []
 var _bits: Array[GPUParticles3D] = []
 var _glints: Array[GPUParticles3D] = []
+var _motes: Array[GPUParticles3D] = []
+var _m_i := 0
 var _b_i := 0
 var _g_i := 0
-var made := {"tracers": 0, "stills": 0, "flashes": 0, "rings": 0, "fires": 0, "blasts": 0, "stuns": 0}   # (the checks)
+var made := {"tracers": 0, "stills": 0, "flashes": 0, "rings": 0, "fires": 0, "blasts": 0, "stuns": 0, "motes": 0}   # (the checks)
 
 # ---------------------------------------------------------------- the drawn shapes
 
@@ -345,6 +347,25 @@ func _ready() -> void:
 		_bits.append(_particles(bp, shard_mesh(0.11, Color(0.17, 0.15, 0.14)), 12, 0.95))
 	for i in 2:
 		_glints.append(_particles(gp, gq, 18, 0.6))
+	# (18 Dec, the review's C10) a body sinking away before its respawn: small warm glints rising off it
+	var mp := ParticleProcessMaterial.new()
+	mp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	mp.emission_sphere_radius = 0.5
+	mp.direction = Vector3.UP
+	mp.spread = 30.0
+	mp.initial_velocity_min = 0.6
+	mp.initial_velocity_max = 1.8
+	mp.gravity = Vector3(0, 0.9, 0)
+	mp.damping_min = 0.5
+	mp.damping_max = 1.2
+	mp.scale_min = 0.22
+	mp.scale_max = 0.55
+	mp.scale_curve = _curve([Vector2(0, 0.2), Vector2(0.3, 1), Vector2(1, 0)])
+	mp.color_ramp = _ramp(Color(1.0, 0.96, 0.82, 1), Color(1.0, 0.82, 0.45, 0))
+	for i in 3:
+		var q := _particles(mp, gq, 16, 0.9)
+		q.explosiveness = 0.55   # (they rise off her over the sink, not in one pop)
+		_motes.append(q)
 	set_process(false)
 
 # ---------------------------------------------------------------- tracers
@@ -526,6 +547,14 @@ func blast(at: Vector3, radius: float) -> void:
 	bt.global_position = at
 	bt.restart()
 	made.blasts += 1
+
+## (18 Dec, the review's C10) glints rising off a body as it sinks away before the respawn
+func motes(at: Vector3) -> void:
+	var g := _motes[_m_i]
+	_m_i = (_m_i + 1) % _motes.size()
+	g.global_position = at
+	g.restart()
+	made.motes += 1
 
 ## a stun grenade's burst: a white ring and a scatter of glints
 func stun(at: Vector3, radius: float) -> void:

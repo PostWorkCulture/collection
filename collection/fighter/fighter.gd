@@ -99,6 +99,8 @@ const KILL_REGEN_WAIT := 0.5     # and the wait after a hit 0.5 s shorter a kill
 const REGEN_DELAY_MIN := 1.5
 const CRAWL := 1.2               # downed (Pete, 27 Nov: "crawl slowly"; was 3, which made the crawl glide)
 const RESPAWN := 3.0
+const SINK := 0.6          # (Pete, 18 Dec, the review's C10) the last 0.6 s before a respawn the body sinks away ...
+const SINK_DEPTH := 0.45   # ... this far, into the ground, in a puff of glints (it vanished in one frame)
 const SHIELD := 4.0   # spawn shield (Pete, 26 Nov: doubled from 2 s)
 const SWAP := 0.3
 const HEAD_TOP := 0.55          # the top 0.55 m of a standing body counts as the head
@@ -185,6 +187,7 @@ var revive := 0.0
 var last_hurt := -99.0
 var last_by: Node = null
 var respawn_t := 0.0
+var _sinking := false
 var shield_t := 0.0
 var stars := 0
 var marked := false              # 8+ stars: outlined through walls for everyone
@@ -1154,6 +1157,7 @@ func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	alive = true
 	downed = false
 	lying = false
+	_sinking = false
 	bat_skin = WeaponModel.SKINS.pick_random()   # a new bat skin every spawn (as on the web)
 	hp_max = HP_MAX
 	speed_mul = 1.0
@@ -1189,6 +1193,7 @@ func reset_match(p: Vector3, y: float) -> void:
 	last_by = null
 	last_hurt = -99.0
 	respawn_t = 0.0
+	_sinking = false
 	still_t = 0.0
 	gun_id = ""
 	gun_skin = "classic"
@@ -1924,6 +1929,15 @@ func _physics_process(dt: float) -> void:
 				_pivot.rotation.x = lerpf(_pivot.rotation.x, -0.7, k)         # looking down at about 40 degrees
 				if is_player and not first_person():
 					_arm.position = _arm.position.lerp(Vector3.ZERO, k)        # centred, not over the shoulder
+			if respawn_t < SINK and model:   # sinking away (C10)
+				if not _sinking:
+					_sinking = true
+					var at: Vector3 = global_position + Vector3.UP * 0.3
+					if model.rag != null and model.rag.on and model.rag.bodies.has("Hips"):
+						at = (model.rag.bodies["Hips"] as Node3D).global_position
+					Effects.fx(get_parent()).motes(at)
+				var sk := clampf(1.0 - respawn_t / SINK, 0.0, 1.0)
+				model.sunk = SINK_DEPTH * sk * sk
 		if respawn_t <= 0.0 and game:
 			game.respawn(self)
 		return
