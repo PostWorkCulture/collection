@@ -9,9 +9,7 @@ const AT := Vector3(60, -300, 0)   # where the podium stands (away from the line
 ## each place: x, step height, the light on them
 const PLACES := [[0.0, 0.9, 20.0], [-1.85, 0.6, 12.0], [1.85, 0.38, 10.0]]
 const SHIFT := 1.05                # the camera sits this far left of the middle, so the podium stands right of the text
-# (no hand-on-hip pose: an arm bent up to the hip tears these models' sleeves, hoods and straps: 30 Nov review)
-const SECOND_POSES := ["pose_happy_idle"]
-const THIRD_POSES := ["pose_bored"]
+# (the winner celebrates and dances, second and third pose: each in their own way, CharacterModel.SIGNATURE, 18 Dec)
 
 var running := false
 var _stands: Array = []
@@ -49,10 +47,11 @@ func show_for(top: Array) -> void:
 		_stands.append(sm[0])
 		_models.append(sm[1])
 		var m: CharacterModel = sm[1]
-		match i:
-			0: m.emote("cel_victory", CharacterModel.DANCES.pick_random())
-			1: m.emote(SECOND_POSES.pick_random())
-			_: m.emote(THIRD_POSES.pick_random())
+		var sig := CharacterModel.signature(String(f.character))   # (18 Dec, C13) each their own
+		if i == 0:
+			m.emote(String(sig.cel), String(sig.dance))
+		else:
+			m.emote(String(sig.pose))
 		var spot := _spot(Color(1.0, 0.95, 0.88), float(PLACES[i][2]), 20.0, i == 0)
 		_aim(spot, Vector3(x + 1.2, h + 4.4, 3.4), Vector3(x, h + 1.0, 0.0))
 	# the winner: a cool rim from behind and a warm glow on the wall behind them
@@ -94,10 +93,31 @@ func show_team(team: Array) -> void:
 	var edge := BoxMesh.new()
 	edge.size = Vector3(w, 0.025, 0.025)
 	_mesh(edge, gold, Vector3(0, TEAM_H - 0.0125, 0.75), Vector3.ZERO)
+	# (18 Dec, C13) each their own celebration and dance, where no one before them on the stage has it already
 	var cels: Array = CharacterModel.CELEBRATIONS.duplicate()
 	cels.shuffle()
 	var dances: Array = CharacterModel.DANCES.duplicate()
 	dances.shuffle()
+	var own_c: Array = []
+	var own_d: Array = []
+	for i in n:
+		var sig := CharacterModel.signature(String(team[i].character))
+		var c := String(sig.cel)
+		var d := String(sig.dance)
+		if c in own_c:
+			c = ""
+			for o in cels:
+				if not o in own_c:
+					c = o
+					break
+		if d in own_d:
+			d = ""
+			for o in dances:
+				if not o in own_d:
+					d = o
+					break
+		own_c.append(c if c != "" else cels[i % cels.size()])
+		own_d.append(d if d != "" else dances[i % dances.size()])
 	for i in n:
 		var x := (float(i) - float(n - 1) * 0.5) * TEAM_GAP
 		var sm := _character(String(team[i].character), Vector3(x, TEAM_H, 0.05))
@@ -106,7 +126,7 @@ func show_team(team: Array) -> void:
 		_stands.append(sm[0])
 		_models.append(sm[1])
 		_xs.append(x)
-		(sm[1] as CharacterModel).emote(String(cels[i % cels.size()]), String(dances[i % dances.size()]))
+		(sm[1] as CharacterModel).emote(String(own_c[i]), String(own_d[i]))
 		_aim(_spot(Color(1.0, 0.95, 0.88), 14.0, 20.0, i == 0), Vector3(x + 1.0, TEAM_H + 4.4, 3.4), Vector3(x, TEAM_H + 1.0, 0.0))
 	_aim(_spot(Color(0.82, 0.88, 1.0), 9.0, 18.0, false), Vector3(-0.8, 4.6, -2.4), Vector3(0, 2.2, 0))
 	_aim(_spot(Color(1.0, 0.8, 0.52), 16.0, 46.0, false), Vector3(0.3, 0.3, -2.2), Vector3(0.3, 3.6, -5.5))

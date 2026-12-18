@@ -12,7 +12,6 @@ const SHIFT := 0.62                # the camera sits this far left of the chosen
 ## cheer, put arms overhead or behind the head, where these blocky models' sleeves, hair and shoulders stretch worst,
 ## and they were seen closest here. The row stands easy and the one you're on steps out into the happy idle.)
 const IDLE_POSES := ["", "pose_happy_idle", "pose_bored"]   # the rest of the row, each its own way
-const PICK_POSE := "pose_happy_idle"
 
 var running := false
 var ids: PackedStringArray = []
@@ -151,4 +150,5 @@ func _place(dt: float) -> void:
 			m.tick(dt, s)
 	if dt > 0.0 and _pick_t < 0.0 and absf((_stands[sel] as Stand).position.z - STEP) < 0.01:
 		_pick_t = 0.0
-		(_models[sel] as CharacterModel).emote(PICK_POSE)
+		var cm := _models[sel] as CharacterModel
+		cm.emote(String(CharacterModel.signature(cm.id).pose))   # (18 Dec, C13) each steps out in their own pose

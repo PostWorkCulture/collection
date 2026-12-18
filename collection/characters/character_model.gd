@@ -54,6 +54,37 @@ const CELEBRATIONS := ["cel_victory", "cel_cheer", "cel_flex", "cel_arms_back"]
 const DANCES := ["dance_kick_step", "dance_raise_roof", "dance_running_man", "dance_arm_wave", "dance_shimmy", "dance_tut",
 		"dance_step", "dance_twist", "dance_salsa", "dance_side_to_side", "cel_victory_idle_vegas", "cel_victory_idle_aj"]
 const POSES := ["pose_hand_hip", "pose_happy_idle", "pose_bored", "pose_bboy"]
+## (Pete, 18 Dec, the review's C13: everyone stepped out at character select the same way, and the podium's second and
+## third always posed the same) each character's own: [the pose they step out in at character select and stand in on
+## the podium's lower steps (a loop), the celebration when they win, the dance after it]. No hand-on-hip pose (it tears
+## the sleeves: 30 Nov review), no overhead cheer for a win (raised right up, the sleeves pinch: 30 Nov) and no b-boy
+## freeze (it doesn't loop)
+const SIGNATURE := {
+	"wednesday": ["pose_bored", "cel_arms_back", "dance_tut"],
+	"emobunny": ["pose_bored", "cel_arms_back", "dance_side_to_side"],
+	"puffa": ["pose_bored", "cel_flex", "dance_side_to_side"],
+	"kitty": ["pose_happy_idle", "cel_victory", "dance_shimmy"],
+	"lilpink": ["pose_happy_idle", "cel_arms_back", "dance_salsa"],
+	"jinx": ["pose_happy_idle", "cel_victory", "dance_raise_roof"],
+	"riptide": ["pose_happy_idle", "cel_flex", "dance_twist"],
+	"cosmo": ["cel_victory_idle_vegas", "cel_victory", "dance_running_man"],
+	"raven": ["cel_victory_idle_vegas", "cel_arms_back", "dance_twist"],
+	"toxic": ["cel_victory_idle_vegas", "cel_arms_back", "dance_kick_step"],
+	"johnnyrotten": ["cel_victory_idle_aj", "cel_flex", "dance_kick_step"],
+	"northwest": ["cel_victory_idle_aj", "cel_victory", "dance_step"],
+	"rust": ["cel_victory_idle_aj", "cel_flex", "dance_running_man"],
+	"glitch": ["dance_tut", "cel_flex", "dance_arm_wave"],
+	"frost": ["pose_bored", "cel_arms_back", "dance_step"],
+	"blaze": ["cel_victory_idle_aj", "cel_flex", "dance_kick_step"],
+	"mint": ["pose_happy_idle", "cel_victory", "dance_side_to_side"],
+	"nova": ["cel_victory_idle_vegas", "cel_victory", "dance_arm_wave"],
+	"hex": ["cel_victory_idle_vegas", "cel_arms_back", "dance_shimmy"],
+	"mocha": ["pose_happy_idle", "cel_flex", "dance_running_man"],
+}
+## a character's own pose, celebration and dance (SIGNATURE), or the old ones for one not listed
+static func signature(cid: String) -> Dictionary:
+	var s: Array = SIGNATURE.get(cid, ["pose_happy_idle", "cel_victory", "dance_raise_roof"])
+	return {"pose": s[0], "cel": s[1], "dance": s[2]}
 const EMOTES := CELEBRATIONS + DANCES + POSES                # game metres from the wrist to the middle of the palm, along the hand
 
 var id := ""

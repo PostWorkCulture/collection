@@ -280,7 +280,8 @@ func _ready() -> void:
 		# the winner celebrates, then dances on the spot; a moment later the podium (AAA phase 6). Arms out wide, not the
 		# overhead cheer: raised right up, these models' sleeves twist and pinch (30 Nov)
 		if f.model:
-			f.model.emote("cel_victory", CharacterModel.DANCES.pick_random())
+			var sig := CharacterModel.signature(String(f.character))   # (18 Dec, C13) their own celebration and dance
+			f.model.emote(String(sig.cel), String(sig.dance))
 		hud.show_results = false
 		create_tween().tween_callback(_show_podium.bind(f)).set_delay(PODIUM_AFTER))
 	var skip_menu: bool = (testing and not auto.get("menu", false)) or Settings.play_now or dev_character() != ""
