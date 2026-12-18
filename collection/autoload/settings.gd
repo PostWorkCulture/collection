@@ -37,6 +37,7 @@ var show_help := true        # the controls line along the bottom of the screen
 var colour_blind := "off"    # the markers' colours (ui/ui_style.gd PALETTES): "off", "red_green" or "blue_yellow"
 var ui_scale := 100          # % size of the HUD and menus
 var shake := true            # the view shakes with explosions, and the game holds a blink on your hardest hits (feel/feel.gd)
+var reduce_flash := false    # a stun's white flash on your screen is a soft grey veil instead (Pete, 18 Dec: the review's P11)
 # ---- sound
 var vol_master := 10         # volumes 0-10 (each step is 10%)
 var vol_weapons := 8
@@ -100,7 +101,7 @@ const SAVED := [
 	["view", "shadows", "shadows"], ["view", "ssao", "ssao"], ["view", "ssil", "ssil"], ["view", "ssr", "ssr"],
 	["view", "fog", "fog"], ["view", "glow", "glow"],
 	["display", "window_mode", "window_mode"], ["display", "window_v", "window_v"], ["display", "vsync", "vsync"], ["display", "max_fps", "max_fps"],
-	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "colour_blind", "colour_blind"], ["display", "ui_scale", "ui_scale"], ["display", "shake", "shake"],
+	["display", "show_fps", "show_fps"], ["display", "show_help", "show_help"], ["display", "colour_blind", "colour_blind"], ["display", "ui_scale", "ui_scale"], ["display", "shake", "shake"], ["display", "reduce_flash", "reduce_flash"],
 	["audio", "master", "vol_master"], ["audio", "weapons", "vol_weapons"], ["audio", "sfx", "vol_sfx"],
 	["audio", "music", "vol_music"], ["audio", "voice", "vol_voice"], ["audio", "hit_sound", "hit_sound"],
 	["audio", "mute_unfocused", "mute_unfocused"], ["audio", "subtitles", "subtitles"],

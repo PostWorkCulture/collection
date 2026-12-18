@@ -1932,7 +1932,10 @@ func _process(dt: float) -> void:
 		_stun_ready = player.has_stun
 		_stun_back = 0.0 if _stun_ready else hs_g.stun_wait(player)
 		_stun_icon.queue_redraw()
-	_white.color.a = player.flash_a
+	if Settings.reduce_flash:   # (Settings → Reduce flashing) a soft grey veil, at about a third, in place of the white
+		_white.color = Color(0.5, 0.52, 0.56, minf(float(player.flash_a), 1.0) * 0.35)
+	else:
+		_white.color = Color(1, 1, 1, player.flash_a)
 	# centre messages
 	if not player.alive and death_card:   # the "who got you" card says it (ui/death_card.gd)
 		_center.text = ""
