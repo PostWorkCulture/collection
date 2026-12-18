@@ -97,7 +97,7 @@ func _ready() -> void:
 	if mode == "king":
 		panels = [
 			[map + "_king_1", "Grab the crown", "It waits on its stand " + Maps.text(map, "crown_where") + ". Run into it to wear it.", "MINE!", true, -1.6, 0.0],
-			[map + "_king_2", "Hold it", "1 point a second, 2 in the gold Hill. After a 2 s shield: double health and 1.5x speed. Everyone sees you.", "DOUBLE!", true, 1.2, 12.0],
+			[map + "_king_2", "Hold it", "1 point a second, 2 in the gold Hill. After a 2 s shield: double health and 1.25x speed. Everyone sees you.", "DOUBLE!", true, 1.2, 12.0],
 			[map + "_king_3", "Knock it off", "Only the king can be hurt. Put them down and the crown flies off to somewhere else. Find it first.", "GOT IT!", false, -0.8, 0.0],
 			["podium", "Wear it for 100", "First to 100 points wins, or the most when the 6 minutes run out.", "", false, 1.8, 8.0]]
 	if mode == "hide":   # (plan_modes.md §3: Hide · Seek · Caught! · Last one hidden; the pictures are the map's own

@@ -13,7 +13,7 @@ extends Node3D
 ## - No hiding with it: a king who stays within 4 m of one place for 20 s outside the Hill has the crown slip off.
 ## - From 80 the heartbeat plays while that king wears it; at 90 the alarm lights flash and the siren sounds, once each.
 ## - (Pete, 12 Dec) Only the king can be downed or killed (fighter.gd untouchable): everyone else is out of harm's way.
-##   Taking the crown gives a 2 s shield, then double health (200, filled) and 1.5x speed for as long as it's worn.
+##   Taking the crown gives a 2 s shield, then double health (200, filled) and 1.25x speed for as long as it's worn.
 
 const Sfx := preload("res://audio/sfx.gd")
 const ShopOutline := preload("res://shop/shop_outline.gd")
@@ -48,7 +48,7 @@ const GUARDS := 2             # (Hard) bots that go and wait at the Hill's next 
 const GUARD_T := 25.0         # from this long before the Hill moves
 const CROWN_SHIELD := 2.0     # (Pete, 12 Dec) a new king's shield, then:
 const KING_HP := 2.0          # double health
-const KING_SPEED := 1.5       # and 1.5x speed
+const KING_SPEED := 1.25      # and 1.25x speed (Pete, 18 Dec: 1.5x outran every chaser)
 
 var game: Node
 var holder: Node = null
@@ -309,7 +309,7 @@ func _tick_king(dt: float) -> void:
 			_power(f, true)
 			kinged += 1
 			if f.is_player:
-				game.feed("You're the king: double health, 1.5x speed", true)
+				game.feed("You're the king: double health, 1.25x speed", true)
 	var hill := in_hill(f)
 	pts[f] = float(pts.get(f, 0.0)) + dt * (2.0 if hill else 1.0)
 	_reign_t += dt
@@ -406,7 +406,7 @@ func _knock(f: Node, src: Node, why: String) -> void:
 	if f.is_player:
 		game.center_msg.emit("CROWN LOST", "It turns up somewhere else · on the minimap in 10 s" if why != "slip" else "Keep moving or lose it", 2.2)
 
-## the king's power on (double health, filled, and 1.5x speed) or off (back to 100 at most, normal speed)
+## the king's power on (double health, filled, and 1.25x speed) or off (back to 100 at most, normal speed)
 func _power(f: Node, on_: bool) -> void:
 	if not is_instance_valid(f):
 		return
