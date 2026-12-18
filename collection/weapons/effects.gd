@@ -276,6 +276,34 @@ static func _spark_ramp() -> Gradient:
 	return g
 
 ## a dark soft-edged mark for bullet holes
+## (Pete, 18 Dec, the review's G8) a blast's scorch on the ground: a soft dark patch with a ragged edge and darker
+## streaks thrown out from the middle, made once (gadgets.gd puts it down and fades it)
+static func scorch_texture() -> Texture2D:
+	if _cache.has("scorch"):
+		return _cache["scorch"]
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var v := Vector2(x + 0.5 - n * 0.5, y + 0.5 - n * 0.5)
+			var d := v.length() / (n * 0.5)
+			var an := atan2(v.y, v.x)
+			var edge := 0.7 + 0.07 * sin(an * 5.0 + 1.3) + 0.05 * sin(an * 11.0) + 0.03 * sin(an * 23.0 + 0.4)
+			var streak := pow(maxf(0.0, sin(an * 9.0 + 2.0 * sin(an * 3.0))), 6.0) * 0.22
+			var a := clampf((edge + streak - d) * 4.0, 0.0, 1.0)
+			a *= 0.55 + 0.35 * clampf(1.0 - d * 1.4, 0.0, 1.0)   # darkest in the middle
+			var c := lerpf(0.06, 0.13, clampf(d, 0.0, 1.0))
+			img.set_pixel(x, y, Color(c, c * 0.88, c * 0.78, a))
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_cache["scorch"] = t
+	return t
+
+## (Pete, 18 Dec, the review's G8) after a blast in the open: a short puff of dust, three soft clouds rolling out over
+## the ground for 1.4 s (the fire and smoke were gone in 0.6 and 1.5 s, leaving nothing)
+static func blast_dust(world: Node, pos: Vector3, radius: float) -> void:
+	_burst(world, pos + Vector3.UP * 0.3, _puff_mesh(Color(0.72, 0.66, 0.57)), 3, 1.4, Vector2(1.0, 2.4), -0.2, Vector3.UP, 85.0, Vector2(1.0, 1.6) * radius * 0.3, _fade_ramp())
+
 static func hole_texture() -> Texture2D:
 	if _cache.has("hole"):
 		return _cache["hole"]

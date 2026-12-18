@@ -346,6 +346,54 @@ func _fireball(at: Vector3, radius: float) -> void:
 	_smoke_i = (_smoke_i + 1) % SMOKES
 	p.global_position = at
 	create_tween().tween_callback(p.restart).set_delay(0.14)
+	_after(at, radius)
+
+## (Pete, 18 Dec, the review's G8) what a blast leaves: a scorch on the ground under it, fading after 5 s over 5 more,
+## and, in the open only (open sky above), a short puff of dust rolling out. The scorch only on ground within 2 m below
+## (a rocket bursting in the air leaves none), on the level, never on people, on floors, not walls (its normal fade)
+const SCORCHES := 4
+const SCORCH_HOLD := 5.0
+const SCORCH_FADE := 5.0
+var _scorches: Array[Decal] = []
+var _scorch_tw: Array = []
+var _scorch_i := 0
+var scorches_made := 0   # (the checks)
+var dusts_made := 0
+func _after(at: Vector3, radius: float) -> void:
+	var hit := _space().intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, at + Vector3.DOWN * 2.0, 1))
+	var ground: Vector3 = hit.position if not hit.is_empty() else at
+	if _space().intersect_ray(PhysicsRayQueryParameters3D.create(ground + Vector3.UP * 0.5, ground + Vector3.UP * 40.0, 1)).is_empty():
+		Effects.blast_dust(self, ground, radius)
+		dusts_made += 1
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.6:
+		return
+	if _scorches.size() < SCORCHES:
+		var nd := Decal.new()
+		nd.texture_albedo = Effects.scorch_texture()
+		nd.cull_mask = 1   # the level only
+		nd.normal_fade = 0.5
+		nd.upper_fade = 0.3
+		nd.lower_fade = 0.3
+		add_child(nd)
+		_scorches.append(nd)
+		_scorch_tw.append(null)
+		_scorch_i = _scorches.size() - 1
+	else:
+		_scorch_i = (_scorch_i + 1) % SCORCHES
+	var d: Decal = _scorches[_scorch_i]
+	if _scorch_tw[_scorch_i] and (_scorch_tw[_scorch_i] as Tween).is_valid():
+		(_scorch_tw[_scorch_i] as Tween).kill()
+	var s := radius * randf_range(0.48, 0.56)
+	d.size = Vector3(s, 1.2, s)
+	d.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU), hit.position as Vector3)
+	d.modulate = Color(1, 1, 1, 1)
+	d.visible = true
+	var tw := create_tween()
+	_scorch_tw[_scorch_i] = tw
+	tw.tween_interval(SCORCH_HOLD)
+	tw.tween_property(d, "modulate:a", 0.0, SCORCH_FADE)
+	tw.tween_callback(d.hide)
+	scorches_made += 1
 
 ## the smoke's particle and mesh materials, made once and kept
 var _smoke_pm: ParticleProcessMaterial
@@ -397,3 +445,7 @@ func clear_all() -> void:
 		(s.mesh as Node).queue_free()
 	mines.clear()
 	stuns.clear()
+	for i in _scorches.size():   # (18 Dec) no scorch from the last match
+		if _scorch_tw[i] and (_scorch_tw[i] as Tween).is_valid():
+			(_scorch_tw[i] as Tween).kill()
+		_scorches[i].hide()

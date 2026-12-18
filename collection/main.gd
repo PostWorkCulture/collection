@@ -4731,6 +4731,9 @@ func _gadget_checks() -> void:
 	await _wait(0.25)
 	await _snap("p2_09_mine_blast_third.png")
 	_log("AUTOTEST mine: laid=%s at %v, gone off=%s, dummy hp %d -> %d (downed %s)" % [laid, mine_at, game.gadgets.mines.is_empty(), hp0, dm.hp, dm.downed])
+	# (18 Dec, G8) it left a scorch on the lawn, under the blast
+	var sc: Decal = game.gadgets._scorches[game.gadgets._scorch_i] if not game.gadgets._scorches.is_empty() else null
+	_log("AUTOTEST blast marks: scorches %d, the last %s at %.1f m from the mine, showing %.2f; dust puffs in the open %d (want 1+, visible, under 0.5, 1.00, 1+)" % [game.gadgets.scorches_made, "visible" if sc and sc.visible else "none", sc.global_position.distance_to(mine_at) if sc else -1.0, sc.modulate.a if sc else 0.0, game.gadgets.dusts_made])
 	# a stun grenade thrown at a dummy 8 m away
 	var dm2: Node = dummies[5]
 	var target: Vector3 = dm2.global_position
