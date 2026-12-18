@@ -1156,6 +1156,31 @@ func add_feed(text: String, mine: bool) -> void:
 	tw.tween_property(c, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(c.queue_free)
 
+## (18 Dec, the review's B4) the hurt and body-hit sounds at most once every SOUND_GAP: they played once a bullet, so a
+## Sting burst stacked about 12 into one smear. Hits in between are added up, and the next one that plays is as loud
+## as their sum (with a little pitch wobble)
+const SOUND_GAP := 90   # ms
+var _sound_at := {}     # name -> when it last played, ms
+var _sound_held := {}   # name -> damage of the hits since then that didn't play
+var _sound_sum := {}    # name -> the damage the one playing now stands for
+
+## true if name may play now (then _sound_sum[name] is this hit's damage and the held hits' before it)
+func _sound_due(name: String, amount: int) -> bool:
+	var now := Time.get_ticks_msec()
+	var last: int = int(_sound_at.get(name, -100000))
+	if now - last < SOUND_GAP:
+		_sound_held[name] = int(_sound_held.get(name, 0)) + amount
+		return false
+	_sound_sum[name] = (int(_sound_held.get(name, 0)) if now - last < SOUND_GAP * 3 else 0) + amount
+	_sound_held[name] = 0
+	_sound_at[name] = now
+	return true
+
+## dB over a single hit of `one` damage for what the one playing now stands for (up to +4 dB)
+func _sound_k(name: String, one: float) -> float:
+	var s := float(_sound_sum.get(name, 0))
+	return clampf(linear_to_db(maxf(s, one) / one), 0.0, 4.0)
+
 func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> void:
 	_hit_t = 0.22
 	_hit_head = head
@@ -1164,8 +1189,8 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 		# (8 Dec, Pete: "subtle and a deeper sound") a body hit is a soft low thud now; the headshot keeps its ding
 		if head:
 			Sfx.play_ui(self, "headshot", -6.0, 1.0)
-		else:
-			Sfx.play_ui(self, "hit_soft", -8.0, randf_range(0.95, 1.05))
+		elif _sound_due("hit_soft", amount):
+			Sfx.play_ui(self, "hit_soft", -8.0 + _sound_k("hit_soft", 25.0), randf_range(0.94, 1.06))
 	if not Settings.dmg_numbers:
 		return
 	# a floating damage number over them
@@ -1191,7 +1216,8 @@ func _on_dealt_hit(target: Node, amount: int, head: bool, finished: bool) -> voi
 
 func _on_hurt(amount: int, src: Node, _head: bool) -> void:
 	_hurt.color.a = clampf(0.1 + amount / 120.0, 0.12, 0.35)
-	Sfx.play_ui(self, "hurt", linear_to_db(clampf(amount / 30.0, 0.45, 1.0)) - 4.0)
+	if _sound_due("hurt", amount):
+		Sfx.play_ui(self, "hurt", linear_to_db(clampf(float(_sound_sum["hurt"]) / 30.0, 0.45, 1.0)) - 4.0, randf_range(0.94, 1.06))
 	# which way it came from (AAA phase 2): one marker per attacker, refreshed by each hit
 	if src is Node3D and src != player and is_instance_valid(src):
 		var found := false
