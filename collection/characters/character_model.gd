@@ -812,6 +812,9 @@ func tick(dt: float, f) -> void:
 			+ (CROUCH_BACK * _crouch_k)   # (crouched, the back is held straighter)
 	twist.yaw += 0.3 * amt * _hit_dir.x * _hit_dir.y
 	twist.pitch -= _lean
+	_kick = maxf(0.0, _kick - dt / KICK_BACK)
+	if alive:   # (a shot's kick: fired())
+		twist.pitch += (0.03 + _kick_rise * 0.35) * _kick * _kick
 	# running, the chest is steadied against the clip's own rocking (spine_twist.gd), not while she swings or is hit
 	var steady_run: bool = alive and _state == "ground" and _kind in ["gun", "fight", "free"] and aspeed > 3.0 and amt <= 0.0 \
 			and not bool(tree.get("parameters/attack/active")) and not bool(tree.get("parameters/attack_full/active"))
@@ -930,8 +933,20 @@ func _setup_swing() -> void:
 		var q := an.rotation_track_interpolate(tr, minf(SWING_T0 + j / 30.0, SWING_T1))
 		var v := pb * Basis(q) * ref
 		_swing_yaw.append(atan2(v.x, v.z))
-func fired() -> void:
+## a shot: the gun up for a while, and (18 Dec, the review's C2: no recoil was seen but your own first-person gun's)
+## the kick, the chest rocked back and the gun tipped up in the hands (fighter.gd _hold_now), by the gun's own rise
+## (weapons.gd RECOIL), gone in KICK_BACK
+const KICK_BACK := 0.15
+var _kick := 0.0
+var _kick_rise := 0.05
+func fired(rise := 0.05) -> void:
 	_fire_t = 1.2
+	_kick = 1.0
+	_kick_rise = rise
+
+## how far the held gun is tipped up by the last shot's kick, radians
+func kick_tip() -> float:
+	return _kick * _kick * minf(_kick_rise * 0.5, 0.12)
 
 ## a flinch: a light one for most hits, a bigger one for a heavy hit (bat, headshot)
 func hurt(big := false, from := Vector3.ZERO) -> void:

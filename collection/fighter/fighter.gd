@@ -1419,7 +1419,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 	shots += 1
 	kick_t = 1.0
 	if model:
-		model.fired()
+		model.fired(_kick_rise)
 	var world := get_parent()
 	var origin := eye_pos()
 	var aim := aim_direction()
@@ -2781,7 +2781,7 @@ func _hold_now() -> void:
 	if w in Weapons.PISTOL_IDS:
 		# one pistol (the Pistol, the Revolver): out in the right hand on the aim, in the pistol stance, and the
 		# left hand brought across to steady it under the right
-		var pb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
+		var pb := _kicked(_aim_basis(aim, Vector3.UP), aim).scaled(Vector3.ONE * GUN_SCALE)
 		_held.global_transform = Transform3D(pb, r - pb * PISTOL_GRIP)
 		_gun_clear(r)
 		var ob := _held.global_transform.basis.orthonormalized()
@@ -2790,7 +2790,7 @@ func _hold_now() -> void:
 		model.hik.weights = [clampf(_held_pull / 0.04, 0.0, 1.0), 1.0]
 		return
 	if raised:   # aiming: the gun along the hands (the aim clip has them on it), turned onto the aim
-		var gb := _aim_basis(aim, Vector3.UP).scaled(Vector3.ONE * GUN_SCALE)
+		var gb := _kicked(_aim_basis(aim, Vector3.UP), aim).scaled(Vector3.ONE * GUN_SCALE)
 		_held.global_transform = Transform3D(gb, r - gb * GUN_GRIP)
 		if _gun_clear(r) > 0.02:   # turned up off the clip's hands: the left one is put back on the handguard
 			var fm0 := _held_model.get_node_or_null("Fore") as Node3D
@@ -2949,6 +2949,15 @@ func _bat_clear_head(at: Vector3, dir: Vector3) -> Vector3:
 	if axis.length() < 0.0001:
 		axis = to.cross(Vector3.UP)
 	return dir.rotated(axis.normalized(), want - ang).normalized()
+
+## (18 Dec, the review's C2) a held gun's basis tipped up about its grip by the last shot's kick (character_model.gd
+## kick_tip; the chest rocks back with it there)
+func _kicked(b: Basis, aim: Vector3) -> Basis:
+	var tip: float = model.kick_tip()
+	var ax := aim.cross(Vector3.UP)
+	if tip <= 0.0 or ax.length() < 0.05:
+		return b
+	return Basis(ax.normalized(), tip) * b
 
 ## a basis whose -Z points along dir, kept as upright as it can be
 func _aim_basis(dir: Vector3, up: Vector3) -> Basis:
