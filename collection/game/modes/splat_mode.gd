@@ -36,6 +36,7 @@ var _warned := false
 var _chasers: Array = []
 var _chase_t := 0.0
 var _hooked := {}
+var _downer := {}             # (18 Dec) fighter -> who put them down, till they're eliminated
 
 func setup(g: Node) -> void:
 	game = g
@@ -61,6 +62,7 @@ func reset() -> void:
 	on_time = true
 	_warned = false
 	elims.clear()
+	_downer.clear()
 	hits.clear()
 	heads.clear()
 	longest.clear()
@@ -114,13 +116,22 @@ func tick(dt: float) -> void:
 		_pick_chasers()
 	_tick_clock()
 
+## (Pete, 18 Dec: "Sniper Splat! kill goes to who downed them") the elimination is whoever put them down's, not whoever
+## finished them off (a bot running up to a body you downed from 80 m took the point); with nobody to credit for the
+## down, it's the finisher's as before
 func on_died(f: Node, src: Node) -> void:
-	if src != null and src != f and is_instance_valid(src):
-		elims[src] = int(elims.get(src, 0)) + 1
+	var by: Node = _downer.get(f)
+	_downer.erase(f)
+	if by == null or not is_instance_valid(by) or by == f:
+		by = src
+	if by != null and by != f and is_instance_valid(by):
+		elims[by] = int(elims.get(by, 0)) + 1
 
-func _on_hit(target: Node, _amount: int, head: bool, _fin: bool, f: Node) -> void:
+func _on_hit(target: Node, _amount: int, head: bool, fin: bool, f: Node) -> void:
 	if not on or target == f:
 		return
+	if fin and target.downed:   # this hit put them down
+		_downer[target] = f
 	hits[f] = int(hits.get(f, 0)) + 1
 	if head:
 		heads[f] = int(heads.get(f, 0)) + 1
