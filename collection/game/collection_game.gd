@@ -435,6 +435,41 @@ func secs_left() -> float:
 		return hide_seek.time_left() if hide_seek.phase == "seek" else -1.0
 	return king.time_left() if king else (splat.time_left() if splat else time_left())
 
+## (Pete, 18 Dec, the review's P5: "the last minute plays like any other") Star Hunt's last minute: whoever has the most
+## stars flashes on everyone else's minimap every 10 s (from 1:00 left, for 2.5 s; ui/minimap.gd), and each bot hears
+## of it as it flashes and goes after them (bot_brain.gd _lead_heard)
+const LEAD_FROM := 60.0
+const LEAD_EVERY := 10.0
+const LEAD_SHOW := 2.5
+var lead_flashes := 0   # (the checks)
+
+## seconds into the leader's flash cycle now, or -1 outside Star Hunt's last minute
+func lead_phase() -> float:
+	if mode != "collection" or hide_seek or king or splat:
+		return -1.0
+	var s := secs_left()
+	if s < 0.0 or s > LEAD_FROM:
+		return -1.0
+	return fmod(LEAD_FROM - s, LEAD_EVERY)
+
+## which flash of the last minute it is (0 at 1:00 left, 1 at 0:50 ...), or -1 outside it
+func lead_cycle() -> int:
+	var s := secs_left()
+	return int((LEAD_FROM - s) / LEAD_EVERY) if lead_phase() >= 0.0 else -1
+
+## the leader (or leaders, tied): the most stars, one at least, alive
+func leaders() -> Array:
+	var most := 0
+	var out: Array = []
+	for f in fighters:
+		if not f.alive or int(f.stars) < most or int(f.stars) <= 0:
+			continue
+		if int(f.stars) > most:
+			most = int(f.stars)
+			out.clear()
+		out.append(f)
+	return out
+
 ## what the standings count: stars, the crown's points, Hide & Seek's, or Splat Snipers' eliminations
 func score_of(f: Node) -> int:
 	if hide_seek:   # (no points since 15 Dec: the team's rounds are the score; here, who they found)
@@ -519,7 +554,7 @@ func _tick_limit() -> void:
 	if not _warned and left <= LAST_MINUTE:
 		_warned = true
 		Sfx.play_ui(self, "gong", -6.0)
-		center_msg.emit("1 MINUTE LEFT", "The most stars at 0:00 wins", 2.2)   # (17 Dec: the feed only shows kills)
+		center_msg.emit("1 MINUTE LEFT", "The most stars at 0:00 wins · the leader shows on the map", 2.2)   # (17 Dec: the feed only shows kills)
 		feed("1 minute left", false)
 	if left > 0.0:
 		return

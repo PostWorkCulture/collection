@@ -522,6 +522,7 @@ func _think() -> void:
 	_roof_t -= THINK
 	_perceive()
 	_look_at_shops()
+	_lead_heard()
 	_pick_target()
 	var tdist := INF
 	if target:
@@ -1501,10 +1502,41 @@ func _chase_spot() -> Vector3:
 	if _chase_foe.downed and int(_chase_foe.stars) < 3 and game.splat == null:
 		return Vector3.INF
 	var e: Array = _last_seen[_chase_foe]
-	if _now() - float(e[1]) > CHASE * (2.0 if style == "hunter" else 1.0) or f.global_position.distance_to(e[0]) < 2.5:
+	var fresh: float = CHASE * (2.0 if style == "hunter" else 1.0)
+	if _chase_foe == _lead_foe:   # (the last minute's leader: till the next flash)
+		fresh = maxf(fresh, float(game.LEAD_EVERY))
+	if _now() - float(e[1]) > fresh or f.global_position.distance_to(e[0]) < 2.5:
 		_chase_foe = null
 		return Vector3.INF
 	return e[0]
+
+## (Star Hunt's last minute, Pete 18 Dec, the review's P5) each time the leader flashes on the minimaps (every 10 s from
+## 1:00 left), a bot hears where they are and goes after them, as a chase, till the next flash: not the leader itself,
+## not one on its way to cash in, and not if it's in a fight it can see
+var _lead_cycle := -1
+var _lead_foe: Node = null
+var lead_chases := 0   # (the checks)
+func _lead_heard() -> void:
+	var lc: int = game.lead_cycle()
+	if lc == _lead_cycle:
+		return
+	_lead_cycle = lc
+	_lead_foe = null
+	if lc < 0 or f.stars >= game.STARS or not f.alive:
+		return
+	var best: Node = null
+	for o in game.leaders():
+		if o == f or not f.can_hurt(o):
+			continue
+		if best == null or o.global_position.distance_to(f.global_position) < best.global_position.distance_to(f.global_position):
+			best = o
+	if best == null:
+		return
+	_last_seen[best] = [best.global_position, _now()]
+	_lead_foe = best
+	if _chase_foe == null or not visible_foes.has(_chase_foe):
+		_chase_foe = best
+		lead_chases += 1
 
 ## hunters keep heading for where they last saw someone, for 6 s
 func _hunt_spot() -> Vector3:

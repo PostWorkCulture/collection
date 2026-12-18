@@ -122,6 +122,7 @@ const SHOT_SHOW := 1.2
 const SHOT_RED := Color(0.93, 0.2, 0.16)
 var _shots := {}      # who fired -> [where, seconds left]
 var shot_dots := 0    # (the checks)
+var lead_shown := 0   # (the checks) the last minute's leader flashes seen
 
 func _on_noise(pos: Vector3, radius: float, src: Node) -> void:
 	if radius < 40.0 or player == null or src == player or game == null or String(game.get("mode")) != "collection":
@@ -165,6 +166,7 @@ func floor_index(y: float) -> int:
 const SHOP_EVERY := 10.0
 const SHOP_SHOW := 2.5
 var _shop_t := -1.0          # seconds since you got your 10th star (-1: you haven't got them)
+var _lead_cycle := -1
 var shop_pings := 0          # (the checks)
 
 func shop_ping() -> float:   # 0..1, how much of the ping shows now
@@ -189,6 +191,11 @@ func _process(dt: float) -> void:
 		_shots[s][1] = float(_shots[s][1]) - dt
 		if float(_shots[s][1]) <= 0.0:
 			_shots.erase(s)
+	var lc: int = game.lead_cycle() if game and game.has_method("lead_cycle") else -1
+	if lc != _lead_cycle:
+		_lead_cycle = lc
+		if lc >= 0 and not (game.leaders() as Array).filter(func(o: Node) -> bool: return o != player).is_empty():
+			lead_shown += 1
 	var p: Vector3 = player.global_position
 	var fl := floor_index(p.y)
 	_mat.set_shader_parameter("map", _maps[fl])
@@ -223,6 +230,25 @@ func _draw() -> void:
 		var fa := minf(1.0, float(e[1]) / 0.4)
 		draw_circle(c + ss, 3.6, Color(SHOT_RED, 0.95 * fa))
 		draw_arc(c + ss, 3.6, 0, TAU, 12, Color(0.18, 0.02, 0.0, 0.8 * fa), 1.2, true)
+	# (Star Hunt's last minute, Pete 18 Dec) the leader flashes every 10 s: a gold dot with a crown, a ring spreading from it
+	var lp: float = game.lead_phase() if game and game.has_method("lead_phase") else -1.0
+	if lp >= 0.0 and lp < float(game.LEAD_SHOW):
+		var la := minf(1.0, minf(lp / 0.25, (float(game.LEAD_SHOW) - lp) / 0.5))
+		for o in game.leaders():
+			if o == player:
+				continue
+			var dl: Vector3 = o.global_position - me
+			var sl := Vector2(dl.x * r.x + dl.z * r.z, -(dl.x * f.x + dl.z * f.z)) * k
+			if sl.length() > rad - 9.0:
+				sl = sl.normalized() * (rad - 9.0)
+			var grow := fmod(lp, 0.6) / 0.6
+			draw_arc(c + sl, 7.0 + grow * 15.0, 0, TAU, 32, Color(1, 1, 1, (1.0 - grow) * 0.85 * la), 2.0, true)
+			draw_circle(c + sl, 7.5, Color(GOLD, la))
+			draw_arc(c + sl, 7.5, 0, TAU, 20, Color(1, 1, 1, la), 1.5, true)
+			var cr := c + sl   # a little crown on it
+			var crown := PackedVector2Array([cr + Vector2(-4.5, 3.0), cr + Vector2(-4.5, -2.5), cr + Vector2(-2.2, 0.0), cr + Vector2(0, -3.5),
+					cr + Vector2(2.2, 0.0), cr + Vector2(4.5, -2.5), cr + Vector2(4.5, 3.0)])
+			draw_colored_polygon(crown, Color(0.15, 0.1, 0.0, la))
 	if game:
 		for o in game.fighters:
 			if o == player or not o.alive or not o.marked:
