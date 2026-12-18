@@ -16,6 +16,7 @@ const AimWarning := preload("res://audio/aim_warning.gd")
 const Heartbeat := preload("res://audio/heartbeat.gd")
 const Ziplines := preload("res://ziplines/ziplines.gd")
 const Crown := preload("res://crown/crown.gd")
+const Star := preload("res://stars/star.gd")
 const MansionLights := preload("res://level/mansion_lights.gd")
 const Lightmap := preload("res://level/lightmap.gd")
 const CollectionGame := preload("res://game/collection_game.gd")
@@ -1130,6 +1131,7 @@ func _apply_quality() -> void:
 	_apply_aa()
 	if _probes:
 		_probes.visible = Settings.ssr
+	Star.gold_plain(_indoors == 1 and not Settings.ssr)   # (18 Dec, G2: _process)
 	# (Pete, 4 Dec: "Valley looks washed out and not as sharp as Mansion and I prefer Mansions look for that aspect")
 	# The Mansion is lit by its bake, which keeps shadows deep; the Valley has none, and the real-time bounce at full
 	# strength over an open valley under a blue sky filled every shadow to a milky grey (its darkest 2% sat at 30-40%
@@ -1254,6 +1256,7 @@ func _process(_dt: float) -> void:
 	var inside := 1 if absf(p.x) < 40.0 and absf(p.z) < 27.0 and p.y < 11.3 else 0
 	if inside != _indoors:
 		_indoors = inside
+		Star.gold_plain(inside == 1 and not Settings.ssr)   # (18 Dec, G2: nothing for the gold to reflect)
 		_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if inside == 1 else Environment.REFLECTION_SOURCE_BG
 		_sun.directional_shadow_max_distance = minf(_sun_far, SUN_FAR_INSIDE) if inside == 1 else _sun_far
 

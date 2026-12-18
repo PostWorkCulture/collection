@@ -73,6 +73,15 @@ static func star_material() -> StandardMaterial3D:
 	_mat.emission_energy_multiplier = 0.55
 	return _mat
 
+## (18 Dec, the review's G2) gold with nothing to reflect went a dull brown, being mostly metal: indoors in the Mansion
+## on Medium and Low, where the room probes are off with screen-space reflections and the sky isn't reflected
+## (main.gd _process). There the stars and the crown are less metal and glow more
+static func gold_plain(plain: bool) -> void:
+	var m := star_material()
+	m.metallic = 0.45 if plain else 0.85
+	m.roughness = 0.3 if plain else 0.22
+	m.emission_energy_multiplier = 0.95 if plain else 0.55
+
 ## the star outline at a given scale: 10 points alternating outer and inner radius, point up
 static func _ring(scale: float, z: float) -> PackedVector3Array:
 	var pts := PackedVector3Array()

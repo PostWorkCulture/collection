@@ -7,8 +7,7 @@ extends Node3D
 ## Who leads: the most stars among the living; whoever already wears it keeps it while they are level on stars (so it
 ## doesn't flick between two players tied); a new wearer among equals is the one with more kills.
 
-const GOLD := Color("#ffc83a")        # the star's (stars/star.gd)
-const GLOW := Color("#a8700a")
+const Star := preload("res://stars/star.gd")   # its gold is the star's own material
 const R := 0.19                       # the band's radius at its foot
 const FLARE := 1.14                   # ... and how much wider the tips stand
 const BAND := 0.07                    # the band's height
@@ -38,13 +37,7 @@ func setup(g: Node, v: Node) -> void:
 	viewer = v
 	_body = Node3D.new()
 	add_child(_body)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = GOLD
-	mat.metallic = 0.85
-	mat.roughness = 0.22
-	mat.emission_enabled = true
-	mat.emission = GLOW
-	mat.emission_energy_multiplier = 0.55
+	var mat := Star.star_material()   # (18 Dec: the star's own, so it changes with it indoors, Star.gold_plain)
 	_add(_band(), mat, Vector3.ZERO)
 	# a rolled rim round the foot and a finer one where the points begin
 	for rim in [[0.0, R, 0.013], [BAND, _radius(BAND), 0.008]]:
