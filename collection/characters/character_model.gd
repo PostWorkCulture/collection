@@ -104,6 +104,14 @@ var _rings := {}
 var _jump_t := 0.0
 var _dead_t := 0.0
 var _hit_t := -1.0                 # time since the last flinch (< 0: none)
+## (Pete, 18 Dec, the review's G3) a hit's quick flash on the body: a warm white over it, gone in FLASH_LEN; half as
+## strong with Settings → Reduce flashing. The body's materials carry a black emission from the start for it (no
+## new shader to build at the first hit)
+const FLASH_COL := Color(1.0, 0.86, 0.8)
+const FLASH_LEN := 0.13
+var _flash := 0.0
+var _flash_k := 0.0
+var flashes := 0   # (the checks)
 var _hit_big := false
 var _hit_dir := Vector2.ZERO      # where the hit came from in her own frame (x her left, y her front); zero: not known
 var _hit_n := 0                   # light flinches take turns between three clips
@@ -176,6 +184,8 @@ func setup(cid: String) -> void:
 				c.rim_tint = 0.6
 				c.roughness = 0.62
 				c.cull_mode = BaseMaterial3D.CULL_DISABLED   # the 1v1 models are drawn two-sided: thin cloth (Puffa's jacket) shows no holes
+				c.emission_enabled = true   # (18 Dec, G3) black till a hit flashes it
+				c.emission = Color.BLACK
 				mi.set_surface_override_material(s, c)
 				_mats.append(c)
 	if not look_override.is_empty():
@@ -525,6 +535,11 @@ func _set_kind(s: String) -> void:
 func tick(dt: float, f) -> void:
 	if not tree:
 		return
+	if _flash > 0.0:   # a hit's flash fading (hurt)
+		_flash = maxf(0.0, _flash - dt / FLASH_LEN)
+		var e := FLASH_COL * (_flash * _flash * _flash_k)
+		for m in _mats:
+			m.emission = e
 	hik.weights = [0.0, 0.0]   # the fighter's weapon hold switches it on after this
 	hik.pulls = [0.0, 0.0]
 	hik.nudges = [Vector3.ZERO, Vector3.ZERO]
@@ -963,6 +978,10 @@ func kick_tip() -> float:
 ## a flinch: a light one for most hits, a bigger one for a heavy hit (bat, headshot)
 func hurt(big := false, from := Vector3.ZERO) -> void:
 	face("hurt", 0.75 if big else 0.45)
+	if seen:
+		_flash = 1.0
+		_flash_k = (0.9 if big else 0.7) * (0.5 if Settings.reduce_flash else 1.0)
+		flashes += 1
 	_hit_dir = Vector2.ZERO
 	if from != Vector3.ZERO:   # which way the hit came from, in her own frame (x her left, y her front)
 		var d := Vector2(from.x, from.z).rotated(body_yaw)

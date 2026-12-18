@@ -4252,8 +4252,13 @@ func _combat_checks() -> void:
 	await _wait(0.5)
 	hits[0] = 0
 	dum.shield_t = 0.0   # (just spawned: its spawn shield would soak the first hits)
+	var flashed: int = dum.model.flashes if dum.model else -1
 	await _attack_until(dum, func(): return dum.downed, 3.0, 1, "p2_01_punch_third.png")
 	_log("AUTOTEST bat: down after %d hits (downed=%s dhp=%d)" % [hits[0], dum.downed, dum.dhp])
+	if dum.model:   # (18 Dec, G3) each hit flashes the body, and the flash is gone again
+		await _wait(0.3)
+		var em: Color = dum.model._mats[0].emission if not dum.model._mats.is_empty() else Color.RED
+		_log("AUTOTEST hit flash: %d flashes for %d hits, the body's glow after %.2f (want as many, 0.00)" % [dum.model.flashes - flashed, hits[0], em.r + em.g + em.b])
 	await _wait(0.8)
 	await _snap("p2_02_downed_third.png")
 	# left alone, a downed player gets back up after 5 s with the downed HP they had left

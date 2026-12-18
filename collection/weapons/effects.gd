@@ -118,12 +118,19 @@ static func _burst(world: Node, pos: Vector3, mesh: Mesh, amount: int, life: flo
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-## red spray with a mist puff; `big` for going down
+## red spray with a mist puff; `big` for going down. (18 Dec, the review's G3: past about 15 m a hit was hard to see,
+## the drops 2 px across and lit, so dark in shade) past 12 m from the camera the drops, their spread and the puff grow
+## with the distance (up to 3.5 times), keeping their size on screen, and the drops are unlit: red in sun or shade
+const SPRAY_NEAR := 12.0
 static func hit_spray(world: Node, pos: Vector3, dir: Vector3, big := false) -> void:
 	var back := -dir if dir.length() > 0.01 else Vector3.UP
 	back = (back + Vector3.UP * 0.6).normalized()
-	_burst(world, pos, _drop_mesh(0.022, Color(0.62, 0.04, 0.06)), 16 if big else 7, 0.4, Vector2(1.5, 3.6), 14.0, back, 55.0, Vector2(0.6, 1.3))
-	_burst(world, pos, _puff_mesh(Color(0.77, 0.09, 0.12)), 3 if big else 2, 0.35, Vector2(0.2, 0.6), -0.5, back, 40.0, Vector2(0.22, 0.5) * (1.6 if big else 1.0), _fade_ramp())
+	var k := 1.0
+	var cam: Camera3D = world.get_viewport().get_camera_3d() if world.is_inside_tree() else null
+	if cam:
+		k = clampf(cam.global_position.distance_to(pos) / SPRAY_NEAR, 1.0, 3.5)
+	_burst(world, pos, _drop_mesh(0.022, Color(0.66, 0.05, 0.07), true), 16 if big else 7, 0.4, Vector2(1.5, 3.6) * sqrt(k), 14.0, back, 55.0, Vector2(0.6, 1.3) * k)
+	_burst(world, pos, _puff_mesh(Color(0.77, 0.09, 0.12)), 3 if big else 2, 0.35, Vector2(0.2, 0.6) * sqrt(k), -0.5, back, 40.0, Vector2(0.22, 0.5) * (1.6 if big else 1.0) * k, _fade_ramp())
 
 ## a bullet hitting a wall or floor: a few grey dust specks
 static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
