@@ -3266,6 +3266,10 @@ func _mantle(wish: Vector3) -> bool:
 	var hit := KinematicCollision3D.new()
 	if not test_move(t, dir * MANTLE_REACH, hit):
 		return false   # nothing ahead
+	if hit.get_collider() is CharacterBody3D:
+		# (18 Dec) another player is not a ledge: a jump at someone in a bat fight pulled you up onto their head, where
+		# neither could hit the other, and the two bots stood like that for the rest of the match
+		return false
 	var n := hit.get_normal()
 	if n.y > cos(floor_max_angle) or Vector3(n.x, 0, n.z).normalized().dot(-dir) < 0.5:
 		return false   # a slope you can walk, or a wall you're not facing
@@ -3282,7 +3286,7 @@ func _mantle(wish: Vector3) -> bool:
 	t.origin += fwd
 	if not test_move(t, Vector3.DOWN * (rise + 0.05), hit):
 		return false
-	if hit.get_normal().y < cos(floor_max_angle):
+	if hit.get_normal().y < cos(floor_max_angle) or hit.get_collider() is CharacterBody3D:
 		return false
 	var to := t.origin + hit.get_travel()
 	var dy := to.y - global_position.y
