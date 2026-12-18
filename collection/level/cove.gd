@@ -2052,7 +2052,9 @@ func _spawns_and_shops() -> void:
 		var x: float = s[0]
 		var z: float = s[1]
 		var y := floor_at(x, z, maxf(height_raw(x, z), 2.0) + 3.0)   # (over the harbour wall: its top)
-		spawns.append({"x": x, "y": y, "z": z, "yaw": atan2(-(mid.x - x), -(mid.y - z))})
+		# (18 Dec: the sign was the wrong way round, so every spawn faced away from the bay, four at the map's edge 1.5–5 m
+		# off; forward is (sin yaw, cos yaw), fighter.gd)
+		spawns.append({"x": x, "y": y, "z": z, "yaw": atan2(mid.x - x, mid.y - z)})
 	# the four shops (§9c): the ice-cream kiosk on the quay, the clifftop café, the beach huts, the fish cellar. (The fourth
 	# review, 11 Dec: they stood at the four far ends of the map, so a carrier toured 90–160 m in the open and half the
 	# bots' matches had no winner. The café's moved to the top of the cliff lift, on the edge over the beach; the
