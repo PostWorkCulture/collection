@@ -1978,7 +1978,7 @@ func hit_world(col: Object, pos: Vector3, normal: Vector3, dir: Vector3, dmg: fl
 		return
 	if col is StaticBody3D and col.has_meta("glass"):
 		var body := col as StaticBody3D
-		if body.has_meta("rail"):   # (a glass railing stays whole: a glint off it, no hole)
+		if body.has_meta("rail"):   # (a glass railing stays whole: a little dust off it, as off a wall, no hole: Pete, 18 Dec)
 			if marks:
 				Effects.impact(self, pos, normal)
 			return

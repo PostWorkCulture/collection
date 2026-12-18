@@ -36,6 +36,7 @@ Effort: **S** under an hour, **M** half a day, **L** days. **Pete** = his call (
 - **Sniper Splat! gives the elimination to whoever finishes, not whoever downed ✓** (`game/modes/splat_mode.gd:117-119`). Downing someone at 80 m and having a bot finish them gives the bot the point. Fix: credit whoever downed them (if the finish comes within about 10 s), with an assist to the finisher.
 
 ## 3. The spec and the code disagree (reported, not fixed: CLAUDE.md rule 6)
+**Pete's calls (18 Dec):** §5's gold bat: two hits (done). Glass rails: "dust", so §9 now says dust. Menu sounds and `tests/`: the notes corrected. Map cards: "yes", they say find 10. Marked players: "yes", bots pick fights with them.
 - **DESIGN §5 ✓** says the gold bat does "100 a hit, so one hit downs" (26 Nov). §4's table and the code say 50, two hits (Pete, 10 Dec). §5 looks out of date.
 - **DESIGN §9** says a shot on a glass rail "leaves a glint". The code throws three grey dust specks (`collection_game.gd:1926-1928`).
 - **DESIGN §8** (character select) says "No sound (the menus have none)". The menus have had their move, OK and back sounds since 7 Dec.

@@ -122,8 +122,9 @@ editor and the game running from it. Its tools show up as `mcp__godot-ai__*` onc
 - **Use it to play, watch and check:** drive the running game (keys, mouse, pad, frame-timed `input_sequence`), read and
   evaluate state in it (`game_manage`, `editor_manage` `game_eval`), screenshot the game or editor (`editor_screenshot`),
   pause and step frames, read errors with file and line (`logs_read` `include_details`), read live perf from inside the
-  game (`game_eval` on `Performance`; `monitors_get` only reports the editor), and run quick rule tests (`test_run`,
-  suites in `collection/tests/`; they can't wait across frames, so `autotest.json` stays the check before committing).
+  game (`game_eval` on `Performance`; `monitors_get` only reports the editor), and run quick rule tests (`test_run`;
+  there are no suites yet: they would go in `collection/tests/`, and they can't wait across frames, so `autotest.json`
+  stays the check before committing).
 - **Don't use it to build:** scenes, materials, UI and levels are made in code here; editing them through the editor
   tools would be overwritten on the next rebuild. Change the code instead.
 - **The editor must be open** for it; one session at a time drives the editor. Close it before `tools/lightmap/bake.ps1`.
