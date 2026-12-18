@@ -7448,7 +7448,7 @@ func _limit_checks() -> void:
 	game.noise.emit(player.global_position + Vector3(20, 0, 0), 40.0, other)
 	game.noise.emit(player.global_position + Vector3(60, 0, 0), 40.0, other)
 	var dots: int = int(mmap.shot_dots) - dots0 if mmap else -1
-	_log("AUTOTEST last minute: the leader's flash %.2f s in at 59.5 s left (want 0.50), leaders %s (want only %s); the minimap's shot dots %d of 2 (want 1, the one within 40 m)" % [lead_ph, str(lead_who), String(other.name) if other else "?", dots])
+	_log("AUTOTEST last minute: the leader's flash %.2f s in, 0.2 s after setting 59.5 s left (want 0.70), leaders %s (want only %s); the minimap's shot dots %d of 2 (want 1, the one within 40 m)" % [lead_ph, str(lead_who), String(other.name) if other else "?", dots])
 	for f in game.fighters:
 		f.stars = 1
 	player.stars = 3
