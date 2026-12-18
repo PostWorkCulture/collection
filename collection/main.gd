@@ -1516,7 +1516,8 @@ func _ladder_regen_checks() -> void:
 	player.autopilot = false
 	_log("AUTOTEST ladder auto-climb: let go at the bottom, reached %.1f of %.1f m (up %s); stepped on at the top, going %.1f m/s (down %s) (want both true)" % [top - foot.y, box.size.y, up_ok, vy, down_ok])
 	# kills speed up regen: hurt 1.1 s ago (2 s wait since 10 Dec, 1.5 from a kill), no kills = still waiting; 1 kill =
-	# 1.5x and 4 kills = 3x, coming back for the last 0.1 s (still_t cleared each time: no standing-still boost here)
+	# 1.5x, coming back for the last 0.1 s, and in Star Hunt 4 kills the same (capped, Pete 18 Dec; 3x elsewhere)
+	# (still_t cleared each time: no standing-still boost here)
 	player.place(foot + Vector3(0, 0, -3), 0.0)
 	var res := []
 	for k in [0, 1, 4]:
@@ -1526,7 +1527,7 @@ func _ladder_regen_checks() -> void:
 		player.last_hurt = player._now() - 1.1
 		await _wait(0.5)
 		res.append("%d kills: +%.0f HP (%.1f HP/s after %.1f s)" % [k, player.hp - 50.0, player.regen_rate(), player.regen_delay()])
-	_log("AUTOTEST kill regen: %s (want 0 kills +0, 1 kill about +2, 4 kills about +4)" % ", ".join(res))
+	_log("AUTOTEST kill regen: %s (want 0 kills +0, 1 kill about +2, 4 kills about +2 in Star Hunt, +4 in the other modes)" % ", ".join(res))
 	# (Pete, 10 Dec) standing still: twice as fast after 1 s still
 	player.streak = 0
 	player.hp = 20.0

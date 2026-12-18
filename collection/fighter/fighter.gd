@@ -92,7 +92,8 @@ const STILL_SPEED := 0.5          # (m/s: slower than this counts as still)
 const STILL_REGEN := 2.0          # ... and regen runs twice as fast (Pete, 10 Dec: "if you hide and stand still")
 const REGEN_CAP := 60.0           # HP/s at most, kill streak and standing still together
 const KILL_REGEN := 0.5          # each kill this life: regen +50% (Pete, 4 Dec)
-const KILL_REGEN_MAX := 4        # counted up to 4 kills (3x, 30 HP/s)
+const KILL_REGEN_MAX := 4        # counted up to 4 kills (3x)
+const KILL_REGEN_MAX_HUNT := 1   # in Star Hunt only the first (+50% at most; Pete, 18 Dec: a streak healed 3x as fast and a leader ran away with it)
 const KILL_REGEN_WAIT := 0.5     # and the wait after a hit 0.5 s shorter a kill
 const REGEN_DELAY_MIN := 1.5
 const CRAWL := 1.2               # downed (Pete, 27 Nov: "crawl slowly"; was 3, which made the crawl glide)
@@ -2443,9 +2444,11 @@ func _tick_health(dt: float) -> void:
 			hp = minf(hp_max, hp + regen_rate() * dt)
 
 ## each kill since you last died speeds up your health coming back (Pete, 4 Dec: "Each kill should also speed up
-## building your health"): +50% of the rate a kill, up to 3x after 4, and the wait after a hit 0.5 s shorter, down to 1.5 s
+## building your health"): +50% of the rate a kill, up to 3x after 4 (in Star Hunt +50% at most, Pete 18 Dec), and the
+## wait after a hit 0.5 s shorter, down to 1.5 s
 func regen_rate() -> float:
-	var r := REGEN_RATE * (1.0 + KILL_REGEN * mini(streak, KILL_REGEN_MAX))
+	var most: int = KILL_REGEN_MAX_HUNT if game != null and String(game.get("mode")) == "collection" else KILL_REGEN_MAX
+	var r := REGEN_RATE * (1.0 + KILL_REGEN * mini(streak, most))
 	if regen_still():
 		r *= STILL_REGEN
 	return minf(r, REGEN_CAP)
