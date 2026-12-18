@@ -1,6 +1,6 @@
 # Whole-game review, 18 Dec 2026
 
-**Status (18 Dec 2026):** review done, nothing built from it yet. Waiting for Pete to pick what goes ahead. Nothing here is approved: it sits in DESIGN.md's Parking lot until he says.
+**Status (18 Dec 2026):** step 1 of the suggested order (the quick fixes) is done (Pete: "Fix the quick bugs"), with his three calls (the guns' fire rate, Sniper Splat!'s eliminations, the gold bat's two hits) and B14, B15: one commit each, every one in DESIGN.md's Decision log on 18 Dec. Steps 2 and 3 wait for Pete: nothing else here is approved, and it sits in DESIGN.md's Parking lot until he says.
 
 Pete asked: "review the whole code, game and setup to identify where we could improve graphics, characters, maps, playability, fun or sound". This review picks up where the 15 Dec one ([`plan_polish.md`](plan_polish.md)) stopped. Its still-open tier 2 items (one art style across the maps, music and voice, 120 fps with bots, the characters' sign-off) are not repeated here. Neither is anything already in DESIGN.md's Known issues or Parking lot.
 
@@ -127,7 +127,7 @@ Effort: **S** under an hour, **M** half a day, **L** days. **Pete** = his call (
 - **T12. Mode rules are spread through the shared files:** 439 mode references in 24 files outside `game/modes/`. Hooks per mode, starting with the HUD. L, Pete (only pays if more modes come).
 
 ## Suggested order
-1. **Quick fixes, no call needed** (one commit each, each played before pushing): B1–B13, P1, P2, M3, M5, M8, M9, S1, S5 (near miss), S6, S7, S10, C1, C2, C6, C9, G2, G5, T4, T8, T10.
+1. **Quick fixes, no call needed** (one commit each, each played before pushing): B1–B13, P1, P2, M3, M5, M8, M9, S1, S5 (near miss), S6, S7, S10, C1, C2, C6, C9, G2, G5, T4, T8, T10. **Done 18 Dec**, with B14 and B15. Two went a little differently: B5 keeps the shader's half-pixel floor (the line it promised) rather than a whole pixel, which would have doubled the line from 9 m out; S5's rocket whoosh is left for later. Played in my own editor on the branch: the fire rate (15 AKM shots in 2 s), the kick, a cheer with a gun, the faces (stun, low health, a gun on you), a near miss, dropped stars, the last 10 s, the end's order and the music, Play's fade, an unplugged pad, the gold indoors, the Valley's and the Cove's start, Low on both, the Valley's hiding places. Not played: the D-pad zoom (no pad), the sound levels by ear, B12's keys after a map switch, the run's feet and the air flinch up close.
 2. **Bigger, no call needed:** T1 (the textures, the biggest speed and memory win), T2, C3, C4, C5, S2, S8, M2, T3, T5, T11.
 3. **Pete's calls:** §2, §3, P3–P11, M4, M6, M7, M10, G1 (preview), G3's body flash, G6–G9, C8, C10–C13, S3, S4, S9, S11, S12, T6, T7, T9, T12.
 
