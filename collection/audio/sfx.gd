@@ -19,8 +19,10 @@ const DIR := "res://audio/sfx/"
 const WEAPON_SOUNDS := ["smgnova", "shot_mp5", "shot_uzi", "shot_vector", "shot_p90", "shot_ump", "shot_sting", "shot_aug", "pistol", "pistol_shot", "revolver_shot", "akm", "m4", "hdr", "kar", "spas", "rpg", "crossbow", "paint_shot", "fistwhoosh", "fisthit", "batswing", "swordhit", "dry", "swap"]
 ## (15 Dec) 1v1's files that were far quieter than the rest, as measured held down at their fire rate (the loudest
 ## 400 ms, EBU R128): the HDR -23.3 LUFS and the Kar98 -25.6, under every pistol (-14.5) and SMG (-17); the M4 -20.8
-## against the AKM's -16.8. The files are left as they are; this many dB is added when one plays.
-const TRIM_DB := {"hdr": 9.0, "kar": 9.0, "m4": 4.0}
+## against the AKM's -16.8. The files are left as they are; this many dB is added when one plays. (18 Dec, the review's
+## B3) the bat's hit, swordhit.mp3, peaks at +3.6 dBFS, so every bat hit at full volume set off the Master's limiter
+## and the whole mix dipped: 6 dB off it.
+const TRIM_DB := {"hdr": 9.0, "kar": 9.0, "m4": 4.0, "swordhit": -6.0}
 const BUSES := ["Weapons", "SFX", "Music", "Voice"]
 const AREA_LAYER := 1 << 5          # the room echo areas live on their own physics layer
 const BEDS := "Beds"                # the looping beds' bus (looping())
