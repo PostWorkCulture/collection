@@ -2396,6 +2396,8 @@ var _chute_crouch := false
 var _vy_end := 0.0           # velocity.y as the last frame ended
 var _body_turn := 0.0        # the body's turn from your facing to the way it flies, eased
 var _body_bank := 0.0
+var _chute_fp := 0.0         # 0 to 1 as you look out in first person: the risers go up out of your face
+const CHUTE_FP_LIFT := 1.3    # m higher in first person, so the lines fan out above you instead of crossing your eye
 const CHUTE_CAM := Vector2(6.2, 1.2)   # over the shoulder under it: the camera's distance and height
 
 ## opens it now, if you're in the air (the checks; one day the plane)
@@ -2453,7 +2455,7 @@ func _chute_drop() -> void:
 		_chute_wind.stop()
 
 func _chute_pivot() -> Vector3:
-	return global_position + Vector3.UP * (HEIGHT * 0.5) + Basis.from_euler(Vector3(0.0, _chute_head, _chute_bank())) * Vector3.UP * CHUTE_RISER
+	return global_position + Vector3.UP * (HEIGHT * 0.5) + Basis.from_euler(Vector3(0.0, _chute_head, _chute_bank())) * Vector3.UP * (CHUTE_RISER + CHUTE_FP_LIFT * _chute_fp)
 
 func _chute_bank() -> float:
 	return clampf(-_chute_turn * CHUTE_BANK, -0.45, 0.45)   # (turning right is yaw going down: it leans right)
@@ -2484,6 +2486,7 @@ func _chute_step(dt: float) -> void:
 			if _chute_room():
 				open_chute()
 	chute_k = move_toward(chute_k, 1.0 if chute_on else 0.0, dt * (2.2 if chute_on else 1.4))
+	_chute_fp = move_toward(_chute_fp, 1.0 if first_person() else 0.0, dt * 4.0)
 	if chute_on and chute:
 		chute.fly(dt, _chute_pivot(), _chute_head, _chute_bank(), Vector2(velocity.x, velocity.z).length())
 
