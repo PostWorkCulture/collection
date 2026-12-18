@@ -420,6 +420,14 @@ func _changed(prop: String, v: Variant, what: String) -> void:
 	if _preview:
 		_preview.queue_redraw()
 
+## every setting back to how it came (Reset all settings); in a match the bots' level stays as it began (Pete, 18 Dec)
+func reset_settings() -> void:
+	var bots_was: String = Settings.bots
+	Settings.reset_all()
+	if in_game and Settings.bots != bots_was:
+		Settings.bots = bots_was
+		Settings.save()
+
 ## a choice bound to a setting
 func _opt(parent: Node, title: String, note: String, prop: String, options: Array, what := "") -> void:
 	_row(parent, title, note, _seg(options, Settings.get(prop), func(v): _changed(prop, v, what)))
@@ -530,6 +538,7 @@ func _cap(parent: Node, text: String, round_cap := false) -> void:
 ## the key hints along the bottom, for the keyboard or (when one is plugged in) the controller
 var version_label: Label   # (the checks)
 var log_opens := 0         # (the checks) Log folder pressed
+var bots_locked := false   # (the checks) Settings → Gameplay drew Bots as words only (in a match)
 
 func _hints() -> void:
 	for c in _footer.get_children():
@@ -1584,7 +1593,7 @@ func show_settings(back: String, which := "") -> void:
 					_rst.remove_meta("armed")
 					_rst.text = "RESET ALL SETTINGS")
 			return
-		Settings.reset_all()
+		reset_settings()
 		for act in defaults:
 			_bind(act, defaults[act], false)
 		settings_changed.emit("all")
@@ -1783,8 +1792,15 @@ func _tab_crosshair(p: Node) -> void:
 	_onoff(p, "Damage numbers", "how much each hit did, over the player you hit", "dmg_numbers")
 
 func _tab_game(p: Node) -> void:
-	_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate; Random: a mix of all three", "bots",
-		[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots")
+	if in_game:
+		# (Pete, 18 Dec: "You shouldn't be able to change bot level in pause menu in game") in a match it only says the
+		# level: it's chosen on the start screen, or here in Settings before a match
+		bots_locked = true
+		_row(p, "Bots", "chosen before the match: it can't be changed while you play", _label(null, String(Settings.bots).capitalize(), 16, GOLD, UI.text(600)))
+	else:
+		bots_locked = false
+		_opt(p, "Bots", "Easy: slower to react, wider aim, no headshots; Hard: quick and accurate; Random: a mix of all three", "bots",
+			[["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]], "bots")
 	_onoff(p, "Tutorial tips", "step-by-step tips through your next match; they turn off by themselves once it has shown them", "tips")
 	# (18 Dec, the review's T7) the log, to send with a bug report: it starts with the build and the graphics card
 	var open := Button.new()

@@ -8302,6 +8302,9 @@ func _menu_checks() -> void:
 			log_btn = b
 	var opens_was: int = menu.log_opens
 	var found := log_btn != null   # (read now: the pause screen below frees it)
+	# (Pete, 18 Dec) in a match the bots' level is only shown: no Easy / Normal / Hard / Random buttons on this tab
+	var lvl_btns: int = menu._root.find_children("*", "Button", true, false).filter(func(b): return (b as Button).toggle_mode and (b as Button).text in ["Easy", "Normal", "Hard", "Random"]).size()
+	_log("AUTOTEST bots level in a match: shown as words=%s, level buttons on the tab %d (want true, 0)" % [menu.bots_locked, lvl_btns])
 	if log_btn:
 		log_btn.pressed.emit()
 	var first_line := ""
@@ -8379,8 +8382,19 @@ func _menu_checks() -> void:
 	# Reset all settings puts every option back
 	Settings.fov = 95.0
 	Settings.xh_style = "circle"
-	Settings.reset_all()
-	_log("AUTOTEST reset all: fov %.0f, crosshair %s, keys saved %d" % [Settings.fov, Settings.xh_style, Settings.keys.size()])
+	# (Pete, 18 Dec) pressed in a match, it leaves the bots' level as the match began; on the start screen it resets it too
+	var lvl_keep := "hard" if Settings.default_of("bots") != "hard" else "easy"
+	var in_game_was: bool = menu.in_game
+	Settings.bots = lvl_keep
+	menu.in_game = true
+	menu.reset_settings()
+	var lvl_kept: String = Settings.bots
+	Settings.fov = 95.0
+	Settings.bots = lvl_keep
+	menu.in_game = false
+	menu.reset_settings()
+	menu.in_game = in_game_was
+	_log("AUTOTEST reset all: fov %.0f, crosshair %s, keys saved %d; the bots' level after it in a match %s (want %s, kept), on the start screen %s (want %s)" % [Settings.fov, Settings.xh_style, Settings.keys.size(), lvl_kept, lvl_keep, Settings.bots, Settings.default_of("bots")])
 	# leave the saved settings as they were before the checks
 	if cfg_before != "":
 		var fw := FileAccess.open(Settings.path, FileAccess.WRITE)
