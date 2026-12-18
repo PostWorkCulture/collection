@@ -826,7 +826,7 @@ func rumble(weak: float, strong: float, secs: float) -> void:
 		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), secs)
 
 ## controller only; on Easy by default (plan: "aim assist on Easy"; Settings → Aim assist: Off / Easy only / On): while you look around with the stick or fire with the
-## trigger, your aim drifts gently onto anyone within 8° of it and 40 m away, in sight
+## trigger, your aim drifts gently onto anyone you could hurt within 8° of it and 40 m away, in sight
 func _aim_assist(dt: float) -> void:
 	if not _pad_used or game == null or Settings.aim_assist == "off" or (Settings.aim_assist == "easy" and Settings.bots != "easy"):
 		return
@@ -838,7 +838,7 @@ func _aim_assist(dt: float) -> void:
 	var best: Vector3 = Vector3.INF
 	var best_a := deg_to_rad(8.0)
 	for o in game.fighters:
-		if o == self or not o.alive:
+		if not can_hurt(o):   # (18 Dec: it was anyone alive, so it pulled onto non-kings, team-mates, the jailed and the shielded)
 			continue
 		var tp: Vector3 = o.global_position + Vector3.UP * (0.4 if o.downed else 1.3)
 		var d := tp - eye
