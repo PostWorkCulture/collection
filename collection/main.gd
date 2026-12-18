@@ -3369,6 +3369,7 @@ func _mansion_checks() -> void:
 	_log("AUTOTEST windows break: run into on foot %s; upstairs end windows glazed %d, broken by one shot %d of %d (want true, past the wall; 8, 8 of 8)" % [ran, level.glazed, shot_ok, side])
 	_log("AUTOTEST glass run through (Pete, 16 Dec): %s" % await _glass_run_check())
 	_log("AUTOTEST glass railings (Pete, 16 Dec: \"Railings stay solid\"): %s" % await _rail_check())
+	_log("AUTOTEST parachute (Pete, 18 Dec): %s" % await _chute_check())
 
 	# hot tub: jump in and it splashes
 	player.place(Vector3(-16, 8.5, 4), 0.0)
@@ -5452,6 +5453,76 @@ func _glass_run_check() -> String:
 	return "a bot ran at a pane %s (try %d of %d): broken=%s by its run=%s, its glass still drawn=%s, now %.1f m past it; shards %d out, %d of them on ahead, the furthest %.1f m off; %.1f s on, %d of them left (want true, true, false, past 0, 24 to 56, most, over 1.5, 0)" % [where, tries, picks.size(), broke, bot.glass_runs > runs0, drawn, past, out, ahead, far, game.SHARD_LIFE + game.SHARD_GO + 0.3, left]
 
 ## (Pete, 16 Dec: "Railings stay solid") the glass railings: a bot running into one, a shot and a punch leave it whole
+## (Pete, 18 Dec: the parachute, fighter.gd chute_*) off the Mansion's front roof at a run: it opens on the way down,
+## the fall eases to CHUTE_SINK, it flies on and folds once you land; a jump on the lawn never opens it; nor does a
+## throw high into the air (a pad's); dropped from high up it opens, and Crouch cuts it away for the rest of the fall
+func _chute_check() -> String:
+	var out: Array = []
+	var o0: int = player.chute_opens
+	player.place(Vector3(24, 11.7, -24.5), PI)
+	player.velocity = Vector3.ZERO
+	await _wait(0.4)
+	Input.action_press("move_forward")
+	await _wait(0.25)
+	Input.action_press("jump")
+	await _wait(0.15)
+	Input.action_release("jump")
+	var sink := 0.0
+	var t_open := -1.0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 6000:
+		await get_tree().physics_frame
+		var t := (Time.get_ticks_msec() - t0) / 1000.0
+		if player.chute_on and t_open < 0.0:
+			t_open = t
+		if player.chute_on and t > t_open + 0.8:
+			sink = maxf(sink, -player.velocity.y)
+		if player.chute_opens > o0 and player.is_on_floor():
+			break
+	Input.action_release("move_forward")
+	var landed: bool = player.is_on_floor()
+	await _wait(1.0)
+	out.append("off the roof: opened %d, %.1f s in, falling at most %.1f m/s once open, landed=%s, folded=%s, put away=%s (want 1, about 1.5, under 5, true, true, true)" % [player.chute_opens - o0, t_open, sink, landed, not player.chute_on, not player.chute.visible])
+	# a jump on the lawn
+	o0 = player.chute_opens
+	player.place(Vector3(10, 0.2, -30), PI)
+	await _wait(0.4)
+	Input.action_press("jump")
+	await _wait(0.15)
+	Input.action_release("jump")
+	await _wait(1.2)
+	var lawn: int = player.chute_opens - o0
+	# thrown high from the lawn, as a pad would (about 12 m up)
+	player.velocity = Vector3(0, 30, 0)
+	await _wait(2.6)
+	var thrown: int = player.chute_opens - o0 - lawn
+	out.append("a jump on the lawn opened it %d times, a throw 12 m up %d (want 0, 0)" % [lawn, thrown])
+	# dropped from 30 m, then cut away
+	o0 = player.chute_opens
+	var c0: int = player.chute_cuts
+	player.place(Vector3(10, 30, -30), PI)
+	player.velocity = Vector3.ZERO
+	await _wait(1.2)
+	var was_on: bool = player.chute_on
+	var ce := InputEventAction.new()   # (a press, as the key's: crouch is read from its event)
+	ce.action = "crouch"
+	ce.pressed = true
+	Input.parse_input_event(ce)
+	Input.action_press("crouch")
+	await _wait(0.1)
+	var cu := InputEventAction.new()
+	cu.action = "crouch"
+	Input.parse_input_event(cu)
+	Input.action_release("crouch")
+	var fast := 0.0
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3000 and not player.is_on_floor():
+		await get_tree().physics_frame
+		fast = maxf(fast, -player.velocity.y)
+	if player.crouching:
+		player._set_crouch(false)
+	out.append("dropped from 30 m: open=%s; cut away %d, opened again %d, fell at up to %.0f m/s, landed=%s (want true, 1, 0, over 10, true)" % [was_on, player.chute_cuts - c0, player.chute_opens - o0 - 1, fast, player.is_on_floor()])
+	return "; ".join(out)
 func _rail_check() -> String:
 	var rails: Array = level.find_children("*", "StaticBody3D", true, false).filter(func(b): return (b as Node).has_meta("rail"))
 	var pick: Array = []
@@ -7840,6 +7911,11 @@ func _bots_match(cfg: Dictionary) -> void:
 					lead_ch += int(c.get("lead_chases"))
 		var mm2: Node = hud.minimap if hud else null
 		_log("AUTOTEST bots match (Star Hunt): in the last minute bots set off after the leader %d times; shots on your minimap %d (want some of each if the match got to its last minute)" % [lead_ch, int(mm2.shot_dots) if mm2 else -1])
+	var b_chutes := [0, 0]
+	for f in game.fighters:
+		b_chutes[0] += int(f.chute_opens)
+		b_chutes[1] += int(f.chute_cuts)
+	_log("AUTOTEST bots match: parachutes opened %d times (fighter.gd chute_*; cut away %d)" % b_chutes)
 	if game.hide_seek != null:
 		var lain := 0
 		var flees := 0

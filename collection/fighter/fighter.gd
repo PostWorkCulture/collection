@@ -25,6 +25,7 @@ const Surfaces := preload("res://audio/surfaces.gd")
 const CharacterModel := preload("res://characters/character_model.gd")
 const SwingTrail := preload("res://weapons/swing_trail.gd")
 const ViewHands := preload("res://fighter/view_hands.gd")
+const Chute := preload("res://chute/chute.gd")
 const Uniform := preload("res://game/modes/uniform.gd")
 const ThrowArc := preload("res://gadgets/throw_arc.gd")
 const Dizzy := preload("res://fighter/dizzy.gd")
@@ -341,6 +342,9 @@ func _ready() -> void:
 	_body_mat.albedo_color = Color(0.72, 0.72, 0.74)
 	_body_mesh.material_override = _body_mat
 	add_child(_body_mesh)
+	chute = Chute.new()   # the parachute's canopy, hidden till it opens (its mesh is built once, here, not mid-fall)
+	chute.fighter = self
+	add_child(chute)
 	var band := MeshInstance3D.new()
 	var bandm := CylinderMesh.new()
 	bandm.top_radius = RADIUS + 0.02
@@ -1226,6 +1230,7 @@ func reset_match(p: Vector3, y: float) -> void:
 	on_ladder = false
 	zip_ride = false
 	zip_handle = Vector3.INF
+	_chute_drop()
 	wading = false
 	air_jumps = 1
 	ride_cd = 0.0
@@ -1262,7 +1267,7 @@ func can_attack() -> bool:
 		return false   # (binoculars in your hands: nothing to swing)
 	if game != null and game.get("hide_seek") != null and not game.hide_seek.can_swing(self):
 		return false   # (Hide & Seek: hiders have nothing to swing, and seekers only swing in the hunt)
-	return alive and not downed and not lying and not on_ladder and swap_t <= 0.0 and daze_t <= 0.0
+	return alive and not downed and not lying and not on_ladder and not chute_on and swap_t <= 0.0 and daze_t <= 0.0
 
 ## gadgets: lay your mine / throw your stun grenade (gadgets/gadgets.gd), and what happens when one gets you
 func use_mine() -> bool:   # (not while stunned: 12 Dec)
@@ -2008,6 +2013,10 @@ func _physics_process(dt: float) -> void:
 	var jump := in_jump and not downed and daze_t <= 0.0   # (stunned: no jumping, 12 Dec)
 	var jump_press := jump and not _jump_held
 	_jump_held = jump
+	if chute_on:
+		jump_press = false   # (under the parachute a jump does nothing: no double jump spent)
+	if velocity.y > _vy_end + CHUTE_THROWN:
+		_chute_thrown = true   # thrown up since the last frame (a pad, a tyre, a trampoline): no parachute this flight
 	if lying and jump_press:   # jump gets you up off the floor, not into the air
 		set_lying(false, true)
 		jump_press = false
@@ -2025,9 +2034,11 @@ func _physics_process(dt: float) -> void:
 	_jump_buf = maxf(_jump_buf - dt, 0.0)
 	clock += dt
 	if _ride_step(dt, wish, jump):
+		_chute_off(true)
 		_update_view(dt)
 		return
 	if zip_ride:   # hanging from a zipline handle: the zipline moves you
+		_chute_off(true)
 		velocity = Vector3.ZERO
 		_update_view(dt)
 		return
@@ -2163,7 +2174,11 @@ func _physics_process(dt: float) -> void:
 			stam_rest = 0.0
 		elif jump_press and mine and not grounded:   # no jump left to take: keep it for the landing
 			_jump_buf = JUMP_BUFFER
-		if not grounded:
+		if not grounded and chute_on:
+			hv = _chute_fly(dt, wish)
+			velocity.x = hv.x
+			velocity.z = hv.z
+		elif not grounded:
 			velocity.y -= GRAV * dt * (1.2 if velocity.y < 0 else 1.0)
 		if afloat and global_position.y + velocity.y * dt < float_y:   # held up at the surface (bobbing up to it)
 			velocity.y = clampf((float_y - global_position.y) / dt, 0.0, 3.0)
@@ -2200,6 +2215,8 @@ func _physics_process(dt: float) -> void:
 		_ease_drop(before, grounded)
 	_perch(before, dt)
 	_unhang(before)
+	_chute_step(dt)
+	_vy_end = velocity.y
 	if not downed:
 		_push_loose(pre_v)
 		_run_through_glass(pre_v)
@@ -2338,6 +2355,168 @@ func _landing_soon() -> bool:
 		tr.origin += side
 	var hit := KinematicCollision3D.new()
 	return test_move(tr, Vector3.DOWN * drop, hit) and hit.get_normal().y > 0.6
+
+# ---------------------------------------------------------------- the parachute
+## (Pete, 18 Dec: "Create a parachute that auto activates when you jump off tall buildings so you can glide to where
+## you want smoothly"). Falling with CHUTE_HIGH of air under you and nothing to land on just ahead, it opens by itself
+## (chute/chute.gd draws it): the fall eases to CHUTE_SINK and you fly the way you push (camera-relative, as you run),
+## turning in smooth arcs at most CHUTE_TURN; let go and it drifts on the way it was going. Jump does nothing under it;
+## Crouch cuts it away (you fall, and it won't open again till you land). It folds when you land, go into water, take a
+## ladder, a zip or a lift, or are knocked down; your gun is put away under it (both hands on the risers) and nobody
+## fires from one. Not after a pad, a tyre or a trampoline throws you (their arcs are aimed: CHUTE_THROWN). Everyone
+## has one: a bot falls the same way, steering for where its path goes. open_chute() opens it on demand (one day the
+## jump from a plane: DESIGN.md Parking lot).
+const CHUTE_HIGH := 8.0      # m of air under you, falling, for it to open (the Mansion's roof is 11 m above the lawn; a
+                             # jump on flat ground, off a balcony or a launch pad never opens it)
+const CHUTE_V := 6.5         # m/s falling first: on the way down, not at the top of a jump (about 0.6 m below it)
+const CHUTE_AHEAD := 0.45    # s: nothing to land on along your way in this long (a jump across to the next roof)
+const CHUTE_SINK := 4.2      # m/s down under it (a little more in a hard turn)
+const CHUTE_SPEED := 9.0     # m/s pushed along: a little quicker than a run (8.6)
+const CHUTE_DRIFT := 3.0     # m/s with nothing held
+const CHUTE_TURN := 2.2      # rad/s at most
+const CHUTE_ACC := 6.0       # m/s² to change speed
+const CHUTE_TUG := 30.0      # m/s² the fall is slowed by once it's full (a firm tug as it fills, not a stop)
+const CHUTE_THROWN := 10.0   # m/s up in one frame, not from your own jump: thrown
+const CHUTE_RISER := 1.2     # m above the body's middle: your hands on the risers
+const CHUTE_BANK := 0.32     # rad of bank per rad/s of turn (the canopy, the body and, a little, the view)
+const CHUTE_BOTS := true     # bots open theirs too
+var chute: Node3D = null     # the canopy (chute.gd), made the first time it opens
+var chute_on := false
+var chute_k := 0.0           # 0..1, eased: the camera's pull back
+var chute_opens := 0         # (the checks)
+var chute_cuts := 0
+var _chute_cut := false      # cut away: not again till you land
+var _chute_thrown := false
+var _chute_head := 0.0       # the way it's flying (as yaw)
+var _chute_turn := 0.0       # rad/s, eased
+var _chute_sp := 0.0         # m/s along the way it flies (its own: the run's air control doesn't push it)
+var _chute_look := 0.0       # the room check's countdown
+var _chute_wind: AudioStreamPlayer3D = null
+var _chute_crouch := false
+var _vy_end := 0.0           # velocity.y as the last frame ended
+var _body_turn := 0.0        # the body's turn from your facing to the way it flies, eased
+var _body_bank := 0.0
+const CHUTE_CAM := Vector2(6.2, 1.2)   # over the shoulder under it: the camera's distance and height
+
+## opens it now, if you're in the air (the checks; one day the plane)
+func open_chute() -> void:
+	if chute_on or not alive or downed or is_on_floor():
+		return
+	if chute == null:
+		chute = Chute.new()
+		chute.fighter = self
+		add_child(chute)
+	if crouching:
+		_set_crouch(false)
+	_chute_crouch = false
+	chute_on = true
+	chute_opens += 1
+	var flat := Vector2(velocity.x, velocity.z)
+	_chute_head = atan2(velocity.x, velocity.z) if flat.length() > 1.0 else yaw
+	_chute_turn = 0.0
+	_chute_sp = flat.length()
+	chute.opened(Transform3D(Basis.from_euler(Vector3(0.0, _chute_head, 0.0)), _chute_pivot()))
+	Sfx.play(get_parent(), "chute_open", global_position + Vector3.UP * 3.0, -3.0 if is_player else 0.0, randf_range(0.95, 1.05), 30.0)
+	if _chute_wind == null:
+		_chute_wind = Sfx.looping(self, "chute_wind", -14.0 if is_player else -10.0, 18.0)
+		if _chute_wind:
+			_chute_wind.position = Vector3.UP * 3.0
+	if _chute_wind:
+		_chute_wind.play()
+	if is_player:
+		if Settings.shake:
+			punch.x += 0.025   # (the tug: the view nods up as it fills)
+		rumble(0.2, 0.3, 0.14)
+
+## folds it (where it is: chute.gd lets it sink away); `quiet` for a zip or a lift, which have their own sounds
+func _chute_off(quiet := false) -> void:
+	if not chute_on:
+		return
+	chute_on = false
+	if chute:
+		chute.fold()
+	if _chute_wind:
+		_chute_wind.stop()
+	if not quiet:
+		Sfx.play(get_parent(), "chute_fold", global_position + Vector3.UP * 2.5, -6.0 if is_player else -4.0, randf_range(0.95, 1.05), 16.0)
+
+## gone at once (a respawn, a reset, a new match)
+func _chute_drop() -> void:
+	chute_on = false
+	chute_k = 0.0
+	_chute_cut = false
+	_chute_thrown = false
+	_chute_turn = 0.0
+	if chute:
+		chute.drop()
+	if _chute_wind:
+		_chute_wind.stop()
+
+func _chute_pivot() -> Vector3:
+	return global_position + Vector3.UP * (HEIGHT * 0.5) + Basis.from_euler(Vector3(0.0, _chute_head, _chute_bank())) * Vector3.UP * CHUTE_RISER
+
+func _chute_bank() -> float:
+	return clampf(-_chute_turn * CHUTE_BANK, -0.45, 0.45)   # (turning right is yaw going down: it leans right)
+
+## each frame, after the move: folds it, or opens it
+func _chute_step(dt: float) -> void:
+	var landed := is_on_floor() or on_ladder or zip_ride or ride >= 0 or afloat or wading
+	if landed:
+		_chute_cut = false
+		_chute_thrown = false
+	if chute_on:
+		if crouching and not _chute_crouch:   # Crouch: cut away
+			_set_crouch(false)
+			_chute_off()
+			_chute_cut = true
+			chute_cuts += 1
+		elif landed or downed or lying or not alive:
+			_chute_off()
+			if not landed:
+				_chute_cut = true
+		_chute_crouch = crouching
+		_chute_sp = minf(_chute_sp, Vector2(velocity.x, velocity.z).length() + 0.3)   # (slowed by a wall it slid along)
+	elif not landed and not _chute_cut and not _chute_thrown and alive and not downed and not lying \
+			and velocity.y < -CHUTE_V and (is_player or CHUTE_BOTS):
+		_chute_look -= dt
+		if _chute_look <= 0.0:
+			_chute_look = 0.08
+			if _chute_room():
+				open_chute()
+	chute_k = move_toward(chute_k, 1.0 if chute_on else 0.0, dt * (2.2 if chute_on else 1.4))
+	if chute_on and chute:
+		chute.fly(dt, _chute_pivot(), _chute_head, _chute_bank(), Vector2(velocity.x, velocity.z).length())
+
+## CHUTE_HIGH of air under you, and nothing to come down on along your way in CHUTE_AHEAD
+func _chute_room() -> bool:
+	var p := global_position
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.DOWN * CHUTE_HIGH, LAYER_WORLD, [get_rid()])
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return false
+	var t := CHUTE_AHEAD
+	var hit := KinematicCollision3D.new()   # (a wall in the way is no landing: only a floor is)
+	return not (test_move(global_transform, velocity * t + Vector3.DOWN * 0.6 * GRAV * t * t, hit) and hit.get_normal().y > 0.6)
+
+## flying under it: the way you push, in smooth arcs; returns the new flat velocity (and sets the fall)
+func _chute_fly(dt: float, wish: Vector3) -> Vector3:
+	var sp := _chute_sp
+	var want_sp := CHUTE_DRIFT
+	var want := _chute_head
+	if wish.length() > 0.15:
+		want = atan2(wish.x, wish.z)
+		want_sp = lerpf(CHUTE_DRIFT, CHUTE_SPEED, clampf(wish.length(), 0.0, 1.0))
+	var turn := clampf(wrapf(want - _chute_head, -PI, PI) * 2.6, -CHUTE_TURN, CHUTE_TURN)   # (easing in as it comes round)
+	_chute_turn = lerpf(_chute_turn, turn, minf(1.0, dt * 4.0))
+	_chute_head = wrapf(_chute_head + _chute_turn * dt, -PI, PI)
+	sp = move_toward(sp, want_sp, CHUTE_ACC * dt)
+	_chute_sp = sp
+	var k: float = chute.open_k() if chute else 1.0
+	var sink := CHUTE_SINK + absf(_chute_turn) * 0.45
+	if velocity.y < -sink:   # still falling faster: slowed as it fills
+		velocity.y = minf(-sink, velocity.y + CHUTE_TUG * (0.25 + 0.75 * k) * dt)
+	else:
+		velocity.y = move_toward(velocity.y, -sink, GRAV * dt)
+	return Vector3(sin(_chute_head), 0.0, cos(_chute_head)) * sp
 
 ## the weight of your landings (16 Dec, a review's feel list: "dropping off the roof plays a sound and nothing else"):
 ## from a fall faster than an ordinary jump comes down, the view dips and springs back up (LAND_TIME), nods down a
@@ -2518,7 +2697,10 @@ func _update_view(dt: float) -> void:
 	_pivot.rotation = Vector3(pitch, yaw + PI, 0)
 	var reel := _reel()   # (stunned: the body sways, 12 Dec)
 	if not downed and not lying:
-		_body_mesh.rotation = Vector3(reel.x, yaw, reel.y)
+		# (under the parachute the body turns to the way it flies, under the canopy, and leans into its turns)
+		_body_turn = lerp_angle(_body_turn, wrapf(_chute_head - yaw, -PI, PI) if chute_on else 0.0, minf(1.0, dt * 8.0))
+		_body_bank = lerpf(_body_bank, _chute_bank() if chute_on else 0.0, minf(1.0, dt * 6.0))
+		_body_mesh.rotation = Vector3(reel.x, yaw + _body_turn, reel.y + _body_bank)
 	var fp := first_person()
 	# aiming eases in and out (weapons.gd ADS: each kind of gun its own time)
 	var ae := ads_k * ads_k * (3.0 - 2.0 * ads_k)
@@ -2546,6 +2728,10 @@ func _update_view(dt: float) -> void:
 			_arm.spring_length = lerpf(4.2, 3.2, ae) if not (downed or lying) else 3.4
 			# aiming: the camera drops to shoulder height and moves out, so she sits at the side of the frame
 			_arm.position = _shoulder_clear(Vector3(lerpf(0.9, 1.45, ae), lerpf(0.55, 0.35, ae), 0), dt)
+			if chute_k > 0.0:   # under the parachute: back and up, so you see the canopy over you
+				var ck := chute_k * chute_k * (3.0 - 2.0 * chute_k)
+				_arm.spring_length = lerpf(_arm.spring_length, CHUTE_CAM.x, ck)
+				_arm.position = _arm.position.lerp(Vector3(0.5, CHUTE_CAM.y, 0.0), ck)
 		# Hide & Seek's binoculars up (binoculars.gd): the view zooms, and over the shoulder it goes to the eyes with
 		# the body out of the way (the HUD draws the two lenses)
 		var bk := binos_k()
@@ -2564,6 +2750,7 @@ func _update_view(dt: float) -> void:
 	if is_player:
 		punch = punch.lerp(Vector3.ZERO, minf(1.0, dt * 14.0))
 		cam.rotation = punch * (1.0 if fp else 0.5)
+		cam.rotation.z += _body_bank * 0.22   # (a little of the parachute's bank in the view)
 		if daze_t > 0.0:   # stunned: the view reels, rolling most, easing off over the stun's last second (12 Dec)
 			var dk := daze_k()
 			cam.rotation += Vector3(sin(clock * 1.9) * 0.035, sin(clock * 1.3 + 1.0) * 0.05, sin(clock * 2.4) * 0.09) * dk
@@ -2597,7 +2784,7 @@ func _update_view(dt: float) -> void:
 	if _view.visible:
 		if _view_model:
 			# put away on a ladder; gone behind the crossbow's lens and the launcher's optic once they're up
-			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped() and binos_k() < 0.3
+			_view_model.visible = not (on_ladder and not is_on_floor()) and not scoped() and binos_k() < 0.3 and not chute_on
 			# aimed: the gun's sight line (its "Sight" marker, the rear sight) on the centre of the screen, SIGHT_EYE in
 			# front of the eye; the whole hand is pushed out as the view zooms so the gun keeps its size on screen
 			var hip := Vector3(0.2, -0.2, -0.5)
@@ -2787,6 +2974,12 @@ func _hold_now() -> void:
 	var raised: bool = ads or kick_t > 0.0 or model._fire_t > 0.0
 	_held.visible = not model._climbing and not zip_ride and not downed and not lying   # both hands on the rungs or the handle, or on the
 	                                                                       # ground crawling: put away (Pete, 26 Nov; 27 Nov review)
+	if chute_on and chute != null:   # both hands up on the parachute's risers
+		_held.visible = false
+		var rs: Array = chute.risers
+		model.hik.targets = [(rs[0] as Vector3) + Vector3.DOWN * 0.08, (rs[1] as Vector3) + Vector3.DOWN * 0.08]
+		model.hik.weights = [1.0, 1.0]
+		return
 	if zip_ride and zip_handle != Vector3.INF:   # both hands up on the zipline's bar
 		var sd := right()
 		model.hik.targets = [zip_handle + Vector3.DOWN * 0.32 + sd * 0.16, zip_handle + Vector3.DOWN * 0.32 - sd * 0.16]

@@ -12,6 +12,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
 - the small sounds (5 Dec): pick_gun, pick_ammo, pick_item, pick_boost, pick_bat, jump, jump_air,
   land_soft, ladder1, ladder2, crouch
 - the speed boost (6 Dec): pick_boost (now a punchy zap), boost_hum (a seamless 1 s loop while it runs), boost_end
+- the parachute (18 Dec): chute_open (the pack's flap, a rush, the whump as it fills), chute_wind (a 2 s loop as .ogg: wind and
+  the canopy's flutter), chute_fold (landing: a sigh of air and the cloth settling)
 - King of the Hill (6 Dec): crown_take (a regal sting; 8 Dec: a short power-up, Pete's pick), crown_lost (a falling clink), crown_home (a soft chime),
   hill_tick (a gentle tick each point in the Hill)
 - the missing sounds (7 Dec): plank1-3 and rope_creak (the Valley's rope bridges), ui_move, ui_ok, ui_back (the menus),
@@ -1440,6 +1442,67 @@ def bar_clang2():
 JAIL = (bar_clang1, bar_clang2)
 
 
+# ---------------------------------------------------------------- the parachute (18 Dec; Pete: "Create a parachute that
+# auto activates when you jump off tall buildings"). Each its own random numbers.
+
+def _flutter(r, n, rate, depth):
+    """a cloth's flutter: an uneven tremble at about `rate` a second, 1 - depth .. 1"""
+    t = np.arange(n) / SR
+    wob = np.sin(2 * np.pi * rate * t + 1.3 * np.sin(2 * np.pi * rate * 0.37 * t)) * 0.6 \
+        + np.sin(2 * np.pi * rate * 1.61 * t) * 0.4
+    return 1.0 - depth * (0.5 + 0.5 * wob)
+
+
+def chute_open():
+    """it opens: the pack's flap, a rising rush of cloth pulled out, the deep WHUMP as the air fills it, and a flutter
+    that settles"""
+    r = np.random.default_rng(501)
+    secs = 1.2
+    n = int(SR * secs)
+    out = np.zeros(n)
+    tf = t_of(0.03)   # the flap: a snap
+    place(out, highpass(r.normal(0, 1, len(tf)), 1500) * env_ad(tf, 0.0008, 140) * 0.5, 0.0)
+    tr = t_of(0.32)   # pulled out: cloth rushing, rising and growing
+    rush = lowpass(highpass(r.normal(0, 1, len(tr)), 500), 2600) * np.minimum(1, tr / 0.28) ** 2
+    place(out, rush * 0.55, 0.02)
+    tw = t_of(0.5)    # the whump: a low drum of air with a cloth crack on top
+    whump = np.sin(2 * np.pi * np.cumsum(95 * 2 ** (-1.2 * tw)) / SR) * env_ad(tw, 0.004, 9)
+    crack = lowpass(highpass(r.normal(0, 1, len(tw)), 300), 3200) * env_ad(tw, 0.002, 22)
+    place(out, whump * 1.0 + crack * 0.7, 0.32)
+    tt = t_of(0.85)   # the flutter settling
+    fl = lowpass(highpass(r.normal(0, 1, len(tt)), 250), 1800) * _flutter(r, len(tt), 16, 0.8) * env_ad(tt, 0.02, 3.2)
+    place(out, fl * 0.35, 0.36)
+    return finish(out, 0.8, 0.12)
+
+
+def chute_wind():
+    """flying under it (loops, 2 s): wind past you and the canopy's soft, uneven flutter"""
+    r = np.random.default_rng(502)
+    secs = 2.0
+    n = int(SR * secs)
+    m = n + SR // 2
+    wind = lowpass(lowpass(r.normal(0, 1, m), 700), 900)
+    s = lowpass(lowpass(r.normal(0, 1, m), 3.0), 3.0)
+    wind *= 1.0 + 0.25 * (s - s.mean()) / s.std()
+    cloth = lowpass(highpass(r.normal(0, 1, m), 300), 2200) * _flutter(r, m, 11, 0.7)
+    wind *= 0.5 / wind.std()
+    cloth *= 0.16 / cloth.std()
+    return finish(_loop(wind + cloth, n), 0.5, 0.0)
+
+
+def chute_fold():
+    """it folds as you land: a soft sigh of air out of the cells and the cloth settling"""
+    r = np.random.default_rng(503)
+    t = t_of(0.7)
+    sigh = lowpass(highpass(r.normal(0, 1, len(t)), 200), 1500) * env_ad(t, 0.05, 4.5)
+    rustle = lowpass(highpass(r.normal(0, 1, len(t)), 900), 4000) * _flutter(r, len(t), 9, 0.9) * env_ad(t, 0.03, 6)
+    return finish(sigh * 0.6 + rustle * 0.3, 0.5, 0.1)
+
+
+CHUTE = (chute_open, chute_wind, chute_fold)
+CHUTE_LOOPS = (chute_wind,)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1459,7 +1522,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL + CHUTE:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS else "mp3")
+            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS or fn in CHUTE_LOOPS else "mp3")

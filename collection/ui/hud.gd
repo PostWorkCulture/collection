@@ -140,6 +140,8 @@ var _center: Label
 var _center_sub: Label
 var _swap_card: PanelContainer   # "E  Swap your MP5 (14) for the UMP (20)", under the crosshair
 var _swap_text: Label
+var _chute_card: PanelContainer   # under the parachute (fighter.gd chute_on): "WASD steer · C cut away"
+var _chute_text: Label
 var _hurt: ColorRect
 var _cross: Control
 var _optic: Control
@@ -297,6 +299,14 @@ func _ready() -> void:
 	_swap_card.add_child(_swap_text)
 	_swap_card.visible = false
 	add_child(_swap_card)
+	_chute_card = _card()   # under the parachute: how to fly it
+	_pin(_chute_card, Control.PRESET_CENTER, -170, 320, false, false)   # (low: clear of you, hanging under it)
+	_chute_card.custom_minimum_size = Vector2(340, 0)
+	_chute_text = _label(15, WHITE)
+	_chute_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chute_card.add_child(_chute_text)
+	_chute_card.modulate.a = 0.0
+	add_child(_chute_card)
 	_build_news()
 	if player:
 		player.dealt_hit.connect(_on_dealt_hit)
@@ -1963,6 +1973,15 @@ func _process(dt: float) -> void:
 			_swap_text.text = "%s   Swap your %s (%d) for the %s (%d)" % [_key_of("interact"),
 				Weapons.stat(player.gun_id).name, player.ammo, o_name, offer.ammo]
 	_shield.visible = player.alive and player.shield_t > 0.0
+	var chute_up: bool = player.alive and bool(player.get("chute_on"))
+	_chute_card.modulate.a = move_toward(_chute_card.modulate.a, 1.0 if chute_up else 0.0, dt * (5.0 if chute_up else 3.0))
+	_chute_card.visible = _chute_card.modulate.a > 0.0
+	if chute_up:
+		if not Input.get_connected_joypads().is_empty():
+			_chute_text.text = "Left stick  steer   ·   B  cut away"
+		else:
+			var mv := "".join(["move_forward", "move_left", "move_back", "move_right"].map(func(a): return _btn_of(a)))
+			_chute_text.text = "%s  steer   ·   %s  cut away" % [mv, _btn_of("crouch")]
 	_perf_tick(dt)
 	_help.visible = Settings.show_help
 	_help.text = help_text(not Input.get_connected_joypads().is_empty())
