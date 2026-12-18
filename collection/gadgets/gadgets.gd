@@ -224,7 +224,9 @@ func explode(src: Node, at: Vector3, dmg: float, radius: float, skip: Node = nul
 			var amount := dmg * lerpf(1.0, 0.4, d / radius)
 			var by: Node = src if is_instance_valid(src) else null
 			var does: bool = o.hurtable()   # (16 Dec: no hit mark where it does nothing: a non-king, a spawn's shield)
+			o.hit_from = at   # (18 Dec) flinched and thrown away from the blast, not from whoever set it off
 			var fin: bool = o.take_damage(amount, by, false, gun)
+			o.hit_from = Vector3.INF
 			if gun != "" and by and o != by and does:
 				by.dealt_hit.emit(o, roundi(amount), false, fin)
 		if game.level and game.level.site:   # (the Valley) trees close by fall away from it

@@ -939,6 +939,18 @@ func give_bat() -> void:
 
 # ---------------------------------------------------------------- damage
 
+## (18 Dec) where the hit came from, if not from where src stands: a blast's middle (gadgets.gd explode sets it for
+## its take_damage call), so a mine's victim flinches and is thrown away from the mine, not from the one who laid it
+var hit_from := Vector3.INF
+
+## where the hit came from: hit_from, else src's position, else INF
+func _hit_origin(src: Node) -> Vector3:
+	if hit_from != Vector3.INF:
+		return hit_from
+	if src is Node3D and src != self:
+		return (src as Node3D).global_position
+	return Vector3.INF
+
 ## returns true when this hit put them down or finished them
 func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	if not hurtable():
@@ -952,7 +964,8 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	stop_emote()
 	if model and not downed:
 		# the bigger flinch for a heavy hit or a headshot, away from where it came from
-		model.hurt(dmg >= 40 or head, ((src as Node3D).global_position - global_position) if src is Node3D and src != self else Vector3.ZERO)
+		var ho := _hit_origin(src)
+		model.hurt(dmg >= 40 or head, (ho - global_position) if ho != Vector3.INF else Vector3.ZERO)
 	if downed:
 		dhp -= dmg
 		if dhp <= 0.0:
@@ -1055,7 +1068,9 @@ func _get_up() -> void:
 
 func _die(src: Node) -> void:
 	if model:   # the body is shoved the way the killing hit was going: harder for a bigger hit (a ragdoll, 27 Nov)
-		var from: Vector3 = (src as Node3D).global_position if src is Node3D and src != self else global_position - forward()
+		var from: Vector3 = _hit_origin(src)
+		if from == Vector3.INF:
+			from = global_position - forward()
 		model.set_push(global_position - from, clampf(2.0 + _last_dmg * 0.09, 2.5, 8.0), velocity)
 	alive = false
 	downed = false
@@ -1520,8 +1535,9 @@ func _flinch(dmg: int, src: Node) -> void:
 		return
 	var k := clampf(dmg / 40.0, 0.25, 1.0) * 0.035
 	var side := randf() - 0.5
-	if src is Node3D:   # a little away from where it came from
-		var to := ((src as Node3D).global_position - global_position)
+	var ho := _hit_origin(src)
+	if ho != Vector3.INF:   # a little away from where it came from
+		var to := ho - global_position
 		var left := Vector3(cos(yaw), 0, -sin(yaw))   # (facing is sin yaw, cos yaw)
 		side = -signf(to.dot(left)) * 0.5   # + turns the view left
 	punch += Vector3(k * 0.7, side * k, side * k * 1.4)
