@@ -100,6 +100,8 @@ var _hp_show := 1.0        # what the bar shows (it eases to the real health), a
 var _hp_trail_k := 1.0
 var _hp_trail_wait := 0.0
 var _face: Control
+var _face_tint := Color(-1, -1, -1)   # (the tint last given the face's shader: set again only when it changes)
+var _help_t := 0.0
 var _portrait: SubViewport
 var _wpn_chip: PanelContainer
 var _wpn_name: Label
@@ -780,8 +782,31 @@ func _chip(size: int, outlined: bool) -> PanelContainer:
 	return p
 
 func _chip_on(c: PanelContainer, on: bool) -> void:
-	(c.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = GOLD if on else Color(0.085, 0.09, 0.115, 0.88)
-	(c.get_child(0) as Label).add_theme_color_override("font_color", INK if on else Color(1, 1, 1, 0.75))
+	_set_bg(c.get_theme_stylebox("panel") as StyleBoxFlat, GOLD if on else Color(0.085, 0.09, 0.115, 0.88))
+	_set_col(c.get_child(0) as Label, INK if on else Color(1, 1, 1, 0.75))
+
+## (19 Dec, the fps review) colours set only when they change. Godot lays a label out again for every colour set on
+## it, the same colour or not, and every set on a style box redraws its panel: the HUD re-set about 13 a frame
+## unchanged, and the player list about 60 in one frame four times a second (about 1 ms a frame in a bot match)
+static func _set_col(c: Control, col: Color, what: StringName = &"font_color") -> void:
+	if not c.has_theme_color_override(what) or c.get_theme_color(what) != col:
+		c.add_theme_color_override(what, col)
+
+static func _set_bg(s: StyleBoxFlat, col: Color) -> void:
+	if s.bg_color != col:
+		s.bg_color = col
+
+static func _set_edge(s: StyleBoxFlat, col: Color) -> void:
+	if s.border_color != col:
+		s.border_color = col
+
+static func _set_edge_w(s: StyleBoxFlat, w: int) -> void:   # all four sides
+	if s.border_width_left != w or s.border_width_top != w or s.border_width_right != w or s.border_width_bottom != w:
+		s.set_border_width_all(w)
+
+static func _set_edge_left(s: StyleBoxFlat, w: int) -> void:
+	if s.border_width_left != w:
+		s.border_width_left = w
 
 ## health, bottom left: your face, the bar, the number. (Pete, 10 Dec: "Make health the same size bar as ammo and
 ## remove the random grey line under green health") the pill is the ammo pill's height (52 px, was 72) and about its
@@ -1067,25 +1092,25 @@ func _fill_players() -> void:
 		var f = list[i]
 		var lead: bool = i == 0 and game.score_of(f) > 0
 		var st := plate.get_theme_stylebox("panel") as StyleBoxFlat
-		st.bg_color = GOLD if lead else Color(PLATE, 0.74)
-		st.border_width_left = 4 if f.is_player else 0
-		st.border_color = UI.col("you")
+		_set_bg(st, GOLD if lead else Color(PLATE, 0.74))
+		_set_edge_left(st, 4 if f.is_player else 0)
+		_set_edge(st, UI.col("you"))
 		(r.name as Label).text = String(f.display_name)
-		(r.name as Label).add_theme_color_override("font_color", INK if lead else (UI.col("you") if f.is_player else WHITE))
+		_set_col(r.name as Label, INK if lead else (UI.col("you") if f.is_player else WHITE))
 		(r.stars as Label).text = str(game.score_of(f))
-		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
+		_set_col(r.stars as Label, INK if lead else GOLD)
 		var hs: Node = game.hide_seek   # (Hide & Seek: Found and Caught in place of K and D, seekers tagged)
 		var sp: bool = _splat_mode() and game.splat != null   # (Sniper Splat!: Hits in place of K, which said the Elims again)
 		var rc: bool = _race_mode() and game.race != null   # (Kill Race: the streak this life in place of K)
 		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if sp else (str(f.streak) if rc else str(f.kills)))
 		(r.d as Label).text = str(hs.caught.get(f, 0)) if hs else str(f.deaths)
 		for k in ["k", "d"]:
-			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
+			_set_col(r[k] as Label, Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
 			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else (SPLAT_COL_W if (sp or rc) and k == "k" else 18.0)
 		var rcx: Node = game.race   # (Kill Race: MATCH PT one from the win, else BOUNTY on the crowned leader)
 		(r.mk as Label).visible = hs.is_seeker(f) if hs else (f.marked or f == rcx.crowned if rcx else f.marked)
 		(r.mk as Label).text = "SEEKER" if hs else ("KING" if game.king else (("MATCH PT" if f.marked else "BOUNTY") if rcx else "MARKED"))
-		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else (SEEK_RED if hs else UI.col("marked")))
+		_set_col(r.mk as Label, Color(0.62, 0.05, 0.04) if lead else (SEEK_RED if hs else UI.col("marked")))
 		plate.modulate.a = 1.0 if f.alive else 0.45
 
 ## the corners slide in from their edges when the fight starts
@@ -1656,7 +1681,7 @@ func _fill_teams(hs: Node) -> void:
 		members.sort_custom(func(a, b): return a.is_player or (not b.is_player and String(a.display_name) < String(b.display_name)))
 		var hd: Dictionary = _team_heads[k]
 		(hd.name as Label).text = "BLUE TEAM" if k == 0 else "RED TEAM"
-		(hd.name as Label).add_theme_color_override("font_color", col)
+		_set_col(hd.name as Label, col)
 		var seeking: bool = members.any(func(f): return hs.is_seeker(f))
 		(hd.role as Label).text = "·  SEEKING" if seeking else "·  HIDING"
 		(hd.wins as Label).text = str(hs.team_wins(t))
@@ -1676,15 +1701,15 @@ func _fill_teams(hs: Node) -> void:
 				continue
 			var f: Node = members[i]
 			var st := plate.get_theme_stylebox("panel") as StyleBoxFlat
-			st.bg_color = Color(PLATE, 0.74)
-			st.border_width_left = 4 if f.is_player else 0
-			st.border_color = WHITE
+			_set_bg(st, Color(PLATE, 0.74))
+			_set_edge_left(st, 4 if f.is_player else 0)
+			_set_edge(st, WHITE)
 			(r.name as Label).text = String(f.display_name)
-			(r.name as Label).add_theme_color_override("font_color", col)
+			_set_col(r.name as Label, col)
 			var jailed: bool = hs.is_jailed(f)
 			(r.mk as Label).visible = hs.is_seeker(f) or jailed
 			(r.mk as Label).text = "SEEKER" if hs.is_seeker(f) else "IN JAIL"
-			(r.mk as Label).add_theme_color_override("font_color", SEEK_RED if hs.is_seeker(f) else Color(1, 1, 1, 0.6))
+			_set_col(r.mk as Label, SEEK_RED if hs.is_seeker(f) else Color(1, 1, 1, 0.6))
 			(r.d as Label).text = str(hs.caught.get(f, 0))
 			(r.d as Label).custom_minimum_size.x = HIDE_COL_W
 			plate.modulate.a = 0.75 if jailed else 1.0
@@ -1898,14 +1923,14 @@ func _process(dt: float) -> void:
 	var danger := false
 	if player.downed:
 		_hp_title.text = "DOWN"
-		_hp_title.add_theme_color_override("font_color", UI.col("danger"))
+		_set_col(_hp_title, UI.col("danger"))
 		_hp_num.text = str(ceili(player.dhp))
 		want = clampf(player.dhp / 30.0, 0.0, 1.0)
 		danger = true
 	else:
 		var king: bool = player.hp_max > player.HP_MAX   # (King of the Hill: the king's double health, out of 200)
 		_hp_title.text = "KING'S HEALTH" if king else "HEALTH"
-		_hp_title.add_theme_color_override("font_color", Color("#ffc83a") if king else GREY)
+		_set_col(_hp_title, Color("#ffc83a") if king else GREY)
 		_hp_num.text = str(ceili(player.hp)) if player.alive else "0"
 		want = clampf(player.hp / player.hp_max, 0.0, 1.0) if player.alive else 0.0
 		danger = player.hp <= 30.0
@@ -1925,23 +1950,26 @@ func _process(dt: float) -> void:
 	# (Pete, 10 Dec) standing still heals twice as fast: the bar shimmers brighter while it does
 	if player.alive and not player.downed and player.hp < player.hp_max and player.regen_still() and player._now() - player.last_hurt > player.regen_delay():
 		bar_col = bar_col.lerp(WHITE, 0.25 + 0.2 * sin(Time.get_ticks_msec() * 0.012))
-	(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = bar_col
-	_hp_num.add_theme_color_override("font_color", UI.col("danger") if danger and player.alive else WHITE)
-	if _face.material:   # grey when you're out, reddish when you're down
-		(_face.material as ShaderMaterial).set_shader_parameter("tint", Color(0.35, 0.35, 0.35) if not player.alive else (Color(1.0, 0.55, 0.5) if player.downed else WHITE))
+	_set_bg(_hp_bar.get_theme_stylebox("panel") as StyleBoxFlat, bar_col)
+	_set_col(_hp_num, UI.col("danger") if danger and player.alive else WHITE)
+	var tint: Color = Color(0.35, 0.35, 0.35) if not player.alive else (Color(1.0, 0.55, 0.5) if player.downed else WHITE)
+	if _face.material and tint != _face_tint:   # grey when you're out, reddish when you're down
+		_face_tint = tint
+		(_face.material as ShaderMaterial).set_shader_parameter("tint", tint)
 	# weapon
 	var skin: String = player.bat_skin if id == "bat" else player.gun_skin
 	var sk: String = String(WeaponModel.SKIN_NAMES.get(skin, "")) if id != "fists" else ""
 	_wpn_name.text = ((sk + " ") if sk != "" else "").to_upper() + String(g.name).to_upper()
 	if id == "binos":   # (Hide & Seek's binoculars in hand: a weapon of their own, Pete, 14 Dec)
 		_wpn_name.text = "BINOCULARS"
-	_wpn_name.add_theme_color_override("font_color", GOLD if skin == "gold" and sk != "" else WHITE)   # the gold bat glows gold
+	var wcol: Color = GOLD if skin == "gold" and sk != "" else WHITE   # the gold bat glows gold
 	# (Hide & Seek, Pete, 11 Dec) a seeker's bat thrown: it says so, not "fists", till they pick it up again
 	var hs_: Node = game.get("hide_seek") if game else null
 	var thrown: bool = id == "fists" and hs_ != null and hs_.bats != null and hs_.bats.bat_of(player) != null
 	if thrown:
 		_wpn_name.text = "BAT THROWN · GO GET IT"
-		_wpn_name.add_theme_color_override("font_color", GOLD)
+		wcol = GOLD
+	_set_col(_wpn_name, wcol)
 	var melee := Weapons.is_melee(id)
 	var full: int = 0 if melee else Weapons.full(player.gun_id)
 	var cur: int = 0 if melee else int(player.ammo)
@@ -1952,7 +1980,7 @@ func _process(dt: float) -> void:
 	if not melee:
 		_wpn_ammo.text = str(cur)
 		_wpn_of.text = "/ %d" % full
-		_wpn_ammo.add_theme_color_override("font_color", UI.col("danger") if low else WHITE)
+		_set_col(_wpn_ammo, UI.col("danger") if low else WHITE)
 	if full != _mag_full or cur != _mag_cur or low != _mag_low:
 		_mag_full = full
 		_mag_cur = cur
@@ -2047,9 +2075,15 @@ func _process(dt: float) -> void:
 			_chute_text.text = "%s  steer   ·   %s  cut away" % [mv, _btn_of("crouch")]
 	_perf_tick(dt)
 	_help.visible = Settings.show_help
-	_help.text = help_text(not Input.get_connected_joypads().is_empty())
+	_help_t -= dt
+	if not _help.visible:
+		_help_t = 0.0
+	elif _help_t <= 0.0:   # (19 Dec, the fps review) the controls line is a dozen key lookups: 4 times a second, and only when shown
+		_help_t = 0.25
+		_help.text = help_text(not Input.get_connected_joypads().is_empty())
 	_fps.visible = Settings.show_fps
-	_fps.text = "%d FPS" % Engine.get_frames_per_second()
+	if _fps.visible:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	_on_target = _enemy_in_sights()
 	_process_phase3(dt)
 	_cross.queue_redraw()
@@ -2160,13 +2194,13 @@ func _process_phase3(dt: float) -> void:
 				pip.color = pc
 		_last_stars = pipn
 	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
-	st.border_color = WHITE   # a white edge all round at 10 (King of the Hill: while you wear the crown)
+	_set_edge(st, WHITE)   # a white edge all round at 10 (King of the Hill: while you wear the crown)
 	var lead: Node = game.standings()[0] if (sp or rc) and not game.standings().is_empty() else null
 	if sp or rc:   # (a white edge while you lead)
-		st.set_border_width_all(2 if lead == player and n > 0 else 0)
+		_set_edge_w(st, 2 if lead == player and n > 0 else 0)
 		_goal_lbl.text = ("KILL RACE" if rc else "SNIPER SPLAT!") if lead == null or game.score_of(lead) == 0 else ("YOU LEAD" if lead == player else "%s LEADS · %d" % [String(lead.display_name).to_upper(), game.score_of(lead)])
 	else:
-		st.set_border_width_all(2 if (kg.holder == player if kg else (n >= game.STARS and not hs)) else 0)
+		_set_edge_w(st, 2 if (kg.holder == player if kg else (n >= game.STARS and not hs)) else 0)
 	if kg:
 		if kg.holder != _king_was:
 			_king_was = kg.holder
@@ -2234,8 +2268,8 @@ func _process_phase3(dt: float) -> void:
 		bcol = GOLD
 	else:
 		_banner.visible = false
-	_ban_a.add_theme_color_override("font_color", bcol)
-	(_banner.get_theme_stylebox("panel") as StyleBoxFlat).border_color = bcol
+	_set_col(_ban_a, bcol)
+	_set_edge(_banner.get_theme_stylebox("panel") as StyleBoxFlat, bcol)
 	_banner.pivot_offset = _banner.size * 0.5
 	var cp: float = game.cash_progress(player)
 	_cash_card.visible = cp > 0.0 and game.state == "fight"
