@@ -102,8 +102,10 @@ const INFO := {
 		"files": [],
 		"own_dir": "res://level/cove/",
 	},
-	# (Toybox, DESIGN.md §9d; docs/collection/plan_toybox.md) the grey box: its words and look are first drafts, the
-	# look the default sun till the art phase lights the room through its window
+	# (Toybox, DESIGN.md §9d; docs/collection/plan_toybox.md) its words are first drafts. Its look (plan phase 4): a
+	# sunny late afternoon, the sun low and warm from the window's side (the north wall), heading south and a little
+	# west, so the beam through the window (level/toybox_look.gd lights(), which reads "sun") lies across the north
+	# floor and the castle
 	"toybox": {
 		"name": "Toybox",
 		"site": "res://level/toybox.gd",
@@ -122,7 +124,7 @@ const INFO := {
 		"shops_where": "round the bedroom",
 		"shops_where_short": "round the bedroom",
 		"minimap_m": "90",   # (the Valley's size: the big maps' width, Pete, 18 Dec)
-		"look": {"bounce": 0.4, "contrast": 1.05, "saturation": 1.05},
+		"look": {"bounce": 0.5, "contrast": 1.06, "saturation": 1.06, "sun": [-38.0, 165.0], "sun_colour": "#ffeed8", "sun_energy": 0.8, "fog": 0.0004, "low_ambient": ["#b3a898", 0.95]},
 		"files": [],
 		"own_dir": "res://level/toybox/",
 	},
