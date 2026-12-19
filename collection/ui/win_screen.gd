@@ -83,11 +83,13 @@ func _splat_awards() -> Array:
 func _rc() -> Node:
 	return game.get("race") if game != null else null
 
-## (Kill Race, plan_killrace.md §4) Top racer (eliminations) and Longest streak (the most in one life), as Sniper Splat!'s
+## (Kill Race, plan_killrace.md §4) Top racer (eliminations), Longest streak (the most in one life), Shutdowns (streaks
+## ended) and Chaos king (multi-kills, phase 2), as Sniper Splat!'s
 func _race_awards() -> Array:
 	var rc := _rc()
 	var out: Array = []
-	for a in [["Top racer", rc.elims, "%d elimination", "%d eliminations"], ["Longest streak", rc.best_streak, "%d in one life", "%d in one life"]]:
+	for a in [["Top racer", rc.elims, "%d elimination", "%d eliminations"], ["Longest streak", rc.best_streak, "%d in one life", "%d in one life"],
+			["Shutdowns", rc.shutdowns, "%d streak ended", "%d streaks ended"], ["Chaos king", rc.multis, "%d multi-kill", "%d multi-kills"]]:
 		var d: Dictionary = a[1]
 		var best: Node = null
 		for f in d:
@@ -381,8 +383,8 @@ func _table() -> Control:
 		heads = ["", "PLAYER", "ELIMS", "HITS", "LONGEST", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 		g.columns = heads.size()
 	var rc := _rc()
-	if rc:   # (Kill Race: eliminations, the best streak; no downs in it)
-		heads = ["", "PLAYER", "ELIMS", "BEST STREAK", "DEATHS", "DAMAGE", "HEADSHOTS"]
+	if rc:   # (Kill Race: points, eliminations, the best streak, streaks ended; no downs in it)
+		heads = ["", "PLAYER", "PTS", "ELIMS", "BEST STREAK", "SHUTDOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 		g.columns = heads.size()
 	for i in heads.size():
 		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
@@ -406,7 +408,7 @@ func _table() -> Control:
 			first3 = [_score(f), int(sp.hits.get(f, 0)), "%d m" % roundi(float(sp.longest.get(f, 0.0)))]
 			rest = [s.downs, f.deaths, s.damage, s.heads]
 		if rc:
-			first3 = [_score(f), int(rc.best_streak.get(f, 0))]
+			first3 = [_score(f), int(rc.elims.get(f, 0)), int(rc.best_streak.get(f, 0)), int(rc.shutdowns.get(f, 0))]
 			rest = [f.deaths, s.damage, s.heads]
 		for x in first3 + rest:
 			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
@@ -434,8 +436,8 @@ func _standings(rows: Array) -> Control:
 	var sp := _sp()   # (Splat Snipers: eliminations, then hits landed in place of K)
 	if hs:   # (Hide & Seek: the team and times caught; names in their team's colour, Pete, 15 Dec; no places, Pete 16 Dec)
 		g.columns = 3
-	var rc := _rc()   # (Kill Race: eliminations, then the best streak)
-	for h in (["PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else (["", "PLAYER", "ELIMS", "STREAK", "D"] if rc else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]))):
+	var rc := _rc()   # (Kill Race: points, then the best streak)
+	for h in (["PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else (["", "PLAYER", "PTS", "STREAK", "D"] if rc else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]))):
 		var l := _label(g, h, 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if h != "PLAYER" and h != "":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

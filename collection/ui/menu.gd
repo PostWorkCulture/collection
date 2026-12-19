@@ -1482,9 +1482,9 @@ func _pause_meta() -> String:
 		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
 		bits[1] = "%d eliminations" % game.score_of(player)
 		bits.append("Top: " + ("you" if top == player else (String(top.display_name) if top else "nobody")) + " %d" % (game.score_of(top) if top else 0))
-	if game.race:   # Kill Race: your eliminations of 20 and the leader's
+	if game.race:   # Kill Race: your points of 20 and the leader's
 		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
-		bits[1] = "%d / %d eliminations" % [game.score_of(player), game.score_goal()]
+		bits[1] = "%d / %d points" % [game.score_of(player), game.score_goal()] + ("  ·  FRENZY" if game.race.frenzy else "")
 		bits.append("Top: " + ("you" if top == player else (String(top.display_name) if top else "nobody")) + " %d" % (game.score_of(top) if top else 0))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
@@ -1501,8 +1501,8 @@ func _score_card(parent: Node) -> void:
 	var heads := ["Player", "Team", "", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]
 	if game.splat:   # (Splat Snipers: the eliminations are the score; K would say it twice, so the paint landed)
 		heads = ["Player", "Elims", "Hits", "D"]
-	if game.race:   # (Kill Race: the eliminations, then the streak this life)
-		heads = ["Player", "Elims", "Streak", "D"]
+	if game.race:   # (Kill Race: the points, then the streak this life)
+		heads = ["Player", "Pts", "Streak", "D"]
 	for t in heads:
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():

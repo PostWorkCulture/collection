@@ -7937,7 +7937,7 @@ func _bots_match(cfg: Dictionary) -> void:
 		var el: Array[String] = []
 		var downs := 0
 		for f in game.standings():
-			el.append("%s %d (best streak %d)" % [f.display_name, rc.points(f), int(rc.best_streak.get(f, 0))])
+			el.append("%s %d pts, %d elims (best streak %d)" % [f.display_name, rc.points(f), int(rc.elims.get(f, 0)), int(rc.best_streak.get(f, 0))])
 			downs += int(stats.of(f).downs) if stats else 0
 		var guns := {}
 		var out := [0, 0]   # gun crates out now, gadget crates out now
@@ -7949,6 +7949,7 @@ func _bots_match(cfg: Dictionary) -> void:
 				else:
 					out[1] += 1
 		_log("AUTOTEST race: clock %.0f s, overtime %s, on time %s; eliminations %s; spawn pistols %d; downs %d (want 0); crates out now %d guns, %d gadgets (of %d and %d placed); guns out %s" % [game.clock, rc.overtime, rc.on_time, ", ".join(el), rc.kits, downs, out[0], out[1], game.GUN_PICKS + rc.EXTRA_GUNS, 12, str(guns)])
+		_log("AUTOTEST race chaos: %s; frenzy %s; burning now %d (flames made for %d); the crown worn by %s (want streak rewards, shutdowns, multi-kills and bounties in a whole match; frenzy true when it reached 0:30)" % [str(rc.counts), rc.frenzy, rc._fire.burning(), rc._fire.made, rc.crowned.display_name if rc.crowned else "nobody"])
 	var low_roofs := 0
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)

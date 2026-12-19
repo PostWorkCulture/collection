@@ -212,7 +212,7 @@ func _boom(r: Dictionary, at: Vector3, col: Object, dir: Vector3, g: Dictionary)
 		sm.reparent(self, true)
 		get_tree().create_timer(sm.lifetime + 0.1).timeout.connect(sm.queue_free)
 	mesh.queue_free()
-	var mul: float = float(f.dmg_mul) if src else 1.0
+	var mul: float = float(f.shot_mul()) if src else 1.0   # (Kill Race's golden gun too)
 	var skip: Node = null
 	if col and col.has_method("take_damage") and col != src:
 		var foe = col
@@ -269,7 +269,7 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 	if col and col.has_method("take_damage") and is_instance_valid(f) and col != f:
 		var foe = col
 		var head: bool = f.can_headshot and (not foe.downed) and at.y - float(foe.global_position.y) > float(foe.head_from() if foe.has_method("head_from") else f.HEIGHT - f.HEAD_TOP)
-		var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * float(f.dmg_mul)
+		var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * float(f.shot_mul())
 		var does: bool = not foe.has_method("hurtable") or foe.hurtable()   # (16 Dec: no spray or hit mark where it does nothing)
 		if does:
 			Effects.hit_spray(world, at, dir)
@@ -285,7 +285,7 @@ func _hit(b: Dictionary, hit: Dictionary, dir: Vector3, g: Dictionary) -> void:
 			mesh.queue_free()
 		return
 	if game and is_instance_valid(f):
-		game.hit_world(col, at, hit.normal, dir, float(g.dmg) * float(f.dmg_mul))
+		game.hit_world(col, at, hit.normal, dir, float(g.dmg) * float(f.shot_mul()))
 	if col is Node and ((col as Node).has_meta("glass") or (col as Node).has_meta("prop")):
 		mesh.queue_free()   # (not in glass or a smashable prop: those break or take the hit)
 		return

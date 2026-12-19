@@ -53,6 +53,8 @@ const GONGS := {
 	"round_end": [2, 0.55, 0.85],  # a round ends (Hide & Seek)
 	"jail": [2, 0.22, 1.2],        # the jail broken open (Hide & Seek)
 	"crate": [2, 0.3, 1.42],       # the golden crate is out (Sniper Splat!)
+	"frenzy": [3, 0.2, 1.25],      # the last 30 s count double (Kill Race)
+	"rampage": [2, 0.18, 0.8],     # a streak of 8 (Kill Race)
 }
 
 ## make the buses once (they aren't in a project file, so the open editor can't lose them)

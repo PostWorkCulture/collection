@@ -1,6 +1,6 @@
 # Kill Race: plan
 
-**Status:** planned 18 Dec 2026 at Pete's request, and his answers came the same day (§7): phase 0 done, the rules in DESIGN.md §13. **Phase 1 done (19 Dec, Pete: "Build phase 1")**: the race is playable on every map (DESIGN.md Decision log, 19 Dec). Phase 2 (streaks, multi-kills, bounty, match point, frenzy) next. Left from §1 for phase 2: regen counting every kill's speed-up.
+**Status:** planned 18 Dec 2026 at Pete's request, and his answers came the same day (§7): phase 0 done, the rules in DESIGN.md §13. **Phase 1 done (19 Dec, Pete: "Build phase 1")**: the race is playable on every map (DESIGN.md Decision log, 19 Dec). **Phase 2 done (19 Dec, Pete: "Start phase 2")**: streaks, multi-kills, bounty, match point and frenzy, the race on points (DESIGN.md Decision log, 19 Dec). (§1's regen was already in from phase 1: `fighter.regen_rate` counts every kill outside Star Hunt.) Phase 3 (mystery crates and supply drops) next.
 
 Pete, 18 Dec: "Develop a new mode called kill race - first to X amount of kills in a set time, find weapons at random, double the usual gun availability/likelihood of finding. Make a plan to make this mode insane chaotic fun"
 
@@ -63,7 +63,7 @@ A card names it ("LOW GRAVITY · 20 s"), a ring shows how long it has left, and 
 - They lean towards the bounty (the crown) and the match-point leader.
 
 ## 4. Results, HUD and the rest
-- **The HUD's plate:** KILL RACE, your eliminations "12 / 20" and the leader's. Leaderboard columns: Players · Elims · Streak · D.
+- **The HUD's plate:** KILL RACE, your points "12 / 20" and the leader's. Leaderboard columns: Players · Pts · Streak · D (points since phase 2).
 - **The feed:** eliminations, streaks and shutdowns.
 - **The win:** "won the race, 20" or "had the most, 17" on time.
 - **Awards:** Top racer (eliminations), Longest streak, Shutdowns, Chaos king (multi-kills).

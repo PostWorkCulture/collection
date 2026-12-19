@@ -346,7 +346,8 @@ func _draw() -> void:
 			var crown := PackedVector2Array([cr + Vector2(-4.5, 3.0), cr + Vector2(-4.5, -2.5), cr + Vector2(-2.2, 0.0), cr + Vector2(0, -3.5),
 					cr + Vector2(2.2, 0.0), cr + Vector2(4.5, -2.5), cr + Vector2(4.5, 3.0)])
 			draw_colored_polygon(crown, Color(0.15, 0.1, 0.0, la))
-	if game:
+	var rc: Node = game.get("race") if game else null
+	if game and rc == null:
 		for o in game.fighters:
 			if o == player or not o.alive or not o.marked:
 				continue
@@ -442,6 +443,28 @@ func _draw() -> void:
 				draw_circle(c + sc, 7.5, Color(1, 1, 1, (0.5 + 0.5 * sin(age * 18.0)) * 0.8 * fade))
 			draw_circle(c + sc, 5.5, GOLD)
 			draw_arc(c + sc, 5.5, 0, TAU, 16, Color(0.15, 0.1, 0.0), 1.5, true)
+	# (Kill Race, plan_killrace.md §2 B and E) everyone ON FIRE as a flickering orange dot with a flame's point; whoever
+	# is at match point as a red dot with a white ring spreading from it; pinned to the rim when far
+	if rc and rc.on:
+		var tf := float(Time.get_ticks_msec()) / 1000.0
+		for o in game.fighters:
+			if o == player or not o.alive or not (o.race_fire or o.marked):
+				continue
+			var d: Vector3 = o.global_position - me
+			var s := Vector2(d.x * r.x + d.z * r.z, -(d.x * f.x + d.z * f.z)) * k
+			if s.length() > rad - 9.0:
+				s = s.normalized() * (rad - 9.0)
+			var p := c + s
+			if o.marked:
+				var grow := fmod(tf, 0.6) / 0.6
+				draw_arc(p, 6.0 + grow * 14.0, 0, TAU, 28, Color(1, 1, 1, (1.0 - grow) * 0.85), 2.0, true)
+				draw_circle(p, 6.5, SEEK_RED)
+				draw_arc(p, 6.5, 0, TAU, 18, Color.WHITE, 1.5, true)
+			else:
+				var fk := 0.8 + 0.2 * sin(tf * 23.0 + float(o.get_instance_id() % 7))
+				var flame := PackedVector2Array([p + Vector2(-5.0, 2.5), p + Vector2(0, -8.5 * fk), p + Vector2(5.0, 2.5), p + Vector2(0, 6.0)])
+				draw_colored_polygon(flame, Color(1.0, 0.48, 0.1))
+				draw_circle(p + Vector2(0, 1.5), 2.6, Color(1.0, 0.9, 0.5))
 	# (Splat Snipers) the rainbow sniper's golden crate: a gold diamond, pinned to the rim when far (DESIGN §13)
 	var spl: Node = game.get("splat") if game else null
 	if spl and spl.on and spl.rainbow_pos() != Vector3.INF:

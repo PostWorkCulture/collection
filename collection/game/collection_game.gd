@@ -472,8 +472,8 @@ func rules_for(m: String) -> PackedStringArray:
 		"random":
 			return PackedStringArray(["One of the five modes, drawn when you press Play", "The countdown tells you which, and how to win"])
 		"race":
-			return PackedStringArray(["You spawn with a bat and a pistol", "Twice the gun crates, every gun as likely",
-				"0 health and you're out: back in %s seconds" % str(RaceMode.RESPAWN), "First to %d eliminations, or the most in %d minutes" % [RaceMode.WIN, int(RaceMode.TIME / 60.0)]])
+			return PackedStringArray(["You spawn with a bat and a pistol: twice the crates", "Streaks of 3, 5 and 8 in one life pay off",
+				"The leader wears the crown: worth %d" % RaceMode.BOUNTY, "First to %d points, or the most in %d minutes" % [RaceMode.WIN, int(RaceMode.TIME / 60.0)]])
 		"king":
 			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
@@ -1872,7 +1872,7 @@ func place_pickup(p: Node) -> void:
 	var id := ""
 	if p.kind == "gun":
 		id = gun_roll()   # (Splat Snipers: a sniper in every gun crate; Kill Race: any gun, each as likely)
-		p.skin = WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin)
+		p.skin = RaceMode.skin_roll() if race else WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin; Kill Race: never gold, its GOLDEN GUN's)
 		p.ammo = Weapons.full(id)
 	p.show_at(spot, id)
 

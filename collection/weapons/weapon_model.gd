@@ -330,6 +330,14 @@ static func _mirrored(src: Mesh, s: int, xf: Transform3D) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
 
+## (Kill Race's GOLDEN GUN, 19 Dec) a gun all gold: every surface of its body in the Gold skin, not only its accents,
+## so it reads as gold on every gun (Pete's Tripo Pistol has few accents); a reflex sight is left as it is (its lens)
+static func gild(root: Node3D) -> void:
+	var mi := root.find_child("Gun", true, false) as MeshInstance3D
+	if mi and mi.mesh:
+		for s in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(s, skin_mat("gold", "body"))
+
 ## one gun under parent: the shared mesh, the skin on its accent surfaces, and its markers
 ## view: the one in your hands in first person (the shotgun's without its ghost ring, so the aimed view is one ring)
 static func _add_gun(parent: Node3D, id: String, skin: String, view := false) -> void:

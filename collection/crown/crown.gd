@@ -120,6 +120,8 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: A
 func leader() -> Node:
 	if game == null or game.state != "fight":
 		return null
+	if game.get("race") != null:   # (Kill Race: the leader on points, the bounty on their head; race_mode.gd)
+		return game.race.crown_on()
 	var best := 0
 	for f in game.fighters:
 		if f.alive:

@@ -197,6 +197,9 @@ var stars := 0
 var marked := false              # 8+ stars: outlined through walls for everyone
 var kills := 0
 var streak := 0                  # kills since you last died (faster regen)
+var lost_streak := 0             # (Kill Race) the streak you had when you were last put out: a shutdown if 3 or more
+var race_fire := false           # (Kill Race) ON FIRE, a streak of 3: flames (game/modes/race_fire.gd) and on everyone's minimap
+var golden := false              # (Kill Race) the GOLDEN GUN, a streak of 5: every gun you hold is gold and hits GOLD_GUN x
 var still_t := 0.0               # seconds standing still on the ground (faster regen, Pete, 10 Dec)
 var deaths := 0
 var killed_by := {}              # who has eliminated you this match: their instance id → how many times (the death card's head-to-head, Pete, 10 Dec)
@@ -556,7 +559,8 @@ func current_weapon() -> String:
 
 func _refresh_weapon_models() -> void:
 	var id := current_weapon()
-	var shown := "%s:%s" % [id, bat_skin if id == "bat" else gun_skin]
+	var gilt := golden and id != "bat" and id != "fists"   # (Kill Race's GOLDEN GUN: the whole gun gold)
+	var shown := "%s:%s%s" % [id, bat_skin if id == "bat" else gun_skin, ":gilt" if gilt else ""]
 	if shown == _shown_weapon:
 		return
 	_shown_weapon = shown
@@ -567,6 +571,9 @@ func _refresh_weapon_models() -> void:
 	_held_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin)
 	_held.add_child(_held_model)
 	_view_model = WeaponModel.make(id, bat_skin if id == "bat" else gun_skin, true)
+	if gilt:
+		WeaponModel.gild(_held_model)
+		WeaponModel.gild(_view_model)
 	_view.add_child(_view_model)
 	if is_player:   # drawn in front of the world, so a wall you're up against doesn't swallow it (view_hands.gd in_front)
 		view_front = ViewHands.in_front(_view_model)
@@ -977,13 +984,22 @@ func can_take_bat() -> bool:
 
 func give_gun(id: String, bullets := Weapons.AMMO, skin := "classic") -> void:
 	gun_id = id
-	gun_skin = skin
+	gun_skin = "gold" if golden else skin   # (Kill Race's GOLDEN GUN: whatever you pick up is gold)
 	ammo = bullets
 	empty_gun = []   # (a new gun replaces the empty one waiting for the shop)
 	slot = "gun"
 	swap_t = float(Weapons.stat(id).get("swap", SWAP))
 	fire_t = 0.0   # a new gun doesn't wait out the last one's gap (the crossbow's 1.8 s)
 	_refresh_weapon_models()
+
+## (Kill Race) the hands' and the back's weapons again: the gun just turned gold
+func refresh_weapons() -> void:
+	_refresh_weapon_models()
+
+## what your shots' damage is multiplied by: Easy bots' less, Kill Race's golden gun more
+const GOLD_GUN := 1.5
+func shot_mul() -> float:
+	return dmg_mul * (GOLD_GUN if golden else 1.0)
 
 func give_bat() -> void:
 	has_bat = true
@@ -1132,6 +1148,7 @@ func _die(src: Node) -> void:
 	downed = false
 	lying = false
 	deaths += 1
+	lost_streak = streak
 	streak = 0
 	if src and src != self and "kills" in src:
 		src.kills += 1
@@ -1145,7 +1162,7 @@ func _die(src: Node) -> void:
 	collision_mask = LAYER_WORLD
 	velocity = Vector3.ZERO
 	respawn_t = game.race.RESPAWN if _race() else RESPAWN   # (Kill Race: 1.5 s)
-	death_gun = [gun_id, ammo, gun_skin] if gun_id != "" and ammo > 0 else []   # (the match drops it where you fell: collection_game._on_died)
+	death_gun = [gun_id, ammo, "classic" if golden else gun_skin] if gun_id != "" and ammo > 0 else []   # (the match drops it where you fell: collection_game._on_died; a golden gun drops plain: its gold was yours)
 	gun_id = ""
 	ammo = 0
 	empty_gun = []     # (you come back with just the bat)
@@ -1206,6 +1223,9 @@ func reset_match(p: Vector3, y: float) -> void:
 	set_marked(false)
 	kills = 0
 	streak = 0
+	lost_streak = 0
+	race_fire = false
+	golden = false
 	deaths = 0
 	killed_by.clear()
 	death_gun = []
@@ -1527,7 +1547,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 				var dist := origin.distance_to(end)
 				var foe_y: float = foe.global_position.y
 				var head: bool = can_headshot and (not foe.downed) and end.y - foe_y > float(foe.head_from() if foe.has_method("head_from") else HEIGHT - HEAD_TOP)
-				var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * Weapons.falloff(id, dist) * dmg_mul
+				var dmg: float = float(g.dmg) * (float(g.head) if head else 1.0) * Weapons.falloff(id, dist) * shot_mul()
 				if not on_foe.has(foe):
 					on_foe[foe] = [0.0, false, end]
 				on_foe[foe][0] = float(on_foe[foe][0]) + dmg
@@ -1535,7 +1555,7 @@ func _shoot(id: String, g: Dictionary) -> void:
 				struck = foe
 				struck_head = head
 			elif game:
-				game.hit_world(col, end, hit.normal, dir, float(g.dmg) * Weapons.falloff(id, origin.distance_to(end)) * dmg_mul)
+				game.hit_world(col, end, hit.normal, dir, float(g.dmg) * Weapons.falloff(id, origin.distance_to(end)) * shot_mul())
 		ends.append(end)
 		if paint and balls.size() < 3:
 			balls.append([end, hit.normal if hit else Vector3.ZERO, struck, struck_head])
