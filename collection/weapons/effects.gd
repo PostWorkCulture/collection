@@ -88,6 +88,9 @@ static func _burst(world: Node, pos: Vector3, mesh: Mesh, amount: int, life: flo
 	# a new emitter is already emitting: it would go off where it is added, at the map's middle, before it is put in
 	# its place, and a burst that comes out all at once is then spent. Off till it is placed (_burst, glass_shards, shell).
 	p.emitting = false
+	# (19 Dec, the fps review) no shadow: a few drops or specks a few cm across cast none you could see, and each burst
+	# was drawn into the sun's two shadow maps as well, on every hit of every gunfight
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = amount
@@ -134,7 +137,21 @@ static func hit_spray(world: Node, pos: Vector3, dir: Vector3, big := false) -> 
 
 ## a bullet hitting a wall or floor: a few grey dust specks
 static func impact(world: Node, pos: Vector3, normal: Vector3) -> void:
+	if _far(world, pos):
+		return
 	_burst(world, pos + normal * 0.04, _drop_mesh(0.018, Color(0.7, 0.69, 0.66)), 3, 0.3, Vector2(1.2, 2.6), 9.0, normal, 35.0)
+
+## (19 Dec, the fps review) whether a hit is so far from the camera that its chips, specks and sparks (2-5 cm) would be
+## under a pixel at 1080p (about 8 cm a pixel at 60 m): those aren't made there, the puff and the ring still are. Bots'
+## fights across the map made every bit of every hit, each a node of its own. Looking through sights or a scope (a
+## narrower view) the distance grows with the zoom
+const IMPACT_FAR := 60.0
+static func _far(world: Node, pos: Vector3) -> bool:
+	var cam: Camera3D = world.get_viewport().get_camera_3d() if world.is_inside_tree() else null
+	if cam == null:
+		return false
+	var reach := IMPACT_FAR * clampf(tan(deg_to_rad(35.0)) / tan(deg_to_rad(cam.fov * 0.5)), 1.0, 10.0)
+	return cam.global_position.distance_squared_to(pos) > reach * reach
 
 ## a soft dust cloud where something heavy lands (the Valley's felled trees)
 static func dust_puff(world: Node, pos: Vector3, size: float) -> void:
@@ -164,6 +181,7 @@ static func _glass_mesh() -> Mesh:
 static func glass_shards(world: Node, pos: Vector3, size: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (19 Dec: as _burst)
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.amount = 60
@@ -208,6 +226,7 @@ static func muzzle_flash(world: Node, pos: Vector3, dir := Vector3.ZERO, size :=
 static func shell(world: Node, pos: Vector3, right: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.emitting = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (19 Dec: as _burst)
 	p.one_shot = true
 	p.explosiveness = 1.0
 	p.amount = 1
@@ -256,13 +275,15 @@ static func impact_on(world: Node, pos: Vector3, normal: Vector3, surf: String) 
 	var s: Dictionary = SURF.get(surf, SURF.plaster)
 	var at := pos + normal * 0.03
 	var heavy := surf == "wood" or surf == "dirt"
-	_burst(world, at, Fx.shard_mesh(0.055 if heavy else 0.045, s.chip), 6 if heavy else 5, 0.5, Vector2(1.6, 3.8), 11.0, normal, 42.0, Vector2(0.5, 1.3),
-		null, 720.0)
+	var far := _far(world, pos)
+	if not far:
+		_burst(world, at, Fx.shard_mesh(0.055 if heavy else 0.045, s.chip), 6 if heavy else 5, 0.5, Vector2(1.6, 3.8), 11.0, normal, 42.0, Vector2(0.5, 1.3),
+			null, 720.0)
 	_burst(world, at, _puff_mesh(s.dust), 2, 0.5, Vector2(0.3, 0.8), -0.2, normal, 30.0, Vector2(0.18, 0.32) * float(s.puff), _fade_ramp())
 	if surf == "leaves":
 		return
 	fx(world).ring(pos, normal, Color(1.0, 0.94, 0.82, 0.55), 0.03, 0.15 if heavy else 0.19, 0.13)
-	if surf == "metal" or surf == "stone":
+	if (surf == "metal" or surf == "stone") and not far:
 		_burst(world, at, Fx.spark_mesh(), 5 if surf == "metal" else 3, 0.22, Vector2(3.5, 8.0), 12.0, normal, 50.0, Vector2(0.22, 0.5), _spark_ramp(),
 			0.0, true)
 
