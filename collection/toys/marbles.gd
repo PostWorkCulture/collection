@@ -51,6 +51,9 @@ func _build() -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.3   # (glossy, but its colours and their swirl still read: at 0.12 the room's light washed them out)
 	mat.metallic_specular = 0.6
+	mat.clearcoat_enabled = true   # (glass: a sharp glint over the colour, which a low roughness alone washed out)
+	mat.clearcoat = 0.7
+	mat.clearcoat_roughness = 0.08
 	for i in COUNT:
 		var n := Node3D.new()
 		n.name = "Marble%d" % (i + 1)

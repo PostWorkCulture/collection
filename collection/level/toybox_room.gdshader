@@ -9,6 +9,12 @@
 // 6 building bricks: 2 x 1 x 1 m plastic bricks in a running bond, a stud on every metre of their tops
 // 7 books: `print` 0 a row standing on a shelf (spines west, their tops the pages' edges), 1 a stack lying flat
 // 8 enamel: plain and glossy (the lamp, metal)
+// 9 card: corrugated cardboard (the box fort, the shoeboxes): its flutes, a band of tape where two boxes are stacked,
+//   a printed "this way up" mark now and then
+// 10 modules: a toy built of plastic sections `size` m tall, one colour after another (the marble run's tower)
+// 11 dollhouse: round `centre`: painted boards outside, a wallpaper of its own in each room (by storey and room), white
+//   skirting and picture rail, a chequered floor on each storey, shingles on the roof
+// 12 toy paint: glossy paint in the mesh's own corner colours (the rides and the toys that harm, toys/toy_parts.gd)
 // Upright faces use (along the face, up); floors and tops (x, z).
 // The bevels, puffs and studs lean the normal by the pattern's own slope (worked out, not from screen-space
 // differences: the Cove's shader, the third review, 11 Dec, found those break into blocks close up).
@@ -211,11 +217,18 @@ void fragment() {
 		boards(q, size, 64.0, id, edge, gd, grain, knot);
 		float vis = clamp(0.15 / max(aa, 1e-4), 0.0, 1.0);
 		float seam = (1.0 - smoothstep(0.02, 0.05 + aa, edge)) * vis;
-		col *= (1.0 - tint) + 2.0 * tint * id;
-		col *= 0.85 + 0.2 * grain;
-		col *= 0.95 + 0.1 * wash;
-		col = mix(col, col * vec3(0.5, 0.4, 0.33), knot * 0.6);
-		col *= 1.0 - 0.45 * seam;
+		if (print == 2) {   // painted: the grain only just shows through
+			col *= (1.0 - tint * 0.4) + 0.8 * tint * id;
+			col *= 0.95 + 0.07 * grain;
+			col *= 0.96 + 0.07 * wash;
+			col *= 1.0 - 0.3 * seam;
+		} else {
+			col *= (1.0 - tint) + 2.0 * tint * id;
+			col *= 0.85 + 0.2 * grain;
+			col *= 0.95 + 0.1 * wash;
+			col = mix(col, col * vec3(0.5, 0.4, 0.33), knot * 0.6);
+			col *= 1.0 - 0.45 * seam;
+		}
 		vec2 gp = lie ? gd : gd.yx;
 		tilt = gp * (1.0 - smoothstep(0.0, 0.14, edge)) * 0.3 * near;
 		r = rough - 0.08 * grain;
@@ -358,6 +371,101 @@ void fragment() {
 			}
 		}
 	} else if (pattern == 8) {
+		col *= 0.97 + 0.05 * wash;
+	} else if (pattern == 9) {
+		float fl = sin((flat_face ? p.x : p.y) * 3.1416 / 0.11);       // the flutes: level on a wall
+		col *= mix(1.0, 0.95 + 0.05 * fl, nearw);
+		col *= 0.9 + 0.15 * wash;
+		col *= 0.96 + 0.07 * vnoise(p * 2.6 + seed);
+		r = 0.93;
+		if (!flat_face) {
+			// packing tape where the box above stands on the box below
+			float tape = (1.0 - smoothstep(0.36, 0.4 + aa, abs(wpos.y - 7.4)));
+			col = mix(col, col * vec3(0.8, 0.74, 0.66) + vec3(0.02), tape * 0.85);
+			r = mix(r, 0.28, tape);
+			// "this way up": two arrows over a bar, printed here and there
+			float cell = floor(p.x / 12.0);
+			vec2 q = vec2(fract(p.x / 12.0) * 12.0 - 6.0, wpos.y - 2.1) / 0.8;
+			float ax = abs(abs(q.x) - 0.85);
+			float ink = step(ax, 0.16) * step(-1.0, q.y) * step(q.y, 0.25);
+			ink = max(ink, step(0.25, q.y) * step(q.y, 1.1) * step(ax, (1.1 - q.y) * 0.62));
+			ink = max(ink, step(abs(q.x), 1.75) * step(-1.5, q.y) * step(q.y, -1.22));
+			ink *= step(0.45, hash(vec2(cell, 3.0 + seed))) * clamp(0.3 / max(aa, 1e-4), 0.0, 1.0);
+			col = mix(col, colour2.rgb, ink * 0.8);
+		}
+	} else if (pattern == 10) {
+		if (!flat_face) {
+			float band = floor(wpos.y / size);
+			float f = fract(wpos.y / size) * size;
+			float sel = mod(band, 3.0);
+			col = sel < 0.5 ? colour.rgb : (sel < 1.5 ? colour2.rgb : colour3.rgb);
+			float e = min(f, size - f);
+			float vis = clamp(0.2 / max(aa, 1e-4), 0.0, 1.0);
+			col *= 1.0 - 0.45 * (1.0 - smoothstep(0.04, 0.09 + aa, e)) * vis;
+			col *= 1.0 + 0.07 * (smoothstep(0.09, 0.13, e) - smoothstep(0.16, 0.3, e)) * near;
+			// upright ribs, moulded in
+			float rb = abs(fract(p.x / 2.0) - 0.5) * 2.0;
+			col *= 1.0 - 0.1 * (1.0 - smoothstep(0.04, 0.09, rb)) * near;
+			tilt.y = (1.0 - smoothstep(0.0, 0.14, e)) * (f < size * 0.5 ? 1.0 : -1.0) * 0.5 * near;
+		}
+		col *= 0.96 + 0.06 * wash;
+	} else if (pattern == 11) {
+		float storey = floor((wpos.y + 0.3) / 9.0);
+		float fy = wpos.y - storey * 9.0;
+		vec3 white = colour2.rgb;
+		vec3 rel = wpos - centre;
+		if (flat_face) {
+			if (n.y < 0.0) {
+				col = white * (0.9 + 0.07 * wash);
+			} else if (wpos.y > 26.0) {
+				// the roof: shingles in rows, each its own shade
+				float row = floor(p.y / 1.2);
+				float sx = p.x / 1.7 + 0.5 * mod(row, 2.0);
+				vec2 f = vec2(fract(sx), fract(p.y / 1.2));
+				float id = hash(vec2(floor(sx), row) + seed);
+				col = colour3.rgb * (0.86 + 0.24 * id);
+				float e = min(min(f.x, 1.0 - f.x) * 1.7, min(f.y, 1.0 - f.y) * 1.2);
+				col *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.08 + aa, e)) * clamp(0.2 / max(aa, 1e-4), 0.0, 1.0);
+				col *= 0.9 + 0.1 * f.y;
+				r = 0.8;
+			} else {
+				// a chequered floor, its colour the storey's
+				float ch = mod(floor(p.x / 1.5) + floor(p.y / 1.5), 2.0);
+				vec3 fc = storey < 0.5 ? srgb(vec3(0.56, 0.72, 0.84)) : (storey < 1.5 ? srgb(vec3(0.92, 0.72, 0.6)) : srgb(vec3(0.66, 0.82, 0.7)));
+				col = mix(white, fc, ch * 0.85) * (0.94 + 0.08 * wash);
+				r = 0.45;
+			}
+		} else if (abs(n.z) > 0.7 && rel.z < -5.8) {
+			col = white * (0.94 + 0.06 * wash);          // the open front: the walls' and floors' edges, painted white
+			r = 0.5;
+		} else if (abs(rel.x) > 11.6 && rel.x * n.x > 0.0) {
+			// outside: painted boards lying level, a white board up each corner
+			float f = fract(wpos.y / 0.9);
+			col *= 0.9 + 0.12 * f;
+			col *= 1.0 - 0.4 * (1.0 - smoothstep(0.03, 0.08 + aa * 1.2, f)) * clamp(0.2 / max(aa, 1e-4), 0.0, 1.0);
+			col = mix(col, white, step(5.2, abs(rel.z)));
+			col *= 0.95 + 0.08 * wash;
+			tilt.y = (1.0 - smoothstep(0.0, 0.1, f)) * 0.5 * near;
+			r = 0.6;
+		} else {
+			// a room's wallpaper: its colour by storey and room, a small sprig print, skirting and picture rail
+			float room_i = clamp(floor((rel.x + 12.0) / 8.0), 0.0, 2.0);
+			float pick = floor(hash(vec2(room_i * 3.0 + storey, 2.0 + seed)) * 5.0);
+			vec3 wc = pick < 1.0 ? srgb(vec3(0.95, 0.85, 0.6)) : (pick < 2.0 ? srgb(vec3(0.71, 0.84, 0.9)) : (pick < 3.0 ? srgb(vec3(0.93, 0.74, 0.76))
+					: (pick < 4.0 ? srgb(vec3(0.74, 0.87, 0.76)) : srgb(vec3(0.82, 0.77, 0.9)))));
+			vec2 g = vec2(p.x / 1.1, fy / 1.1);
+			g.x += 0.5 * mod(floor(g.y), 2.0);
+			float sprig = 1.0 - smoothstep(0.13, 0.17 + aa, length(fract(g) - 0.5));
+			col = mix(wc, mix(wc, white, 0.75), sprig * (1.0 - smoothstep(20.0, 45.0, dist)));
+			col *= 0.95 + 0.07 * wash;
+			float trim = 1.0 - smoothstep(0.78, 0.82, fy);
+			trim = max(trim, 1.0 - smoothstep(0.12, 0.16, abs(fy - 6.4)));
+			trim = max(trim, step(fy, 0.0) + step(8.45, fy));
+			col = mix(col, white, clamp(trim, 0.0, 1.0));
+			r = mix(0.9, 0.5, clamp(trim, 0.0, 1.0));
+		}
+	} else if (pattern == 12) {
+		col = pow(COLOR.rgb, vec3(2.2)) * colour.rgb;
 		col *= 0.97 + 0.05 * wash;
 	} else {
 		col *= 0.93 + 0.11 * wash;

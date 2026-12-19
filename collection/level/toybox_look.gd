@@ -27,6 +27,12 @@ const CLOTH := 5
 const BRICKS := 6
 const BOOKS := 7
 const ENAMEL := 8
+const CARD := 9
+const MODULES := 10
+const HOUSE := 11
+const TOY := 12
+
+const DOLLHOUSE := Vector3(-20.0, 0.0, 59.0)   # its middle (the shader's `centre` for HOUSE)
 
 ## the window in the north wall: x0, x1, y0, y1 of its opening; its glazing bars (3 panes by 2)
 const WIN := [-2.0, 44.0, 27.0, 60.0]
@@ -91,10 +97,25 @@ static func finish(k, which: String, rug := Vector3.ZERO) -> void:
 			# the lamp: teal enamel; bare metal
 			"brass": make(ENAMEL, Color("#2f8496"), {"rough": 0.3}),
 			"metal": make(ENAMEL, Color("#8a9199"), {"rough": 0.4, "metal": 0.6}),
-			# the toys and the hidden places, not dressed yet (phase 5): their grey-box colours
-			"blue": _plain("#6f8fd0"), "navy": _plain("#4e73ad"), "sand": _plain("#cfae7c"), "coral": _plain("#e79aa9"),
-			"yellow": _plain("#f2cf5e"), "mint": _plain("#9fd0b4"), "stone": _plain("#b9b4aa"), "leaf": _plain("#7d9c84"),
-			"tile": _plain("#b4505a"), "slate_dark": _plain("#6f8fd0"), "bloom2": _plain("#d9534a"), "cream": _plain("#ece4d2")}
+			# the toys (phase 5). Cardboard: the box fort and the den's shoeboxes
+			"sand": make(CARD, Color("#c9a574"), {"colour2": Color("#8a4f3a"), "rough": 0.93}),
+			# the dollhouse: pink boards outside, a wallpaper to each room, a plum roof
+			"coral": make(HOUSE, Color("#e79aa9"), {"colour2": Color(C_WHITE), "colour3": Color("#8c6a8e"), "centre": DOLLHOUSE, "rough": 0.7}),
+			# the toy chest and the rocking horse: painted wood
+			"navy": make(WOOD, Color("#4e73ad"), {"print": 2, "rough": 0.42, "size": 3.2, "tint": 0.1, "seed": 6.0}),
+			"cream": make(WOOD, Color("#e9e2d0"), {"print": 2, "rough": 0.45, "size": 3.0, "tint": 0.08, "seed": 9.0}),
+			# the marble run: plastic sections, yellow, mint and pink; its slide and chute
+			"yellow": make(MODULES, Color("#f2cf5e"), {"colour2": Color("#9fd0b4"), "colour3": Color("#e79aa9"), "size": 5.0, "rough": 0.3}),
+			"mint": make(ENAMEL, Color("#9fd0b4"), {"rough": 0.3}),
+			# the building blocks out on the floor: painted wood, a colour each
+			"blue": make(WOOD, Color("#5b82c4"), {"print": 2, "rough": 0.4, "size": 6.0, "tint": 0.06}),
+			"bloom2": make(WOOD, Color("#d9534a"), {"print": 2, "rough": 0.4, "size": 6.0, "tint": 0.06, "seed": 2.0}),
+			"leaf": make(WOOD, Color("#7fae8c"), {"print": 2, "rough": 0.4, "size": 6.0, "tint": 0.06, "seed": 4.0}),
+			"tile": make(WOOD, Color("#e9b84a"), {"print": 2, "rough": 0.4, "size": 6.0, "tint": 0.06, "seed": 7.0}),
+			"slate_dark": make(WOOD, Color("#e79aa9"), {"print": 2, "rough": 0.4, "size": 6.0, "tint": 0.06, "seed": 11.0}),
+			# the truck's road (a play mat's grey), the suitcase's leather
+			"stone": _plain("#666b73", 0.9),
+			"cobble": _plain("#a9744a", 0.55)}
 	elif which == "dress":
 		var glow := StandardMaterial3D.new()   # the lamp's bulb and the inside of its shade, the landing under the door
 		glow.albedo_color = Color("#fff1d0")
@@ -119,6 +140,41 @@ static func finish(k, which: String, rug := Vector3.ZERO) -> void:
 			"mint": _plain("#9fd0b4", 0.5), "bloom": _plain("#e8846f", 0.6), "bloom2": _plain("#5b82c4", 0.6),
 			"yellow": _plain("#e9b84a", 0.6), "sand": _plain("#d9b98a", 0.8), "slate": _plain("#3a3f47", 0.5),
 			"lamp": glow}
+	elif which == "toys":
+		# what the toys and the hidden places are dressed in (toybox_toys.gd): nothing solid
+		var glow := StandardMaterial3D.new()   # paper lanterns, the torch's glass
+		glow.albedo_color = Color("#fff1d0")
+		glow.emission_enabled = true
+		glow.emission = Color(1.0, 0.84, 0.56)
+		glow.emission_energy_multiplier = 1.8
+		t = {"white": make(ENAMEL, Color(C_WHITE), {"rough": 0.4}),
+			"cream": _plain("#f1ece0", 0.85),                # paper
+			"sand": make(CARD, Color("#c9a574"), {"colour2": Color("#8a4f3a"), "rough": 0.93}),
+			"wood": make(WOOD, wood_l, {"rough": 0.5, "size": 1.2, "tint": 0.08}),
+			"wood_dark": make(WOOD, wood_d, {"rough": 0.5, "size": 1.2, "tint": 0.1, "seed": 3.0}),
+			"red": make(ENAMEL, Color("#d9534a"), {"rough": 0.32}),
+			"blue": make(ENAMEL, Color("#5b82c4"), {"rough": 0.32}),
+			"yellow": make(ENAMEL, Color("#e9b84a"), {"rough": 0.32}),
+			"mint": make(ENAMEL, Color("#9fd0b4"), {"rough": 0.32}),
+			"coral": make(ENAMEL, Color("#e79aa9"), {"rough": 0.32}),
+			"navy": make(ENAMEL, Color("#4e73ad"), {"rough": 0.35}),
+			"sage": make(ENAMEL, Color("#5fae6c"), {"rough": 0.32}),
+			"slate": make(ENAMEL, Color("#3a3f47"), {"rough": 0.5}),
+			"metal": make(ENAMEL, Color("#b9bec4"), {"rough": 0.3, "metal": 0.8}),
+			"berry": _plain("#7a4a30", 0.6),                 # leather straps
+			"stone": _plain("#e4e0d6", 0.8),                 # the road's painted lines
+			"turf": _plain("#c8423b", 0.95),                 # crayon
+			"slate_plum": _plain("#9a958f", 1.0),            # dust
+			"rock": make(WOOD, Color("#e9e2d0"), {"print": 2, "rough": 0.45, "size": 3.0, "tint": 0.08, "seed": 9.0}),   # the horse's head
+			# cloth: four coats, the slipper, the sock, the shoe
+			"leaf": make(CLOTH, Color("#6f9a7c"), {"colour2": Color("#a9c8b2"), "print": 4, "size": 0.0}),
+			"tile": make(CLOTH, Color("#b4505a"), {"colour2": Color("#f0d6d2"), "print": 3, "size": 0.0}),
+			"slate_dark": make(CLOTH, Color("#4e73ad"), {"colour3": Color("#b8c9ea"), "size": 2.4}),
+			"bloom": make(CLOTH, Color("#e79aa9"), {"colour2": Color("#f6eee6"), "print": 2, "size": 0.0}),
+			"bloom2": make(CLOTH, Color("#d98a6a"), {"colour2": Color("#f3d9c6"), "print": 3, "size": 0.0}),
+			"trim": make(CLOTH, Color("#f3efe6"), {"colour2": Color("#d9534a"), "print": 4, "size": 0.0}),
+			"slate_sage": make(CLOTH, Color("#5b82c4"), {"size": 0.0}),
+			"lamp": glow}
 	else:
 		t = {"leaf": _plain("#4c9638", 0.95), "sage": _plain("#3b7f3f", 0.95)}
 	for f in t:
@@ -128,9 +184,9 @@ static func finish(k, which: String, rug := Vector3.ZERO) -> void:
 static func surfaces(k) -> void:
 	for f: String in k._body:
 		var b: Node = k._body[f]
-		if f in ["turf", "trim", "bloom", "slate"]:
+		if f in ["turf", "trim", "bloom", "slate"]:   # (trim: the bedding, and the coats, slippers and sock, toybox.gd _c)
 			b.set_meta("surface", "carpet")
-		elif f in ["red", "rock", "bloom2", "metal", "brass"]:   # plastic and metal
+		elif f in ["red", "rock", "yellow", "mint", "metal", "brass"]:   # plastic and metal
 			b.set_meta("surface", "tile")
 		else:   # painted wood, wooden blocks, books and card: the Cove's names say stone or grass
 			b.set_meta("surface", "wood")

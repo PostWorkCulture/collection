@@ -2,7 +2,7 @@ extends Node3D
 ## The wooden train (docs/collection/plan_toybox.md section 4; reusable): an engine and three open wagons round a
 ## loop of track (toys/toy_track.gd), stopping at its stations. You run straight onto a wagon (its floor is under
 ## fighter.gd's STEP) and it carries you, a moving floor as the boats are. The engine moves whoever is on the track
-## to one side and does no harm. Plain blocks for now: the art pass dresses it.
+## to one side and does no harm. Painted wood: its boiler's bands, dome, funnel, cab windows, buffers and coupling rods.
 ##   var tr := Train.make(track, ["#d9534a", "#6f8fd0", "#f2cf5e", "#9fd0b4"])   # engine, wagons
 ##   tr.ahead = track.lap * 0.5            # a second train on the same track, half a lap on
 ##   level.add_child(tr)                   # AFTER the bots' navmesh is baked (boat.gd says why)
@@ -61,29 +61,68 @@ func _build(colours: Array) -> void:
 func _engine(b: AnimatableBody3D, st: SurfaceTool, col: Color) -> void:
 	var dark := col.darkened(0.35)
 	var trim := Color("#f2cf5e")
+	var black := Color("#3d3a36")
+	var glass := Color("#cfe3f5")
+	var red := Color("#d9534a")
 	Parts.box(st, Vector3(0, 0.6, 0), Vector3(2.4, 0.5, ENGINE), dark)
+	for sx: float in [-1.0, 1.0]:   # the running board's edge
+		Parts.box(st, Vector3(1.21 * sx, 0.8, 0), Vector3(0.06, 0.1, ENGINE), trim)
+	# the boiler, its bands and its smokebox door
 	Parts.cyl(st, Vector3(0, 1.75, -2.3), Vector3(0, 1.75, 0.65), 0.95, col, 18)
+	for z: float in [-1.75, -0.95, -0.15]:
+		Parts.cyl(st, Vector3(0, 1.75, z - 0.07), Vector3(0, 1.75, z + 0.07), 0.985, trim, 18)
+	Parts.cyl(st, Vector3(0, 1.75, -2.42), Vector3(0, 1.75, -2.3), 0.97, black, 18)
+	Parts.cyl(st, Vector3(0, 1.75, -2.47), Vector3(0, 1.75, -2.42), 0.62, dark, 14)
+	Parts.ball(st, Vector3(0, 1.75, -2.5), 0.12, trim, 8, 5)
+	Parts.cyl(st, Vector3(0, 2.75, -2.25), Vector3(0, 2.75, -2.5), 0.2, black, 10)   # its lamp
+	Parts.cyl(st, Vector3(0, 2.75, -2.5), Vector3(0, 2.75, -2.54), 0.15, Color("#fff3c4"), 10)
+	# the cab: windows each side and two round ones looking forward, its roof
 	Parts.box(st, Vector3(0, 1.95, 1.55), Vector3(2.4, 2.2, 1.9), col)
+	for sx: float in [-1.0, 1.0]:
+		Parts.box(st, Vector3(1.2 * sx, 2.4, 1.55), Vector3(0.05, 0.85, 1.15), glass)
+		Parts.box(st, Vector3(1.21 * sx, 2.4, 1.55), Vector3(0.05, 0.85, 0.08), trim)
+		Parts.cyl(st, Vector3(0.75 * sx, 2.6, 0.62), Vector3(0.75 * sx, 2.6, 0.57), 0.3, glass, 12)
+	Parts.box(st, Vector3(0, 2.4, 2.5), Vector3(1.3, 0.85, 0.05), glass)
 	Parts.box(st, Vector3(0, 3.15, 1.55), Vector3(2.7, 0.2, 2.3), dark)
-	Parts.cyl(st, Vector3(0, 2.6, -1.6), Vector3(0, 3.5, -1.6), 0.32, dark, 12)
-	Parts.cyl(st, Vector3(0, 3.5, -1.6), Vector3(0, 3.7, -1.6), 0.45, trim, 12)
-	Parts.cyl(st, Vector3(0, 2.6, -0.3), Vector3(0, 3.0, -0.3), 0.3, trim, 12)
-	Parts.box(st, Vector3(0, 0.6, -ENGINE * 0.5 - 0.1), Vector3(2.4, 0.4, 0.2), trim)
+	Parts.box(st, Vector3(0, 3.28, 1.55), Vector3(2.3, 0.1, 1.9), dark)
+	# its funnel, dome and whistle
+	Parts.cone(st, Vector3(0, 2.6, -1.6), Vector3(0, 3.4, -1.6), 0.3, 0.34, black, 12)
+	Parts.cone(st, Vector3(0, 3.4, -1.6), Vector3(0, 3.75, -1.6), 0.34, 0.52, black, 12)
+	Parts.cyl(st, Vector3(0, 3.75, -1.6), Vector3(0, 3.85, -1.6), 0.55, trim, 12)
+	Parts.cyl(st, Vector3(0, 2.6, -0.5), Vector3(0, 2.8, -0.5), 0.36, trim, 12)
+	Parts.ball(st, Vector3(0, 2.8, -0.5), 0.36, trim, 12, 6)
+	Parts.cyl(st, Vector3(0, 2.6, 0.25), Vector3(0, 3.05, 0.25), 0.08, trim, 8)
+	# its buffer beam and buffers, and a coupling hook behind
+	Parts.box(st, Vector3(0, 0.6, -ENGINE * 0.5 - 0.1), Vector3(2.4, 0.4, 0.2), red)
+	for sx: float in [-1.0, 1.0]:
+		Parts.cyl(st, Vector3(0.8 * sx, 0.6, -ENGINE * 0.5 - 0.2), Vector3(0.8 * sx, 0.6, -ENGINE * 0.5 - 0.4), 0.09, black, 8)
+		Parts.cyl(st, Vector3(0.8 * sx, 0.6, -ENGINE * 0.5 - 0.4), Vector3(0.8 * sx, 0.6, -ENGINE * 0.5 - 0.46), 0.2, black, 10)
+	Parts.box(st, Vector3(0, 0.5, ENGINE * 0.5 + 0.2), Vector3(0.18, 0.14, 0.5), black)
+	# its wheels, their red hubs, and the rod that joins them
 	for sx: float in [-1.0, 1.0]:
 		for z: float in [-1.6, 0.0, 1.6]:
-			Parts.cyl(st, Vector3(1.2 * sx, 0.55, z), Vector3(1.38 * sx, 0.55, z), 0.55, Color("#3d3a36"), 14)
+			Parts.wheel(st, Vector3(1.2 * sx, 0.55, z), Vector3(sx, 0, 0), 0.55, 0.18, black, red)
+		Parts.box(st, Vector3(1.47 * sx, 0.42, 0), Vector3(0.05, 0.1, 3.5), Color("#b9bec4"))
 	Parts.solid(b, Vector3(0, 1.4, -0.6), Vector3(2.4, 2.6, 3.8))
 	Parts.solid(b, Vector3(0, 1.7, 1.55), Vector3(2.5, 3.1, 1.9))
 
 func _wagon(b: AnimatableBody3D, st: SurfaceTool, col: Color) -> void:
 	var dark := col.darkened(0.3)
+	var black := Color("#3d3a36")
+	var trim := Color("#f2cf5e")
 	Parts.box(st, Vector3(0, FLOOR - 0.15, 0), Vector3(WIDTH, 0.3, WAGON), col)
+	for i in 5:   # its floor's planks (drawn lines, flat)
+		Parts.box(st, Vector3(-1.04 + 0.52 * i, FLOOR + 0.004, 0), Vector3(0.04, 0.008, WAGON - 0.4), dark)
+	for sx: float in [-1.0, 1.0]:   # a stripe along each side
+		Parts.box(st, Vector3((WIDTH * 0.5 + 0.01) * sx, FLOOR - 0.15, 0), Vector3(0.03, 0.12, WAGON - 0.5), trim)
 	for sz: float in [-1.0, 1.0]:
 		var c := Vector3(0, FLOOR + 0.3, (WAGON * 0.5 - 0.1) * sz)
 		Parts.box(st, c, Vector3(WIDTH, 0.6, 0.2), dark)
+		Parts.box(st, c + Vector3(0, 0.32, 0), Vector3(WIDTH + 0.06, 0.08, 0.26), trim)   # the end board's cap
 		Parts.solid(b, c, Vector3(WIDTH, 0.6, 0.2))
+		Parts.box(st, Vector3(0, 0.4, (WAGON * 0.5 + 0.2) * sz), Vector3(0.18, 0.14, 0.5), black)   # its coupling
 		for sx: float in [-1.0, 1.0]:
-			Parts.cyl(st, Vector3(1.2 * sx, 0.4, 1.3 * sz), Vector3(1.36 * sx, 0.4, 1.3 * sz), 0.4, Color("#3d3a36"), 12)
+			Parts.wheel(st, Vector3(1.2 * sx, 0.4, 1.3 * sz), Vector3(sx, 0, 0), 0.4, 0.16, black, trim)
 	Parts.solid(b, Vector3(0, FLOOR * 0.5 + 0.05, 0), Vector3(WIDTH, FLOOR - 0.1, WAGON))
 
 func _ready() -> void:

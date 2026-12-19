@@ -47,14 +47,41 @@ func _build(col: Color) -> void:
 	body = Parts.body("Body", "metal")
 	var st := Parts.begin()
 	var dark := Color("#3d3a36")
+	var glass := Color("#9fc4ea")
+	var red := Color("#d9534a")
+	var chrome := Color("#b9bec4")
+	var fz := -LENGTH * 0.5
+	var cz := fz + CAB * 0.5
 	Parts.box(st, Vector3(0, 0.75, 0), Vector3(WIDTH, 0.7, LENGTH), col.darkened(0.25))
-	Parts.box(st, Vector3(0, BED + 0.8, -LENGTH * 0.5 + CAB * 0.5), Vector3(WIDTH, 1.6, CAB), col)
-	Parts.box(st, Vector3(0, BED + 1.0, -LENGTH * 0.5 - 0.01), Vector3(WIDTH - 0.5, 0.7, 0.04), Color("#6f8fd0"))
-	Parts.box(st, Vector3(0, 0.7, -LENGTH * 0.5 - 0.12), Vector3(WIDTH + 0.2, 0.5, 0.24), dark)
-	Parts.cyl(st, Vector3(0.9, BED + 1.6, -LENGTH * 0.5 + CAB - 0.3), Vector3(0.9, BED + 3.4, -LENGTH * 0.5 + CAB - 0.3), 0.05, dark, 6)   # its aerial
+	for sx: float in [-1.0, 1.0]:   # a red flash along each side, and the bed's ribs (drawn lines)
+		Parts.box(st, Vector3((WIDTH * 0.5 + 0.01) * sx, 0.85, 0.6), Vector3(0.03, 0.22, LENGTH - 2.4), red)
+	for i in 6:
+		Parts.box(st, Vector3(0, BED + 0.004, fz + CAB + 0.55 + 0.8 * i), Vector3(WIDTH - 0.3, 0.008, 0.06), col.darkened(0.45))
+	# the cab: windscreen, side and back windows, a roof with a bar of lamps
+	Parts.box(st, Vector3(0, BED + 0.8, cz), Vector3(WIDTH, 1.6, CAB), col)
+	Parts.box(st, Vector3(0, BED + 1.0, fz - 0.01), Vector3(WIDTH - 0.5, 0.7, 0.04), glass)
+	Parts.box(st, Vector3(0, BED + 1.0, fz + CAB + 0.01), Vector3(WIDTH - 0.9, 0.6, 0.04), glass)
+	for sx: float in [-1.0, 1.0]:
+		Parts.box(st, Vector3((WIDTH * 0.5 + 0.01) * sx, BED + 1.0, cz), Vector3(0.04, 0.7, CAB - 0.6), glass)
+		Parts.box(st, Vector3((WIDTH * 0.5 + 0.02) * sx, BED + 0.3, cz), Vector3(0.04, 0.3, CAB - 0.5), red)
+	Parts.box(st, Vector3(0, BED + 1.64, cz), Vector3(WIDTH + 0.1, 0.1, CAB + 0.1), col.darkened(0.25))
+	Parts.box(st, Vector3(0, BED + 1.78, cz - 0.3), Vector3(WIDTH - 0.6, 0.18, 0.22), dark)
+	# its grille and bumper, tail lamps, twin exhausts and aerial
+	Parts.box(st, Vector3(0, BED + 0.28, fz - 0.02), Vector3(1.2, 0.42, 0.05), dark)
+	for i in 3:
+		Parts.box(st, Vector3(0, BED + 0.14 + 0.14 * i, fz - 0.05), Vector3(1.1, 0.04, 0.03), chrome)
+	Parts.box(st, Vector3(0, 0.7, fz - 0.12), Vector3(WIDTH + 0.2, 0.5, 0.24), chrome)
+	Parts.box(st, Vector3(0, 0.7, fz - 0.25), Vector3(WIDTH - 0.6, 0.2, 0.04), dark)
+	for sx: float in [-1.0, 1.0]:
+		Parts.box(st, Vector3(1.0 * sx, 0.85, LENGTH * 0.5 + 0.01), Vector3(0.4, 0.24, 0.04), red)
+		Parts.cyl(st, Vector3(1.15 * sx, BED, fz + CAB + 0.14), Vector3(1.15 * sx, BED + 2.1, fz + CAB + 0.14), 0.1, chrome, 8)
+		Parts.cyl(st, Vector3(1.15 * sx, BED + 2.1, fz + CAB + 0.14), Vector3(1.15 * sx, BED + 2.3, fz + CAB + 0.14), 0.13, dark, 8)
+	Parts.cyl(st, Vector3(0.9, BED + 1.7, fz + CAB - 0.3), Vector3(0.9, BED + 3.4, fz + CAB - 0.3), 0.04, dark, 6)   # its aerial
+	Parts.ball(st, Vector3(0.9, BED + 3.45, fz + CAB - 0.3), 0.1, red, 8, 5)
+	# six fat tyres with their tread, pale hubs
 	for sx: float in [-1.0, 1.0]:
 		for z: float in [-2.3, 1.0, 2.6]:
-			Parts.cyl(st, Vector3(1.05 * sx, 0.62, z), Vector3(1.45 * sx, 0.62, z), 0.62, dark, 16)
+			Parts.wheel(st, Vector3(1.05 * sx, 0.66, z), Vector3(sx, 0, 0), 0.66, 0.5, dark, Color("#f4f1ea"), 12)
 	Parts.show(body, st)
 	Parts.solid(body, Vector3(0, 0.7, 0), Vector3(WIDTH, 0.8, LENGTH))
 	Parts.solid(body, Vector3(0, BED + 0.8, -LENGTH * 0.5 + CAB * 0.5), Vector3(WIDTH, 1.6, CAB))
@@ -62,6 +89,8 @@ func _build(col: Color) -> void:
 	var lamps := Parts.begin()
 	for sx: float in [-1.0, 1.0]:
 		Parts.box(lamps, Vector3(0.85 * sx, 1.25, -LENGTH * 0.5 - 0.03), Vector3(0.5, 0.36, 0.06), Color("#fff3c4"))
+		for k in 2:   # (the roof bar's four)
+			Parts.cyl(lamps, Vector3((0.25 + 0.5 * k) * sx, BED + 1.78, -LENGTH * 0.5 + CAB * 0.5 - 0.41), Vector3((0.25 + 0.5 * k) * sx, BED + 1.78, -LENGTH * 0.5 + CAB * 0.5 - 0.45), 0.08, Color("#fff3c4"), 8)
 	var lm := Parts.show(body, lamps)
 	lm.name = "Lamps"
 	lm.material_override = Parts.lit(Color("#fff3c4"), 2.2)

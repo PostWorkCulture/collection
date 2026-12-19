@@ -67,7 +67,20 @@ func _build() -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:   # its corner posts
 			Parts.box(st, Vector3((SIZE * 0.5 - 0.1) * sx, TALL * 0.5, (SIZE * 0.5 - 0.1) * sz), Vector3(0.32, TALL, 0.32), yellow)
-	Parts.box(st, Vector3(0, TALL * 0.5, -SIZE * 0.5 - 0.02), Vector3(1.6, 1.6, 0.05), blue, Basis(Vector3.FORWARD, PI * 0.25))   # a diamond on its front
+	# harlequin diamonds on every side (blue and yellow), a band round its foot and under its lid
+	for k in 4:
+		var turn := Basis(Vector3.UP, k * PI * 0.5)
+		for i in 3:
+			var x := -1.0 + 1.0 * i
+			Parts.box(st, turn * Vector3(x, TALL * 0.5, -SIZE * 0.5 - 0.02), Vector3(0.82, 0.82, 0.05), blue if i == 1 else yellow, turn * Basis(Vector3.FORWARD, PI * 0.25))
+			if i < 2:
+				for sy: float in [-1.0, 1.0]:
+					Parts.box(st, turn * Vector3(x + 0.5, TALL * 0.5 + 0.58 * sy, -SIZE * 0.5 - 0.02), Vector3(0.4, 0.4, 0.04), Color("#f4f1ea"), turn * Basis(Vector3.FORWARD, PI * 0.25))
+		Parts.box(st, turn * Vector3(0, 0.14, -SIZE * 0.5 - 0.02), Vector3(SIZE - 0.5, 0.28, 0.05), blue, turn)
+		Parts.box(st, turn * Vector3(0, TALL - 0.14, -SIZE * 0.5 - 0.02), Vector3(SIZE - 0.5, 0.28, 0.05), blue, turn)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:   # a round knob on each post's foot
+			Parts.ball(st, Vector3((SIZE * 0.5 - 0.1) * sx, 0.2, (SIZE * 0.5 - 0.1) * sz), 0.26, yellow, 8, 5)
 	Parts.box(st, Vector3(0, TALL - 0.02, 0), Vector3(SIZE - 0.3, 0.04, SIZE - 0.3), dark)                                       # inside, under the lid
 	# the mat: where the glove reaches, with three arrows' worth of stripes pointing out of the box
 	var mz := -(SIZE * 0.5 + reach * 0.5)
@@ -77,18 +90,24 @@ func _build() -> void:
 	Parts.show(self, st)
 	var ls := Parts.begin()
 	Parts.box(ls, Vector3(0, (TOP - TALL) * 0.5, -SIZE * 0.5), Vector3(SIZE + 0.2, TOP - TALL, SIZE + 0.2), yellow)
+	Parts.box(ls, Vector3(0, TOP - TALL + 0.005, -SIZE * 0.5), Vector3(SIZE - 0.5, 0.01, SIZE - 0.5), red)     # its top's panel (flat)
+	Parts.box(ls, Vector3(0, TOP - TALL + 0.012, -SIZE * 0.5), Vector3(1.3, 0.01, 1.3), blue, Basis(Vector3.UP, PI * 0.25))
 	Parts.box(ls, Vector3(0, (TOP - TALL) * 0.5, -SIZE - 0.1), Vector3(0.6, 0.3, 0.1), dark)   # its catch
 	_lid = Parts.part(self, ls, Vector3(0, TALL, SIZE * 0.5), "Lid")
 	var cs := Parts.begin()
 	Parts.cyl(cs, Vector3.ZERO, Vector3(0.5, 0, 0), 0.1, dark, 8)
 	Parts.box(cs, Vector3(0.5, 0.3, 0), Vector3(0.12, 0.7, 0.14), dark)
 	Parts.cyl(cs, Vector3(0.45, 0.6, 0), Vector3(0.95, 0.6, 0), 0.14, yellow, 8)
+	Parts.ball(cs, Vector3(0.95, 0.6, 0), 0.2, yellow, 8, 5)
+	Parts.cyl(cs, Vector3(0.0, 0, 0), Vector3(0.06, 0, 0), 0.3, dark, 10)
 	_crank = Parts.part(self, cs, Vector3(SIZE * 0.5, 1.3, 0), "Crank")
 	# the glove on its spring (out of sight in the box till it goes)
 	var gs := Parts.begin()
-	Parts.box(gs, Vector3(0, 0, -0.2), Vector3(1.7, 1.5, 1.6), red)
-	Parts.box(gs, Vector3(0.95, -0.1, -0.1), Vector3(0.5, 0.7, 0.9), red.darkened(0.15))
-	Parts.box(gs, Vector3(0, 0, 0.8), Vector3(1.3, 1.2, 0.5), Color("#f4f1ea"))
+	# (a boxing glove: a round fist, its thumb, a white cuff with a red band)
+	Parts.ball(gs, Vector3(0, 0, -0.2), 1.0, red, 14, 8, Vector3(0.88, 0.78, 0.84))
+	Parts.ball(gs, Vector3(0.82, -0.12, -0.1), 0.5, red.darkened(0.12), 10, 6, Vector3(0.6, 0.72, 1.0))
+	Parts.cone(gs, Vector3(0, 0, 0.45), Vector3(0, 0, 1.05), 0.66, 0.72, Color("#f4f1ea"), 14)
+	Parts.cyl(gs, Vector3(0, 0, 0.72), Vector3(0, 0, 0.84), 0.735, red, 14)
 	_glove = Parts.part(self, gs, Vector3.ZERO, "Glove")
 	for i in RINGS:
 		var rs := Parts.begin()

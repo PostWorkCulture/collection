@@ -24,6 +24,8 @@ const Robot := preload("res://toys/robot.gd")
 const JackBox := preload("res://toys/jack_box.gd")
 const Marbles := preload("res://toys/marbles.gd")
 const Look := preload("res://level/toybox_look.gd")
+const Toys := preload("res://level/toybox_toys.gd")
+const ToyParts := preload("res://toys/toy_parts.gd")
 
 const HX := 75.0             # the room: x -75..75
 const HZ := 65.0             # z -65..65
@@ -46,6 +48,10 @@ const TRACK_E := 61.0        # its east run: out between the desk's legs, then s
 const TRACK_E2 := 58.0       # here, clear of the bookcase's stair
 ## where the engine stops, in the order the plan names them
 const STATIONS := [["Under-Bed", -62.0, -32.0], ["Fort", -19.0, TRACK_N], ["Desk", 61.0, -30.0], ["Castle Halt", -8.0, TRACK_S]]
+const BLOCKS := [[-23.5, -17.5, 3.0, -20.0, -14.0, "tile"], [-22.5, -19.5, 6.0, 27.0, 30.0, "leaf"], [22.0, 26.0, 4.0, -40.0, -36.0, "bloom2"],
+		[30.0, 34.0, 3.0, 38.0, 44.0, "blue"], [28.9, 31.2, 1.2, 9.0, 17.0, "slate_dark"], [-4.0, 2.0, 2.4, 38.0, 41.0, "leaf"],
+		[14.0, 17.0, 5.0, -34.0, -31.0, "slate_dark"], [-52.0, -46.0, 3.0, 14.0, 20.0, "blue"], [46.0, 49.0, 4.0, 38.0, 44.0, "tile"]]   # x0, x1, height, z0, z1, finish
+const PENCILS := [[-18.0, -6.0, 0.5, -30.0, -29.0], [64.0, 65.0, 0.5, -10.0, 4.0]]
 const ROAD := [33.0, 52.0, -3.0, 29.0]   # the truck's road, east of the rug inside the train's loop: x0, x1, z0, z1
 const CHARGER := Vector3(33.0, 0.0, 13.0)
 const HOOK := Vector3(0.0, CEIL, 0.0)    # the ceiling hook the biplane's string hangs from
@@ -79,6 +85,7 @@ var kit                       # cove_kit.gd: everything in the room
 var shell                     # cove_kit.gd: the room itself (floor, walls, ceiling, the tunnel): casts no shadow
 var dress                     # cove_kit.gd: what is only looked at (toybox_look.gd dress()): nothing solid
 var far                       # cove_kit.gd: outside the window
+var toyk                      # cove_kit.gd: what the toys and the hidden places are dressed in (toybox_toys.gd): nothing solid
 var studs: Array = []         # the castle's tops, for the studs on its bricks: [x0, x1, z0, z1, y, hole]
 var spawns: Array = []
 var shops: Array = []
@@ -133,6 +140,12 @@ func build(lv: Node3D) -> void:
 	fn.name = "Outside"
 	add_child(fn)
 	far = Kit.new(fn)
+	var tn := Node3D.new()
+	tn.name = "ToyDressing"
+	add_child(tn)
+	toyk = Kit.new(tn)
+	Look.finish(toyk, "toys")
+	ToyParts.paint = Look.make(Look.TOY, Color.WHITE, {"rough": 0.36})   # the rides and the toys that harm: glossy paint, and the sun through the window on them
 	Look.finish(shell, "shell")
 	Look.finish(kit, "kit", RUG)
 	Look.finish(dress, "dress")
@@ -158,10 +171,13 @@ func build(lv: Node3D) -> void:
 	await lv.breathe("rides, dangers")
 	Look.dress(self)
 	await lv.breathe("dressing")
+	Toys.dress(self)
+	await lv.breathe("toys")
 	shell.commit()
 	kit.commit()
 	dress.commit()
 	far.commit()
+	toyk.commit()
 	Look.surfaces(kit)
 	for c in sh.get_children() + fn.get_children():
 		if c is GeometryInstance3D:
@@ -179,17 +195,12 @@ func build(lv: Node3D) -> void:
 			# drawn again for every part of the sun's shadow
 			if not String(c.name).trim_prefix("CoveLook_") in ["blue", "navy", "trim", "leaf", "wood_dark", "brass", "mint"]:
 				(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in tn.get_children():   # (the toys' dressing: small, or indoors out of the sun)
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Look.lights(self)
-	# the dark places: a warm light each, no shadows (the fairy lights' and the torch's stand-ins)
-	for l in [[-66.0, 6.5, -46.0, 30.0], [-58.0, 6.5, -16.0, 30.0], [26.0, 14.0, 57.0, 34.0], [66.0, 4.0, -57.0, 14.0], [53.5, 3.6, -57.5, 9.0],
-			[2.0, 5.0, 6.0, 9.0], [-29.0, 5.0, -57.0, 16.0], [-15.0, 5.0, -52.0, 18.0], [-66.0, 6.0, 47.0, 16.0]]:
-		var o := OmniLight3D.new()
-		o.position = Vector3(l[0], l[1], l[2])
-		o.omni_range = float(l[3])
-		o.light_color = Color("#ffd9a0")
-		o.light_energy = 1.4
-		o.shadow_enabled = false
-		add_child(o)
+	Toys.lights(self)   # the dark places: a warm light each, no shadows, at its lantern, fairy lights or torch
 	_spawns_and_shops()
 	_find_spots()
 	await lv.breathe("spots")
@@ -380,7 +391,7 @@ func _bed() -> void:
 	_b(-70.0, -62.0, 0.0, 4.0, -50.0, -45.0, "sand")
 	_b(-58.0, -52.0, 0.0, 3.0, -38.0, -30.0, "sand")
 	_b(-71.0, -66.0, 0.0, 5.0, -24.0, -16.0, "sand")
-	_b(-56.0, -49.0, 0.0, 2.6, -14.0, -10.0, "coral")
+	_c(-56.0, -49.0, 0.0, 2.6, -14.0, -10.0, "trim")    # (the slipper: toybox_toys.gd draws it)
 	places["the den"] = Vector3(-60.0, 0, -26.0)
 	# the duvet's hills, in steps you jump
 	_soft(-70.0, -56.0, 15.0, 16.5, -44.0, -32.0, "navy", 0.6)
@@ -476,7 +487,7 @@ func _chair_and_desk() -> void:
 	_deck(40.0, 54.0, -52.0, -50.0, 27.0, "top", "chair")
 	_stair(Vector3(52.0, 0.0, -19.0), Vector3(52.0, 13.0, -37.8), 3.0, "berry")        # a flight of books up to the seat
 	_stair(Vector3(41.5, 13.0, -44.0), Vector3(54.0, 22.0, -44.0), 2.8, "berry")       # and on up to the desk,
-	_b(54.0, 57.2, 21.6, 22.0, -45.5, -42.5, "yellow")                                 # over a ruler
+	_c(54.0, 57.2, 21.6, 22.0, -45.5, -42.5, "wood")                                   # over a ruler (drawn by toybox_toys.gd)
 	_zip(Vector3(47.0, 13.0, -49.2), 27.0, Vector3(47.0, 27.0, -51.0), Vector3(0, 0, 1))
 	places["the chair's seat"] = Vector3(47.0, 13.0, -42.0)
 	# the desk, 22 m: its top, the drawers' block at the north end (hollow at the ground: the way through from the
@@ -577,15 +588,16 @@ func _wardrobe() -> void:
 	# (played live: you walk north along the shelf into the string, and it sets you down past the hole, by the back wall)
 	_zip(Vector3(36.0, 36.0, 59.7), 48.0, Vector3(36.0, 48.0, 62.0), Vector3(0, 0, -1), "the kite string")
 	# coats: two to the floor and two hung, a forest to fight in; shoes by the door
-	_b(17.5, 20.5, 0.0, 30.0, 54.0, 62.0, "leaf")
-	_b(23.5, 26.5, DOOR_H + 0.4, 30.0, 54.0, 62.0, "tile")
-	_b(29.5, 32.5, 0.0, 30.0, 54.0, 62.0, "slate_dark")
-	_b(36.5, 39.5, DOOR_H + 0.4, 30.0, 52.0, 57.0, "coral")
-	_b(33.5, 40.5, 0.0, 2.6, 50.4, 53.0, "stone")
+	# (colliders only: toybox_toys.gd draws them soft, on their hangers)
+	_c(17.5, 20.5, 0.0, 30.0, 54.0, 62.0, "trim")
+	_c(23.5, 26.5, DOOR_H + 0.4, 30.0, 54.0, 62.0, "trim")
+	_c(29.5, 32.5, 0.0, 30.0, 54.0, 62.0, "trim")
+	_c(36.5, 39.5, DOOR_H + 0.4, 30.0, 52.0, 57.0, "trim")
+	_c(33.5, 40.5, 0.0, 2.6, 50.4, 53.0, "trim")
 	places["inside the wardrobe"] = Vector3(22.0, 0, 58.0)
 	# on top: a suitcase and a toy rocket, and the ribbon down to the castle's keep
-	_b(12.0, 22.0, 48.0, 51.0, 58.0, 64.0, "sand")
-	_b(37.0, 40.0, 48.0, 54.0, 51.0, 54.0, "bloom2")
+	_b(12.0, 22.0, 48.0, 51.0, 58.0, 64.0, "cobble")
+	_c(37.0, 40.0, 48.0, 54.0, 51.0, 54.0, "metal")     # (the rocket: toybox_toys.gd draws it round)
 	_cross(Vector3(24.0, 48.0, 50.2), Vector3(4.6, 15.0, 8.8), 3.0)
 	perches["A wardrobe top"] = Vector3(26.0, 48.0, 50.5)
 
@@ -605,9 +617,9 @@ func _dollhouse() -> void:
 		_deck(x0 + 0.6, x1 - 0.6, z0, HZ, y, "in", "dollhouse")
 	# (each hole runs to the side wall, over the landing at its flight's foot: a 1.2 m strip of floor left beside one was
 	# a spot no bot could reach)
-	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[0], 0.5, "white", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
-	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[1], 0.5, "white", Rect2(-23.0, 58.5, 13.2, 3.0))
-	_slab(x0, x1, z0, HZ, fl[2], 0.5, "tile", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
+	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[0], 0.5, "coral", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
+	_slab(x0 + 0.6, x1 - 0.6, z0, HZ, fl[1], 0.5, "coral", Rect2(-23.0, 58.5, 13.2, 3.0))
+	_slab(x0, x1, z0, HZ, fl[2], 0.5, "coral", Rect2(x0 + 0.6, 62.0, 14.4, 3.0))
 	_stair(Vector3(-30.0, 0.0, 63.5), Vector3(-17.0, 9.0, 63.5), 2.8, "wood")
 	_stair(Vector3(-10.0, 9.0, 60.0), Vector3(-23.0, 18.0, 60.0), 2.8, "wood")
 	_stair(Vector3(-30.0, 18.0, 63.5), Vector3(-17.0, 27.0, 63.5), 2.8, "wood")
@@ -630,11 +642,11 @@ func _chest_and_horse() -> void:
 	_zip(Vector3(x1 + 0.8, 0, 43.0), 13.0, Vector3(x1 - 1.8, 13.0, 43.0), Vector3(1, 0, 0))
 	places["the toy chest's pit"] = Vector3(-66.0, 0, 47.0)
 	# the rocking horse: its back at 12 m, a pad up to it
-	_b(-48.0, -37.0, 9.0, 12.0, 47.0, 50.0, "sand")
+	_b(-48.0, -37.0, 9.0, 12.0, 47.0, 50.0, "cream")
 	_deck(-48.0, -37.0, 47.0, 50.0, 12.0, "", "rocking horse")
 	for lx: float in [-47.5, -39.0]:
 		for lz: float in [45.0, 50.5]:
-			_b(lx, lx + 1.5, 0.0, 9.0, lz, lz + 1.5, "sand")
+			_b(lx, lx + 1.5, 0.0, 9.0, lz, lz + 1.5, "cream")
 	_pad(Vector3(-33.0, 0, 48.5), Vector3(-41.0, 12.0, 48.5), "the pad by the horse")
 
 # ---------------------------------------------------------------- the floor's cover
@@ -643,11 +655,12 @@ func _floor_things() -> void:
 	# blocks, a ball's stand-in, pencils, a slipper and a skateboard: cover out on the open floor (phase 2: the blue block
 	# and a pencil moved off the track, and the coral block is now the low one beside the truck's charger, level with
 	# its load bed; phase 3: the yellow and mint blocks moved east, off the robot's line and the marbles' lane)
-	for b in [[-23.5, -17.5, 3.0, -20.0, -14.0, "yellow"], [-22.5, -19.5, 6.0, 27.0, 30.0, "mint"], [22.0, 26.0, 4.0, -40.0, -36.0, "bloom2"],
-			[30.0, 34.0, 3.0, 38.0, 44.0, "blue"], [28.9, 31.2, 1.2, 9.0, 17.0, "coral"], [-4.0, 2.0, 2.4, 38.0, 41.0, "sand"],
-			[14.0, 17.0, 5.0, -34.0, -31.0, "tile"], [-52.0, -46.0, 3.0, 14.0, 20.0, "stone"], [46.0, 49.0, 4.0, 38.0, 44.0, "yellow"],
-			[-18.0, -6.0, 0.5, -30.0, -29.0, "bloom2"], [64.0, 65.0, 0.5, -10.0, 4.0, "mint"]]:
+	# (phase 5) each block painted wood in a colour of its own; toybox_toys.gd adds their frames and shapes, and draws the
+	# two pencils (colliders only here)
+	for b in BLOCKS:
 		_b(b[0], b[1], 0.0, b[2], b[3], b[4], String(b[5]))
+	for b in PENCILS:
+		_c(b[0], b[1], 0.0, b[2], b[3], b[4], "wood")
 
 # ---------------------------------------------------------------- the rides (phase 2)
 
@@ -727,7 +740,7 @@ func _dangers() -> void:
 	while x < x1:   # (no star or weapon in the lane)
 		kit.aabbs.append(AABB(Vector3(x, 0, LANE_Z - LANE_W * 0.5 - 0.4), Vector3(4.0, 0.2, LANE_W + 0.8)))
 		x += 4.0
-	_b(SOCK_X - 3.0, SOCK_X, 0.0, 2.6, -27.0, -21.0, "white")
+	_c(SOCK_X - 3.0, SOCK_X, 0.0, 2.6, -27.0, -21.0, "trim")   # (the sock: toybox_toys.gd draws it)
 	marbles = Marbles.make(CHUTE_TOP, Vector3(x1, 0.0, LANE_Z), Vector3(float(LANE_X[1]), 0.0, LANE_Z))
 	marbles.knocks = knocks
 	for j: Array in JACKS:

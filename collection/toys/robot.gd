@@ -76,20 +76,45 @@ func _build() -> void:
 	var yellow := Color("#f2cf5e")
 	var metal := Color("#8a9199")
 	var st := Parts.begin()
+	var pale := tin.lightened(0.15)
+	# its chest: a tin box with riveted seams, a red belt, a panel of dials, a gauge and a speaker's slots
 	Parts.box(st, Vector3(0, 7.25, 0), Vector3(5.2, 4.5, 3.0), tin)
 	Parts.box(st, Vector3(0, 5.2, 0), Vector3(5.3, 0.5, 3.1), red)
+	Parts.box(st, Vector3(0, 9.42, 0), Vector3(5.3, 0.18, 3.1), dark)
+	for sz: float in [-1.0, 1.0]:
+		for sx: float in [-1.0, 1.0]:
+			Parts.box(st, Vector3(2.5 * sx, 7.3, 1.51 * sz), Vector3(0.14, 3.7, 0.04), dark)   # the seams down its corners
+			for i in 6:
+				Parts.ball(st, Vector3(2.5 * sx, 5.8 + 0.6 * i, 1.53 * sz), 0.085, metal, 6, 4)
 	Parts.box(st, Vector3(0, 7.7, -1.53), Vector3(2.8, 1.9, 0.06), dark)
+	Parts.box(st, Vector3(0, 7.7, -1.52), Vector3(3.0, 2.1, 0.04), metal)
 	var dials := [red, yellow, GREEN]
 	for i in 3:
-		Parts.box(st, Vector3(-0.8 + 0.8 * i, 7.9, -1.58), Vector3(0.5, 0.5, 0.05), dials[i])
+		Parts.cyl(st, Vector3(-0.8 + 0.8 * i, 8.1, -1.56), Vector3(-0.8 + 0.8 * i, 8.1, -1.62), 0.27, dials[i], 12)
+	Parts.cyl(st, Vector3(-0.7, 7.25, -1.56), Vector3(-0.7, 7.25, -1.6), 0.42, Color("#f4f1ea"), 14)   # a gauge and its needle
+	Parts.box(st, Vector3(-0.7, 7.34, -1.62), Vector3(0.06, 0.4, 0.02), red, Basis(Vector3.FORWARD, 0.6))
+	for i in 4:
+		Parts.box(st, Vector3(0.65, 6.98 + 0.18 * i, -1.58), Vector3(0.9, 0.07, 0.03), metal)
+	Parts.box(st, Vector3(0, 6.0, -1.53), Vector3(1.6, 0.5, 0.05), yellow)   # its maker's plate
+	# its neck and head: a visor over its eyes, a grille for a mouth, round ears, an aerial with a ball
 	Parts.cyl(st, Vector3(0, 9.5, 0), Vector3(0, 9.72, 0), 0.7, metal, 14)
-	Parts.box(st, Vector3(0, 10.86, 0), Vector3(2.6, 2.28, 2.6), tin.lightened(0.15))
+	Parts.box(st, Vector3(0, 10.86, 0), Vector3(2.6, 2.28, 2.6), pale)
+	Parts.box(st, Vector3(0, 11.92, 0), Vector3(2.7, 0.16, 2.7), dark)
+	Parts.box(st, Vector3(0, 11.1, -1.31), Vector3(2.0, 0.74, 0.04), dark)
+	Parts.box(st, Vector3(0, 11.56, -1.42), Vector3(2.2, 0.1, 0.26), red)
 	Parts.box(st, Vector3(0, 10.2, -1.32), Vector3(1.4, 0.35, 0.06), dark)
+	for i in 5:
+		Parts.box(st, Vector3(-0.5 + 0.25 * i, 10.2, -1.36), Vector3(0.07, 0.3, 0.03), metal)
 	for sx: float in [-1.0, 1.0]:
 		Parts.cyl(st, Vector3(1.3 * sx, 10.9, 0), Vector3(1.6 * sx, 10.9, 0), 0.35, red, 12)
+		Parts.cyl(st, Vector3(1.6 * sx, 10.9, 0), Vector3(1.72 * sx, 10.9, 0), 0.18, metal, 10)
+		# its shoulders: a red block and the round joint the arm swings on
 		Parts.box(st, Vector3(3.15 * sx, 8.85, 0), Vector3(1.1, 1.3, 1.6), red)
+		Parts.cyl(st, Vector3(3.15 * sx, 8.5, -0.86), Vector3(3.15 * sx, 8.5, 0.86), 0.4, metal, 12)
+		for y: float in [10.0, 11.7]:   # rivets at its face's corners
+			Parts.ball(st, Vector3(1.1 * sx, y, -1.31), 0.08, metal, 6, 4)
 	Parts.cyl(st, Vector3(0, 12.0, 0), Vector3(0, 12.8, 0), 0.07, metal, 6)
-	Parts.box(st, Vector3(0, 12.9, 0), Vector3(0.3, 0.3, 0.3), red)
+	Parts.ball(st, Vector3(0, 12.9, 0), 0.24, red, 10, 6)
 	Parts.show(body, st)
 	# its eyes: lit, their colour its mood (green walking, red before a stamp, dark run down)
 	var es := Parts.begin()
@@ -103,17 +128,27 @@ func _build() -> void:
 	for sx: float in [-1.0, 1.0]:
 		var ls := Parts.begin()
 		Parts.box(ls, Vector3(0, 2.75, 0), Vector3(1.7, 4.5, 1.9), dark)
+		Parts.box(ls, Vector3(0, 2.9, 0), Vector3(1.8, 0.5, 2.0), metal)        # its knee's band
+		Parts.cyl(ls, Vector3(-0.92, 2.9, 0), Vector3(0.92, 2.9, 0), 0.3, red, 10)
 		Parts.box(ls, Vector3(0, 0.4, -0.2), Vector3(1.7, 0.8, 2.4), red)
+		Parts.box(ls, Vector3(0, 0.3, -1.3), Vector3(1.8, 0.6, 0.5), yellow)     # its toe cap
+		Parts.box(ls, Vector3(0, 0.06, -0.2), Vector3(1.84, 0.12, 2.54), dark)   # its sole
 		_legs.append(Parts.part(body, ls, Vector3(1.0 * sx, 0, 0), "Leg"))
 		var ar := Parts.begin()
 		Parts.box(ar, Vector3(0, -2.0, 0), Vector3(0.9, 3.6, 1.0), tin)
-		Parts.box(ar, Vector3(0, -4.1, 0), Vector3(1.1, 0.9, 1.2), dark)
+		Parts.box(ar, Vector3(0, -2.2, 0), Vector3(1.0, 0.4, 1.1), metal)        # its elbow's band
+		Parts.box(ar, Vector3(0, -4.0, 0), Vector3(1.1, 0.7, 1.2), dark)          # its wrist, and a claw of two fingers
+		for sz: float in [-1.0, 1.0]:
+			Parts.box(ar, Vector3(0, -4.8, 0.42 * sz), Vector3(0.8, 1.0, 0.3), red)
+			Parts.box(ar, Vector3(0, -5.2, 0.24 * sz), Vector3(0.8, 0.26, 0.4), red)
 		_arms.append(Parts.part(body, ar, Vector3(3.15 * sx, 8.5, 0), "Arm"))
 	var ks := Parts.begin()
 	Parts.cyl(ks, Vector3.ZERO, Vector3(0, 0, 0.9), 0.16, metal, 8)
+	Parts.cyl(ks, Vector3(0, 0, 0.02), Vector3(0, 0, 0.1), 0.4, dark, 12)   # the plate it turns in
 	Parts.box(ks, Vector3(0, 0, 1.0), Vector3(0.5, 0.5, 0.2), yellow)
-	for sx: float in [-1.0, 1.0]:
-		Parts.box(ks, Vector3(0.7 * sx, 0, 1.0), Vector3(0.9, 1.1, 0.16), yellow)
+	for sx: float in [-1.0, 1.0]:   # its two wings, round
+		Parts.cyl(ks, Vector3(0.75 * sx, 0, 0.92), Vector3(0.75 * sx, 0, 1.08), 0.62, yellow, 14)
+		Parts.cyl(ks, Vector3(0.75 * sx, 0, 0.9), Vector3(0.75 * sx, 0, 1.1), 0.26, dark, 10)
 	_key = Parts.part(body, ks, Vector3(0, 7.4, 1.5), "Key")
 	# solid: its legs as one round post, its body and its head
 	var cs := CollisionShape3D.new()
