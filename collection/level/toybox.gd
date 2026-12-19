@@ -166,14 +166,18 @@ func build(lv: Node3D) -> void:
 	for c in sh.get_children() + fn.get_children():
 		if c is GeometryInstance3D:
 			# (the room's shell casts no shadow and blocks no bounce light: the map's sun lights the room through the
-			# walls, as daylight fills a room, and the sunbeam through the window is a light of its own, toybox_look.gd
-			# lights())
+			# walls, as daylight fills a room, and the patch of sun through the window is the room's shader's own,
+			# toybox_room.gdshader)
 			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			(c as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	for c in dn.get_children():
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			if c.name == "CoveLook_red":   # the bricks' studs: small, many, and drawn on the bricks too (toybox_room.gdshader)
+			# (the cost cut after phase 4) only the big dressing casts shadows: the bedding (the den's dark is its
+			# shadow), the bed's base, the lamp's shade, the pencil pot. The rest is small or lies flat on something
+			# (frames, panels, knobs, the fringe, pencils, plants, the bricks' studs), and each finish that casts is
+			# drawn again for every part of the sun's shadow
+			if not String(c.name).trim_prefix("CoveLook_") in ["blue", "navy", "trim", "leaf", "wood_dark", "brass", "mint"]:
 				(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Look.lights(self)
 	# the dark places: a warm light each, no shadows (the fairy lights' and the torch's stand-ins)

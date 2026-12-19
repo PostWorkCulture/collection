@@ -9,7 +9,8 @@ extends RefCounted
 ##   bricks, the wall shelf's brackets and cups, plant pots, the desk's lamp, pencil pot, snow globe and sketchbook,
 ##   drawer and wardrobe panels and knobs, treetops outside the window. None of it is solid: every collider is the grey
 ##   box's, so the movement and the bots' map are phase 3's;
-## - the light (lights()): the sun through the window as a spot with the window's shape, and the desk lamp.
+## - the light: the sun through the window (the shader's own: make() tells every material where the glass is) and the
+##   desk lamp (lights()).
 ## The toys and the hidden places (phase 5) keep their plain colours till then.
 
 const Kit := preload("res://level/cove_kit.gd")
@@ -34,7 +35,8 @@ const WIN_FRAME := 0.6
 const WIN_BARS_X := [13.33, 28.67]
 const WIN_BAR_Y := 43.5
 const WIN_BAR := 0.3         # half a bar's width
-const SUN_FROM := 260.0      # how far outside the window the sun's spot stands (far: its rays near enough parallel)
+const BEAM := 1.2            # how much stronger the sun is where it comes in by the window (the shader's `beam`): by eye
+                             # against the spot's patch it replaces (0.85 hardly showed the bars, 1.6 was a little over it)
 
 const C_WHITE := "#f4f1ea"
 const C_PAPER := "#ece6da"
@@ -44,6 +46,12 @@ static func make(pattern: int, c: Color, o := {}) -> ShaderMaterial:
 	m.shader = ROOM
 	m.set_shader_parameter("pattern", pattern)
 	m.set_shader_parameter("colour", c)
+	# the sun through the window (toybox_room.gdshader light()): which way the sun is, where the glass and its bars are
+	m.set_shader_parameter("sun_to", -sun_dir())
+	m.set_shader_parameter("win", Vector4(float(WIN[0]) + WIN_FRAME, float(WIN[1]) - WIN_FRAME, float(WIN[2]) + WIN_FRAME, float(WIN[3]) - WIN_FRAME))
+	m.set_shader_parameter("win_bars", Vector4(WIN_BARS_X[0], WIN_BARS_X[1], WIN_BAR_Y, WIN_BAR))
+	m.set_shader_parameter("win_z", WIN_Z)
+	m.set_shader_parameter("beam", BEAM)
 	for k in o:
 		m.set_shader_parameter(k, o[k])
 	return m
@@ -377,36 +385,13 @@ static func sun_dir() -> Vector3:
 	var sd: Array = (Maps.look("toybox") as Dictionary).get("sun", [-48.0, 35.0])
 	return (Basis.from_euler(Vector3(deg_to_rad(float(sd[0])), deg_to_rad(float(sd[1])), 0.0)) * Vector3.FORWARD).normalized()
 
-## the sun through the window and the desk lamp. The map's own sun (main.gd) lights the whole room from the window's
-## side, through the walls, as daylight fills a room (the room's shell casts no shadow: a sun shut out by walls would
-## come back in past the shadows' reach, 60 m on Low). On top of it, the sunbeam: a spot far outside the window,
-## shining the same way, with the window's own shape as its picture (panes bright, bars and wall dark), so a patch of
-## sun lies across the north floor and the castle, and whatever stands in it casts a shadow.
+## the desk lamp. The map's own sun (main.gd) lights the whole room from the window's side, through the walls, as
+## daylight fills a room (the room's shell casts no shadow: a sun shut out by walls would come back in past the
+## shadows' reach, 60 m on Low). The patch of sun through the window is the room's shader's (toybox_room.gdshader
+## light(): the sun stronger where its ray comes through the glass), not a light: till the cost cut after phase 4 it
+## was a spot 260 m outside the window with the window's shape as its picture, which drew everything solid in the room
+## again for its shadows every frame (50 to 110 draw calls and about 100,000 triangles a view).
 static func lights(site: Node3D) -> void:
-	var dirv := sun_dir()
-	var win := Vector3((float(WIN[0]) + float(WIN[1])) * 0.5, (float(WIN[2]) + float(WIN[3])) * 0.5, WIN_Z)
-	var s := SpotLight3D.new()
-	s.name = "Sunbeam"
-	site.add_child(s)
-	s.global_transform = Transform3D(Basis.looking_at(dirv, Vector3.UP), win - dirv * SUN_FROM)
-	var ang := 0.0
-	for cx: float in [WIN[0], WIN[1]]:
-		for cy: float in [WIN[2], WIN[3]]:
-			ang = maxf(ang, dirv.angle_to(Vector3(cx, cy, WIN_Z) - s.global_position))
-	ang += deg_to_rad(0.4)
-	s.spot_angle = rad_to_deg(ang)
-	s.spot_range = SUN_FROM * 3.5
-	s.spot_attenuation = 0.01
-	s.spot_angle_attenuation = 0.01
-	s.light_color = Color("#ffe1b0")
-	s.light_energy = 1.3
-	s.light_specular = 0.4
-	s.shadow_enabled = true
-	s.shadow_bias = 0.25
-	s.shadow_normal_bias = 2.0
-	s.shadow_blur = 1.5
-	s.light_volumetric_fog_energy = 0.06
-	s.light_projector = _gobo(s.global_transform, tan(ang))   # (a spot's picture needs its shadows on)
 	# the desk lamp: a warm pool on the desk (no shadow)
 	var l := SpotLight3D.new()
 	l.name = "DeskLamp"
@@ -418,36 +403,3 @@ static func lights(site: Node3D) -> void:
 	l.light_color = Color("#ffd9a0")
 	l.light_energy = 5.0
 	l.shadow_enabled = false
-
-## the window's shape as the sunbeam sees it: white through the panes, black on the frame, the bars and the wall, with
-## soft edges (the sun's own, 30 times life size). `xf` is the spot's place and turn; `t` the tangent of its half angle
-static var _gobo_tex: ImageTexture   # (made once: every build of the map has the same window and sun)
-
-static func _gobo(xf: Transform3D, t: float) -> ImageTexture:
-	if _gobo_tex != null:
-		return _gobo_tex
-	const N := 256
-	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
-	var panes: Array = []
-	var xs := [float(WIN[0]) + WIN_FRAME] + WIN_BARS_X.map(func(x: float) -> float: return x - WIN_BAR)
-	var xe := WIN_BARS_X.map(func(x: float) -> float: return x + WIN_BAR) + [float(WIN[1]) - WIN_FRAME]
-	for i in xs.size():
-		panes.append([xs[i], xe[i], float(WIN[2]) + WIN_FRAME, WIN_BAR_Y - WIN_BAR])
-		panes.append([xs[i], xe[i], WIN_BAR_Y + WIN_BAR, float(WIN[3]) - WIN_FRAME])
-	var o := xf.origin
-	for py in N:
-		for px in N:
-			# (the picture spans the spot's cone both ways: Godot maps it with the spot's own shadow projection)
-			var lx := (float(px) + 0.5) / N * 2.0 - 1.0
-			var ly := 1.0 - (float(py) + 0.5) / N * 2.0
-			var dv := xf.basis * Vector3(lx * t, ly * t, -1.0)
-			var k := (WIN_Z - o.z) / dv.z
-			var hx := o.x + dv.x * k
-			var hy := o.y + dv.y * k
-			var best := -1.0
-			for p: Array in panes:
-				best = maxf(best, minf(minf(hx - float(p[0]), float(p[1]) - hx), minf(hy - float(p[2]), float(p[3]) - hy)))
-			var v := clampf(best / 0.45, 0.0, 1.0)
-			img.set_pixel(px, py, Color(v, v, v, 1.0))
-	_gobo_tex = ImageTexture.create_from_image(img)
-	return _gobo_tex

@@ -12,8 +12,11 @@
 // Upright faces use (along the face, up); floors and tops (x, z).
 // The bevels, puffs and studs lean the normal by the pattern's own slope (worked out, not from screen-space
 // differences: the Cove's shader, the third review, 11 Dec, found those break into blocks close up).
+// The sun through the window (the cost cut after phase 4): the map's sun lights the whole room through its walls; where
+// a line from the pixel towards the sun passes through the window's glass, light() makes that sun `beam` times
+// stronger, so the patch of sun and the glazing bars' shadows cost no light and no shadow pass of their own, and
+// whatever the sun's own shadows fall across (the castle, the furniture) shades the patch too.
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 colour : source_color = vec4(0.8, 0.8, 0.8, 1.0);
 uniform vec4 colour2 : source_color = vec4(1.0);
@@ -27,9 +30,16 @@ uniform float seed = 0.0;
 uniform float tint = 0.08;       // how much each board, brick or tuft varies
 uniform vec3 centre = vec3(0.0); // the rug's middle
 uniform vec2 room = vec2(75.0, 65.0);   // the room's half size: past it is the inside of the wall (the mouse tunnel)
+uniform vec3 sun_to = vec3(0.0, 1.0, 0.0);     // towards the sun (toybox_look.gd sun_dir(), turned round)
+uniform vec4 win = vec4(0.0);                  // the window's glass: x0, x1, y0, y1, on the plane z = win_z
+uniform vec4 win_bars = vec4(0.0);             // its glazing bars: two uprights' x, the cross bar's y, half a bar's width
+uniform float win_z = -65.5;
+uniform float beam = 1.2;                      // how much stronger the sun is where it comes in by the window
+uniform vec3 beam_tint : source_color = vec3(1.0, 0.9, 0.72);
 
 varying vec3 wpos;
 varying vec3 wnrm;
+varying float sunpatch;                        // 1 where the sun reaches this pixel through the glass
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -358,4 +368,32 @@ void fragment() {
 	SPECULAR = 0.4;
 	vec3 nw = normalize(n - (tu * tilt.x + tv * tilt.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	// the sun through the window: back along the sun's ray to the window's plane; inside the glass and off the bars
+	float bk = (win_z - wpos.z) / min(sun_to.z, -1e-3);
+	vec2 hp = wpos.xy + sun_to.xy * bk;
+	float soft = 0.15 + bk * 0.004;            // (the sun's own soft edge: wider the further the light has come)
+	float dd = min(min(hp.x - win.x, win.y - hp.x), min(hp.y - win.z, win.w - hp.y));
+	dd = min(dd, min(min(abs(hp.x - win_bars.x), abs(hp.x - win_bars.y)), abs(hp.y - win_bars.z)) - win_bars.w);
+	sunpatch = clamp(dd / soft, 0.0, 1.0) * step(0.0, bk);
+}
+
+// every light: Lambert and GGX, as the default is near enough; the sun stronger in the window's patch
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	vec3 lc = LIGHT_COLOR * ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL) {
+		lc *= 1.0 + beam * sunpatch * beam_tint;
+	}
+	DIFFUSE_LIGHT += ndl * lc / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	float ndv = clamp(dot(NORMAL, VIEW), 1e-3, 1.0);
+	float a = max(ROUGHNESS * ROUGHNESS, 0.002);
+	float a2 = a * a;
+	float dn = ndh * ndh * (a2 - 1.0) + 1.0;
+	float dist_ggx = a2 / (PI * dn * dn);
+	float vis = 0.5 / max(ndl * (ndv * (1.0 - a) + a) + ndv * (ndl * (1.0 - a) + a), 1e-4);
+	vec3 f0 = mix(vec3(0.0256), ALBEDO, METALLIC);
+	vec3 fres = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(h, VIEW), 0.0, 1.0), 5.0);
+	SPECULAR_LIGHT += dist_ggx * vis * fres * ndl * lc * SPECULAR_AMOUNT;
 }
