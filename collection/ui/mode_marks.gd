@@ -7,6 +7,7 @@ extends RefCounted
 ##   Star Hunt: C4, STAR HUNT over the ten stars to find (Lilita One)
 ##   Hide & Seek: H1, HIDE peeking over a red ledge, & SEEK under it (Chewy)
 ##   Sniper Splat!: S3, a scope beside SNIPER (Rubik Wet Paint, S1's) over SPLAT! (Bungee)
+##   Kill Race (18 Dec, ours, for Pete to pass): a chequered flag beside KILL over RACE (Bungee), leaning forward
 ##   FunTazeeYah: B3, FUN · TAZEE · YAH in pink, gold and cyan (Barlow Condensed) over three bars of the same
 ## The fonts ship with the game in ui/fonts/ with their licences (SIL OFL; Chewy's is Apache 2.0).
 
@@ -23,8 +24,9 @@ const LIME := Color("#9be23a")
 const RED := Color("#ff4d4d")
 const SCOPE := Color("#ff3b6b")
 const CROWN := Color("#f5c518")
+const RACE := Color("#ff5a1f")
 
-## a mode's mark, h px tall (its mock-up was 120): "king", "collection", "hide" or "splat"; anything else, nothing
+## a mode's mark, h px tall (its mock-up was 120): "king", "collection", "hide", "splat" or "race"; anything else, nothing
 static func make(mode: String, h := 120.0) -> Control:
 	var k := h / 120.0
 	var c: Control = null
@@ -33,6 +35,7 @@ static func make(mode: String, h := 120.0) -> Control:
 		"collection": c = _stars(k)
 		"hide": c = _hide(k)
 		"splat": c = _splat(k)
+		"race": c = _race(k)
 	if c:
 		_quiet(c)
 	return c
@@ -119,6 +122,21 @@ static func _splat(k: float) -> Control:
 		v.add_child(l)
 	return row
 
+static func _race(k: float) -> Control:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", roundi(10 * k))
+	row.add_child(_shape("flag", Vector2(56, 64) * k, Color.WHITE, k))
+	var v := _vbox(0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(v)
+	var a := _text("KILL", BUNGEE, 40 * k, Color.WHITE, 0.0, -0.1, -0.14)
+	var b := _text("RACE", BUNGEE, 40 * k, RACE, 0.0, -0.1, -0.16)
+	for l in [a, b]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(l)
+	return row
+
 # --- pieces ---
 
 ## a label in one of the fonts; top and bottom trim the font's line box by those fractions of its size
@@ -181,6 +199,7 @@ class Drawn extends Control:
 			"crown": _crown()
 			"star": _star()
 			"scope": _scope()
+			"flag": _flag()
 
 	func _crown() -> void:
 		# the mock-up's crown on its 24-unit grid, drawn as a thick outline with round corners
@@ -201,6 +220,17 @@ class Drawn extends Control:
 		var edge := pts.duplicate()
 		edge.append(pts[0])
 		draw_polyline(edge, col, 1.0, true)   # (a soft edge on the points)
+
+	## a chequered flag on its pole, waving: four columns of three squares, each column a little lower than the last
+	func _flag() -> void:
+		var s := size.x / 56.0
+		draw_line(Vector2(6, 2) * s, Vector2(6, 62) * s, col, 3.0 * s, true)
+		var cell := 10.0 * s
+		for i in 4:
+			var dy := sin(float(i) * 1.1) * 3.0 * s
+			for j in 3:
+				var c: Color = col if (i + j) % 2 == 0 else Color(0.08, 0.08, 0.09)
+				draw_rect(Rect2(Vector2(8 * s + i * cell, 4 * s + j * cell + dy), Vector2(cell, cell)), c)
 
 	func _scope() -> void:
 		var c := size * 0.5

@@ -46,18 +46,21 @@ const KingMode := preload("res://game/modes/king_mode.gd")
 const HideMode := preload("res://game/modes/hide_mode.gd")
 const Jail := preload("res://game/modes/jail.gd")
 const SplatMode := preload("res://game/modes/splat_mode.gd")
+const RaceMode := preload("res://game/modes/race_mode.gd")
 
 ## the game mode (DESIGN §13; Pete, 6 Dec): "collection" (the stars and the shop, all of this file), "king" (King of
 ## the Hill: game/modes/king_mode.gd takes the fight's ticks, downs and deaths; no stars, the shop for refills only), or
 ## "hide" (Hide & Seek: game/modes/hide_mode.gd runs the rounds; no stars, shops or damage, only the speed boosts out),
 ## or "splat" (Splat Snipers, 11 Dec: game/modes/splat_mode.gd keeps the 5-minute clock and the eliminations; no stars
-## or shops, every gun crate a paint sniper).
+## or shops, every gun crate a paint sniper), or "race" (Kill Race, 18 Dec: game/modes/race_mode.gd keeps the clock
+## and the race to 20; no stars or shops, twice the crates, no downs).
 ## main.gd sets it before start() from the start screen's Mode (Settings.mode), `--mode=` or an autotest file's "mode".
 var mode := "collection"
 var king: Node = null                 # game/modes/king_mode.gd in King of the Hill
 var hide_seek: Node = null            # game/modes/hide_mode.gd in Hide & Seek (not "hide": Node3D's own hide())
 var splat: Node = null                # game/modes/splat_mode.gd in Splat Snipers
 var paint: Node = null                # and its paint (paint/paint.gd), which fighter.gd hands each shot
+var race: Node = null                 # game/modes/race_mode.gd in Kill Race
 
 const STARS := 10             # to win
 # Star Hunt's clock (15 Dec, the whole-game review's tier 1; the length is ours: King of the Hill's 6 minutes, Pete's
@@ -198,6 +201,7 @@ func start(begin := true) -> void:
 			pickups.append(p)
 			place_pickup(p)
 	_king_make()
+	_race_make()   # (before Hide & Seek's: its extra crates are parked first)
 	_hide_make()
 	_splat_make()
 	ready_done = true
@@ -342,11 +346,76 @@ func _splat_on(on: bool) -> void:
 	_splat_node.set_on(on)
 	if on == was:
 		return
+	_reroll_guns()
+
+## a gun for a crate by the mode's rules: a sniper in Sniper Splat!, any gun as likely as any other in Kill Race, else
+## Star Hunt's pool with the SMGs weighted
+func gun_roll() -> String:
+	if splat:
+		return Weapons.random_sniper()
+	return Weapons.random_any() if race else Weapons.random_gun()
+
+## every gun crate out now holds a gun by the new mode's rules (a mode switched on the start screen)
+func _reroll_guns() -> void:
 	for p in pickups:
 		if String(p.kind) == "gun" and p.active and not p.temporary:
-			var gid: String = Weapons.random_sniper() if on else Weapons.random_gun()
+			var gid := gun_roll()
 			p.ammo = Weapons.full(gid)
 			p.show_at(p.global_position, gid)
+
+## Kill Race's clock and race, and its extra crates (Pete, 18 Dec: "double the usual gun availability"): twelve more gun
+## crates and two more of each gadget, made at load with the rest and parked outside this mode
+var _race_node: Node
+var _race_extra: Array = []
+func _race_make() -> void:
+	_race_node = RaceMode.new()
+	_race_node.name = "Race"
+	add_child(_race_node)
+	_race_node.setup(self)
+	for i in RaceMode.EXTRA_GUNS:
+		_race_extra.append(_race_pick("gun"))
+	for k in RaceMode.EXTRA_GADGETS:
+		for i in int(RaceMode.EXTRA_GADGETS[k]):
+			_race_extra.append(_race_pick(k))
+	_race_on(mode == "race")
+
+func _race_pick(kind: String) -> Node:
+	var p := Pickup.new()
+	p.game = self
+	p.kind = kind
+	add_child(p)
+	p.visible = false
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	return p
+
+func _race_on(on: bool) -> void:
+	var was: bool = race != null
+	race = _race_node if on else null
+	_race_node.set_on(on)
+	if on == was:
+		if on:   # (made at load in this mode: the extra crates out)
+			for p in _race_extra:
+				if not pickups.has(p):
+					_race_unpark(p)
+		return
+	for p in _race_extra:
+		if on:
+			_race_unpark(p)
+		else:
+			pickups.erase(p)
+			p.visible = false
+			p.process_mode = Node.PROCESS_MODE_DISABLED
+	_reroll_guns()
+
+func _race_unpark(p: Node) -> void:
+	p.visible = true
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	pickups.append(p)
+	place_pickup(p)
+
+## how long a taken crate waits before it comes back somewhere new (pickups/pickup.gd)
+func pick_back() -> float:
+	return RaceMode.PICK_BACK if race else Pickup.PICK_BACK
 
 ## another mode on the start screen, at once: the old mode's things parked, the new one's out. Only before a match.
 var mode_switches := 0   # (the checks)
@@ -359,8 +428,11 @@ func set_mode(m: String) -> void:
 	_shops_on(m == "collection" or m == "king")   # (King of the Hill: refills only, 8 Dec)
 	_stars_on(m == "collection")
 	_king_on(m == "king")
+	_race_on(m == "race")   # (before Hide & Seek's: its extra crates are parked before Hide & Seek parks the rest)
 	_hide_on(m == "hide")
 	_splat_on(m == "splat")   # (after Hide & Seek's: the crates it hands back are made snipers)
+	if m == "race":   # (and Kill Race's flat odds on those Hide & Seek handed back)
+		_reroll_guns()
 	mode_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	mode_switches += 1
 
@@ -372,6 +444,8 @@ func begin_countdown() -> void:
 		bolts.clear_all()
 	countdown = COUNTDOWN
 	_set_state("countdown")
+	if race:   # (Kill Race: the pistol in hand through the countdown)
+		race.kit_all()
 	Sfx.play_ui(self, "count_beat", -8.0)   # (8 Dec) the 3; the 2 and 1 in _process, GO as the fight starts
 	center_msg.emit(mode_name().to_upper() + " · 8 PLAYERS · " + level.text("name").to_upper(), goal_text(), COUNTDOWN)
 
@@ -380,6 +454,7 @@ func mode_name() -> String:
 		"king": return "King of the Hill"
 		"hide": return "Hide & Seek"
 		"splat": return "Sniper Splat!"
+		"race": return "Kill Race"
 	return "Star Hunt"   # (Pete, 11 Dec: Collection renamed Star Hunt; the code still calls the mode "collection")
 
 ## the match's goal in a line (the countdown's message)
@@ -395,7 +470,10 @@ func rules() -> PackedStringArray:
 func rules_for(m: String) -> PackedStringArray:
 	match m:
 		"random":
-			return PackedStringArray(["One of the four modes, drawn when you press Play", "The countdown tells you which, and how to win"])
+			return PackedStringArray(["One of the five modes, drawn when you press Play", "The countdown tells you which, and how to win"])
+		"race":
+			return PackedStringArray(["You spawn with a bat and a pistol", "Twice the gun crates, every gun as likely",
+				"0 health and you're out: back in %s seconds" % str(RaceMode.RESPAWN), "First to %d eliminations, or the most in %d minutes" % [RaceMode.WIN, int(RaceMode.TIME / 60.0)]])
 		"king":
 			return PackedStringArray(["Grab the crown and keep it", "Only the king can be hurt",
 				"1 point a second, 2 in the gold Hill", "First to %d points, or the most in %d minutes" % [KingMode.WIN, int(KingMode.TIME / 60.0)]])
@@ -415,11 +493,11 @@ func rules_for(m: String) -> PackedStringArray:
 ## the clock as shown (the HUD, pause): counting down from 6:00 in Star Hunt (15 Dec; up till then) and King of the
 ## Hill, from 5:00 in Sniper Splat!, "OT" in overtime, and in Hide & Seek the hiding time, then the hunt's
 func clock_text() -> String:
-	if (king and king.overtime) or (splat and splat.overtime) or overtime:
+	if (king and king.overtime) or (splat and splat.overtime) or (race and race.overtime) or overtime:
 		return "OT"
 	if hide_seek:
 		return hide_seek.clock_text()
-	var secs: int = ceili(king.time_left()) if king else (ceili(splat.time_left()) if splat else (int(clock) if no_limit else ceili(time_left())))
+	var secs: int = ceili(mode_time_left()) if (king or splat or race) else (int(clock) if no_limit else ceili(time_left()))
 	return "%d:%02d" % [secs / 60, secs % 60]
 
 ## Star Hunt's clock: seconds left; 0 in overtime
@@ -429,11 +507,19 @@ func time_left() -> float:
 ## (18 Dec, the HUD's last-10-seconds beat) seconds left on whatever clock is running out now, or -1 with none (overtime,
 ## no limit, Hide & Seek's hiding time, which has its own count on the seekers' black screen)
 func secs_left() -> float:
-	if state != "fight" or (king and king.overtime) or (splat and splat.overtime) or overtime or no_limit:
+	if state != "fight" or (king and king.overtime) or (splat and splat.overtime) or (race and race.overtime) or overtime or no_limit:
 		return -1.0
 	if hide_seek:
 		return hide_seek.time_left() if hide_seek.phase == "seek" else -1.0
-	return king.time_left() if king else (splat.time_left() if splat else time_left())
+	return mode_time_left()
+
+## the running mode's clock: seconds left
+func mode_time_left() -> float:
+	if king:
+		return king.time_left()
+	if splat:
+		return splat.time_left()
+	return race.time_left() if race else time_left()
 
 ## (Pete, 18 Dec, the review's P5: "the last minute plays like any other") Star Hunt's last minute: whoever has the most
 ## stars flashes on everyone else's minimap every 10 s (from 1:00 left, for 2.5 s; ui/minimap.gd), and each bot hears
@@ -445,7 +531,7 @@ var lead_flashes := 0   # (the checks)
 
 ## seconds into the leader's flash cycle now, or -1 outside Star Hunt's last minute
 func lead_phase() -> float:
-	if mode != "collection" or hide_seek or king or splat:
+	if mode != "collection" or hide_seek or king or splat or race:
 		return -1.0
 	var s := secs_left()
 	if s < 0.0 or s > LEAD_FROM:
@@ -476,6 +562,8 @@ func score_of(f: Node) -> int:
 		return int(hide_seek.found.get(f, 0))
 	if splat:
 		return splat.points(f)
+	if race:
+		return race.points(f)
 	return king.points(f) if king else int(f.stars)
 
 ## and the most there is (the HUD's plate): 10 stars, or 100 points (Hide & Seek has no goal: its plate shows the round;
@@ -485,6 +573,8 @@ func score_goal() -> int:
 		return HideMode.ROUNDS
 	if mode == "splat":
 		return 0
+	if mode == "race":
+		return RaceMode.WIN
 	return KingMode.WIN if mode == "king" else STARS
 
 func _set_state(s: String) -> void:
@@ -513,12 +603,16 @@ func _physics_process(dt: float) -> void:
 					hide_seek.begin()
 				elif splat:
 					center_msg.emit("GO", "Find a sniper", 1.0)
+				elif race:
+					center_msg.emit("GO", "First to %d" % RaceMode.WIN, 1.0)
 				else:
 					center_msg.emit("GO", "Grab the crown" if king else "Find 10 stars", 1.0)
 				if king:
 					king.begin()
 				if splat:
 					splat.begin()
+				if race:
+					race.begin()
 		"fight":
 			clock += dt
 			_tick_bounds(dt)
@@ -527,6 +621,9 @@ func _physics_process(dt: float) -> void:
 				return
 			if splat:   # (no stars, shops or refills: a sniper's crate tops it up)
 				splat.tick(dt)
+				return
+			if race:   # (no stars, shops or refills: crates and eliminations fill your gun)
+				race.tick(dt)
 				return
 			if king:   # (the shop stands open for refills only, and moves as in Collection: Pete, 8 Dec)
 				king.tick(dt)
@@ -1033,10 +1130,10 @@ func _win(f: Node) -> void:
 	for g in _cash_snd.keys():
 		_cash_sound_stop(g)
 	if not hide_seek:
-		if on_time and not (king or splat):
+		if on_time and not (king or splat or race):
 			Sfx.gong(self, "win", -2.0)
 		else:
-			Sfx.play_ui(self, "crown_take" if (king or splat) else "cash", 1.5 if (king or splat) else -2.0)
+			Sfx.play_ui(self, "crown_take" if (king or splat or race) else "cash", 1.5 if (king or splat or race) else -2.0)
 	var you_won: bool = f.is_player
 	if hide_seek:   # (Pete, 14 Dec: the winning team wins)
 		you_won = hide_seek.won_by(hide_seek._player())
@@ -1066,6 +1163,8 @@ func how_won() -> String:
 		return ("had the most points, %d" % king.points(winner)) if king.on_time and winner else "held the crown for %d" % KingMode.WIN
 	if splat:
 		return "splatted the most, %d" % (splat.points(winner) if winner else 0)
+	if race:
+		return ("had the most, %d" % race.points(winner)) if race.on_time and winner else "won the race, %d" % RaceMode.WIN
 	if on_time and winner:   # (Star Hunt on the clock, 15 Dec)
 		return "had the most stars, %d" % int(winner.stars)
 	return "cashed in %d stars" % STARS
@@ -1772,7 +1871,7 @@ func place_pickup(p: Node) -> void:
 		return
 	var id := ""
 	if p.kind == "gun":
-		id = Weapons.random_sniper() if splat else Weapons.random_gun()   # (Splat Snipers: a sniper in every gun crate)
+		id = gun_roll()   # (Splat Snipers: a sniper in every gun crate; Kill Race: any gun, each as likely)
 		p.skin = WeaponModel.SKINS.pick_random()   # (Pete, 26 Nov: every gun has a random skin)
 		p.ammo = Weapons.full(id)
 	p.show_at(spot, id)
@@ -1824,7 +1923,7 @@ func feed_out_of_ammo(f: Node) -> void:
 		if f.gun_id != "":   # kept in hand, empty (Pete, 7 Dec)
 			feed("Out of %s: refill the %s at the shop" % [Weapons.unit(f.gun_id), Weapons.stat(f.gun_id).name], true)
 		else:
-			feed("Out of bullets: back to the bat" + ("" if king else " (refill it at the shop)"), true)
+			feed("Out of bullets: back to the bat" + ("" if king or race else " (refill it at the shop)"), true)
 
 # ---------------------------------------------------------------- health events
 
@@ -1887,13 +1986,15 @@ func _on_died(src: Node, f: Node) -> void:
 		f.death_gun = []
 		dg = []
 	if not dg.is_empty():
-		var dropped := drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), DEATH_GUN_LIFE)
+		var dropped := drop_gun(f.global_position, String(dg[0]), int(dg[1]), String(dg[2]), RaceMode.DEATH_GUN_LIFE if race else DEATH_GUN_LIFE)
 		dropped.by_choice = true   # you take it only if you choose to (Pete, 7 Dec)
 		f.death_gun = []
 	if king:
 		king.on_died(f, src)
 	if splat:
 		splat.on_died(f, src)
+	if race:
+		race.on_died(f, src)
 	if gadgets:
 		gadgets.owner_died(f)   # (Pete, 8 Dec) your mines go 3 s after you die
 	if _fell.has(f):
@@ -1916,7 +2017,7 @@ func kill_ammo(src: Node) -> int:
 	if not is_instance_valid(src) or not src.has_method("give_ammo") or not src.alive or String(src.gun_id) == "":   # (the dragon's burns kill too)
 		return 0
 	var id := String(src.gun_id)
-	var took: int = src.give_ammo(ceili(Weapons.full(id) / 2.0))
+	var took: int = src.give_ammo(Weapons.full(id) if race else ceili(Weapons.full(id) / 2.0))   # (Kill Race: a full load)
 	if took > 0 and src.is_player:   # (only yours in the feed: eight bots' would crowd it)
 		var u: String = Weapons.unit(id)
 		_feed(src, "got %d %s for the kill" % [took, u if took != 1 else u.trim_suffix("s")])
@@ -2658,6 +2759,7 @@ func reset_match() -> void:
 	_king_node.reset()
 	_hide_node.reset()
 	_splat_node.reset()
+	_race_node.reset()
 	_set_state("menu")
 	reset_ms = (Time.get_ticks_usec() - t0) / 1000.0
 

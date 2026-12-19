@@ -45,6 +45,10 @@ static func random_gun() -> String:
 			return id
 	return CO_GUNS[0]
 
+## (Kill Race, Pete 18 Dec: "find weapons at random") any gun of Star Hunt's pool, each as likely as the others
+static func random_any() -> String:
+	return CO_GUNS.pick_random()
+
 ## 1v1's six snipers (Pete, 11 Dec: Splat Snipers, "bring snipers over from 1v1"): the HDR, the Kar98 ("scout" in 1v1)
 ## and the four made for 1v1's own Snipers only (Reaper, Titan .50, Vanguard, Phantom). Only the HDR is in Collection's
 ## pool; in Splat Snipers every gun crate holds one of the six, each as likely (random_sniper). "rainbow" is that mode's

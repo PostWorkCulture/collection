@@ -79,6 +79,26 @@ func _splat_awards() -> Array:
 		out.append([a[0], best, String(a[2] if v == 1 else a[3]) % v])
 	return out
 
+## Kill Race's rules (game/modes/race_mode.gd), or null
+func _rc() -> Node:
+	return game.get("race") if game != null else null
+
+## (Kill Race, plan_killrace.md §4) Top racer (eliminations) and Longest streak (the most in one life), as Sniper Splat!'s
+func _race_awards() -> Array:
+	var rc := _rc()
+	var out: Array = []
+	for a in [["Top racer", rc.elims, "%d elimination", "%d eliminations"], ["Longest streak", rc.best_streak, "%d in one life", "%d in one life"]]:
+		var d: Dictionary = a[1]
+		var best: Node = null
+		for f in d:
+			if is_instance_valid(f) and (best == null or float(d[f]) > float(d[best])):
+				best = f
+		if best == null or float(d[best]) <= 0.0:
+			continue
+		var v := roundi(float(d[best]))
+		out.append([a[0], best, String(a[2] if v == 1 else a[3]) % v])
+	return out
+
 func _score(f: Node) -> int:
 	return int(game.score_of(f)) if game else int(f.stars)
 
@@ -265,6 +285,12 @@ func _build_results() -> void:
 		for f in _sp().hits:
 			shots += int(_sp().hits[f])
 		bits.append("%d paint hits" % shots + (", overtime" if _sp().overtime else ""))
+	elif _rc():
+		bits.insert(1, "Kill Race")
+		var el := 0
+		for f in _rc().elims:
+			el += int(_rc().elims[f])
+		bits.append("%d eliminations" % el + (", overtime" if _rc().overtime else ""))
 	elif int(_stats.shop_moves) > 0:
 		bits.append("the shop moved %d time%s" % [_stats.shop_moves, "" if _stats.shop_moves == 1 else "s"])
 	_label(col, "   ·   ".join(bits).to_upper(), 15, UI.GREY, UI.spaced(UI.text(500), 2))
@@ -272,8 +298,8 @@ func _build_results() -> void:
 	var awards := HBoxContainer.new()
 	awards.add_theme_constant_override("separation", 14)
 	col.add_child(awards)
-	if _hs() or _sp():
-		for a in (_hide_awards() if _hs() else _splat_awards()):
+	if _hs() or _sp() or _rc():
+		for a in (_hide_awards() if _hs() else (_splat_awards() if _sp() else _race_awards())):
 			var v := _glass(awards, 22)
 			v.get_parent().custom_minimum_size.x = 260
 			_label(v, String(a[0]).to_upper(), 12, UI.GREY, UI.spaced(UI.text(600), 2))
@@ -282,7 +308,7 @@ func _build_results() -> void:
 			_label(v, ("You" if hf.is_player else String(hf.display_name)).to_upper(), 34, UI.col("you") if hf.is_player else UI.WHITE, UI.tight(UI.title(), -6, -5))
 			_gap(v, 6)
 			_label(v, String(a[2]), 14, UI.GOLD, UI.text(500))
-	for a in ([] if _hs() or _sp() else (KING_AWARDS if _king() else AWARDS)):
+	for a in ([] if _hs() or _sp() or _rc() else (KING_AWARDS if _king() else AWARDS)):
 		var b: Array = _stats.best(String(a[1]))
 		if b.is_empty():
 			continue
@@ -354,6 +380,10 @@ func _table() -> Control:
 	if sp:   # (Splat Snipers: eliminations are the score; then hits landed and the longest)
 		heads = ["", "PLAYER", "ELIMS", "HITS", "LONGEST", "DOWNS", "DEATHS", "DAMAGE", "HEADSHOTS"]
 		g.columns = heads.size()
+	var rc := _rc()
+	if rc:   # (Kill Race: eliminations, the best streak; no downs in it)
+		heads = ["", "PLAYER", "ELIMS", "BEST STREAK", "DEATHS", "DAMAGE", "HEADSHOTS"]
+		g.columns = heads.size()
 	for i in heads.size():
 		var l := _label(g, heads[i], 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if i >= (1 if hs else 2):
@@ -375,6 +405,9 @@ func _table() -> Control:
 		if sp:
 			first3 = [_score(f), int(sp.hits.get(f, 0)), "%d m" % roundi(float(sp.longest.get(f, 0.0)))]
 			rest = [s.downs, f.deaths, s.damage, s.heads]
+		if rc:
+			first3 = [_score(f), int(rc.best_streak.get(f, 0))]
+			rest = [f.deaths, s.damage, s.heads]
 		for x in first3 + rest:
 			var c := _label(g, str(x), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -401,7 +434,8 @@ func _standings(rows: Array) -> Control:
 	var sp := _sp()   # (Splat Snipers: eliminations, then hits landed in place of K)
 	if hs:   # (Hide & Seek: the team and times caught; names in their team's colour, Pete, 15 Dec; no places, Pete 16 Dec)
 		g.columns = 3
-	for h in (["PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"])):
+	var rc := _rc()   # (Kill Race: eliminations, then the best streak)
+	for h in (["PLAYER", "TEAM", "CAUGHT"] if hs else (["", "PLAYER", "ELIMS", "HITS", "D"] if sp else (["", "PLAYER", "ELIMS", "STREAK", "D"] if rc else ["", "PLAYER", "PTS" if _king() else "★", "K", "D"]))):
 		var l := _label(g, h, 12, UI.GREY, UI.spaced(UI.text(600), 2))
 		if h != "PLAYER" and h != "":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -412,7 +446,7 @@ func _standings(rows: Array) -> Control:
 			_label(g, str(i + 1), 15, UI.GOLD if i == 0 else Color(1, 1, 1, 0.5), UI.text(600)).custom_minimum_size.x = 18
 		var nm := _label(g, ("You" if f.is_player else String(f.display_name)), 15, _name_col(f, top3), UI.text(600 if top3 else 400))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for v in ([_team_word(f), int(hs.caught.get(f, 0))] if hs else ([_score(f), int(sp.hits.get(f, 0)), f.deaths] if sp else [_score(f), f.kills, f.deaths])):
+		for v in ([_team_word(f), int(hs.caught.get(f, 0))] if hs else ([_score(f), int(sp.hits.get(f, 0)), f.deaths] if sp else ([_score(f), int(rc.best_streak.get(f, 0)), f.deaths] if rc else [_score(f), f.kills, f.deaths]))):
 			var c := _label(g, str(v), 15, Color(1, 1, 1, 0.85), UI.text(500))
 			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			c.custom_minimum_size.x = 28

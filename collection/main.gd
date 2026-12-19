@@ -702,7 +702,7 @@ func _switch_mode(m: String) -> void:
 
 ## whether a mode's first-run tips are still to show (each mode has its own, once: plan_modes.md phase 5)
 func _tips_on(m: String) -> bool:
-	if m == "hide":   # (Hide & Seek's own tips aren't made; Collection's would talk about stars)
+	if m == "hide" or m == "race":   # (Hide & Seek's and Kill Race's own tips aren't made; Collection's would talk about stars)
 		return false
 	if m == "splat":   # (15 Dec: Sniper Splat!'s own)
 		return Settings.tips_splat
@@ -909,7 +909,7 @@ static func random_map() -> String:
 
 ## the game mode for this run, the same way: `--mode=king`, an autotest file's "mode" (Collection when it names none),
 ## else the start screen's choice (DESIGN §13)
-const MODES := ["collection", "hide", "king", "splat"]
+const MODES := ["collection", "hide", "king", "splat", "race"]
 func _mode_choice() -> String:
 	if Settings.mode_next != "":   # (Random's draw, or Play again's mode: it wins, as map_next does)
 		return Settings.mode_next
@@ -7932,6 +7932,23 @@ func _bots_match(cfg: Dictionary) -> void:
 				sn[3] += int(bb.posts_reached)
 				sn[4] += int(bb.snipe_shots)
 		_log("AUTOTEST splat snipers: bots peeked from cover %d times, stopped to shoot steady %d, set off for a high post %d and got there %d; shots from a peek, a stop or a post %d (want some of each in a whole match)" % sn)
+	if game.race:   # (Kill Race, 18 Dec) the race: eliminations, streaks, the spawn pistols, the crates, no downs
+		var rc: Node = game.race
+		var el: Array[String] = []
+		var downs := 0
+		for f in game.standings():
+			el.append("%s %d (best streak %d)" % [f.display_name, rc.points(f), int(rc.best_streak.get(f, 0))])
+			downs += int(stats.of(f).downs) if stats else 0
+		var guns := {}
+		var out := [0, 0]   # gun crates out now, gadget crates out now
+		for p in game.pickups:
+			if p.active and not p.temporary:
+				if String(p.kind) == "gun":
+					out[0] += 1
+					guns[String(p.id)] = int(guns.get(String(p.id), 0)) + 1
+				else:
+					out[1] += 1
+		_log("AUTOTEST race: clock %.0f s, overtime %s, on time %s; eliminations %s; spawn pistols %d; downs %d (want 0); crates out now %d guns, %d gadgets (of %d and %d placed); guns out %s" % [game.clock, rc.overtime, rc.on_time, ", ".join(el), rc.kits, downs, out[0], out[1], game.GUN_PICKS + rc.EXTRA_GUNS, 12, str(guns)])
 	var low_roofs := 0
 	for f in game.fighters:
 		low_roofs += int(f.low_roof_crouches)

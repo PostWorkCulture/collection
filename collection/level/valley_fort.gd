@@ -737,6 +737,9 @@ func _goodies(game: Node, with_star: bool) -> void:
 	if splat:
 		gun = Weapons.random_sniper()
 		with_star = false
+	var no_star: bool = splat or game.get("race") != null   # (Kill Race: no stars either)
+	if no_star:
+		with_star = false
 	var gad := "mine" if _rng.randf() < 0.5 else "stun"
 	var spots := [Vector3(DAIS.x - 2.3, FLOOR_Y, DAIS.z + 1.4), Vector3(DAIS.x + 1.6, FLOOR_Y, DAIS.z - 2.0)]
 	for k in 2:
@@ -753,7 +756,7 @@ func _goodies(game: Node, with_star: bool) -> void:
 		p.show_at(spots[k], gun if k == 0 else "")
 		p.life = 1.0e9
 		goodies.append(p)
-	if with_star or (not splat and _rng.randf() < STAR_CHANCE):
+	if with_star or (not no_star and _rng.randf() < STAR_CHANCE):
 		var s := Star.new()
 		s.bonus = true
 		game.add_child(s)

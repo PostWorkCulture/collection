@@ -275,7 +275,7 @@ func _take(f: Node) -> bool:
 		if temporary:
 			_remove()
 		else:
-			wait(PICK_BACK)
+			wait(game.pick_back())
 		return true
 	else:
 		if not f.can_take_gun():
@@ -286,7 +286,7 @@ func _take(f: Node) -> bool:
 	if temporary:
 		_remove()
 	else:
-		wait(PICK_BACK)
+		wait(game.pick_back())
 	return true
 
 ## swap: the fighter's gun drops here (20 s, with its bullets) and they take this one. A gun dropped by someone
@@ -320,7 +320,7 @@ func swap(f: Node) -> void:
 	if temporary:
 		_remove()
 	else:
-		wait(PICK_BACK)
+		wait(game.pick_back())
 	ammo = Weapons.full(id)
 
 func _remove() -> void:

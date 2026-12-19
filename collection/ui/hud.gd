@@ -19,6 +19,7 @@ extends CanvasLayer
 
 const UI := preload("res://ui/ui_style.gd")
 const Portrait := preload("res://ui/portrait.gd")
+const RaceTrack := preload("res://ui/race_track.gd")
 const Weapons := preload("res://weapons/weapons.gd")
 const Minimap := preload("res://ui/minimap.gd")
 const WeaponModel := preload("res://weapons/weapon_model.gd")
@@ -605,14 +606,15 @@ func _board_tick(dt: float) -> void:
 		_board.remove_child(c)
 		c.queue_free()
 	var sp: Node = game.splat   # (Sniper Splat!: the eliminations are the score, then the paint landed)
-	_board.add_child(_board_row(["", "PLAYER", "ELIM" if sp else ("PTS" if _king_mode() else "★"), "HITS" if sp else "K", "D"], GREY, 0, false))
+	var rc: bool = _race_mode()   # (Kill Race: the eliminations, then the streak this life)
+	_board.add_child(_board_row(["", "PLAYER", "ELIM" if sp or rc else ("PTS" if _king_mode() else "★"), "HITS" if sp else ("STREAK" if rc else "K"), "D"], GREY, 0, false))
 	var place := 0
 	for f in game.standings():
 		place += 1
 		var col: Color = UI.col("you") if f.is_player else WHITE
 		if not f.alive:
 			col = col.darkened(0.5)
-		_board.add_child(_board_row([str(place), String(f.display_name), str(game.score_of(f)), str(sp.hits.get(f, 0)) if sp else str(f.kills), str(f.deaths)], col, place, f.is_player))
+		_board.add_child(_board_row([str(place), String(f.display_name), str(game.score_of(f)), str(sp.hits.get(f, 0)) if sp else (str(f.streak) if rc else str(f.kills)), str(f.deaths)], col, place, f.is_player))
 
 ## one row of the held scoreboard: place, name, score (gold), and two counts; yours on a brighter plate. place 0 is
 ## the headings
@@ -656,7 +658,8 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 	for c in grid.get_children():
 		c.queue_free()
 	var sp: Node = game.splat   # (Splat Snipers: the eliminations are the score, then the paint landed)
-	for h in (["PLAYERS", "ELIM", "HITS", "D"] if sp else ["PLAYERS", "PTS" if _king_mode() else "★", "K", "D"]):
+	var rc: bool = _race_mode()   # (Kill Race: the eliminations, then the streak this life)
+	for h in (["PLAYERS", "ELIM", "HITS", "D"] if sp else (["PLAYERS", "ELIM", "STREAK", "D"] if rc else ["PLAYERS", "PTS" if _king_mode() else "★", "K", "D"])):
 		var hl := _label(size - 3, GREY, "cap")
 		hl.text = h
 		if h != "PLAYERS":
@@ -666,7 +669,7 @@ func _fill_table(grid: GridContainer, size: int) -> void:
 		var col: Color = UI.col("you") if f.is_player else UI.col("them")
 		if not f.alive:
 			col = col.darkened(0.55)
-		var cells := [f.display_name, str(game.score_of(f)), str(sp.hits.get(f, 0)) if sp else str(f.kills), str(f.deaths)]
+		var cells := [f.display_name, str(game.score_of(f)), str(sp.hits.get(f, 0)) if sp else (str(f.streak) if rc else str(f.kills)), str(f.deaths)]
 		for i in 4:
 			var l := _label(size, col if i == 0 else (GOLD if i == 1 and f.marked else (WHITE if f.alive else GREY)), "strong" if i == 0 else "text")
 			l.text = cells[i]
@@ -1072,11 +1075,12 @@ func _fill_players() -> void:
 		(r.stars as Label).add_theme_color_override("font_color", INK if lead else GOLD)
 		var hs: Node = game.hide_seek   # (Hide & Seek: Found and Caught in place of K and D, seekers tagged)
 		var sp: bool = _splat_mode() and game.splat != null   # (Sniper Splat!: Hits in place of K, which said the Elims again)
-		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if sp else str(f.kills))
+		var rc: bool = _race_mode() and game.race != null   # (Kill Race: the streak this life in place of K)
+		(r.k as Label).text = str(hs.found.get(f, 0)) if hs else (str(game.splat.hits.get(f, 0)) if sp else (str(f.streak) if rc else str(f.kills)))
 		(r.d as Label).text = str(hs.caught.get(f, 0)) if hs else str(f.deaths)
 		for k in ["k", "d"]:
 			(r[k] as Label).add_theme_color_override("font_color", Color(INK, 0.6) if lead else Color(1, 1, 1, 0.6))
-			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else (SPLAT_COL_W if sp and k == "k" else 18.0)
+			(r[k] as Label).custom_minimum_size.x = HIDE_COL_W if hs else (SPLAT_COL_W if (sp or rc) and k == "k" else 18.0)
 		(r.mk as Label).visible = hs.is_seeker(f) if hs else f.marked
 		(r.mk as Label).text = "SEEKER" if hs else ("KING" if game.king else "MARKED")
 		(r.mk as Label).add_theme_color_override("font_color", Color(0.62, 0.05, 0.04) if lead else (SEEK_RED if hs else UI.col("marked")))
@@ -1691,6 +1695,41 @@ func _hide_mode() -> bool:
 func _splat_mode() -> bool:
 	return game != null and String(game.get("mode")) == "splat"
 
+## Kill Race (asked of the mode too)
+func _race_mode() -> bool:
+	return game != null and String(game.get("mode")) == "race"
+
+## (Kill Race) the race track under the clock (ui/race_track.gd), made the first time the mode plays, and the banner
+## moved down under it; the plate pops on each of your eliminations
+var race_track: Control = null
+var _race_was := -1
+func _tick_race(rc: Node) -> void:
+	var show: bool = rc != null and game.state == "fight"   # (with the other corners, after the countdown's rules card)
+	if show and race_track == null:
+		race_track = RaceTrack.new()
+		var sh := Shader.new()
+		sh.code = FACE_SHADER
+		race_track.setup(game, player, sh)
+		_pin(race_track, Control.PRESET_CENTER_TOP, 0, 104, false, false)
+		race_track.offset_left = -RaceTrack.W * 0.5
+		race_track.offset_right = RaceTrack.W * 0.5
+		race_track.offset_bottom = 104.0 + RaceTrack.H
+		add_child(race_track)
+	if race_track != null:
+		if show and not race_track.visible:
+			race_track.reset()
+		race_track.visible = show
+		if show:
+			race_track.refresh()
+	_banner.offset_top = 104.0 + (RaceTrack.H + 8.0 if show else 0.0)
+	if rc == null:
+		_race_was = -1
+		return
+	var n: int = rc.points(player)
+	if _race_was >= 0 and n > _race_was and game.state == "fight" and n % 2 == 1:
+		_pop(_star_plate)   # (an even count pops with its pip)
+	_race_was = n
+
 var _splat_was := -1
 ## (Splat Snipers) the standing banner's words, if there's one to show: the rainbow sniper in your hands, its golden
 ## crate out, or no sniper yet
@@ -1726,18 +1765,19 @@ const LOAD_Y_COUNTING := 340.0
 func refresh_mode() -> void:
 	var hm := _hide_mode()
 	var sm := _splat_mode()
+	var rm := _race_mode()
 	if _head_score:
-		_head_score.text = "PTS" if _king_mode() else ("ELIM" if sm else "★")
+		_head_score.text = "PTS" if _king_mode() else ("ELIM" if sm or rm else "★")
 		_head_score.visible = not hm   # (Hide & Seek: no points, no found since 15 Dec: only times caught)
 	if _head_k:
-		_head_k.text = "HITS" if sm else "K"   # (16 Dec, Sniper Splat!: K said the eliminations twice, as the pause menu found)
+		_head_k.text = "HITS" if sm else ("STRK" if rm else "K")   # (16 Dec, Sniper Splat!: K said the eliminations twice, as the pause menu found)
 		_head_k.visible = not hm
 		_head_d.text = "CAUGHT" if hm else "D"
 		for l in [_head_k, _head_d]:
 			l.custom_minimum_size.x = HIDE_COL_W if hm else 18.0
-		_head_k.custom_minimum_size.x = SPLAT_COL_W if sm else _head_k.custom_minimum_size.x
+		_head_k.custom_minimum_size.x = SPLAT_COL_W if sm or rm else _head_k.custom_minimum_size.x
 	if _goal_lbl:
-		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SNIPER SPLAT!" if sm else "CASH IN 10 STARS"))
+		_goal_lbl.text = "HIDE OR SEEK" if hm else ("HOLD THE CROWN" if _king_mode() else ("SNIPER SPLAT!" if sm else ("KILL RACE" if rm else "CASH IN 10 STARS")))
 	if _load_l1:
 		_load_l0.text = String(game.mode_name()).to_upper() if game else "STAR HUNT"
 		_load_l1.text = "8 PLAYERS · " + (String(game.level.text("name")).to_upper() if game and game.level else "THE MANSION")
@@ -2069,14 +2109,16 @@ func _process_phase3(dt: float) -> void:
 	var kg: Node = game.king   # (King of the Hill: the plate counts the crown's points, a pip for every 10)
 	var hs: Node = game.hide_seek   # (Hide & Seek: the plate says your role and the round)
 	var sp: Node = game.splat   # (Splat Snipers: the plate counts your eliminations; no pips, no goal)
+	var rc: Node = game.race   # (Kill Race: the plate counts your eliminations to 20, a pip for every 2)
 	var n: int = game.score_of(player)
-	var pipn: int = n / 10 if kg else (0 if sp else n)
+	var pipn: int = n / 10 if kg else (0 if sp else (n / 2 if rc else n))
+	_tick_race(rc)
 	_tick_shout(dt, hs)
 	if hs:
 		_hide_plate(hs)
 	else:
 		_hide_plate(null)
-		_star_num.text = str(n) if kg or sp else "★ %d" % n
+		_star_num.text = str(n) if kg or sp or rc else "★ %d" % n
 		_star_of.text = "ELIMS" if sp else "/ %d" % game.score_goal()
 	if sp and n != _splat_was:
 		if _splat_was >= 0 and n > _splat_was and game.state == "fight":
@@ -2088,7 +2130,7 @@ func _process_phase3(dt: float) -> void:
 	if pipn != _last_stars and not hs and not sp:
 		if _last_stars >= 0 and game.state == "fight":
 			var dn := pipn - _last_stars
-			if kg:
+			if kg or rc:
 				if dn > 0:
 					_pop(_star_plate)
 			elif dn > 0:
@@ -2107,10 +2149,10 @@ func _process_phase3(dt: float) -> void:
 		_last_stars = pipn
 	var st := _star_plate.get_theme_stylebox("panel") as StyleBoxFlat
 	st.border_color = WHITE   # a white edge all round at 10 (King of the Hill: while you wear the crown)
-	var lead: Node = game.standings()[0] if sp and not game.standings().is_empty() else null
-	if sp:   # (a white edge while you lead)
+	var lead: Node = game.standings()[0] if (sp or rc) and not game.standings().is_empty() else null
+	if sp or rc:   # (a white edge while you lead)
 		st.set_border_width_all(2 if lead == player and n > 0 else 0)
-		_goal_lbl.text = "SNIPER SPLAT!" if lead == null or game.score_of(lead) == 0 else ("YOU LEAD" if lead == player else "%s LEADS · %d" % [String(lead.display_name).to_upper(), game.score_of(lead)])
+		_goal_lbl.text = ("KILL RACE" if rc else "SNIPER SPLAT!") if lead == null or game.score_of(lead) == 0 else ("YOU LEAD" if lead == player else "%s LEADS · %d" % [String(lead.display_name).to_upper(), game.score_of(lead)])
 	else:
 		st.set_border_width_all(2 if (kg.holder == player if kg else (n >= game.STARS and not hs)) else 0)
 	if kg:
@@ -2172,7 +2214,7 @@ func _process_phase3(dt: float) -> void:
 		_banner.modulate.a = 1.0
 		_banner.visible = true
 		bcol = _ban_col
-	elif n >= game.STARS and game.state == "fight" and not kg and not hs and not sp:
+	elif n >= game.STARS and game.state == "fight" and not kg and not hs and not sp and not rc:
 		_ban_a.text = "10 STARS"
 		_ban_b.text = "·  " + (String(game.level.text("shop_hint")) if game.level else "Find the open shop (a lawn corner or the roof) and cash in").to_upper()
 		_banner.modulate.a = 1.0

@@ -1,6 +1,6 @@
 # Kill Race: plan
 
-**Status:** planned 18 Dec 2026 at Pete's request, and his answers came the same day (§7): phase 0 done, the rules in DESIGN.md §13. Phase 1 next. Nothing built yet.
+**Status:** planned 18 Dec 2026 at Pete's request, and his answers came the same day (§7): phase 0 done, the rules in DESIGN.md §13. **Phase 1 done (19 Dec, Pete: "Build phase 1")**: the race is playable on every map (DESIGN.md Decision log, 19 Dec). Phase 2 (streaks, multi-kills, bounty, match point, frenzy) next. Left from §1 for phase 2: regen counting every kill's speed-up.
 
 Pete, 18 Dec: "Develop a new mode called kill race - first to X amount of kills in a set time, find weapons at random, double the usual gun availability/likelihood of finding. Make a plan to make this mode insane chaotic fun"
 

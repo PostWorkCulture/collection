@@ -593,7 +593,7 @@ func _map_text(what: String) -> String:
 ## grey PLAY. PLAY waits, dimmed, till every row is chosen. Each row's room is kept from the start, so nothing moves as
 ## the next comes in. The choices made are kept till the game closes: back from a match or from Settings, all the rows
 ## are out with what you chose. Mode answers at once (the rules swapped in this world); Map is built when you press Play.
-const MODE_CHOICES := [["collection", "Star Hunt"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Sniper Splat!"], ["random", "Random"]]
+const MODE_CHOICES := [["collection", "Star Hunt"], ["hide", "Hide & Seek"], ["king", "King of the Hill"], ["splat", "Sniper Splat!"], ["race", "Kill Race"], ["random", "Random"]]
 const BOTS_CHOICES := [["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"], ["random", "Random"]]
 const ROLE_CHOICES := [["hider", "Hider"], ["seeker", "Seeker"], ["random", "Random"]]
 const TILE_GAP := 16
@@ -961,8 +961,10 @@ func show_start() -> void:
 	_rules_for = null   # (its card went with the old screen)
 	_rules_card = null
 	_first = null
-	# five cards across, the modes' marks as big as fits inside them (each mark's own shape: some wide, some tall)
-	var mode_tile := Vector2(minf(MODE_TILE.x, floorf((ROW_W - TILE_GAP * 4) / 5.0)), MODE_TILE.y)
+	# a card a mode across (six with Kill Race, 18 Dec), the modes' marks as big as fits inside them (each mark's own shape:
+	# some wide, some tall)
+	var nm: int = MODE_CHOICES.size()
+	var mode_tile := Vector2(minf(MODE_TILE.x, floorf((ROW_W - TILE_GAP * (nm - 1)) / float(nm))), MODE_TILE.y)
 	var most := Vector2.ONE
 	for o in MODE_CHOICES:
 		var m: Control = Marks.make(str(o[0]), 100.0)
@@ -1480,6 +1482,10 @@ func _pause_meta() -> String:
 		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
 		bits[1] = "%d eliminations" % game.score_of(player)
 		bits.append("Top: " + ("you" if top == player else (String(top.display_name) if top else "nobody")) + " %d" % (game.score_of(top) if top else 0))
+	if game.race:   # Kill Race: your eliminations of 20 and the leader's
+		var top: Node = game.standings()[0] if not game.standings().is_empty() else null
+		bits[1] = "%d / %d eliminations" % [game.score_of(player), game.score_goal()]
+		bits.append("Top: " + ("you" if top == player else (String(top.display_name) if top else "nobody")) + " %d" % (game.score_of(top) if top else 0))
 	bits.append("Bots: " + String(Settings.bots).capitalize())
 	return "   ·   ".join(bits)
 
@@ -1495,6 +1501,8 @@ func _score_card(parent: Node) -> void:
 	var heads := ["Player", "Team", "", "Caught"] if hs else ["Player", "Pts" if game.king else "★", "K", "D"]
 	if game.splat:   # (Splat Snipers: the eliminations are the score; K would say it twice, so the paint landed)
 		heads = ["Player", "Elims", "Hits", "D"]
+	if game.race:   # (Kill Race: the eliminations, then the streak this life)
+		heads = ["Player", "Elims", "Streak", "D"]
 	for t in heads:
 		_label(g, t.to_upper(), 11, DIM, UI.spaced(UI.text(600), 2))
 	for f in game.standings():
@@ -1507,7 +1515,7 @@ func _score_card(parent: Node) -> void:
 			_label(g, "", 14, col, UI.text(400))
 		else:
 			_label(g, str(game.score_of(f)), 14, GOLD if f.marked else col, UI.text(600))
-			_label(g, str(game.splat.hits.get(f, 0)) if game.splat else str(f.kills), 14, col, UI.text(400))
+			_label(g, str(game.splat.hits.get(f, 0)) if game.splat else (str(f.streak) if game.race else str(f.kills)), 14, col, UI.text(400))
 		_label(g, str(hs.caught.get(f, 0)) if hs else str(f.deaths), 14, col, UI.text(400))
 	v.add_child(g)
 

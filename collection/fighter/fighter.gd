@@ -1028,7 +1028,10 @@ func take_damage(amount: float, src: Node, head := false, _gun := "") -> bool:
 	# jump failed under fire with nothing on the HUD to say why)
 	hp = maxf(0.0, hp - dmg)
 	if hp <= 0.0:
-		_go_down(src)
+		if _race():   # (Kill Race, Pete 18 Dec: "Out at once") no downs: 0 health is an elimination
+			_die(src)
+		else:
+			_go_down(src)
 		return true
 	return false
 
@@ -1141,7 +1144,7 @@ func _die(src: Node) -> void:
 	collision_layer = 0
 	collision_mask = LAYER_WORLD
 	velocity = Vector3.ZERO
-	respawn_t = RESPAWN
+	respawn_t = game.race.RESPAWN if _race() else RESPAWN   # (Kill Race: 1.5 s)
 	death_gun = [gun_id, ammo, gun_skin] if gun_id != "" and ammo > 0 else []   # (the match drops it where you fell: collection_game._on_died)
 	gun_id = ""
 	ammo = 0
@@ -1178,7 +1181,7 @@ func respawn_at(p: Vector3, y: float, quiet := false) -> void:
 	speed_mul = 1.0
 	hp = HP_MAX
 	stamina = STAM_MAX
-	shield_t = SHIELD
+	shield_t = game.race.SHIELD if _race() else SHIELD   # (Kill Race: 2 s)
 	_up_grace = false
 	_aim_view_off()
 	bloom = 0.0
@@ -1668,8 +1671,12 @@ func _shake_wave(seed: float) -> float:
 ## shop and refill ammo"): pulling the trigger clicks, 1 takes out the bat, the open shop fills it, and walking over a
 ## gun takes that one instead. In King of the Hill too, where a shop stands open for refills only (Pete, 8 Dec: "We are
 ## still not keeping the guns after they go empty"). Bots go back to the bat as before (and now and then go to refill).
-func keeps_empty_gun() -> bool:   # (Splat Snipers has no shop to fill it: back to the bat, as bots)
-	return is_player and not (game != null and game.get("splat") != null)
+func keeps_empty_gun() -> bool:   # (Splat Snipers and Kill Race have no shop to fill it: back to the bat, as bots)
+	return is_player and not (game != null and (game.get("splat") != null or game.get("race") != null))
+
+## Kill Race is on (game/modes/race_mode.gd)
+func _race() -> bool:
+	return game != null and game.get("race") != null
 
 ## an empty gun's trigger: a dry click, and a reminder where to fill it
 func _dry_pull() -> void:

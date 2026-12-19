@@ -11,7 +11,7 @@ const UI := preload("res://ui/ui_style.gd")
 const Maps := preload("res://level/maps.gd")
 const Marks := preload("res://ui/mode_marks.gd")
 const MARK_H := 140.0       # the mode's mark over the first panel, at this size
-const MODE_NAMES := {"collection": "STAR HUNT", "king": "KING OF THE HILL", "hide": "HIDE & SEEK", "splat": "SNIPER SPLAT!"}
+const MODE_NAMES := {"collection": "STAR HUNT", "king": "KING OF THE HILL", "hide": "HIDE & SEEK", "splat": "SNIPER SPLAT!", "race": "KILL RACE"}
 const MIN_SHOW := 7.0       # seconds on screen at least, so the panels can be read (skippable once loaded)
 const DEAL_AT := 0.25       # the first panel lands this long after the screen goes up, then one every DEAL_GAP
 const DEAL_GAP := 0.6
@@ -113,6 +113,12 @@ func _ready() -> void:
 			[map + "_splat_2", "Splat them", "Hold to scope, let go to fire. Your paint stays on whoever you hit, and they leave footprints.", "SPLAT!", true, 1.2, 12.0],
 			[map + "_splat_3", "Rainbow sniper", "With 1:00 left a golden crate drops. Its rainbow paint downs in one hit.", "GOLD!", false, -0.8, 0.0],
 			["podium", "Most eliminations", "The most eliminations when the 5 minutes run out wins. A tie plays on.", "", false, 1.8, 8.0]]
+	if mode == "race":   # (Kill Race, plan_killrace.md: its own captions; Star Hunt's pictures till its own frames, phase 6)
+		panels = [
+			[map + "_race_1", "Grab a gun", "You start with a bat and a pistol. There are twice the gun crates, and any gun can be in one.", "MINE!", true, -1.6, 0.0],
+			[map + "_race_2", "Take them out", "No going down: 0 health and you're out. You're back in a second and a half.", "GOT YOU!", true, 1.2, 12.0],
+			[map + "_race_3", "Keep it going", "An elimination fills your gun. Every face races along the track at the top.", "NEXT!", false, -0.8, 0.0],
+			["podium", "First to 20", "First to 20 eliminations wins, or the most when the 6 minutes run out. A tie plays on.", "", false, 1.8, 8.0]]
 	for i in panels.size():
 		if not quick:
 			strip.add_child(_panel(i + 1, panels[i]))
@@ -182,6 +188,8 @@ func _panel(n: int, p: Array) -> Control:
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_hide_", "_")
 	if not ResourceLoader.exists(path) and String(p[0]).contains("_splat_"):   # (Splat Snipers: the same, for a map with none of its own)
 		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_splat_", "_")
+	if not ResourceLoader.exists(path) and String(p[0]).contains("_race_"):   # (Kill Race: Star Hunt's till its own are taken)
+		path = "res://ui/loading/%s.jpg" % String(p[0]).replace("_race_", "_")
 	if ResourceLoader.exists(path):
 		pic.texture = load(path)
 	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (15 Dec: shrunk to the card without shimmering
@@ -323,7 +331,7 @@ func _draw_track() -> void:
 			var outline := pts.duplicate()
 			outline.append(pts[0])
 			_track.draw_polyline(outline, Color(1, 1, 1, 0.35), 2.0, true)
-		if (i == 7 or i == 9) and mode != "hide" and mode != "splat":   # (Hide & Seek, Splat Snipers: the stars just count the load)
+		if (i == 7 or i == 9) and mode != "hide" and mode != "splat" and mode != "race":   # (Hide & Seek, Splat Snipers: the stars just count the load)
 			var word := ("MARKED" if i == 7 else "CASH IN") if mode != "king" else ("HEARTBEAT" if i == 7 else "100")
 			var w := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 			_track.draw_string(font, Vector2(c.x - w * 0.5, 10), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UI.col("danger") if i == 7 else UI.GOLD)
