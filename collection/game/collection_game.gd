@@ -589,6 +589,7 @@ func _physics_process(dt: float) -> void:
 	_tick_holes(dt)
 	_tick_settling(dt)
 	_tick_shards()
+	_tick_chunks()
 	_tick_shop_cue()
 	match state:
 		"countdown":
@@ -2418,8 +2419,8 @@ func _tick_shards() -> void:
 	var now := Time.get_ticks_msec()
 	for sh: RigidBody3D in _shard_born.keys():
 		var age := float(now - int(_shard_born[sh])) / 1000.0
-		if age < SHARD_LIFE:
-			continue
+		if age < SHARD_LIFE:   # (19 Dec) they're kept oldest first (_shatter), so the rest are younger still
+			break
 		var mi := sh.get_child(1) as Node3D
 		var k := (age - SHARD_LIFE) / SHARD_GO
 		if k < 1.0:
@@ -2441,6 +2442,30 @@ func _park_shard(sh: RigidBody3D) -> void:
 ## how many shards are out (thrown and not yet gone)
 func shards_out() -> int:
 	return _shard_born.size()
+
+## (19 Dec, the fps review) a smashed prop's chunks lie CHUNK_LIFE s, then shrink away and are put by, as the glass's
+## shards do: they lay about till the pool of 160 came round again, each one drawn every frame for the rest of the
+## match (draw calls crept up over a match)
+const CHUNK_LIFE := 6.0
+var _chunk_born := {}             # RigidBody3D -> when (ticks msec) it flew, oldest first
+var _debris_mats := {}            # colour -> the chunks' material in it
+var chunks_gone := 0              # (the checks)
+func _tick_chunks() -> void:
+	if _chunk_born.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for ch: RigidBody3D in _chunk_born.keys():
+		var age := float(now - int(_chunk_born[ch])) / 1000.0
+		if age < CHUNK_LIFE:
+			break
+		var k := (age - CHUNK_LIFE) / SHARD_GO
+		if k < 1.0:
+			(ch.get_child(1) as Node3D).scale = (ch.get_meta("scale0", Vector3.ONE) as Vector3) * (1.0 - k * k)
+			continue
+		_chunk_born.erase(ch)
+		_settling.erase(ch)
+		_park_shard(ch)
+		chunks_gone += 1
 
 func _tick_settling(dt: float) -> void:
 	_settle_t -= dt
@@ -2489,6 +2514,7 @@ func _shatter(center: Vector3, size: Vector3, dir := Vector3.ZERO) -> void:
 			_shard_i += 1
 		var now := Time.get_ticks_msec()
 		_settling[sh] = now + SETTLE_MS
+		_shard_born.erase(sh)   # (19 Dec) out and in again, so the list stays oldest first (_tick_shards stops at the first young one)
 		_shard_born[sh] = now
 		var sz: float = randf_range(0.8, 1.4) if randf() < 0.75 else randf_range(1.6, 2.6)   # (most small, a few big)
 		sh.set_meta("size", sz)
@@ -2556,10 +2582,15 @@ func _break_prop(pr: Dictionary, pos: Vector3, dir: Vector3) -> void:
 
 ## n chunks of a colour flying out of a box, away from dir (smashed props; the Valley's felled trees' wood chips)
 func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(col.r, col.g, col.b)
-	mat.roughness = 0.8
+	var key := Color(col.r, col.g, col.b)   # (19 Dec, the fps review) one material a colour, not a new one each smash
+	var mat: StandardMaterial3D = _debris_mats.get(key)
+	if mat == null:
+		mat = StandardMaterial3D.new()
+		mat.albedo_color = key
+		mat.roughness = 0.8
+		_debris_mats[key] = mat
 	var away := Vector3(dir.x, 0, dir.z).normalized()
+	var now := Time.get_ticks_msec()
 	for k in n:
 		var ch := _chunk()
 		var mi2 := ch.get_child(1) as MeshInstance3D
@@ -2567,7 +2598,10 @@ func debris(box: AABB, col: Color, dir: Vector3, n: int) -> void:
 		var sz := clampf(minf(box.size.x, minf(box.size.y, box.size.z)) * randf_range(0.25, 0.45), 0.06, 0.3)
 		ch.scale = Vector3.ONE   # rigid bodies keep scale 1; the mesh carries the size
 		mi2.scale = Vector3(sz * randf_range(0.8, 1.6), sz, sz * randf_range(0.8, 1.6))
-		_settling[ch] = Time.get_ticks_msec() + SETTLE_MS
+		ch.set_meta("scale0", mi2.scale)
+		_chunk_born.erase(ch)   # (out and in again: kept oldest first, as the shards)
+		_chunk_born[ch] = now
+		_settling[ch] = now + SETTLE_MS
 		ch.freeze = false
 		ch.sleeping = false
 		ch.global_position = box.position + Vector3(randf() * box.size.x, randf() * box.size.y, randf() * box.size.z)
@@ -2732,6 +2766,7 @@ func reset_match() -> void:
 		rb.reset_physics_interpolation()
 	_settling.clear()
 	_shard_born.clear()
+	_chunk_born.clear()
 	if gadgets:
 		gadgets.clear_all()
 	if bolts:
