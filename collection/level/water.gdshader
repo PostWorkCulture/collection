@@ -3,7 +3,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+// (19 Dec, the fps review) no mipmaps: only the full-size picture is read (textureLod 0), and asking for them can have
+// the screen's blurred copies made every frame the water shows
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 tint : source_color = vec3(0.5, 0.84, 0.92);    // what a thin layer does to the light through it
 uniform vec3 deep : source_color = vec3(0.03, 0.3, 0.45);   // the colour it tends to with depth
