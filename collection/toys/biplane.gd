@@ -7,6 +7,7 @@ extends Node3D
 ##   level.add_child(pl)
 
 const Parts := preload("res://toys/toy_parts.gd")
+const Sfx := preload("res://audio/sfx.gd")
 
 const SPAN := 9.0          # wing tip to wing tip
 const CHORD := 2.6         # a wing, front to back
@@ -23,6 +24,7 @@ var t := 0.0
 var body: AnimatableBody3D
 var _string: MeshInstance3D
 var _prop: MeshInstance3D
+var _hum: AudioStreamPlayer3D
 
 static func make(path, hang_from: Vector3, colour := "#d9534a") -> Node3D:
 	var pl: Node3D = new()
@@ -103,9 +105,12 @@ func _build(col: Color) -> void:
 	_string.material_override = Parts.mat()
 	_string.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_string)
+	_hum = Sfx.looping(body, "plane_hum", -11.0, 42.0)
 
 func _ready() -> void:
 	reset()
+	if _hum:
+		_hum.play()
 
 func reset() -> void:
 	t = 0.0

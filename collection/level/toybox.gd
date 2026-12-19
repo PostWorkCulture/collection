@@ -25,6 +25,7 @@ const JackBox := preload("res://toys/jack_box.gd")
 const Marbles := preload("res://toys/marbles.gd")
 const Look := preload("res://level/toybox_look.gd")
 const Toys := preload("res://level/toybox_toys.gd")
+const Life := preload("res://level/toybox_life.gd")
 const ToyParts := preload("res://toys/toy_parts.gd")
 
 const HX := 75.0             # the room: x -75..75
@@ -86,6 +87,7 @@ var shell                     # cove_kit.gd: the room itself (floor, walls, ceil
 var dress                     # cove_kit.gd: what is only looked at (toybox_look.gd dress()): nothing solid
 var far                       # cove_kit.gd: outside the window
 var toyk                      # cove_kit.gd: what the toys and the hidden places are dressed in (toybox_toys.gd): nothing solid
+var life: Node3D              # toybox_life.gd: what moves and does no harm, and the room's sounds (phase 6)
 var studs: Array = []         # the castle's tops, for the studs on its bricks: [x0, x1, z0, z1, y, hole]
 var spawns: Array = []
 var shops: Array = []
@@ -173,12 +175,17 @@ func build(lv: Node3D) -> void:
 	await lv.breathe("dressing")
 	Toys.dress(self)
 	await lv.breathe("toys")
+	life = Life.new()
+	life.build(self)
+	add_child(life)
+	await lv.breathe("life")
 	shell.commit()
 	kit.commit()
 	dress.commit()
 	far.commit()
 	toyk.commit()
 	Look.surfaces(kit)
+	Look.surfaces(shell)   # (the windowsill and the skirting: painted wood, where the Cove's names say stone)
 	for c in sh.get_children() + fn.get_children():
 		if c is GeometryInstance3D:
 			# (the room's shell casts no shadow and blocks no bounce light: the map's sun lights the room through the
@@ -514,7 +521,7 @@ func _chair_and_desk() -> void:
 	_deck(68.0, 74.0, -40.0, -34.0, 26.0, "", "desk")
 	_stair(Vector3(71.0, 22.0, -28.2), Vector3(71.0, 26.0, -33.9), 2.8, "berry")
 	kit.ramp(Vector3(71.0, 26.0, -40.0), Vector3(71.0, 36.0, -52.0), 2.8, 0.5, "metal")
-	_b(64.0, 72.0, 35.0, 36.0, -60.0, -52.0, "brass")
+	_c(64.0, 72.0, 35.0, 36.0, -60.0, -52.0, "brass")   # (the shade's top: toybox_life.gd draws the shade, on a look that wobbles)
 	_deck(64.0, 72.0, -60.0, -52.0, 36.0, "top", "desk lamp")
 	_b(67.25, 68.75, 22.0, 35.0, -56.75, -55.25, "metal")
 	_c(59.0, 62.0, 22.0, 29.0, -33.0, -30.0, "mint")     # (the pencil pot)
@@ -642,11 +649,12 @@ func _chest_and_horse() -> void:
 	_zip(Vector3(x1 + 0.8, 0, 43.0), 13.0, Vector3(x1 - 1.8, 13.0, 43.0), Vector3(1, 0, 0))
 	places["the toy chest's pit"] = Vector3(-66.0, 0, 47.0)
 	# the rocking horse: its back at 12 m, a pad up to it
-	_b(-48.0, -37.0, 9.0, 12.0, 47.0, 50.0, "cream")
+	# (its blocks are colliders only: toybox_life.gd draws the whole horse, on a look that rocks)
+	_c(-48.0, -37.0, 9.0, 12.0, 47.0, 50.0, "cream")
 	_deck(-48.0, -37.0, 47.0, 50.0, 12.0, "", "rocking horse")
 	for lx: float in [-47.5, -39.0]:
 		for lz: float in [45.0, 50.5]:
-			_b(lx, lx + 1.5, 0.0, 9.0, lz, lz + 1.5, "cream")
+			_c(lx, lx + 1.5, 0.0, 9.0, lz, lz + 1.5, "cream")
 	_pad(Vector3(-33.0, 0, 48.5), Vector3(-41.0, 12.0, 48.5), "the pad by the horse")
 
 # ---------------------------------------------------------------- the floor's cover
@@ -985,12 +993,14 @@ func pen_at() -> Array:
 	return [Vector3(2.0, RUG_H, 13.5), PI]
 
 func tick(_dt: float, fighters: Array, game: Node) -> void:
+	life.tick(_dt, fighters)
 	if not _rides_in:
 		if String(game.get("state")) == "loading":
 			return
 		_rides_in = true   # (the bots' map is baked: in go the rides, the robot and the marbles)
 		for r in trains + [truck, plane, robot, marbles]:
 			add_child(r)
+		life.rides_in()   # (and the music box's turning stand)
 	for r in trains + dangers:
 		r.fighters = fighters
 	knocks.game = game
@@ -1003,12 +1013,18 @@ func reset_match() -> void:
 			r.reset()
 	if knocks != null:
 		knocks.reset()
+	if life != null:
+		life.reset()
 
 func hit(_col: Object, _dmg: float, _dir: Vector3, _game: Node) -> bool:
 	return false
 
 func blast(_at: Vector3, _radius: float, _game: Node) -> void:
 	pass
+
+## (audio/surfaces.gd) underfoot on anything that says nothing of itself (a jump pad, a crate): the room's wood
+func step_at(_p: Vector3) -> String:
+	return "wood"
 
 ## what a shot hit is made of: a wooden room of wooden and plastic toys
 func surface(n: Node, _normal: Vector3) -> String:

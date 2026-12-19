@@ -38,6 +38,8 @@ The web game's sounds (1v1's own files) are left alone; these fill the gaps foun
   robot_tick and robot_wind (loops: walking, and run down winding itself back up), robot_raise (its foot up: the warning),
   robot_step and robot_stamp; a jack-in-the-box's jack_tune (2.5 s, getting faster, the game's own phrase) and jack_pop;
   the marbles' marble_rumble (a loop) and marble_hit
+- Toybox's life and sound (19 Dec): the train's train_wheels (a loop) and train_whistle, the biplane's plane_hum (a loop), a
+  clockwork mouse's mouse_squeak, the ballerina's music_box and the birds outside the window, birdsong (loops), and three new footsteps, four takes each: step_card (cardboard), step_brick (plastic), step_soft (bedding)
 Every sound is deterministic (fixed seed), so a re-run makes the same files.
 """
 import os
@@ -1695,6 +1697,169 @@ TOYS = (truck_engine, truck_hit, robot_tick, robot_wind, robot_raise, robot_step
 TOY_LOOPS = (truck_engine, robot_tick, robot_wind, marble_rumble)
 
 
+# ---------------------------------------------------------------- Toybox's life and sound (19 Dec, its plan's phase 6)
+
+def _wrap(n, parts):
+    """sounds placed in a loop n samples long: what runs past its end comes back in at its start"""
+    out = np.zeros(n)
+    for snd, at in parts:
+        i = int(at * SR) % n
+        for k in range(0, len(snd), n):
+            seg = snd[k:k + n]
+            end = min(n, i + len(seg))
+            out[i:end] += seg[: end - i]
+            if end - i < len(seg):
+                out[: len(seg) - (end - i)] += seg[end - i:]
+    return out
+
+
+def train_wheels():
+    """the wooden train on the move (loops, 2 s; the game sets its level and pitch by its speed): wooden wheels rolling
+    on wooden rails, and the clack-clack of each pair over a joint"""
+    r = np.random.default_rng(620)
+    n = int(SR * 2.0)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    roll = lowpass(lowpass(r.normal(0, 1, m), 240), 320) * (0.8 + 0.2 * np.sin(2 * np.pi * 4 * t))
+    roll *= 0.3 / roll.std()
+    parts = []
+    for i in range(4):
+        for j, f in enumerate((520.0, 440.0)):
+            c = t_of(0.09)
+            k = (np.sin(2 * np.pi * f * c) + 0.5 * np.sin(2 * np.pi * f * 2.4 * c)) * np.exp(-c * 70) * np.minimum(1.0, c / 0.001)
+            k += lowpass(r.normal(0, 1, len(c)), 2500) * np.exp(-c * 160) * 0.5
+            parts.append((k * (0.55 if j == 0 else 0.4), i * 0.5 + j * 0.085 + 0.01))
+    return finish(_loop(roll, n) + _wrap(n, parts), 0.5, 0.0)
+
+
+def train_whistle():
+    """the train's whistle before a station (1.1 s): a wooden toy whistle, two notes together, a short toot and a long one"""
+    r = np.random.default_rng(621)
+    out = np.zeros(int(SR * 1.1))
+    for at, secs in ((0.0, 0.22), (0.32, 0.72)):
+        t = t_of(secs)
+        vib = 1.0 + 0.006 * np.sin(2 * np.pi * 5.5 * t)
+        x = np.zeros_like(t)
+        for f, a in ((784.0, 0.6), (987.8, 0.5)):
+            ph = np.cumsum(2 * np.pi * f * vib) / SR
+            x += a * (np.sin(ph) + 0.18 * np.sin(2 * ph) + 0.06 * np.sin(3 * ph))
+        x += highpass(lowpass(r.normal(0, 1, len(t)), 4000), 1500) * 0.12
+        env = np.minimum(1.0, t / 0.025) * np.minimum(1.0, (secs - t) / 0.08)
+        place(out, x * env, at)
+    return finish(out, 0.5, 0.02)
+
+
+def plane_hum():
+    """the biplane on its string (loops, 2 s): a toy propeller's buzz, fluttering, and the air off its wings"""
+    r = np.random.default_rng(622)
+    n = int(SR * 2.0)
+    m = n + SR // 2
+    t = np.arange(m) / SR
+    ph = np.cumsum(2 * np.pi * 82.0 * (1.0 + 0.01 * np.sin(2 * np.pi * 1.5 * t))) / SR
+    buzz = (np.sin(ph) * 0.5 + np.sin(2 * ph) * 0.3 + np.sin(3 * ph) * 0.2 + np.sin(4 * ph) * 0.12) * (0.75 + 0.25 * np.sin(2 * np.pi * 27.33 * t))
+    air = highpass(lowpass(r.normal(0, 1, m), 2200), 500)
+    air *= 0.12 / air.std()
+    return finish(_loop(lowpass(buzz, 900) + air, n), 0.45, 0.0)
+
+
+def mouse_squeak():
+    """a clockwork mouse scurrying off (0.45 s): two quick squeaks and the whirr of its little motor"""
+    r = np.random.default_rng(623)
+    out = np.zeros(int(SR * 0.45))
+    for at, f0, f1 in ((0.0, 3100.0, 4300.0), (0.13, 3400.0, 4700.0)):
+        t = t_of(0.09)
+        ph = np.cumsum(2 * np.pi * (f0 + (f1 - f0) * (t / 0.09) ** 0.6)) / SR
+        place(out, (np.sin(ph) + 0.3 * np.sin(2 * ph)) * np.sin(np.pi * t / 0.09) ** 1.5 * 0.6, at)
+    t = t_of(0.45)
+    whirr = highpass(lowpass(r.normal(0, 1, len(t)), 3500), 1400) * (0.6 + 0.4 * np.sign(np.sin(2 * np.pi * 55 * t))) * np.exp(-t * 4)
+    return finish(out + whirr * 0.12, 0.4, 0.05)
+
+
+def music_box():
+    """the music box ballerina's tune (loops, 9.6 s): the jack-in-the-box's phrase played slowly on a music box's comb,
+    twice, the second time an octave's shadow under it (the game's own phrase)"""
+    C5, D5, E5, F5, G5, A5, B5, C6, D6, E6 = 523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5, 1174.66, 1318.51
+    notes = [G5, E5, G5, C6, A5, F5, A5, D6, B5, G5, B5, D6, E6, D6, C6, 0.0]
+    n = int(SR * 9.6)
+    parts = []
+    for rep in range(2):
+        for i, f in enumerate(notes):
+            if f > 0.0:
+                at = rep * 4.8 + i * 0.3
+                parts.append((_comb(f, 1.6, 3.2) * 0.5, at))
+                if rep == 1 and i % 2 == 0:
+                    parts.append((_comb(f / 2, 1.6, 3.2) * 0.22, at))
+    return finish(_wrap(n, parts), 0.45, 0.0)
+
+
+def birdsong():
+    """birds outside the bedroom window (loops, 10 s): a few small birds heard through the glass, chirps and a short trill,
+    with long gaps"""
+    r = np.random.default_rng(626)
+    n = int(SR * 10.0)
+    parts = []
+    at = 0.4
+    while at < 9.4:
+        kind = r.integers(0, 3)
+        f = r.uniform(2600, 4200)
+        amp = r.uniform(0.4, 1.0)
+        for k in range((2, 3, 6)[kind]):
+            d = (0.07, 0.05, 0.035)[kind]
+            t = t_of(d)
+            sweep = f * (1.0 + (0.25 if kind != 1 else -0.2) * (t / d)) * (1.0 + 0.03 * k)
+            chirp = np.sin(np.cumsum(2 * np.pi * sweep) / SR) * np.sin(np.pi * t / d) ** 2
+            parts.append((chirp * amp, at + k * d * (1.9 if kind == 0 else 1.5)))
+        at += r.uniform(0.7, 1.9)
+    return finish(lowpass(_wrap(n, parts), 5000), 0.3, 0.0)
+
+
+def _toy_step(kind, take):
+    """Toybox's own footsteps (audio/surfaces.gd): card (a cardboard box's hollow thud), brick (hard hollow plastic),
+    soft (bedding: a muffled puff). A heel then a toe, as _step makes the others"""
+    r = np.random.default_rng(1300 + 10 * ["card", "brick", "soft"].index(kind) + take)
+    out = np.zeros(int(SR * 0.3))
+    toe_at = r.uniform(0.04, 0.07)
+    for part, at, amp in (("heel", 0.0, 1.0), ("toe", toe_at, r.uniform(0.45, 0.6))):
+        if kind == "card":
+            t = t_of(0.16)
+            f0 = r.uniform(120, 160) * (1.2 if part == "toe" else 1.0)
+            body = (np.sin(2 * np.pi * f0 * t) + 0.4 * np.sin(2 * np.pi * f0 * 1.8 * t)) * np.exp(-t * 45) * np.minimum(1.0, t / 0.002)
+            flap = _sos(r.normal(0, 1, len(t)), [250, 1400], "band") * np.exp(-t * 55) * np.minimum(1.0, t / 0.002) * 0.9
+            paper = _sos(r.normal(0, 1, len(t)), [2000, 6000], "band") * np.exp(-t * 90) * 0.12
+            place(out, (body + flap + paper) * amp, at)
+        elif kind == "brick":
+            t = t_of(0.12)
+            f = r.uniform(820, 1050) * (1.12 if part == "toe" else 1.0)
+            ring = (np.sin(2 * np.pi * f * t) + 0.5 * np.sin(2 * np.pi * f * 1.62 * t) + 0.25 * np.sin(2 * np.pi * f * 2.7 * t)) * np.exp(-t * 95)
+            click = _sos(r.normal(0, 1, len(t)), [1500, 5500], "band") * np.exp(-t * 260) * 0.7
+            body = np.sin(2 * np.pi * np.cumsum(180 + 120 * np.exp(-t * 70)) / SR) * np.exp(-t * 60) * 0.5
+            place(out, (ring * 0.45 + click + body) * np.minimum(1.0, t / 0.0008) * amp, at)
+        else:   # soft
+            t = t_of(0.18)
+            puff = _sos(r.normal(0, 1, len(t)), 320, "low") * np.exp(-t * 28) * np.minimum(1.0, t / 0.012) * 1.6
+            thump = np.sin(2 * np.pi * np.cumsum(55 + 40 * np.exp(-t * 35)) / SR) * np.exp(-t * 30) * np.minimum(1.0, t / 0.006) * 0.7
+            rustle = _sos(r.normal(0, 1, len(t)), [1800, 5000], "band") * np.exp(-t * 35) * np.minimum(1.0, t / 0.015) * 0.07
+            place(out, (puff + thump + rustle) * amp, at)
+    n = int(SR * 0.04)
+    out[-n:] *= np.linspace(1, 0, n)
+    return out / np.max(np.abs(out)) * {"card": 0.72, "brick": 0.8, "soft": 0.36}[kind]
+
+
+def _toy_steps():
+    fns = []
+    for kind in ["card", "brick", "soft"]:
+        for take in range(1, 5):
+            def f(kind=kind, take=take):
+                return _toy_step(kind, take)
+            f.__name__ = "step_%s%d" % (kind, take)
+            fns.append(f)
+    return tuple(fns)
+
+
+TOY_LIFE = (train_wheels, train_whistle, plane_hum, mouse_squeak, music_box, birdsong) + _toy_steps()
+TOY_LIFE_LOOPS = (train_wheels, plane_hum, music_box, birdsong)
+
+
 def write(name, x, ext="mp3"):
     wav = os.path.join(OUT, name + ".wav")
     out = os.path.join(OUT, name + "." + ext)
@@ -1714,7 +1879,7 @@ if __name__ == "__main__":
     # names given (python make_sfx.py cash_in): only those files are written; every sound is still made in order, so
     # the shared random numbers, and so the others, stay as they were
     only = sys.argv[1:]
-    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL + CHUTE + TOYS:
+    for fn in (star_last, cash_in, cash_fail, aim_a, aim_b, aim_c, aim_d, dragon_roar, dragon_fire, dragon_snore) + SMALL + KING + MISSING + LOOPS + SHOTS + HITS + STEPS + COUNT + LIFE + AMBIENCE + DING + CRATE_PAD + COVE + COVE_LIFE + PAINT + STUN + FEEL + GUNS + JAIL + CHUTE + TOYS + TOY_LIFE:
         x = fn()
         if not only or fn.__name__ in only:
-            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS or fn in CHUTE_LOOPS or fn in TOY_LOOPS else "mp3")
+            write(fn.__name__, x, "ogg" if fn in LOOPS or fn in AMBIENT_LOOPS or fn in COVE_LOOPS or fn in CHUTE_LOOPS or fn in TOY_LOOPS or fn in TOY_LIFE_LOOPS else "mp3")

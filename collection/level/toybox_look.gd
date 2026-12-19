@@ -184,11 +184,17 @@ static func finish(k, which: String, rug := Vector3.ZERO) -> void:
 static func surfaces(k) -> void:
 	for f: String in k._body:
 		var b: Node = k._body[f]
-		if f in ["turf", "trim", "bloom", "slate"]:   # (trim: the bedding, and the coats, slippers and sock, toybox.gd _c)
+		if f == "turf":   # the rug
 			b.set_meta("surface", "carpet")
-		elif f in ["red", "rock", "yellow", "mint", "metal", "brass"]:   # plastic and metal
+		elif f in ["trim", "bloom", "slate"]:   # the bedding, and the coats, slippers and sock (toybox.gd _c)
+			b.set_meta("surface", "soft")
+		elif f == "sand":   # cardboard: the box fort, the den's shoeboxes
+			b.set_meta("surface", "card")
+		elif f in ["red", "rock", "yellow"]:   # plastic: the castle's building bricks, the marble run
+			b.set_meta("surface", "brick")
+		elif f in ["mint", "metal", "brass"]:   # enamel and metal
 			b.set_meta("surface", "tile")
-		else:   # painted wood, wooden blocks, books and card: the Cove's names say stone or grass
+		else:   # painted wood, wooden blocks and books: the Cove's names say stone or grass
 			b.set_meta("surface", "wood")
 
 # ---------------------------------------------------------------- shapes
@@ -290,14 +296,18 @@ static func _window(d) -> void:
 	for x: float in WIN_BARS_X:
 		bx(d, x - WIN_BAR, x + WIN_BAR, WIN[2] + WIN_FRAME, WIN[3] - WIN_FRAME, WIN_Z - 0.25, WIN_Z + 0.15, "white")
 	bx(d, WIN[0] + WIN_FRAME, WIN[1] - WIN_FRAME, WIN_BAR_Y - WIN_BAR, WIN_BAR_Y + WIN_BAR, WIN_Z - 0.25, WIN_Z + 0.15, "white")
-	# the curtains, drawn back each side, short of the furniture under them; their rail
-	curtain(d, -15.5, -3.6, 22.5, 62.7, -64.2, "cream")
-	curtain(d, 45.6, 56.6, 22.5, 62.7, -64.2, "cream")
+	# (the curtains are toybox_life.gd's, which sets them breathing: curtains() below); their rail
 	d.rod(Vector3(-18.0, 63.2, -63.9), Vector3(59.5, 63.2, -63.9), 0.3, "metal", false, 8)
 	for x: float in [-18.4, 59.9]:
 		ball(d, Vector3(x, 63.2, -63.9), 0.75, "metal")
 	for x: float in [-16.8, 20.8, 58.3]:
 		bx(d, x - 0.2, x + 0.2, 62.9, 63.5, -65.0, -63.7, "metal")
+
+## the curtains, drawn back each side, short of the furniture under them (toybox_life.gd draws them on a kit of its
+## own, in a cloth the room's shader moves)
+static func curtains(d) -> void:
+	curtain(d, -15.5, -3.6, 22.5, 62.7, -64.2, "cream")
+	curtain(d, 45.6, 56.6, 22.5, 62.7, -64.2, "cream")
 
 static func _door(d) -> void:
 	# the door in the west wall (z 10 to 34, 60 m tall; out of bounds): its frame, six panels, its knob, and the bright
@@ -360,16 +370,7 @@ static func _desk(d) -> void:
 	for yr: Array in [[6.2, 12.4], [13.2, 19.4]]:
 		bx(d, 56.84, 57.0, yr[0], yr[1], -64.4, -51.8, "wood_dark")
 		ball(d, Vector3(56.35, (float(yr[0]) + float(yr[1])) * 0.5, -58.1), 0.55, "metal")
-	# the lamp: its shade flares down from the flat top you stand on, lit inside, a bulb round the stem
-	var top := [Vector3(64.0, 35.0, -60.0), Vector3(72.0, 35.0, -60.0), Vector3(72.0, 35.0, -52.0), Vector3(64.0, 35.0, -52.0)]
-	var bot := [Vector3(62.9, 31.8, -61.1), Vector3(73.1, 31.8, -61.1), Vector3(73.1, 31.8, -50.9), Vector3(62.9, 31.8, -50.9)]
-	for i in 4:
-		var j := (i + 1) % 4
-		var mid: Vector3 = (top[i] + top[j] + bot[i] + bot[j]) * 0.25
-		var n := (Vector3(mid.x - 68.0, 0, mid.z + 56.0).normalized() + Vector3.UP * 0.35).normalized()
-		d.quad4("brass", [bot[i], bot[j], top[j], top[i]], [n, n, n, n])
-		d.quad4("lamp", [bot[i] + Vector3.UP * 0.02, bot[j] + Vector3.UP * 0.02, top[j] - Vector3.UP * 0.02, top[i] - Vector3.UP * 0.02], [-n, -n, -n, -n])
-	ball(d, Vector3(68.0, 33.0, -56.0), 1.5, "lamp", 12, 7)
+	# (the lamp's shade is toybox_life.gd's, which sets it wobbling when someone lands on it: shade() below)
 	# the pencil pot and its pencils
 	var pc := Vector3(60.5, 22.0, -31.5)
 	d.lathe(pc, [Vector2(1.45, 0.0), Vector2(1.45, 7.0), Vector2(1.3, 7.0), Vector2(1.3, 0.6), Vector2(0.0, 0.6)], "mint", 14)
@@ -402,6 +403,19 @@ static func _desk(d) -> void:
 	while z < -57.5:
 		d.rod(Vector3(58.2, 22.1, z), Vector3(58.2, 22.3, z), 0.12, "metal", false, 5)
 		z += 0.6
+
+## the desk lamp's shade (toybox_life.gd draws it on a kit of its own, with the flat top you stand on)
+static func shade(d) -> void:
+	# the lamp: its shade flares down from the flat top you stand on, lit inside, a bulb round the stem
+	var top := [Vector3(64.0, 35.0, -60.0), Vector3(72.0, 35.0, -60.0), Vector3(72.0, 35.0, -52.0), Vector3(64.0, 35.0, -52.0)]
+	var bot := [Vector3(62.9, 31.8, -61.1), Vector3(73.1, 31.8, -61.1), Vector3(73.1, 31.8, -50.9), Vector3(62.9, 31.8, -50.9)]
+	for i in 4:
+		var j := (i + 1) % 4
+		var mid: Vector3 = (top[i] + top[j] + bot[i] + bot[j]) * 0.25
+		var n := (Vector3(mid.x - 68.0, 0, mid.z + 56.0).normalized() + Vector3.UP * 0.35).normalized()
+		d.quad4("brass", [bot[i], bot[j], top[j], top[i]], [n, n, n, n])
+		d.quad4("lamp", [bot[i] + Vector3.UP * 0.02, bot[j] + Vector3.UP * 0.02, top[j] - Vector3.UP * 0.02, top[i] - Vector3.UP * 0.02], [-n, -n, -n, -n])
+	ball(d, Vector3(68.0, 33.0, -56.0), 1.5, "lamp", 12, 7)
 
 static func _wardrobe(d) -> void:
 	# panels on its front (the open way in is x 22 to 30), and two knobs

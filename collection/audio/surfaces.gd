@@ -13,7 +13,8 @@ extends RefCounted
 
 const Valley := preload("res://level/valley.gd")
 
-const KINDS := ["wood", "carpet", "tile", "stone", "grass", "sand"]   # (sand: Lighthouse Cove's beach, 10 Dec)
+const KINDS := ["wood", "carpet", "tile", "stone", "grass", "sand", "card", "brick", "soft"]   # (sand: Lighthouse Cove's beach, 10 Dec;
+		# card, brick and soft: Toybox's cardboard, plastic building bricks and bedding, 19 Dec, set by toybox_look.gd surfaces())
 
 ## mansion.glb's surface names (its materials' extras) → the step kind
 const FROM_SURFACE := {
@@ -26,7 +27,7 @@ const FROM_SURFACE := {
 }
 
 ## each kind's level against 1v1's old steps (the takes are made at a similar loudness; stone and wood ring a little more)
-const VOL := {"wood": -1.0, "carpet": 0.0, "tile": -1.0, "stone": -2.0, "grass": 0.0, "sand": -1.0}
+const VOL := {"wood": -1.0, "carpet": 0.0, "tile": -1.0, "stone": -2.0, "grass": 0.0, "sand": -1.0, "card": -1.0, "brick": -1.5, "soft": 1.0}
 
 const FLOOR_MAX_THICK := 0.4    # a floor piece is flat (a floor, a rug, a terrace slab): thinner than this
 const FLOOR_MIN_AREA := 0.5     # and bigger than this (m²)

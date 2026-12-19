@@ -42,6 +42,8 @@ uniform vec4 win_bars = vec4(0.0);             // its glazing bars: two uprights
 uniform float win_z = -65.5;
 uniform float beam = 1.2;                      // how much stronger the sun is where it comes in by the window
 uniform vec3 beam_tint : source_color = vec3(1.0, 0.9, 0.72);
+uniform float sway = 0.0;                      // the curtains (toybox_life.gd): how far their hems breathe into the room, metres
+uniform float sway_top = 62.7;                 // their rail: nothing moves there
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -50,6 +52,12 @@ varying float sunpatch;                        // 1 where the sun reaches this p
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (sway > 0.0) {   // a cloth hanging in a draught: still at its rail, most at its hem, in slow waves along it
+		float h = clamp((sway_top - wpos.y) / 40.0, 0.0, 1.0);
+		float g = sin(TIME * 0.8 + wpos.x * 0.3) * 0.5 + sin(TIME * 0.47 + wpos.x * 0.13 + 1.7) * 0.5;
+		VERTEX.z += sway * h * h * (0.3 + 0.4 * g);
+		VERTEX.x += sway * h * h * g * 0.1;
+	}
 }
 
 float hash(vec2 p) {

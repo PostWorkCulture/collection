@@ -69,7 +69,7 @@ static func make(from: Vector3, to: Vector3) -> Node3D:
 
 func _build() -> void:
 	name = "Robot"
-	body = Parts.body("Body", "metal")
+	body = Parts.body("Body", "tile")   # (tin underfoot: the hard step; there is no "metal" kind of footstep, and till 19 Dec a step up here made no sound)
 	var tin := Color("#8fa6c9")
 	var dark := Color("#3d4a63")
 	var red := Color("#d9534a")

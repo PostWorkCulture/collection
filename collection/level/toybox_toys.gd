@@ -6,7 +6,7 @@ extends RefCounted
 ## - the box fort: KEEP OUT in crayon, its flaps folded out, a paper flag, lanterns inside;
 ## - under the bed: the shoeboxes' lids, the slipper, dust, fairy lights; fairy lights in the pillow fort;
 ## - the toy chest: its straps, latch and open lid, the small toys in its pit, fairy lights;
-## - the rocking horse: its head, mane, tail, saddle and rockers;
+## - the rocking horse: its head, mane, tail, saddle and rockers (_horse(): drawn by toybox_life.gd, on a look that rocks);
 ## - the marble run: corner posts, portholes, the gutters down its east face;
 ## - the wardrobe: four coats on hangers, a shoe, a lantern; on top the suitcase's straps and a rocket;
 ## - the desk's drawers: a torch hung from the top, pencils in the corner, a ruler; the ruler up to the desk;
@@ -33,7 +33,6 @@ static func dress(site: Node3D) -> void:
 	_den(d, st)
 	_pillow_fort(st)
 	_chest(d, st)
-	_horse(d)
 	_marble_run(d)
 	_wardrobe(d)
 	_desk(d)

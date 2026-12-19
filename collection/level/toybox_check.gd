@@ -14,6 +14,8 @@ const Biplane := preload("res://toys/biplane.gd")
 const Robot := preload("res://toys/robot.gd")
 const JackBox := preload("res://toys/jack_box.gd")
 const Marbles := preload("res://toys/marbles.gd")
+const Sfx := preload("res://audio/sfx.gd")
+const Surfaces := preload("res://audio/surfaces.gd")
 
 static func run(m: Node) -> void:
 	var site: Node3D = m.level.site
@@ -368,3 +370,102 @@ static func _dangers(m: Node, site: Node3D, pl: CharacterBody3D, say: Callable, 
 		tries += 1
 		await tree.physics_frame
 	say.call(site.danger_report())
+	await _life(m, site, pl, say)
+
+## phase 6's life and sound: a mouse squeaks and dashes off as you come near, the music box's stand carries you round,
+## a train whistles before a station, the loops are playing, and the new kinds of footstep are where they should be
+static func _life(m: Node, site: Node3D, pl: CharacterBody3D, say: Callable) -> void:
+	var life: Node3D = site.life
+	var tree: SceneTree = m.get_tree()
+	_full(pl)
+	var runs := PackedStringArray()
+	for mo2: Dictionary in life.mice:
+		runs.append("(%.0f, %.0f) to (%.0f, %.0f)" % [(mo2.a as Vector3).x, (mo2.a as Vector3).z, (mo2.b as Vector3).x, (mo2.b as Vector3).z])
+	say.call("the mice's runs along the skirting: " + ", ".join(runs))
+	# 13. a mouse
+	if life.mice.is_empty():
+		say.call("a mouse: none in the room: FAIL")
+	else:
+		var mo: Dictionary = life.mice[0]
+		var a: Vector3 = mo.a
+		var b: Vector3 = mo.b
+		var along := (b - a).normalized()
+		var s0 := float(mo.s)
+		var runs0: int = life.mouse_runs
+		var sq0 := int(Sfx.played.get("mouse_squeak", 0))
+		var side := -4.0 if s0 > 6.0 else 4.0
+		pl.place(a + along * (s0 + side) + Vector3.UP * 0.2, 0.0)
+		await m._wait(2.2)
+		say.call("a mouse: stood 4 m from one of %d, it ran %.1f m along the skirting (want 6 or more), ran off %d times, squeaked %d: %s" % [life.mice.size(), absf(float(mo.s) - s0),
+				int(life.mouse_runs) - runs0, int(Sfx.played.get("mouse_squeak", 0)) - sq0,
+				"PASS" if absf(float(mo.s) - s0) >= 6.0 and int(life.mouse_runs) > runs0 and int(Sfx.played.get("mouse_squeak", 0)) > sq0 else "FAIL"])
+	# 14. the music box: stood on its stand you go round with it
+	var c: Vector3 = life.BOX
+	pl.place(c + Vector3(1.8, 0.4, 0.0), 0.0)
+	await m._wait(0.8)
+	var v0 := pl.global_position - c
+	var on0: bool = pl.is_on_floor()
+	await m._wait(2.0)
+	var v1 := pl.global_position - c
+	var turned := absf(angle_difference(atan2(v0.z, v0.x), atan2(v1.z, v1.x)))
+	var want: float = float(life.BOX_TURN) * 2.0
+	say.call("the music box: on its stand %s, in 2 s you went %.2f of a turn round it (want about %.2f), %.1f m from its middle (was %.1f), %.2f m up: %s" % [str(on0), turned / TAU, want / TAU,
+			Vector2(v1.x, v1.z).length(), Vector2(v0.x, v0.z).length(), v1.y,
+			"PASS" if on0 and turned > want * 0.7 and turned < want * 1.3 and absf(Vector2(v1.x, v1.z).length() - 1.8) < 0.5 else "FAIL"])
+	# 15. the trains' whistles, and what should be playing
+	var tries := 0
+	while int(site.trains[0].whistles) + int(site.trains[1].whistles) == 0 and tries < 2400:
+		tries += 1
+		await tree.physics_frame
+	var quiet := PackedStringArray()
+	for pair: Array in [["birdsong and the clock", life._loops], ["the trains' wheels", [site.trains[0]._wheels, site.trains[1]._wheels]], ["the biplane's hum", [site.plane._hum]]]:
+		for p2 in (pair[1] as Array):
+			if p2 == null or not (p2 as AudioStreamPlayer3D).playing:
+				quiet.append(String(pair[0]))
+				break
+	var tune: Node = life.box.get_node_or_null("MusicBox") if life.box != null else null
+	if tune == null or not (tune as AudioStreamPlayer3D).playing:
+		quiet.append("the music box's tune")
+	say.call("sounds: the trains have whistled %d and %d times (heard %d), not playing: %s: %s" % [int(site.trains[0].whistles), int(site.trains[1].whistles),
+			int(Sfx.played.get("train_whistle", 0)), str(quiet),
+			"PASS" if int(site.trains[0].whistles) + int(site.trains[1].whistles) >= 1 and int(Sfx.played.get("train_whistle", 0)) >= 1 and quiet.is_empty() else "FAIL"])
+	# 16. what's underfoot
+	var space: PhysicsDirectSpaceState3D = m.get_world_3d().direct_space_state
+	var got := PackedStringArray()
+	var wrong := 0
+	for spot: Array in STEPS:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(float(spot[1]), float(spot[2]), float(spot[3])), Vector3(float(spot[1]), -1.0, float(spot[3])), 1)
+		var hit := space.intersect_ray(q)
+		var kind := "nothing" if hit.is_empty() else Surfaces.at(m.level, hit.position, hit.collider)
+		got.append("%s %s%s" % [String(spot[0]), kind, "" if hit.is_empty() else " (at %.1f)" % float(hit.position.y)])
+		if kind != String(spot[4]):
+			wrong += 1
+			if not hit.is_empty():
+				got[-1] += " on %s" % str((hit.collider as Node).get_path())
+	say.call("footsteps: %s; %d of %d not as wanted: %s" % [", ".join(got), wrong, STEPS.size(), "PASS" if wrong == 0 else "FAIL"])
+	# 17. the den's dust bunnies roll away; the horse's and the lamp shade's looks give under you, and settle
+	var rolled := 0
+	for u: Dictionary in life.bunnies:
+		var b0: int = life.bunny_runs
+		pl.place((u.p as Vector3) + Vector3(1.6, 0.2, 0.0), 0.0)
+		await m._wait(0.8)
+		if int(life.bunny_runs) > b0:
+			rolled += 1
+	pl.place((life.HORSE as Vector3) + Vector3(4.2, 12.4, 0.0), 0.0)
+	await m._wait(1.6)
+	var horse_on: float = life.horse_tip
+	pl.place((life.SHADE as Vector3) + Vector3(2.6, 1.4, 2.0), 0.0)
+	await m._wait(1.6)
+	var shade_on: float = life.shade_tip
+	var stood: float = pl.global_position.y
+	pl.place(Vector3(30.0, 0.2, 40.0), 0.0)
+	await m._wait(6.0)
+	say.call("the looks that give: %d of %d dust bunnies rolled away from you (want 1 or more); on the horse's back its look tipped %.2f degrees (want over 0.2, %.2f at most), on the lamp's shade %.2f (over 0.2, %.2f at most; you stood at %.2f, want 36.0: its top doesn't move); 6 s after you left they lean %.3f and %.3f degrees (want under 0.1): %s" % [
+			rolled, life.bunnies.size(), horse_on, rad_to_deg(float(life.TIP_MAX)), shade_on, rad_to_deg(float(life.TIP_MAX)), stood, absf(rad_to_deg(float(life._horse_a))), rad_to_deg((life._shade_a as Vector2).length()),
+			"PASS" if rolled >= 1 and horse_on > 0.2 and horse_on <= rad_to_deg(float(life.TIP_MAX)) + 0.01 and shade_on > 0.2 and shade_on <= rad_to_deg(float(life.TIP_MAX)) + 0.01 and absf(stood - 36.0) < 0.05
+			and absf(rad_to_deg(float(life._horse_a))) < 0.1 and rad_to_deg((life._shade_a as Vector2).length()) < 0.1 else "FAIL"])
+	say.call("life: " + life.report())
+
+## where each kind of footstep should be: [what, x, the height to look down from, z, the kind]
+const STEPS := [["the floor", 30.0, 3.0, 40.0, "wood"], ["the rug", 2.0, 3.0, 27.0, "carpet"], ["the bed", -60.0, 30.0, -22.0, "soft"], ["the castle's keep", -1.4, 60.0, 9.4, "brick"],
+		["the box fort's roof", -22.0, 60.0, -55.0, "card"], ["the desk", 61.0, 26.0, -36.0, "wood"], ["the music box", 67.6, 24.0, -45.5, "tile"], ["the wardrobe's top", 26.0, 70.0, 57.0, "wood"], ["the windowsill", 20.0, 40.0, -62.0, "wood"]]

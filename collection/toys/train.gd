@@ -9,6 +9,7 @@ extends Node3D
 ##   tr.fighters = fighters                # who it may meet, any time
 
 const Parts := preload("res://toys/toy_parts.gd")
+const Sfx := preload("res://audio/sfx.gd")
 
 const ENGINE := 5.0        # each car's length, metres
 const WAGON := 4.4
@@ -31,6 +32,9 @@ var _offs: Array[float] = []
 var _lens: Array[float] = []
 var _sides := {}
 var _last_s := 0.0
+var _wheels: AudioStreamPlayer3D
+var _whistled := -1         # the station it has whistled for
+var whistles := 0          # (the checks)
 
 static func make(on_track, colours: Array) -> Node3D:
 	var tr: Node3D = new()
@@ -57,6 +61,7 @@ func _build(colours: Array) -> void:
 		Parts.show(b, st)
 		add_child(b)
 		cars.append(b)
+	_wheels = Sfx.looping(cars[0], "train_wheels", -50.0, 34.0)
 
 func _engine(b: AnimatableBody3D, st: SurfaceTool, col: Color) -> void:
 	var dark := col.darkened(0.35)
@@ -127,9 +132,12 @@ func _wagon(b: AnimatableBody3D, st: SurfaceTool, col: Color) -> void:
 
 func _ready() -> void:
 	reset()
+	if _wheels:
+		_wheels.play()
 
 func reset() -> void:
 	t = 0.0
+	_whistled = -1
 	_sides.clear()
 	_last_s = track.along(ahead)
 	_place(_last_s)
@@ -143,6 +151,21 @@ func _physics_process(dt: float) -> void:
 	speed_now = speed_now / dt if dt > 0.0 else 0.0
 	_last_s = s
 	_place(s)
+	if _wheels:   # its wheels on the rails, by its speed: nothing standing at a station
+		var k := clampf(absf(speed_now) / SPEED, 0.0, 1.0)
+		_wheels.volume_db = lerpf(-50.0, -9.0, sqrt(k))
+		_wheels.pitch_scale = 0.75 + 0.3 * k
+	# its whistle, a second and a half before it stops at a station
+	var now := fposmod(t + ahead, float(track.lap))
+	for i in (track.stops as Array).size():
+		var due := fposmod(float(track.stops[i][2]) - now, float(track.lap))
+		if due > 0.4 and due < 1.6:
+			if _whistled != i:
+				_whistled = i
+				whistles += 1
+				Sfx.play(self, "train_whistle", cars[0].global_position + Vector3.UP * 2.0, -3.0, 1.0, 48.0)
+		elif _whistled == i and due > 3.0:
+			_whistled = -1
 	var front := cars[0].global_transform * Transform3D(Basis(), Vector3(0, 0, -ENGINE * 0.5))
 	if Parts.shove(front, WIDTH * 0.5, speed_now, fighters, dt, _sides) > 0:
 		shoved += 1

@@ -44,7 +44,7 @@ static func make(on_track, colour := "#f2cf5e") -> Node3D:
 
 func _build(col: Color) -> void:
 	name = "Truck"
-	body = Parts.body("Body", "metal")
+	body = Parts.body("Body", "tile")   # (its bed underfoot: the hard step; "metal" is no kind of footstep, and till 19 Dec a step here made no sound)
 	var st := Parts.begin()
 	var dark := Color("#3d3a36")
 	var glass := Color("#9fc4ea")
