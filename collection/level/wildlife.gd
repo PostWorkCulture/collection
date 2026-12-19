@@ -86,6 +86,7 @@ var _perched := false
 var _phys_frames := 0
 var _fighters: Array = []
 var _shots := {}            # fighter id -> shots seen
+var _scare_n := 0           # physics steps counted, for the 30-a-second scare checks
 var _wings_t := 0.0
 var _fish_t := 3.0
 var flock_birds := 0        # (the checks)
@@ -201,7 +202,10 @@ func tick(_dt: float, fighters: Array) -> void:
 			Sfx.play(level, "gull1" if _rng.randf() < 0.6 else "gull2", tr.origin, -4.0, _rng.randf_range(0.9, 1.12), 90.0)
 			cries += 1
 	_fighters = fighters
-	if crows.is_empty():
+	# (19 Dec, the fps review) who's near what, 30 times a second: every physics step (120) was 8 fighters against
+	# every bird, butterfly and dragonfly. A shot is still caught: the shot count is compared with the last one seen
+	_scare_n += 1
+	if crows.is_empty() or _scare_n % 4 != 0:
 		return
 	for f in fighters:
 		var id: int = f.get_instance_id()
@@ -378,13 +382,19 @@ func _tick_crows(dt: float) -> void:
 				c.yaw = lerp_angle(float(c.yaw), float(c.yaw_to), minf(1.0, dt * 9.0))
 				c.hop = maxf(0.0, float(c.hop) - dt * 3.5)
 				c.pitch = maxf(0.0, float(c.pitch) - dt * 2.2)
-				var hop: float = sin(float(c.hop) * PI) * 0.09
-				var peck: float = absf(sin(float(c.pitch) * TAU)) * 0.55 if float(c.pitch) > 0.0 else 0.0
-				var b := Basis(Vector3.UP, float(c.yaw)) * Basis(Vector3.RIGHT, 0.32 - peck)   # (sitting up, tail down; pecking tips it over)
-				_birds.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * ROOF_BIRD), (c.perch as Vector3) + Vector3(0, 0.12 + hop, 0)))
-				_birds.set_instance_custom_data(i, Color(c.ph, 0.06 if c.hop > 0.0 else 0.0, 10.0, -1.8))
 				c.p = c.perch
+				# (19 Dec, the fps review) a bird sitting still is drawn where it was: sent again only while it turns,
+				# hops or pecks (each send is an order to the drawing thread)
+				var still: bool = float(c.hop) <= 0.0 and float(c.pitch) <= 0.0 and absf(angle_difference(float(c.yaw), float(c.yaw_to))) < 0.0005
+				if not (still and bool(c.get("posed", false))):
+					c.posed = still
+					var hop: float = sin(float(c.hop) * PI) * 0.09
+					var peck: float = absf(sin(float(c.pitch) * TAU)) * 0.55 if float(c.pitch) > 0.0 else 0.0
+					var b := Basis(Vector3.UP, float(c.yaw)) * Basis(Vector3.RIGHT, 0.32 - peck)   # (sitting up, tail down; pecking tips it over)
+					_birds.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * ROOF_BIRD), (c.perch as Vector3) + Vector3(0, 0.12 + hop, 0)))
+					_birds.set_instance_custom_data(i, Color(c.ph, 0.06 if c.hop > 0.0 else 0.0, 10.0, -1.8))
 			"fly", "home":
+				c.posed = false
 				var want: Vector3
 				var speed := 7.0
 				var circ: Dictionary = c.circ
@@ -616,11 +626,42 @@ func _tick_fish(dt: float) -> void:
 		return
 
 ## whether a spot is within `margin` of something solid on the Valley (the Fort in the pond, the bridges' posts, rocks)
+## (19 Dec, the fps review) it tests only the boxes in the spot's 8 m square, not all ~1,500 of the map's: that was
+## 0.2-0.4 ms a call, made every frame for a butterfly while anyone stood by it, and in bursts by the fish. Each box is
+## filed in every square it reaches grown by the widest margin asked (2.5 m), so the answer is exactly as before; filed
+## again whenever the map has more boxes than when it was filed (they're added as the map is built)
+const SOLID_CELL := 8.0
+const SOLID_GROW := 2.5
+var _solid_grid := {}   # Vector2i square -> Array of indexes into valley.boxes
+var _solid_n := -1      # how many boxes there were when they were filed
 func _solid(p: Vector3, margin: float) -> bool:
-	for b in valley.boxes:
-		if (b as AABB).grow(margin).has_point(p):
+	var boxes: Array[AABB] = valley.boxes
+	if margin > SOLID_GROW:   # (wider than they're filed for: every box, as before)
+		for b in boxes:
+			if b.grow(margin).has_point(p):
+				return true
+		return false
+	if _solid_n != boxes.size():
+		_file_solids(boxes)
+	var near: Variant = _solid_grid.get(Vector2i(floori(p.x / SOLID_CELL), floori(p.z / SOLID_CELL)))
+	if near == null:
+		return false
+	for i in near:
+		if boxes[i].grow(margin).has_point(p):
 			return true
 	return false
+
+func _file_solids(boxes: Array[AABB]) -> void:
+	_solid_n = boxes.size()
+	_solid_grid.clear()
+	for i in boxes.size():
+		var b := boxes[i].grow(SOLID_GROW)
+		for cx in range(floori(b.position.x / SOLID_CELL), floori(b.end.x / SOLID_CELL) + 1):
+			for cz in range(floori(b.position.z / SOLID_CELL), floori(b.end.z / SOLID_CELL) + 1):
+				var key := Vector2i(cx, cz)
+				if not _solid_grid.has(key):
+					_solid_grid[key] = []
+				(_solid_grid[key] as Array).append(i)
 
 ## whether the ground 2.5 m round a spot is open and flat (a butterflies' clump: not at a cliff's foot, where they'd
 ## flit through the rock; cliffs are the ground's height, not boxes)
