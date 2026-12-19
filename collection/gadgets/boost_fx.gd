@@ -80,6 +80,7 @@ static func warm_streak() -> MeshInstance3D:
 ## a boost was just taken
 func started() -> void:
 	_on = true
+	set_process(true)
 	if _hum.stream and not _hum.playing:
 		_hum.play()
 
@@ -114,6 +115,10 @@ func _process(dt: float) -> void:
 		_pts.append([at, 0.0])
 		_gap = STEP
 	_draw(at)
+	# (19 Dec, the fps review) the boost over and its streaks gone: asleep till the next one (started()). Awake, it
+	# cleared its empty mesh every frame, an order to the drawing thread for every fighter that had ever boosted
+	if not _on and _pts.is_empty() and not _hum.playing:
+		set_process(false)
 
 func _draw(at: Vector3) -> void:
 	_mesh.clear_surfaces()

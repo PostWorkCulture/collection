@@ -336,9 +336,18 @@ func _tick_leaves(dt: float) -> void:
 			if t > LEAF_LIE + 1.2:
 				leaves.remove_at(i)
 				continue
+			# (19 Dec, the fps review) a leaf lying still in the same slot as last frame is left as it is drawn; it was
+			# sent again every frame (each send an order to the drawing thread). Slots move up when one before goes
+			if t < LEAF_LIE and int(lf.slot) == k and bool(lf.posed):
+				k += 1
+				i += 1
+				continue
 			var s := 1.0 - smoothstep(LEAF_LIE, LEAF_LIE + 1.2, t)
 			_leaves.set_instance_transform(k, Transform3D((lf.rest as Basis).scaled(Vector3.ONE * maxf(s, 0.001)), lf.p))
-		_leaves.set_instance_color(k, lf.col)
+			lf.posed = true
+		if int(lf.slot) != k:   # (its colour only when it comes to a slot)
+			lf.slot = k
+			_leaves.set_instance_color(k, lf.col)
 		k += 1
 		i += 1
 	_leaves.visible_instance_count = k
@@ -372,7 +381,7 @@ func _drop_leaf(near: Vector3) -> void:
 	var p := base + Vector3(cos(a) * r, h * _rng.randf_range(0.38, 0.62), sin(a) * r)
 	var axis := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.3, 0.3), _rng.randf_range(-1, 1)).normalized()
 	leaves.append({"p": p, "axis": axis if axis.length() > 0.1 else Vector3.RIGHT, "spin": _rng.randf_range(1.5, 4.0) * (1.0 if _rng.randf() < 0.5 else -1.0),
-			"t": 0.0, "st": 0, "ph": _rng.randf() * TAU, "rest": Basis(), "col": LEAF_COLS[_rng.randi() % LEAF_COLS.size()]})
+			"t": 0.0, "st": 0, "ph": _rng.randf() * TAU, "rest": Basis(), "col": LEAF_COLS[_rng.randi() % LEAF_COLS.size()], "slot": -1, "posed": false})
 	leaves_dropped += 1
 
 ## where a falling leaf comes to rest: the ground (on the Valley the water's top where it's over water)

@@ -212,21 +212,24 @@ func _physics_process(dt: float) -> void:
 			game.place_pickup(self)
 		return
 	_t += dt
-	_spin.rotation.y += dt * 0.9
-	_spin.position.y = 0.35 + 0.45 + sin(_t * 2.4) * 0.08
-	_ring_mat.albedo_color.a = 0.55 + sin(_t * 4.0) * 0.2
 	if boxed:   # hovering a little over whatever it's on, bouncing gently up and down
 		_box.position.y = HOVER + absf(sin(_t * 2.2)) * HOVER_BOB
+	else:   # the open item turning over its glowing ring. (19 Dec, the fps review) Only out of a crate: in one they're
+		# hidden, and were turned and their ring's material set every step all the same
+		_spin.rotation.y += dt * 0.9
+		_spin.position.y = 0.35 + 0.45 + sin(_t * 2.4) * 0.08
+		_ring_mat.albedo_color.a = 0.55 + sin(_t * 4.0) * 0.2
 	if temporary:
 		life -= dt
 		if life <= 0.0:
 			_remove()
 			return
+	var at := global_position
 	for f in game.fighters:
 		if not f.alive or f.downed:
 			continue
-		var d: Vector3 = f.global_position - global_position
-		if Vector2(d.x, d.z).length() < TAKE_R and absf(d.y) < TAKE_H:
+		var d: Vector3 = f.global_position - at
+		if d.x * d.x + d.z * d.z < TAKE_R * TAKE_R and absf(d.y) < TAKE_H:
 			# offered, not taken: interact picks it up (swap). The same gun as yours isn't offered: its bullets are
 			# taken as you walk over (Pete, 7 Dec)
 			if by_choice and f.is_player and f.gun_id != id:

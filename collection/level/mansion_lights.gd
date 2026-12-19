@@ -30,6 +30,7 @@ var _alert := {}            # name -> OmniLight3D
 var _room_on := {}          # name -> lit (near you)
 var _alert_t := 0.0         # seconds of flashing left after a 9
 var _alert_hold := false    # someone holds 10
+var _alert_lit := true      # the alert lights may be showing (set till they've been put out once)
 var _cell := Vector3i(-99, -99, -99)
 var _shadows := true        # the mood light of the room you're in casts shadows (Medium and High)
 var _baked := false         # a lightmap is in: the moving lights are kept out of it
@@ -152,6 +153,11 @@ func alert_on() -> bool:
 func _animate_alert(dt: float) -> void:
 	_alert_t = maxf(0.0, _alert_t - dt)
 	var on := alert_on()
+	# (19 Dec, the fps review) no alert: the lights are put out once, not again every frame (each set is an order to
+	# the drawing thread, a dozen rooms a frame)
+	if not on and not _alert_lit:
+		return
+	_alert_lit = on
 	# a slow soft beacon, about once a second: up quickly, fading out
 	var k := pow(maxf(0.0, sin(_t * PI * 1.1)), 3.0) if on else 0.0
 	for nm in _alert:
@@ -170,7 +176,7 @@ func _animate(dt: float) -> void:
 		_flex("panic", maxf(0.35, (4.0 + sin(t * 6.0) * 3.0) / 6.0))
 	if _accent.has("lab"):
 		_flex("lab", (7.0 + sin(t * 2.3) * 2.0) / 8.0)
-	if _accent.has("mirrors"):
+	if _accent.has("mirrors") and bool(_room_on.get("mirrors", false)):
 		(_accent["mirrors"] as OmniLight3D).light_color = Color.from_hsv(fmod(t * 0.05, 1.0), 0.45, 1.0)
 	for tb in _tubes:
 		tb[3] -= dt
@@ -181,9 +187,15 @@ func _animate(dt: float) -> void:
 			else:       # the others: a rare short blink
 				tb[2] = not tb[2] if tb[2] else true
 				tb[3] = randf_range(0.03, 0.08) if not tb[2] else randf_range(2.5, 9.0)
-		(tb[0] as OmniLight3D).light_energy = 1.3 if tb[2] else 0.08
+		var e := 1.3 if tb[2] else 0.08   # (19 Dec) set when it flips, not every frame
+		if (tb[0] as OmniLight3D).light_energy != e:
+			(tb[0] as OmniLight3D).light_energy = e
 
+## a room's mood light, swelling and dimming: (19 Dec, the fps review) only while its room's lights are on (they're
+## off unless you're near it); it picks up where the sine is when they come on
 func _flex(nm: String, k: float) -> void:
+	if not bool(_room_on.get(nm, false)):
+		return
 	var l: OmniLight3D = _accent[nm]
 	for e in _room_lights[nm]:
 		if e[0] == l:
